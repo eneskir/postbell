@@ -5127,9 +5127,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-## cookie 0.18.2
+## cookie 0.18.3
 
-- cookie 0.18.2 (crates.io, MIT OR Apache-2.0)
+- cookie 0.18.3 (crates.io, MIT OR Apache-2.0)
 
 ```text
 Apache License
