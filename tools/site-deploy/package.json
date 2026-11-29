@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Wrangler for the postbell.app deploy job; its lockfile pins every package the job installs.",
+  "devDependencies": {
+    "wrangler": "4.158.0"
+  }
+}

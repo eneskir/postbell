@@ -1,6 +1,10 @@
 name: Publish postbell.app
 
 # The Pages project uses Direct Upload, so this workflow's scan runs before deploy (Pages' Git integration would skip it).
+#
+# Two jobs on two machines: build never sees the Cloudflare token; deploy holds it
+# (production environment, main only) and runs only Wrangler. The token can deploy to
+# every Pages project on the account, so it is readable in as few places as possible.
 on:
   push:
     branches: [main]
@@ -8,6 +12,7 @@ on:
       - "apps/site/**"
       - ".github/workflows/site.yml"
       - "tools/secret_scan.py"
+      - "tools/site-deploy/**"
   workflow_dispatch:
 
 permissions:
@@ -18,25 +23,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    # Actions are pinned to a SHA: a tag can move, and this job holds the Cloudflare token.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # The same scan as the Check job, run again here because this job holds the token.
+      # The same scan as the Check job, run again here because a commit can reach main without a pull request.
       - name: Secret scan
         run: python3 tools/secret_scan.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: apps/site
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # Only the lockfile: Wrangler comes from it, and no install script runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/site-deploy/package.json
+            tools/site-deploy/package-lock.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      # wrangler-action installs Wrangler itself, install scripts on and the token in its
+      # environment, unless the version it is given is already installed. It is given the
+      # lockfile's version, and this step stops the deploy if that one is not installed.
+      - name: Wrangler from the lockfile
+        id: wrangler
+        working-directory: tools/site-deploy
+        run: |
+          npm ci --ignore-scripts
+          version=$(node -p "require('./package.json').devDependencies.wrangler")
+          test "$(npx --no-install wrangler --version)" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
-          wranglerVersion: "4.158.0"
+          workingDirectory: tools/site-deploy
+          wranglerVersion: ${{ steps.wrangler.outputs.version }}
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/site --project-name=postbell --branch=main
+          command: pages deploy ${{ runner.temp }}/site --project-name=postbell --branch=main --commit-hash=${{ github.sha }}
 
       - name: Summary
         if: always()
