@@ -23,7 +23,12 @@ const NAMES = {
   tr: ["YouTube Shorts", "Windows Kimlik Bilgisi Yöneticisi'nde", "MIT Lisansı", "Windows 10"],
 };
 // The Turkish name of Credential Manager and the word after it do not fit on one line below 400 px; the name splits there.
-const ALLOWED = [{ lang: "tr", finding: "name split «Windows Kimlik Bilgisi Yöneticisi'nde»", below: 400 }];
+// A list item on the privacy page opens with a folder path that fills the line on its own below those widths.
+const ALLOWED = [
+  { lang: "tr", finding: "name split «Windows Kimlik Bilgisi Yöneticisi'nde»", below: 400 },
+  { lang: "en", finding: "sentence start at line end «%LOCALAPPDATA%\\app.postbell» in «%LOCALAPPDATA%\\app.postbell hold»", below: 376 },
+  { lang: "tr", finding: "sentence start at line end «%LOCALAPPDATA%\\app.postbell» in «%LOCALAPPDATA%\\app.postbell klas»", below: 400 },
+];
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
 
 const server = createServer((req, res) => {

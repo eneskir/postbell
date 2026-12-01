@@ -1,14 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const SITE = new URL("../../apps/site/", import.meta.url);
 const ORIGIN = "https://postbell.app";
 const HOMES = { en: "index.html", tr: "tr/index.html" };
 const NOT_FOUND = { en: { file: "404.html", home: "/" }, tr: { file: "tr/404.html", home: "/tr/" } };
 const LOCALES = { en: "en_US", tr: "tr_TR" };
+const FILES = readdirSync(fileURLToPath(SITE), { recursive: true })
+  .filter((file) => file.endsWith(".html"))
+  .map((file) => file.split(sep).join("/"))
+  .sort();
+// Every page but the 404s is indexed. Pages serves a.html at /a and a folder's index.html at the folder.
+const INDEXED = FILES.filter((file) => !/(^|\/)404\.html$/.test(file));
+const served = (file) => "/" + file.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
 
 const read = (path) => readFileSync(new URL(path, SITE), "utf8");
+const langOf = (html) => html.match(/<html lang="([^"]+)">/)[1];
+const langLink = (html) => html.match(/<a class="lang" href="([^"]+)" hreflang="([^"]+)"/).slice(1);
 const metas = (html, key) => [...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]*)">/g)].filter((m) => m[1] === key).map((m) => m[2]);
 const meta = (html, key) => {
   const values = metas(html, key);
@@ -47,15 +58,51 @@ for (const [lang, file] of Object.entries(HOMES)) {
   });
 }
 
-test("the sitemap lists each home page with the same language links as its head", () => {
+test("the sitemap lists every indexed page at its own address, with the same language links as its head", () => {
   const blocks = [...read("sitemap.xml").matchAll(/<url>([\s\S]*?)<\/url>/g)].map((m) => m[1]);
-  const pages = Object.values(HOMES).map(read);
-  assert.deepEqual(blocks.map((b) => b.match(/<loc>([^<]+)<\/loc>/)[1]).sort(), pages.map((h) => links(h, "canonical")[0][1]).sort());
-  for (const block of blocks) {
-    const loc = block.match(/<loc>([^<]+)<\/loc>/)[1];
-    const page = pages.find((h) => links(h, "canonical")[0][1] === loc);
+  const loc = (block) => block.match(/<loc>([^<]+)<\/loc>/)[1];
+  assert.deepEqual(blocks.map(loc).sort(), INDEXED.map((file) => ORIGIN + served(file)).sort());
+  for (const file of INDEXED) {
+    const html = read(file);
+    assert.deepEqual(links(html, "canonical").map(([, href]) => href), [ORIGIN + served(file)], file);
+    const block = blocks.find((b) => loc(b) === ORIGIN + served(file));
     const inSitemap = [...block.matchAll(/<xhtml:link rel="alternate" hreflang="([^"]+)" href="([^"]+)"\/>/g)].map((m) => [m[1], m[2]]);
-    assert.deepEqual(sorted(inSitemap), sorted(links(page, "alternate")), loc);
+    assert.deepEqual(sorted(inSitemap), sorted(links(html, "alternate")), file);
+  }
+});
+
+test("each page's language links lead to pages in those languages that list the same links", () => {
+  for (const file of INDEXED) {
+    const alternates = links(read(file), "alternate");
+    assert.deepEqual(alternates.map(([hreflang]) => hreflang).sort(), ["en", "tr", "x-default"], file);
+    for (const [hreflang, href] of alternates) {
+      const target = INDEXED.find((f) => ORIGIN + served(f) === href);
+      assert.ok(target, `${file}: ${href} is a page`);
+      if (hreflang !== "x-default") assert.equal(langOf(read(target)), hreflang, href);
+      assert.deepEqual(sorted(links(read(target), "alternate")), sorted(alternates), href);
+    }
+  }
+});
+
+test("every page has its language home's header and footer, and its language link leads to the same page in the other language", () => {
+  const parts = (html) => ["header", "footer"].map((tag) => html.match(new RegExp(`<${tag}[\\s\\S]*?</${tag}>`))[0]);
+  for (const file of FILES) {
+    const html = read(file);
+    const home = read(HOMES[langOf(html)]);
+    const [href, hreflang] = langLink(html);
+    const alternate = links(html, "alternate").find(([h]) => h === hreflang);
+    assert.equal(href, alternate ? alternate[1].slice(ORIGIN.length) : langLink(home)[0], file);
+    assert.deepEqual(parts(html.replace(`class="lang" href="${href}"`, `class="lang" href="${langLink(home)[0]}"`)), parts(home), file);
+  }
+});
+
+test("every link on the site leads to a page, a file or a redirect", () => {
+  const redirects = read("_redirects").split("\n").filter(Boolean).map((line) => line.split(" ")[0]);
+  const isFile = (href) => existsSync(new URL(href.slice(1), SITE)) && statSync(new URL(href.slice(1), SITE)).isFile();
+  for (const file of FILES) {
+    for (const [, href] of read(file).matchAll(/ href="(\/[^"]*)"/g)) {
+      assert.ok(FILES.map(served).includes(href) || redirects.includes(href) || isFile(href), `${file}: ${href}`);
+    }
   }
 });
 
@@ -68,11 +115,6 @@ for (const [lang, { file, home }] of Object.entries(NOT_FOUND)) {
     const html = read(file);
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.match(html.match(/<main>([\s\S]*?)<\/main>/)[1], new RegExp(`<a [^>]*href="${home}"`));
-  });
-
-  test(`${lang} 404 page has the same header and footer as its home page`, () => {
-    const parts = (html) => ["header", "footer"].map((tag) => html.match(new RegExp(`<${tag}[\\s\\S]*?</${tag}>`))[0]);
-    assert.deepEqual(parts(read(file)), parts(read(HOMES[lang])));
   });
 }
 
