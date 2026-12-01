@@ -83,6 +83,18 @@ const dataScenario = () => new URLSearchParams(location.search).get("data");
 const vaultDown = (): { ok: false; error: { code: "vault-unavailable"; detail: string } } | null =>
   new URLSearchParams(location.search).get("vault") === "error" ? { ok: false, error: { code: "vault-unavailable", detail: "fake shell: ?vault=error" } } : null;
 
+// The fixture with broken JSON stays as it is.
+function withSevenTags(manifest: string): string {
+  let m: { entries?: { platform: string; text: string }[] };
+  try {
+    m = JSON.parse(manifest);
+  } catch {
+    return manifest;
+  }
+  for (const e of m.entries ?? []) if (e.platform === "instagram-reels") e.text += " #arthistory #painting #mirror #portrait #museum #art #history";
+  return JSON.stringify(m);
+}
+
 export const fakePort: Port = {
   async appInfo() {
     return parseAppInfo({ name: "Postbell", version: "0.0.0-fake" });
@@ -94,9 +106,11 @@ export const fakePort: Port = {
   packages: {
     async read(folder) {
       if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
-      // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing).
+      // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing),
+      // over (Reels texts carry 7 hashtags, over Instagram's 5).
       const scenario = new URLSearchParams(location.search).get("packages");
       if (scenario === "wait") return new Promise(() => undefined);
+      if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
       if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
       if (scenario === "no-files") {
         const own = (p: PackageDir, f: string) => `${fixturePath(folder)}${p.dir}/${f}`;
