@@ -1,11 +1,21 @@
 /* Colors come from the app's tokens (apps/desktop/src/ui/tokens.gen.css); the type sizes are this page's own.
-   Inter ships with the site (OFL-1.1, fonts/OFL.txt); its latin subset covers every letter on the page, dotless i (U+0131) included. */
+   Inter 4.001 ships with the site (OFL-1.1, fonts/OFL.txt). Its latin subset has dotless i but lacks the other Turkish letters,
+   so a second file, cut from the same version's latin-ext subset to those five letters (3 KB), fills them by unicode-range. */
 @font-face {
   font-family: "Inter";
   font-style: normal;
   font-display: block;
   font-weight: 100 900;
   src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-display: block;
+  font-weight: 100 900;
+  src: url("/fonts/inter-turkish-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+011E-011F, U+0130, U+015E-015F;
 }
 
 :root {
