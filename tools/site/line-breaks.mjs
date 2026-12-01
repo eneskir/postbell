@@ -1,17 +1,23 @@
-// Line-break check for postbell.app: `node tools/site/line-breaks.mjs` (needs Edge). Serves apps/site, then at every width
-// from 360 to 800 px, in both languages, with and without text-wrap: pretty (Firefox has none), it finds a split name,
+// Line-break check for postbell.app: `node tools/site/line-breaks.mjs` (needs Edge). Serves apps/site, then on every page,
+// at every width from 360 to 800 px, with and without text-wrap: pretty (Firefox has none), it finds a split name,
 // a sentence's first word alone at a line end, a 1-2 letter word at a line end, and a one-word last line; from 320 px up,
 // horizontal overflow. Exits 1 on any finding not in ALLOWED.
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, findPage } from "../../apps/desktop/tools/cdp.mjs";
 
 const SITE = fileURLToPath(new URL("../../apps/site/", import.meta.url));
-const PAGES = [["en", "/"], ["tr", "/tr/"], ["en", "/404.html"], ["tr", "/tr/404.html"]];
+const PAGES = readdirSync(SITE, { recursive: true })
+  .filter((file) => file.endsWith(".html"))
+  .sort()
+  .map((file) => [
+    readFileSync(join(SITE, file), "utf8").match(/<html lang="([^"]+)">/)[1],
+    "/" + file.split(sep).join("/").replace(/(^|\/)index\.html$/, "$1"),
+  ]);
 const NAMES = {
   en: ["YouTube Shorts", "Windows Credential Manager", "MIT License", "Windows 10"],
   tr: ["YouTube Shorts", "Windows Kimlik Bilgisi Yöneticisi'nde", "MIT Lisansı", "Windows 10"],

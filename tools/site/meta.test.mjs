@@ -40,7 +40,7 @@ for (const [lang, file] of Object.entries(HOMES)) {
   test(`${lang} home: the shared title, text, address and language match the page`, () => {
     assert.equal(meta(html, "og:title"), "Postbell");
     assert.equal(meta(html, "og:description"), meta(html, "description"));
-    assert.deepEqual([["", meta(html, "og:url")]], links(html, "canonical").map(([, href]) => ["", href]));
+    assert.deepEqual(links(html, "canonical").map(([, href]) => href), [meta(html, "og:url")]);
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.equal(meta(html, "og:locale"), LOCALES[lang]);
     assert.deepEqual(metas(html, "og:locale:alternate"), Object.entries(LOCALES).filter(([l]) => l !== lang).map(([, v]) => v));
@@ -69,4 +69,36 @@ for (const [lang, { file, home }] of Object.entries(NOT_FOUND)) {
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.match(html.match(/<main>([\s\S]*?)<\/main>/)[1], new RegExp(`<a [^>]*href="${home}"`));
   });
+
+  test(`${lang} 404 page has the same header and footer as its home page`, () => {
+    const parts = (html) => ["header", "footer"].map((tag) => html.match(new RegExp(`<${tag}[\\s\\S]*?</${tag}>`))[0]);
+    assert.deepEqual(parts(read(file)), parts(read(HOMES[lang])));
+  });
 }
+
+// Cloudflare Pages applies _headers rules in file order: a header set twice is joined with a comma, "! Name" removes what
+// earlier rules set (developers.cloudflare.com/pages/configuration/headers).
+const pagesHeaders = (path) => {
+  const headers = new Map();
+  let applies = false;
+  for (const line of read("_headers").split("\n")) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    if (/^\S/.test(line)) applies = new RegExp(`^${line.trim().split("*").map((s) => s.replace(/[.?+^$()|[\]\\{}]/g, "\\$&")).join(".*")}$`).test(path);
+    else if (applies && /^\s+! /.test(line)) headers.delete(line.trim().slice(2).toLowerCase());
+    else if (applies && /^\s+[^:]+:/.test(line)) {
+      const [name, value] = [line.slice(0, line.indexOf(":")).trim().toLowerCase(), line.slice(line.indexOf(":") + 1).trim()];
+      headers.set(name, headers.has(name) ? `${headers.get(name)}, ${value}` : value);
+    }
+  }
+  return headers;
+};
+
+test("other sites may show the share cards, but nothing else", () => {
+  for (const file of Object.values(HOMES)) {
+    const card = meta(read(file), "og:image").slice(ORIGIN.length);
+    assert.equal(pagesHeaders(card).get("cross-origin-resource-policy"), "cross-origin", card);
+  }
+  for (const path of ["/", "/tr/", "/logo.svg", "/apple-touch-icon.png", "/fonts/inter-latin-wght-normal.woff2"]) {
+    assert.equal(pagesHeaders(path).get("cross-origin-resource-policy"), "same-origin", path);
+  }
+});
