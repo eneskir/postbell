@@ -4,26 +4,57 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Postbell</title>
-  <meta name="description" content="Postbell. Soon.">
+  <meta name="description" content="A Windows desktop app for posting the same content to several social accounts by hand.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#2b2b2b">
+  <link rel="canonical" href="https://postbell.app/">
+  <link rel="alternate" hreflang="tr" href="https://postbell.app/tr/">
+  <link rel="alternate" hreflang="en" href="https://postbell.app/">
+  <link rel="alternate" hreflang="x-default" href="https://postbell.app/">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <script src="/flip.js" defer></script>
+  <script src="/lang.js"></script>
 </head>
 <body>
-  <main class="page">
-    <img class="logo" src="/logo.svg" width="96" height="96" alt="">
-    <h1 class="wordmark">Postbell</h1>
-    <button class="soon" type="button">
-      <span class="soon-card">
-        <span class="soon-face" lang="en">soon</span>
-        <span class="soon-face soon-back" lang="tr" aria-hidden="true">yakında</span>
-      </span>
-    </button>
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/logo.svg" width="40" height="40" alt="">
+      <span>Postbell</span>
+    </a>
+    <a class="lang" href="/tr/" hreflang="tr" lang="tr">Türkçe</a>
+  </header>
+
+  <main>
+    <h1><span class="nw">A Windows</span> desktop app for posting the same content <span class="nw">to several</span> social accounts <span class="nw">by hand.</span></h1>
+    <p class="status"><span class="nw">In development,</span> <span class="nw">no public</span> <span class="nw">release yet.</span></p>
+
+    <section>
+      <h2><span class="nw">How it works</span></h2>
+      <ol>
+        <li><span class="nw">You add</span> <span class="nw">a folder</span> for each <span class="nw">of your</span> brands. <span class="nw">Postbell reads</span> the content packages <span class="nw">in it.</span></li>
+        <li><span class="nw">It lists</span> what each account should post today, with the file, the caption and the time. <span class="nw">When it is time</span> <span class="nw">to post,</span> <span class="nw">a Windows</span> notification <span class="nw">reminds you.</span></li>
+        <li><span class="nw">A button</span> opens the platform's share page. <span class="nw">You make</span> the post yourself and mark <span class="nw">it as shared.</span></li>
+      </ol>
+      <p><span class="nw">It supports</span> <span class="nw">X, Instagram,</span> TikTok, <span class="nw">YouTube Shorts</span> and Pinterest. <span class="nw">Postbell is not</span> affiliated with any <span class="nw">of them.</span></p>
+    </section>
+
+    <section>
+      <h2><span class="nw">Where your</span> <span class="nw">data stays</span></h2>
+      <p><span class="nw">Everything stays</span> <span class="nw">on your</span> computer. <span class="nw">Postbell has</span> <span class="nw">no server</span> and <span class="nw">no sign-up.</span> <span class="nw">Share pages</span> open <span class="nw">in your</span> own browser, and passwords are kept <span class="nw">in Windows Credential Manager.</span></p>
+    </section>
+
+    <section>
+      <h2>Status</h2>
+      <p><span class="nw">For Windows 10 and 11.</span> <span class="nw">The interface</span> <span class="nw">is in Turkish.</span> <span class="nw">When the</span> first release <span class="nw">is out,</span> you can download <span class="nw">it here.</span></p>
+      <p><a class="nw" href="/source">Source code on GitHub</a></p>
+    </section>
   </main>
+
+  <footer>
+    <p><span class="nw">The code</span> <span class="nw">is open</span> under the <a class="nw" href="/license">MIT License</a>. <span class="nw">The Postbell</span> name and logo are not covered <span class="nw">by it, see</span> the <a class="nw" href="/trademarks">trademark terms</a>.</p>
+  </footer>
 </body>
 </html>

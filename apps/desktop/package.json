@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "lint": "node tools/check-layers.mjs",
-    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.mjs\"",
+    "test": "node --test \"src/**/*.test.ts\" \"tools/**/*.test.mjs\" \"../../tools/site/*.test.mjs\"",
     "notices": "node tools/notices.mjs",
     "bench": "node tools/bench-shares.mjs",
     "tokens": "node tools/tokens.mjs",

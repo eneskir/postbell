@@ -14,7 +14,7 @@ const steps = [
   ["tokens up to date", "node tools/tokens.mjs --check"],
   ["style rule", "node tools/check-styles.mjs"],
   ["contract up to date", "node tools/contract.mjs --check"],
-  ["tests", 'node --test "src/**/*.test.ts" "tools/**/*.test.mjs"'],
+  ["tests", 'node --test "src/**/*.test.ts" "tools/**/*.test.mjs" "../../tools/site/*.test.mjs"'],
   ["license notices", "node tools/notices.mjs --check"],
   ["known advisories", "node tools/advisories.mjs"],
   ["old name", "node tools/check-name.mjs"],
