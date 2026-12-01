@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { ContentFile } from "../core/manifest.ts";
 import { panelSteps } from "../core/panel-steps.ts";
+import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import type { Share } from "../core/shares.ts";
 import { timeOf } from "../core/time.ts";
-import { Button, Icon, Notice, Tag } from "./components.tsx";
+import { Button, Check, Icon, Notice, Tag } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
 
@@ -110,7 +111,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.share}</h3>
-        {shareStep(s, steps.share, actions.open, actions.addAccount, shareButton)}
+        {shareStep(s, size, steps.share, actions.open, actions.addAccount, shareButton)}
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.mark}</h3>
@@ -133,7 +134,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
   );
 }
 
-function shareStep(s: Share, state: ReturnType<typeof panelSteps>["share"], open: () => void, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
+function shareStep(s: Share, size: number | null, state: ReturnType<typeof panelSteps>["share"], open: () => void, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
     return (
@@ -146,11 +147,51 @@ function shareStep(s: Share, state: ReturnType<typeof panelSteps>["share"], open
     );
   return (
     <>
+      <Checklist share={s} handle={s.account.handle} size={size} />
       <Button variant="primary" ref={ref} onClick={open}>
         {text.share.open(s.account.handle, s.platform)}
       </Button>
-      <p className="share-hint">{text.share.accountCheck(s.account.handle, s.platform)}</p>
     </>
+  );
+}
+
+// Taslak A: the to-dos block nothing and are kept only while the panel stays on this share (it remounts per share).
+function Checklist({ share: s, handle, size }: { share: Share; handle: string; size: number | null }) {
+  const list = checklistOf(s, size ?? undefined);
+  const [done, setDone] = useState<ReadonlySet<Todo["todo"]>>(new Set());
+  const tick = (todo: Todo["todo"], on: boolean) =>
+    setDone((d) => {
+      const next = new Set(d);
+      if (on) next.add(todo);
+      else next.delete(todo);
+      return next;
+    });
+  return (
+    <ul className="checks">
+      {list.todos.map((t) => (
+        <li key={t.todo}>
+          <Check checked={done.has(t.todo)} onChange={(on) => tick(t.todo, on)}>
+            {t.todo === "account" ? text.share.accountCheck(handle, s.platform) : text.share.checks.aiLabel(t.aiSwitch)}
+          </Check>
+        </li>
+      ))}
+      {list.failed.map((f) => (
+        <li key={f.measure} className="check-result check-failed">
+          <span className="check-mark" aria-hidden="true">
+            !
+          </span>
+          {text.share.checks.failed(f)}
+        </li>
+      ))}
+      {list.passed.length > 0 && (
+        <li className="check-result check-passed">
+          <span className="check-mark" aria-hidden="true">
+            ✓
+          </span>
+          {text.share.checks.passed(list.passed)}
+        </li>
+      )}
+    </ul>
   );
 }
 

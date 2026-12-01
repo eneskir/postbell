@@ -2,7 +2,7 @@ import "./setup.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { askOf, errorButtons, isUpdate, type Job, type Phase, type SetupError, type SetupInfo, type SetupPort } from "../core/setup.ts";
 import { logos } from "./assets.gen.ts";
-import { Button, DRAG, Tag, type ButtonVariant } from "./components.tsx";
+import { Button, Check, DRAG, Tag, type ButtonVariant } from "./components.tsx";
 import { text } from "./text.ts";
 
 const t = text.setup;
@@ -87,10 +87,9 @@ export function SetupApp({ port }: { port: SetupPort }) {
             {view.line && <p className="setup-line">{view.line}</p>}
           </div>
           {view.check && (
-            <label className="setup-check">
-              <input type="checkbox" checked={view.check.checked} disabled={view.busy} onChange={(e) => view.check?.set(e.currentTarget.checked)} />
-              <span>{view.check.label}</span>
-            </label>
+            <Check checked={view.check.checked} disabled={view.busy} onChange={(c) => view.check?.set(c)}>
+              {view.check.label}
+            </Check>
           )}
         </div>
         <div ref={actions} className={`setup-actions${view.busy ? " setup-actions-busy" : ""}`}>

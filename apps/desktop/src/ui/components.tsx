@@ -29,6 +29,15 @@ export function Button({ variant, onClick, submit = false, disabled = false, dan
   );
 }
 
+export function Check({ checked, disabled = false, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <span>{children}</span>
+    </label>
+  );
+}
+
 export type ToastView = { readonly id: number; readonly text: string; readonly action?: Action };
 
 export const TOAST_MS = 5000;

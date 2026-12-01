@@ -136,3 +136,36 @@
   color: var(--color-text-muted);
   font: var(--text-label);
 }
+
+.checks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--size-control);
+  font: var(--text-label);
+}
+
+.check-failed {
+  color: var(--color-danger);
+}
+
+.check-passed {
+  color: var(--color-text-muted);
+}
+
+.check-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size-icon);
+  height: var(--size-icon);
+  font: var(--text-caption);
+}

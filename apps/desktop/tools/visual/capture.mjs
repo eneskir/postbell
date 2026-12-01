@@ -350,6 +350,8 @@ const scenes = [
   }],
   ["app--brand-times-no-accounts", "", async () => { await settings("Globex"); await away(); }],
   ["today_v2--default", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
+  ["today_v2--checks", "?packages=over", async () => { await open(); await ungroup(); await row("Instagram Reels"); await away(); }],
+  ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel .check", "açık hesap"); await away(); }],
   ["today_v2--no-selection", "", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--empty", "?packages=future", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--brand-created", "?packages=future", async () => { await ungroup(); await open("Globex"); await away(); }],

@@ -2,6 +2,7 @@ import type { ContentFile, Language, Platform } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../core/contents.ts";
 import type { HistoryFilter } from "../core/history.ts";
+import type { AiSwitch, Effect, Failed, Measure } from "../core/platform-rules.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../core/shares.ts";
 import { DAY, dateOf, formatTime, timeOf, type LocalDate, type LocalMs, type TimeOfDay } from "../core/time.ts";
 import type { PackageRejection } from "../core/packages.ts";
@@ -155,6 +156,50 @@ export function duration(seconds: number): string {
   const m = Math.floor((t % 3600) / 60);
   return h ? `${h}:${pad(m)}:${pad(t % 60)}` : `${m}:${pad(t % 60)}`;
 }
+
+// Width / height as the platforms write it: «9:16» when it is a ratio of small whole numbers, else «1,91:1» or «1:2,35».
+export function ratio(value: number): string {
+  for (let d = 1; d <= 32; d++) {
+    const n = Math.round(value * d);
+    if (n >= 1 && n <= 32 && Math.abs(value * d - n) < 1e-9) return `${n}:${d}`;
+  }
+  const two = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
+  return value >= 1 ? `${two(value)}:1` : `1:${two(1 / value)}`;
+}
+
+const MEASURES = { text: "metin", hashtags: "etiket", duration: "süre", ratio: "oran", "short-side": "çözünürlük", size: "boyut" } satisfies Record<Measure, string>;
+const EFFECTS = {
+  cut: "fazlası sığmaz",
+  "extra-hidden": "fazlası görünmez",
+  "all-ignored": "hiçbiri sayılmaz",
+  "not-short": "Short sayılmaz",
+  refused: "yüklenmez",
+  "may-refuse": "yüklenmeyebilir",
+} satisfies Record<Effect, string>;
+const count = new Intl.NumberFormat("tr-TR");
+const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : count.format(v));
+const capital = (s: string) => s.charAt(0).toLocaleUpperCase("tr") + s.slice(1);
+
+// «Etiket 7 / 5: fazlası görünmez.» The bound is the end the value is past; a ratio shows its whole range.
+function failedCheck(f: Failed): string {
+  const label = capital(MEASURES[f.measure]);
+  if (f.measure === "ratio" && f.effect === "not-short") return `${label} ${ratio(f.value)}: yatay video Short sayılmaz.`;
+  const fmt = (v: number) => measureValue(f.measure, v);
+  const bound =
+    f.measure === "ratio" && f.min !== undefined && f.max !== undefined
+      ? `${ratio(f.min)}-${ratio(f.max)}`
+      : f.min !== undefined && f.value < f.min
+        ? `en az ${fmt(f.min)}`
+        : fmt(f.max ?? 0);
+  return `${label} ${fmt(f.value)} / ${bound}: ${EFFECTS[f.effect]}.`;
+}
+
+// The creator's AI control, by its English name on the platform.
+const AI_CONTROLS = {
+  setting: (name: string) => `«${name}» ayarını aç`,
+  question: (name: string) => `«${name}» sorusuna «Yes» de`,
+  toggle: (name: string) => `«${name}» düğmesini aç`,
+} satisfies Record<AiSwitch["control"], (name: string) => string>;
 
 export const text = {
   loading: "Yükleniyor",
@@ -558,6 +603,11 @@ export const text = {
     reveal: "Dosyayı göster",
     open: (handle: string, platform: Platform) => `${handle} olarak ${networkAtOf(networkOf(platform))} aç`,
     accountCheck: (handle: string, platform: Platform) => `${networkAtOf(networkOf(platform))} açık hesap ${handle} mu, bir bak.`,
+    checks: {
+      failed: failedCheck,
+      passed: (measures: readonly Measure[]) => `${capital(measures.map((m) => MEASURES[m]).join(", "))} uygun.`,
+      aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (yalnız telefonda)" : ""),
+    },
     addAccount: (platform: Platform) => `${networkName(platform)} hesabını ekle`,
     noAccount: (platform: Platform) => `Bu markada ${networkName(platform)} hesabı yok.`,
     fileWait: "Dosya bulununca açılır.",
