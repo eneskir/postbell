@@ -23,7 +23,7 @@ const NAMES = {
   tr: ["YouTube Shorts", "Windows Kimlik Bilgisi Yöneticisi'nde", "MIT Lisansı", "Windows 10"],
 };
 // The Turkish name of Credential Manager and the word after it do not fit on one line below 400 px; the name splits there.
-// A list item on the privacy page opens with a folder path that fills the line on its own below those widths.
+// A list item on the privacy page opens with a folder path that fills the line on its own below the widths in its entries.
 const ALLOWED = [
   { lang: "tr", finding: "name split «Windows Kimlik Bilgisi Yöneticisi'nde»", below: 400 },
   { lang: "en", finding: "sentence start at line end «%LOCALAPPDATA%\\app.postbell» in «%LOCALAPPDATA%\\app.postbell hold»", below: 376 },

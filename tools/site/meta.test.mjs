@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const SITE = new URL("../../apps/site/", import.meta.url);
 const ORIGIN = "https://postbell.app";
 const HOMES = { en: "index.html", tr: "tr/index.html" };
+const PRIVACY = { en: "privacy.html", tr: "tr/gizlilik.html" };
 const NOT_FOUND = { en: { file: "404.html", home: "/" }, tr: { file: "tr/404.html", home: "/tr/" } };
 const LOCALES = { en: "en_US", tr: "tr_TR" };
 const FILES = readdirSync(fileURLToPath(SITE), { recursive: true })
@@ -93,6 +94,13 @@ test("every page has its language home's header and footer, and its language lin
     const alternate = links(html, "alternate").find(([h]) => h === hreflang);
     assert.equal(href, alternate ? alternate[1].slice(ORIGIN.length) : langLink(home)[0], file);
     assert.deepEqual(parts(html.replace(`class="lang" href="${href}"`, `class="lang" href="${langLink(home)[0]}"`)), parts(home), file);
+  }
+});
+
+test("each language's footer links to the privacy page in that language", () => {
+  for (const [lang, file] of Object.entries(PRIVACY)) {
+    assert.equal(langOf(read(file)), lang, file);
+    assert.match(read(HOMES[lang]).match(/<footer[\s\S]*?<\/footer>/)[0], new RegExp(`<a href="${served(file)}">`), lang);
   }
 });
 
