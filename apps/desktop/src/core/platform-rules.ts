@@ -1,8 +1,8 @@
 import type { ContentFile, Platform, PlatformEntry } from "./manifest.ts";
 
 // Taslak A: the share panel's checklist. Each limit is from the platform's own help or developer page, read on
-// `RULES_READ`; a limit no official page states is left out rather than guessed. Platforms change these, so re-read
-// every source before a release.
+// `RULES_READ` (the AI switch names on 2026-12-01); a limit no official page states is left out rather than guessed.
+// Platforms change these, so re-read every source before a release.
 export const RULES_READ = "2026-11-23";
 
 // `text`: the share text's length (`Counting`); `hashtags`: over the limit the platform drops or ignores them;
@@ -10,6 +10,9 @@ export const RULES_READ = "2026-11-23";
 export type Measure = "text" | "hashtags" | "duration" | "ratio" | "short-side" | "size";
 // Code points; X's weighted count (`xLength`); UTF-8 bytes (YouTube's description).
 export type Counting = "chars" | "x-weighted" | "bytes";
+// What the platform does with a share past the limit, as its page says. `may-refuse`: the page gives the limit but
+// not what happens past it.
+export type Effect = "cut" | "extra-hidden" | "all-ignored" | "not-short" | "refused" | "may-refuse";
 type Limit = {
   readonly measure: Measure;
   // Media limits apply only to that kind of file.
@@ -17,13 +20,22 @@ type Limit = {
   // Both ends included.
   readonly min?: number;
   readonly max?: number;
+  readonly effect: Effect;
+  readonly source: string;
+};
+// The creator's control for AI content under its name in the platform's English interface, and whether only the
+// phone app has it.
+export type AiSwitch = {
+  readonly name: string;
+  readonly control: "setting" | "question" | "toggle";
+  readonly phoneOnly: boolean;
   readonly source: string;
 };
 export type PlatformRules = {
   readonly counting: Counting;
   readonly limits: readonly Limit[];
-  // The platform's creator switch for AI content, and whether only its phone app has it; null when no official page describes one.
-  readonly aiSwitch: { readonly phoneOnly: boolean; readonly source: string } | null;
+  // Null when no official page describes one.
+  readonly aiSwitch: AiSwitch | null;
 };
 
 const X_COUNTING = "https://docs.x.com/fundamentals/counting-characters";
@@ -46,18 +58,20 @@ const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image
 
 const MB = 1024 * 1024;
 // Five since December 2025, from Instagram's own post quoted by the press; the API page still says 30.
-const IG_HASHTAG_LIMIT: Limit = { measure: "hashtags", max: 5, source: IG_HASHTAGS };
+const IG_HASHTAG_LIMIT: Limit = { measure: "hashtags", max: 5, effect: "extra-hidden", source: IG_HASHTAGS };
+// The page's computer version says the feature is not available on computers.
+const IG_AI_SWITCH: AiSwitch = { name: "Add AI label", control: "toggle", phoneOnly: true, source: IG_AI };
 
 export const PLATFORM_RULES: Readonly<Record<Platform, PlatformRules>> = {
   // A free account sharing through the app or web; the API allows more.
   x: {
     counting: "x-weighted",
     limits: [
-      { measure: "text", max: 280, source: X_COUNTING },
-      { measure: "duration", kind: "video", max: 140, source: X_VIDEO },
-      { measure: "size", kind: "video", max: 512 * MB, source: X_VIDEO },
-      { measure: "ratio", kind: "video", min: 1 / 3, max: 3, source: X_MEDIA },
-      { measure: "size", kind: "image", max: 5 * MB, source: X_MEDIA },
+      { measure: "text", max: 280, effect: "cut", source: X_COUNTING },
+      { measure: "duration", kind: "video", max: 140, effect: "refused", source: X_VIDEO },
+      { measure: "size", kind: "video", max: 512 * MB, effect: "refused", source: X_VIDEO },
+      { measure: "ratio", kind: "video", min: 1 / 3, max: 3, effect: "may-refuse", source: X_MEDIA },
+      { measure: "size", kind: "image", max: 5 * MB, effect: "refused", source: X_MEDIA },
     ],
     // "Made with AI" is known only from user posts and the API's `made_with_ai`.
     aiSwitch: null,
@@ -65,53 +79,53 @@ export const PLATFORM_RULES: Readonly<Record<Platform, PlatformRules>> = {
   "instagram-reels": {
     counting: "chars",
     limits: [
-      { measure: "text", max: 2200, source: IG_API },
+      { measure: "text", max: 2200, effect: "cut", source: IG_API },
       IG_HASHTAG_LIMIT,
-      { measure: "duration", kind: "video", max: 20 * 60, source: IG_REELS },
-      { measure: "ratio", kind: "video", min: 9 / 16, max: 1.91, source: IG_REELS_SPECS },
+      { measure: "duration", kind: "video", max: 20 * 60, effect: "refused", source: IG_REELS },
+      { measure: "ratio", kind: "video", min: 9 / 16, max: 1.91, effect: "may-refuse", source: IG_REELS_SPECS },
       // "Minimum resolution of 720 pixels", read as the short side.
-      { measure: "short-side", kind: "video", min: 720, source: IG_REELS_SPECS },
+      { measure: "short-side", kind: "video", min: 720, effect: "may-refuse", source: IG_REELS_SPECS },
     ],
-    aiSwitch: { phoneOnly: true, source: IG_AI },
+    aiSwitch: IG_AI_SWITCH,
   },
   // Feed video has no official limits of its own, so only images are measured.
   "instagram-post": {
     counting: "chars",
     limits: [
-      { measure: "text", max: 2200, source: IG_API },
+      { measure: "text", max: 2200, effect: "cut", source: IG_API },
       IG_HASHTAG_LIMIT,
       // The app page; the API page allows only 4:5 to 1.91:1, but Postbell's shares go through the app.
-      { measure: "ratio", kind: "image", min: 3 / 4, max: 1.91, source: IG_IMAGE },
+      { measure: "ratio", kind: "image", min: 3 / 4, max: 1.91, effect: "may-refuse", source: IG_IMAGE },
     ],
-    aiSwitch: { phoneOnly: true, source: IG_AI },
+    aiSwitch: IG_AI_SWITCH,
   },
   // TikTok's caption limit in the app, its ratios and hashtag cap are on no official page.
   tiktok: {
     counting: "chars",
-    limits: [{ measure: "duration", kind: "video", max: 60 * 60, source: TIKTOK_UPLOAD }],
-    aiSwitch: { phoneOnly: false, source: TIKTOK_AI },
+    limits: [{ measure: "duration", kind: "video", max: 60 * 60, effect: "refused", source: TIKTOK_UPLOAD }],
+    aiSwitch: { name: "AI-generated content", control: "setting", phoneOnly: false, source: TIKTOK_AI },
   },
   // The share text goes to the description; a Short is square or vertical and at most 3 minutes.
   "youtube-shorts": {
     counting: "bytes",
     limits: [
-      { measure: "text", max: 5000, source: YT_API },
-      { measure: "hashtags", max: 60, source: YT_HASHTAGS },
-      { measure: "duration", kind: "video", max: 3 * 60, source: YT_SHORTS },
-      { measure: "ratio", kind: "video", max: 1, source: YT_SHORTS },
+      { measure: "text", max: 5000, effect: "cut", source: YT_API },
+      { measure: "hashtags", max: 60, effect: "all-ignored", source: YT_HASHTAGS },
+      { measure: "duration", kind: "video", max: 3 * 60, effect: "not-short", source: YT_SHORTS },
+      { measure: "ratio", kind: "video", max: 1, effect: "not-short", source: YT_SHORTS },
     ],
-    aiSwitch: { phoneOnly: false, source: YT_AI },
+    aiSwitch: { name: "AI use", control: "question", phoneOnly: false, source: YT_AI },
   },
   // The share text goes to the description. Video: 9:16 recommended, 1:2 to 1:1 allowed.
   pinterest: {
     counting: "chars",
     limits: [
-      { measure: "text", max: 800, source: PIN_SPECS },
-      { measure: "duration", kind: "video", min: 4, max: 5 * 60, source: PIN_SPECS },
-      { measure: "ratio", kind: "video", min: 1 / 2, max: 1, source: PIN_SPECS },
-      { measure: "size", kind: "image", max: 20 * MB, source: PIN_SPECS },
+      { measure: "text", max: 800, effect: "cut", source: PIN_SPECS },
+      { measure: "duration", kind: "video", min: 4, max: 5 * 60, effect: "refused", source: PIN_SPECS },
+      { measure: "ratio", kind: "video", min: 1 / 2, max: 1, effect: "may-refuse", source: PIN_SPECS },
+      { measure: "size", kind: "image", max: 20 * MB, effect: "refused", source: PIN_SPECS },
     ],
-    aiSwitch: { phoneOnly: false, source: PIN_AI },
+    aiSwitch: { name: "Mark as AI-Modified", control: "toggle", phoneOnly: false, source: PIN_AI },
   },
 };
 
@@ -159,14 +173,13 @@ export function textLength(text: string, counting: Counting): number {
 const HASHTAG = /(?:^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
 export const hashtagCount = (text: string): number => text.match(HASHTAG)?.length ?? 0;
 
-export type Check =
-  | { readonly kind: "measured"; readonly measure: Measure; readonly value: number; readonly min?: number; readonly max?: number; readonly ok: boolean; readonly source: string }
-  // `account`: the platform is open on the right account; `ai-label`: the entry needs the platform's AI switch.
-  | { readonly kind: "todo"; readonly todo: "account" }
-  | { readonly kind: "todo"; readonly todo: "ai-label"; readonly phoneOnly: boolean; readonly source: string };
+// Taslak A's rows: the to-dos, each failed limit in rule order, and the measures that passed every limit, in rule order.
+export type Todo = { readonly todo: "account" } | { readonly todo: "ai-label"; readonly aiSwitch: AiSwitch };
+export type Failed = { readonly measure: Measure; readonly value: number; readonly min?: number; readonly max?: number; readonly effect: Effect };
+export type Checklist = { readonly todos: readonly Todo[]; readonly failed: readonly Failed[]; readonly passed: readonly Measure[] };
 
 // `size` is the file's bytes when the package folder has the file; without it the size limit is not checked.
-export function checksOf(entry: PlatformEntry, size: number | undefined): readonly Check[] {
+export function checklistOf(entry: PlatformEntry, size: number | undefined): Checklist {
   const rules = PLATFORM_RULES[entry.platform];
   const f = entry.file;
   const valueOf = (m: Measure): number | undefined => {
@@ -185,14 +198,16 @@ export function checksOf(entry: PlatformEntry, size: number | undefined): readon
         return size;
     }
   };
-  const out: Check[] = [{ kind: "todo", todo: "account" }];
+  const failed: Failed[] = [];
+  const measured: Measure[] = [];
   for (const l of rules.limits) {
     if (l.kind !== undefined && l.kind !== f.kind) continue;
     const value = valueOf(l.measure);
     if (value === undefined) continue;
-    const ok = (l.min === undefined || value >= l.min) && (l.max === undefined || value <= l.max);
-    out.push({ kind: "measured", measure: l.measure, value, min: l.min, max: l.max, ok, source: l.source });
+    if (!measured.includes(l.measure)) measured.push(l.measure);
+    if ((l.min !== undefined && value < l.min) || (l.max !== undefined && value > l.max)) failed.push({ measure: l.measure, value, min: l.min, max: l.max, effect: l.effect });
   }
-  if (entry.aiLabel && rules.aiSwitch) out.push({ kind: "todo", todo: "ai-label", phoneOnly: rules.aiSwitch.phoneOnly, source: rules.aiSwitch.source });
-  return out;
+  const todos: Todo[] = [{ todo: "account" }];
+  if (entry.aiLabel && rules.aiSwitch) todos.push({ todo: "ai-label", aiSwitch: rules.aiSwitch });
+  return { todos, failed, passed: measured.filter((m) => !failed.some((x) => x.measure === m)) };
 }
