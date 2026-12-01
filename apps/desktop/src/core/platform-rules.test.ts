@@ -25,6 +25,15 @@ test("every limit has an https source and a min or a max", () => {
   }
 });
 
+test("a file meets at most one limit per measure, so each measure is one row", () => {
+  const kinds = Object.keys({ video: true, image: true } satisfies Record<ContentFile["kind"], true>);
+  for (const [platform, rules] of Object.entries(PLATFORM_RULES))
+    for (const kind of kinds) {
+      const measures = rules.limits.filter((l) => l.kind === undefined || l.kind === kind).map((l) => l.measure);
+      assert.equal(new Set(measures).size, measures.length, `${platform} ${kind}`);
+    }
+});
+
 test("X counts Latin and Turkish letters 1, CJK 2, an emoji sequence 2 and a link 23", () => {
   assert.equal(xLength("Merhaba çağ ışık"), 16);
   assert.equal(xLength("日本"), 4);
