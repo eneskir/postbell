@@ -1,6 +1,6 @@
 import type { ContentFile, Platform, PlatformEntry } from "./manifest.ts";
 
-// Taslak A: the share panel's checklist. Each limit is from the platform's own help or developer page, read on
+// The share panel's checklist. Each limit is from the platform's own help or developer page, read on
 // `RULES_READ` (the AI switch names on 2026-12-01); a limit no official page states is left out rather than guessed.
 // Platforms change these, so re-read every source before a release.
 export const RULES_READ = "2026-11-23";
@@ -173,7 +173,7 @@ export function textLength(text: string, counting: Counting): number {
 const HASHTAG = /(?:^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
 export const hashtagCount = (text: string): number => text.match(HASHTAG)?.length ?? 0;
 
-// Taslak A's rows: the to-dos, each failed limit in rule order, and the measures that passed every limit, in rule order.
+// The panel's rows: the to-dos, each failed limit in rule order, and the measures that passed every limit, in rule order.
 export type Todo = { readonly todo: "account" } | { readonly todo: "ai-label"; readonly aiSwitch: AiSwitch };
 export type Failed = { readonly measure: Measure; readonly value: number; readonly min?: number; readonly max?: number; readonly effect: Effect };
 export type Checklist = { readonly todos: readonly Todo[]; readonly failed: readonly Failed[]; readonly passed: readonly Measure[] };

@@ -155,7 +155,7 @@ function shareStep(s: Share, size: number | null, state: ReturnType<typeof panel
   );
 }
 
-// Taslak A: the to-dos block nothing and are kept only while the panel stays on this share (it remounts per share).
+// The to-dos block nothing and are kept only while the panel stays on this share (it remounts per share).
 function Checklist({ share: s, handle, size }: { share: Share; handle: string; size: number | null }) {
   const list = checklistOf(s, size ?? undefined);
   const [done, setDone] = useState<ReadonlySet<Todo["todo"]>>(new Set());
