@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gizlilik · Postbell</title>
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#2b2b2b">
+  <link rel="canonical" href="https://postbell.app/tr/gizlilik">
+  <link rel="alternate" hreflang="tr" href="https://postbell.app/tr/gizlilik">
+  <link rel="alternate" hreflang="en" href="https://postbell.app/privacy">
+  <link rel="alternate" hreflang="x-default" href="https://postbell.app/privacy">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/lang.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/tr/">
+      <img src="/logo.svg" width="40" height="40" alt="">
+      <span>Postbell</span>
+    </a>
+    <a class="lang" href="/privacy" hreflang="en" lang="en">English</a>
+  </header>
+
+  <main>
+    <h1>Gizlilik</h1>
+    <p class="updated"><span class="nw">Son güncelleme: <time datetime="2026-12-01">1 Aralık 2026</time></span></p>
+    <p><span class="nw">Postbell ücretsiz</span> bir Windows uygulaması, burası <span class="nw">da onun</span> sitesi. <span class="nw">İkisini de ben,</span> <span class="nw">Enes Kır</span> (<a class="nw" href="https://github.com/eneskir">github.com/eneskir</a>) yapıyorum. <span class="nw">Uygulamanın sunucusu</span> yok, hiçbir yere veri göndermez, yani uygulamadan bana hiçbir şey gelmez. <span class="nw">Site senin</span> hakkında bir <span class="nw">şey toplamaz.</span></p>
+
+    <section>
+      <h2>Uygulama</h2>
+      <p><span class="nw">Postbell'in kendi</span> <span class="nw">ağ bağlantısı</span> yok. <span class="nw">Kullanım verisi</span> <span class="nw">ya da hata</span> raporu göndermez, güncelleme denetimi <span class="nw">de yapmaz.</span></p>
+      <p><span class="nw">Tuttuğu her</span> şey bilgisayarında kalır, hiçbiri <span class="nw">bana ulaşmaz:</span></p>
+      <ul>
+        <li><span class="nw">Ayarlar, uygulama</span> durumu <span class="nw">ve günlük</span> %APPDATA%\app.postbell klasöründedir. <span class="nw">Günlük teknik</span> olayları <span class="nw">ve hataları</span> kaydeder, dosya yolları <span class="nw">da içerebilir.</span> <span class="nw">En fazla</span> 512 KB'lık iki dosyada tutulur, eski kısmın <span class="nw">üzerine yazılır.</span></li>
+        <li><span class="nw-wide">%LOCALAPPDATA%\app.postbell klasöründe,</span> uygulama penceresini çizen Windows bileşeni WebView2'nin <span class="nw">verileri durur.</span></li>
+        <li><span class="nw">«Bilgisayar açılınca</span> başlat» seçeneğini açarsan Postbell, Windows başlangıç ayarlarına tek bir kayıt ekler. <span class="nw">Aldığın dışa</span> aktarma dosyası senin seçtiğin <span class="nw">yere kaydedilir.</span></li>
+        <li><span class="nw">İçerik klasörlerin</span> senin koyduğun yerde durur. <span class="nw">Postbell onları</span> <span class="nw">yalnızca okur.</span></li>
+        <li><span class="nw">Hesapların için</span> kaydettiğin şifreler <span class="nw-wide">Windows Kimlik Bilgisi Yöneticisi'nde</span> durur. <span class="nw">Şifre yedeği,</span> senin parolanla şifrelenmiş bir dosyadır. <span class="nw">Ben açamam,</span> parolanı unutursan geri <span class="nw">de getiremem.</span></li>
+      </ul>
+      <p><span class="nw">Bir gönderiyi</span> paylaşırken Postbell platformun sayfasını kendi tarayıcında açar. <span class="nw">Gönderiyi orada,</span> <span class="nw">X, Instagram,</span> TikTok, YouTube <span class="nw">ya da Pinterest'te</span> sen atarsın, <span class="nw">o platformun</span> gizlilik politikası geçerli olur. <span class="nw">Hatırlatmalar sıradan</span> <span class="nw">Windows bildirimleridir.</span></p>
+      <p><span class="nw">Her şeyi</span> silmek için Postbell'i kaldırırken «Markaları, hesapları <span class="nw">ve kayıtları</span> <span class="nw">da sil»</span> kutusunu işaretle. <span class="nw">Bu, iki</span> klasörü <span class="nw">ve kayıtlı</span> şifreleri siler. <span class="nw">Kutu varsayılan</span> olarak boştur, işaretlemezsen verilerin yeniden kurulum için <span class="nw">bilgisayarda kalır.</span></p>
+    </section>
+
+    <section>
+      <h2>Site</h2>
+      <p><span class="nw">postbell.app durağan</span> bir site. <span class="nw">Çerezi, ziyaretçi</span> ölçümü, formu <span class="nw">ve üyeliği</span> yok, başka sitelerden <span class="nw">kod yüklemez.</span></p>
+      <ul>
+        <li><span class="nw"><strong>Barındırma.</strong> Siteyi Cloudflare</span> Pages sunar. <span class="nw">Bunu yapmak</span> <span class="nw">ve siteyi</span> saldırılardan korumak için Cloudflare, <span class="nw">IP adresini</span> <span class="nw">ve tarayıcı</span> bilgilerini <a class="nw" href="https://www.cloudflare.com/tr-tr/privacypolicy/">kendi gizlilik politikasına</a> göre işler. <span class="nw">Benim ayrıca</span> tuttuğum bir <span class="nw">kayıt yok.</span></li>
+        <li><strong class="nw">Hata raporları.</strong> <span class="nw">Cloudflare, açılamayan</span> sayfaları bildirmesini tarayıcından ister (Network Error Logging). <span class="nw">Bir sayfa</span> açılamazsa tarayıcın Cloudflare'e sayfa adresini <span class="nw">ve hatanın</span> türünü içeren kısa bir rapor gönderebilir. <span class="nw">Sorunsuz ziyaretler</span> <span class="nw">hiç bildirilmez.</span></li>
+        <li><span class="nw"><strong>Dil.</strong> Bir dil</span> seçersen tarayıcın <span class="nw">"en" ya da "tr" değerini</span> kendi yerel depolamasına kaydeder. <span class="nw">Bu değer</span> tarayıcından çıkmaz, tarayıcı <span class="nw">ayarlarından silebilirsin.</span></li>
+        <li><span class="nw"><strong>Bağlantılar.</strong> Kaynak kodu,</span> lisans <span class="nw">ve marka</span> koşulları bağlantıları GitHub'a gider, orada <a class="nw" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub'ın gizlilik bildirimi</a> geçerlidir. <span class="nw">Site, tarayıcına</span> geldiğin sayfanın adresini <span class="nw">göndermemesini söyler.</span></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="nw">Amaç ve hukuki sebep</span></h2>
+      <p><span class="nw">Ziyaret bilgilerin</span> yalnızca siteyi sunmak <span class="nw">ve güvenliğini</span> sağlamak için işlenir. <span class="nw">Hukuki sebep,</span> siteyi işletmekteki meşru menfaatimdir: <span class="nw">KVKK madde</span> 5/2-f <span class="nw">ve GDPR</span> <span class="nw">madde 6(1)(f).</span></p>
+      <p><span class="nw">Cloudflare, Inc.</span> <span class="nw">ABD merkezli</span> bir şirket <span class="nw">ve dünyanın</span> birçok yerinde sunucusu var. <span class="nw">Bu yüzden</span> <span class="nw">bu bilgiler</span> bulunduğun ülkenin dışında <span class="nw">da işlenebilir.</span> <span class="nw">Ben hiçbirini</span> saklamam. <span class="nw">Cloudflare kendi</span> kayıtlarını kendi politikasındaki <span class="nw">sürelerce tutar.</span></p>
+    </section>
+
+    <section>
+      <h2>Hakların</h2>
+      <p><span class="nw">KVKK madde</span> <span class="nw">11 ve GDPR</span> kapsamında verinin işlenip işlenmediğini sorabilir, bir kopyasını isteyebilir, düzeltilmesini <span class="nw">ya da silinmesini</span> isteyebilir <span class="nw">ve işlemeye</span> itiraz edebilirsin. <span class="nw">Ziyaretçiler ve uygulama</span> kullanıcıları hakkında bende veri yok, yani böyle bir talepte verebileceğim bir şey çıkmaz. <span class="nw">Kendi ülkendeki</span> veri koruma kurumuna şikâyette <span class="nw">de bulunabilirsin.</span></p>
+    </section>
+
+    <section>
+      <h2>Değişiklikler</h2>
+      <p><span class="nw">Postbell bir</span> gün ağı kullanmaya başlarsa (örneğin güncelleme denetimi için), <span class="nw">bu sayfa</span> <span class="nw">o sürümle</span> birlikte, sürüm çıkmadan önce değişir. <span class="nw">Üstteki tarih</span> son <span class="nw">değişikliği gösterir.</span></p>
+    </section>
+  </main>
+
+  <footer>
+    <p><span class="nw">Kod <a href="/license">MIT Lisansı</a></span> ile açık. <span class="nw">Postbell adı</span> <span class="nw">ve logosu</span> <span class="nw">bu lisansa</span> dahil değil, <a class="nw" href="/trademarks">kullanım koşulları</a>.</p>
+    <p><a href="/tr/gizlilik">Gizlilik</a></p>
+  </footer>
+</body>
+</html>

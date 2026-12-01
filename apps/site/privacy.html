@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Postbell</title>
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#2b2b2b">
+  <link rel="canonical" href="https://postbell.app/privacy">
+  <link rel="alternate" hreflang="tr" href="https://postbell.app/tr/gizlilik">
+  <link rel="alternate" hreflang="en" href="https://postbell.app/privacy">
+  <link rel="alternate" hreflang="x-default" href="https://postbell.app/privacy">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/lang.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/logo.svg" width="40" height="40" alt="">
+      <span>Postbell</span>
+    </a>
+    <a class="lang" href="/tr/gizlilik" hreflang="tr" lang="tr">Türkçe</a>
+  </header>
+
+  <main>
+    <h1>Privacy</h1>
+    <p class="updated"><span class="nw">Last updated: <time datetime="2026-12-01">1 December 2026</time></span></p>
+    <p><span class="nw">Postbell is a free</span> Windows app, and this <span class="nw">is its</span> website. <span class="nw">I'm Enes Kır</span> (<a class="nw" href="https://github.com/eneskir">github.com/eneskir</a>) and <span class="nw">I make</span> both. <span class="nw">The app</span> has <span class="nw">no server</span> and sends nothing anywhere, <span class="nw">so nothing</span> from <span class="nw">it reaches</span> <span class="nw">me. The site</span> collects nothing <span class="nw">about you.</span></p>
+
+    <section>
+      <h2><span class="nw">The app</span></h2>
+      <p><span class="nw">Postbell has</span> <span class="nw">no network</span> connection <span class="nw">of its</span> own. <span class="nw">It sends</span> <span class="nw">no usage</span> data <span class="nw">or crash</span> reports, and <span class="nw">it doesn't</span> check <span class="nw">for updates.</span></p>
+      <p><span class="nw">Everything it keeps</span> stays <span class="nw">on your</span> computer and never <span class="nw">reaches me:</span></p>
+      <ul>
+        <li><span class="nw">Settings, app</span> state and <span class="nw">a log</span> are <span class="nw">in %APPDATA%\app.postbell.</span> <span class="nw">The log</span> records technical events and errors, and <span class="nw">it may</span> contain file paths. <span class="nw">It is kept</span> <span class="nw">to two</span> files <span class="nw">of at most</span> 512 <span class="nw">KB each,</span> and the oldest part <span class="nw">is overwritten.</span></li>
+        <li><span class="nw-wide">%LOCALAPPDATA%\app.postbell holds</span> the data <span class="nw">of WebView2,</span> the Windows component that draws the <span class="nw">app's window.</span></li>
+        <li><span class="nw">If you</span> set Postbell <span class="nw">to start</span> when the computer starts, <span class="nw">it adds</span> one entry <span class="nw">to your</span> Windows startup settings. <span class="nw">An export</span> you make goes <span class="nw">to the</span> file <span class="nw">you choose.</span></li>
+        <li><span class="nw">Your content</span> folders stay where you put them. <span class="nw">Postbell only</span> <span class="nw">reads them.</span></li>
+        <li><span class="nw">Passwords you</span> save for your accounts are kept <span class="nw">in Windows Credential Manager.</span> <span class="nw">A password</span> backup <span class="nw">is a file</span> encrypted with your passphrase. <span class="nw">I can't</span> open <span class="nw">it, and</span> <span class="nw">I can't</span> recover <span class="nw">it if you</span> forget <span class="nw">the passphrase.</span></li>
+      </ul>
+      <p><span class="nw">When you</span> share <span class="nw">a post,</span> Postbell opens the platform's page <span class="nw">in your</span> own browser. <span class="nw">You post</span> <span class="nw">it there,</span> <span class="nw">on X, Instagram,</span> TikTok, YouTube <span class="nw">or Pinterest,</span> and that platform's privacy policy applies. <span class="nw">Reminders are</span> ordinary <span class="nw">Windows notifications.</span></p>
+      <p><span class="nw">To remove</span> everything, uninstall Postbell and tick the box that deletes brands, accounts and records too. <span class="nw">This deletes</span> both folders and the saved passwords. <span class="nw">The box</span> <span class="nw">is off</span> <span class="nw">by default,</span> <span class="nw">so without</span> <span class="nw">it your</span> data stays <span class="nw">on the</span> computer for <span class="nw">a later reinstall.</span></p>
+    </section>
+
+    <section>
+      <h2><span class="nw">The website</span></h2>
+      <p><span class="nw">postbell.app is a static</span> site. <span class="nw">It has</span> <span class="nw">no cookies,</span> analytics, forms <span class="nw">or accounts,</span> and <span class="nw">it loads</span> <span class="nw">no scripts</span> from <span class="nw">other sites.</span></p>
+      <ul>
+        <li><span class="nw"><strong>Hosting.</strong> Cloudflare Pages</span> delivers the site. <span class="nw">To do that</span> and <span class="nw">to protect</span> <span class="nw">it from</span> attacks, Cloudflare processes your <span class="nw">IP address</span> and browser details under <a class="nw" href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. <span class="nw">I keep</span> <span class="nw">no logs</span> <span class="nw">of my own.</span></li>
+        <li><strong class="nw">Error reports.</strong> <span class="nw">Cloudflare asks</span> your browser <span class="nw">to report</span> failed page loads (Network Error Logging). <span class="nw">If a page</span> fails, your browser may send Cloudflare <span class="nw">a short</span> report with the address and the kind <span class="nw">of error.</span> <span class="nw">Successful visits</span> are <span class="nw">never reported.</span></li>
+        <li><span class="nw"><strong>Language.</strong> If you</span> pick <span class="nw">a language,</span> your browser saves <span class="nw">"en" or "tr" in its</span> local storage. <span class="nw">It never</span> leaves your browser, and you can clear <span class="nw">it in your</span> <span class="nw">browser settings.</span></li>
+        <li><span class="nw"><strong>Links.</strong> Links to the</span> source code, license and trademark terms <span class="nw">go to GitHub,</span> where <a class="nw" href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a> applies. <span class="nw">The site</span> tells your browser not <span class="nw">to send</span> the page address along <span class="nw">(no referrer).</span></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2><span class="nw">Purpose and</span> <span class="nw">legal basis</span></h2>
+      <p><span class="nw">Your visit</span> data <span class="nw">is processed</span> only <span class="nw">to deliver</span> the site and keep <span class="nw">it safe.</span> <span class="nw">The legal</span> basis <span class="nw">is my legitimate</span> interest <span class="nw">in running</span> the site: <span class="nw">KVKK Article</span> 5(2)(f) and GDPR <span class="nw">Article 6(1)(f).</span></p>
+      <p><span class="nw">Cloudflare, Inc.</span> <span class="nw">is based</span> <span class="nw">in the</span> United States and runs servers worldwide, <span class="nw">so this</span> data may <span class="nw">be processed</span> outside your country. <span class="nw">I keep</span> none <span class="nw">of it. Cloudflare keeps</span> its logs for the periods set out <span class="nw">in its</span> <span class="nw">own policy.</span></p>
+    </section>
+
+    <section>
+      <h2><span class="nw">Your rights</span></h2>
+      <p><span class="nw">Under KVKK</span> Article <span class="nw">11 and</span> the GDPR you can ask whether your data <span class="nw">is processed,</span> get <span class="nw">a copy,</span> have <span class="nw">it corrected</span> <span class="nw">or deleted,</span> and object <span class="nw">to processing.</span> <span class="nw">I hold</span> <span class="nw">no data</span> <span class="nw">on visitors</span> <span class="nw">or app</span> users, <span class="nw">so a request</span> would find nothing <span class="nw">to hand</span> over. <span class="nw">You can</span> also complain <span class="nw">to the</span> data protection authority <span class="nw">in your country.</span></p>
+    </section>
+
+    <section>
+      <h2>Changes</h2>
+      <p><span class="nw">If Postbell</span> ever uses the network, for example <span class="nw">to check</span> for updates, this page changes <span class="nw">in the</span> same release, before that version comes out. <span class="nw">The date</span> <span class="nw">at the</span> top shows the <span class="nw">last change.</span></p>
+    </section>
+  </main>
+
+  <footer>
+    <p><span class="nw">The code</span> <span class="nw">is open</span> under the <a class="nw" href="/license">MIT License</a>. <span class="nw">The Postbell</span> name and logo are not covered <span class="nw">by it, see</span> the <a class="nw" href="/trademarks">trademark terms</a>.</p>
+    <p><a href="/privacy">Privacy</a></p>
+  </footer>
+</body>
+</html>

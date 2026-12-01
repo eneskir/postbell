@@ -12,4 +12,16 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://postbell.app/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://postbell.app/"/>
   </url>
+  <url>
+    <loc>https://postbell.app/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://postbell.app/tr/gizlilik"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://postbell.app/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://postbell.app/privacy"/>
+  </url>
+  <url>
+    <loc>https://postbell.app/tr/gizlilik</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://postbell.app/tr/gizlilik"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://postbell.app/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://postbell.app/privacy"/>
+  </url>
 </urlset>

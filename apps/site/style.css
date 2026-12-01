@@ -97,7 +97,8 @@ h1 {
   letter-spacing: -0.02em;
 }
 
-.status {
+.status,
+.updated {
   margin: 16px 0 0;
   color: var(--color-text-muted);
 }
@@ -114,9 +115,14 @@ h2 {
 }
 
 p,
-ol {
+ol,
+ul {
   max-width: 38em;
   margin: 12px 0 0;
+}
+
+strong {
+  font-weight: 600;
 }
 
 h1,
@@ -141,7 +147,8 @@ li {
   }
 }
 
-ol {
+ol,
+ul {
   padding-left: 1.4em;
 }
 
