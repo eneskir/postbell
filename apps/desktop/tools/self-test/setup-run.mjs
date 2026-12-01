@@ -125,7 +125,7 @@ async function launch(exe, extra, port, report) {
     return ev(`(() => { const q = (s) => document.querySelector(s)?.innerText.trim() ?? ""; return [q(".setup .tag"), q(".setup-title"), q(".setup-line"), [...document.querySelectorAll(".setup-actions .button")].map((b) => b.innerText.trim() + (b.disabled ? " (disabled)" : "")).join(" + ")].filter(Boolean).join(" | "); })()`);
   };
   const press = (label) => ev(`[...document.querySelectorAll(".setup-actions .button")].find((b) => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled).click()`);
-  const tick = () => ev(`document.querySelector(".setup-check input").click()`);
+  const tick = () => ev(`document.querySelector(".setup .check input").click()`);
   return { pid: p.pid, exited, closed, ev, waitFor, screen, press, tick };
 }
 
