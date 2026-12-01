@@ -1,3 +1,4 @@
+// Loaded in <head> without defer, so a visitor sent to /tr/ never sees the English page paint first.
 const KEY = "lang";
 
 function savedLang() {

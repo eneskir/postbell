@@ -129,7 +129,7 @@ li {
   text-wrap: pretty;
 }
 
-/* Line-break bonds (TIP-19): a name, a sentence's first word, a 1-2 letter word and a block's last two words stay
+/* Line-break bonds, checked by tools/site/line-breaks.mjs: a name, a sentence's first word, a 1-2 letter word and a block's last two words stay
    on one line. The one bond longer than a 320-400 px phone's line holds only on wider screens. */
 .nw {
   white-space: nowrap;
