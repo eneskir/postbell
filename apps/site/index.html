@@ -4,26 +4,57 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Postbell</title>
-  <meta name="description" content="Postbell. Soon.">
+  <meta name="description" content="A Windows desktop app for posting the same content to several social accounts by hand.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#2b2b2b">
+  <link rel="canonical" href="https://postbell.app/">
+  <link rel="alternate" hreflang="tr" href="https://postbell.app/tr/">
+  <link rel="alternate" hreflang="en" href="https://postbell.app/">
+  <link rel="alternate" hreflang="x-default" href="https://postbell.app/">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/logo.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <script src="/flip.js" defer></script>
+  <script src="/lang.js"></script>
 </head>
 <body>
-  <main class="page">
-    <img class="logo" src="/logo.svg" width="96" height="96" alt="">
-    <h1 class="wordmark">Postbell</h1>
-    <button class="soon" type="button">
-      <span class="soon-card">
-        <span class="soon-face" lang="en">soon</span>
-        <span class="soon-face soon-back" lang="tr" aria-hidden="true">yakında</span>
-      </span>
-    </button>
+  <header class="top">
+    <a class="brand" href="/">
+      <img src="/logo.svg" width="40" height="40" alt="">
+      <span>Postbell</span>
+    </a>
+    <a class="lang" href="/tr/" hreflang="tr" lang="tr">Türkçe</a>
+  </header>
+
+  <main>
+    <h1>A Windows desktop app for posting the same content to several social accounts by hand.</h1>
+    <p class="status">In development, no public release yet.</p>
+
+    <section>
+      <h2>How it works</h2>
+      <ol>
+        <li>You add a folder for each of your brands. Postbell reads the content packages in it.</li>
+        <li>It lists what each account should post today, with the file, the caption and the time. When it is time to post, a Windows notification reminds you.</li>
+        <li>A button opens the platform's share page. You make the post yourself and mark it as shared.</li>
+      </ol>
+      <p>It supports X, Instagram, TikTok, YouTube Shorts and Pinterest. Postbell is not affiliated with any of them.</p>
+    </section>
+
+    <section>
+      <h2>Where your data stays</h2>
+      <p>Everything stays on your computer. Postbell has no server and no sign-up. Share pages open in your own browser, and passwords are kept in Windows Credential Manager.</p>
+    </section>
+
+    <section>
+      <h2>Status</h2>
+      <p>For Windows 10 and 11. The interface is in Turkish. When the first release is out, you can download it here.</p>
+      <p><a href="/source">Source code on GitHub</a></p>
+    </section>
   </main>
+
+  <footer>
+    <p>The code is open under the <a href="/license">MIT License</a>. The Postbell name and logo are not covered by it, see the <a href="/trademarks">trademark terms</a>.</p>
+  </footer>
 </body>
 </html>
