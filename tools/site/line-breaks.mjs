@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { connect, findPage } from "../../apps/desktop/tools/cdp.mjs";
 
 const SITE = fileURLToPath(new URL("../../apps/site/", import.meta.url));
-const PAGES = { en: "/", tr: "/tr/" };
+const PAGES = [["en", "/"], ["tr", "/tr/"], ["en", "/404.html"], ["tr", "/tr/404.html"]];
 const NAMES = {
   en: ["YouTube Shorts", "Windows Credential Manager", "MIT License", "Windows 10"],
   tr: ["YouTube Shorts", "Windows Kimlik Bilgisi Yöneticisi'nde", "MIT Lisansı", "Windows 10"],
@@ -102,7 +102,7 @@ try {
   await send("Page.enable");
   await send("Network.enable");
   await send("Network.setCacheDisabled", { cacheDisabled: true });
-  for (const [lang, path] of Object.entries(PAGES)) {
+  for (const [lang, path] of PAGES) {
     for (const mode of ["text-wrap", "no pretty"]) {
       await send("Emulation.setDeviceMetricsOverride", { width: 800, height: 800, deviceScaleFactor: 1, mobile: false });
       await send("Page.navigate", { url: base + path });
@@ -117,7 +117,7 @@ try {
         }
       }
       failures += byFinding.size;
-      console.log(`${lang} · ${mode}: ${byFinding.size} findings`);
+      console.log(`${path} · ${mode}: ${byFinding.size} findings`);
       for (const [f, widths] of byFinding) console.log(`  ${f} @ ${spans(widths)} px`);
     }
   }
