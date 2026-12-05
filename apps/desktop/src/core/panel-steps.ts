@@ -29,6 +29,18 @@ export function panelSteps(s: Share): PanelSteps {
   };
 }
 
+// Opening the share page and coming back to the window asks whether the share went out.
+export type ReturnStep = "idle" | "opened" | "asking";
+export type ReturnEvent = "opened" | "focused" | "answered";
+
+const RETURN_STEPS = {
+  idle: { opened: "opened", focused: "idle", answered: "idle" },
+  opened: { opened: "opened", focused: "asking", answered: "opened" },
+  asking: { opened: "opened", focused: "asking", answered: "idle" },
+} as const satisfies Record<ReturnStep, Record<ReturnEvent, ReturnStep>>;
+
+export const nextReturnStep = (step: ReturnStep, event: ReturnEvent): ReturnStep => RETURN_STEPS[step][event];
+
 export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: ShareBlocker | "finished" };
 
 export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs): MarkResult {

@@ -108,6 +108,15 @@ const FORMATS = {
   "youtube-shorts": "YouTube Shorts",
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
+// Where room is short (the calendar's compact card, the panel bar); each name still tells the platform.
+const SHORT_FORMATS = {
+  x: "X",
+  "instagram-reels": "Reels",
+  "instagram-post": "Instagram",
+  tiktok: "TikTok",
+  "youtube-shorts": "Shorts",
+  pinterest: "Pinterest",
+} satisfies Record<Platform, string>;
 
 // Network name with its locative suffix, by pronunciation: X is read «eks», Threads «treds», YouTube «yutub».
 const NETWORK_NAMES = {
@@ -518,14 +527,6 @@ export const text = {
     emptyBody: "Başka haftaya oklarla geç.",
     noTime: "Saat yok",
     status: { late: "gecikti", due: "saati geldi", done: "paylaşıldı", skipped: "atlandı" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
-    shortFormats: {
-      x: "X",
-      "instagram-reels": "Reels",
-      "instagram-post": "Gönderi",
-      tiktok: "TikTok",
-      "youtube-shorts": "Shorts",
-      pinterest: "Pinterest",
-    } satisfies Record<Platform, string>,
   },
   history: {
     summary: (total: number, skipped: number) => {
@@ -583,7 +584,7 @@ export const text = {
   share: {
     eyebrow: (s: Share) =>
       [
-        ...(s.account ? [s.account.handle, FORMATS[s.platform]] : [FORMATS[s.platform], "hesap eklenmedi"]),
+        ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "hesap eklenmedi"]),
         s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : "saat yok",
       ].join(" · "),
     late: (minutes: number) => `${delay(minutes)} gecikti`,
@@ -614,6 +615,10 @@ export const text = {
     missingNotice: "Dosya taşınmış ya da silinmiş.",
     restore: "Dosyayı seç",
     mark: "Paylaşıldı olarak işaretle",
+    // The ablative is the locative plus «n»: «X'ten», «Instagram'dan».
+    returned: (platform: Platform) => `${networkAtOf(networkOf(platform))}n döndün. Paylaştın mı?`,
+    shared: "Paylaşıldı",
+    notYet: "Henüz değil",
     undo: "Geri al",
     skip: "Bu paylaşımı atla",
     skipNote: "Geçmiş'ten geri alınır.",
@@ -635,6 +640,7 @@ export const text = {
     undo: "Geri al",
   },
   formats: FORMATS,
+  shortFormats: SHORT_FORMATS,
   // Sticker names: not shown; used by screen readers and the picker tooltip.
   stickerNames: {
     camera: "Kamera",
