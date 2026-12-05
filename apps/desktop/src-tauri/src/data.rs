@@ -82,4 +82,14 @@ mod tests {
         keep(&d, 8).unwrap();
         assert_eq!(fs::read_to_string(d.join("store.before-import-8.json")).unwrap(), "{\"version\":4}");
     }
+
+    #[test]
+    fn an_unreadable_store_is_kept_before_an_import_replaces_it() {
+        let d = temp_dir("keep-unreadable");
+        fs::write(store::path(&d), "{corrupt").unwrap();
+        keep(&d, 9).unwrap();
+        assert_eq!(fs::read_to_string(d.join("store.before-import-9.json")).unwrap(), "{corrupt");
+        store::save(&d, "{\"version\":4}").unwrap();
+        assert_eq!(store::load(&d).unwrap().as_deref(), Some("{\"version\":4}"));
+    }
 }

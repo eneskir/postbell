@@ -299,11 +299,11 @@ export function serializeStore(s: StoreFile): string {
 export const dataFileName = (day: LocalDate): string => `postbell-veriler-${day}.json`;
 
 // An import replaces everything except this computer's own state: the vault backup record and the Run value.
-export const importedStore = (current: StoreFile, file: StoreFile): StoreFile => ({
-  ...file,
-  backup: current.backup,
-  settings: { ...file.settings, launchAtLogin: current.settings.launchAtLogin },
-});
+// With no readable store that state is unknown, so it starts as on a first launch.
+export const importedStore = (current: StoreFile | null, file: StoreFile): StoreFile => {
+  const here = current ?? emptyStore();
+  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin } };
+};
 
 export const withRecord = (s: StoreFile, r: ShareRecord): StoreFile => ({
   ...s,

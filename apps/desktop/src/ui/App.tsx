@@ -152,21 +152,29 @@ export function App({ port }: { port: Port }) {
     };
   }, [reloadPackages]);
 
-  const update = useCallback(
-    (change: (s: StoreFile) => StoreFile) => {
-      const prev = storeRef.current;
-      if (!prev) return;
-      const next = change(prev);
-      if (next === prev) return;
+  // `prev` is null only for an import over an unreadable store.
+  const write = useCallback(
+    (next: StoreFile, prev: StoreFile | null) => {
       storeRef.current = next;
       setStore(next);
       setScreen(storeScreenOf(next));
       void port.store.save(next).then((r) => {
         setSaveError(r.ok ? null : r.error.code);
-        if (r.ok && foldersOf(next) !== foldersOf(prev)) void reloadPackages();
+        if (r.ok && (!prev || foldersOf(next) !== foldersOf(prev))) void reloadPackages();
       });
     },
     [port, reloadPackages],
+  );
+
+  // With no readable store nothing is written, so an unreadable file stays as it was.
+  const update = useCallback(
+    (change: (s: StoreFile) => StoreFile) => {
+      const prev = storeRef.current;
+      if (!prev) return;
+      const next = change(prev);
+      if (next !== prev) write(next, prev);
+    },
+    [write],
   );
 
   const go = useCallback(
@@ -295,7 +303,7 @@ export function App({ port }: { port: Port }) {
     if (!file) return;
     const kept = await port.data.keep();
     if (!kept.ok) return say(text.settings.importFailed(kept.error.code));
-    update((s) => importedStore(s, file));
+    write(importedStore(storeRef.current, file), storeRef.current);
     say(text.settings.imported);
   };
   const cancelImport = () => {
