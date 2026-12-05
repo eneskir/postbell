@@ -57,7 +57,7 @@ export function RestoreDialog({ path, pick, restore, onClose }: { path: string; 
 
   return (
     <FormDialog title={text.backup.restoreTitle} body={text.backup.restoreBody} onClose={onClose} onSubmit={submit} formError={error?.field === "form" ? error.message : null}
-      actions={<Button variant="secondary" submit disabled={busy || passphrase === ""}>{text.backup.restoreButton}</Button>}>
+      actions={<Button variant="danger" submit disabled={busy || passphrase === ""}>{text.backup.restoreButton}</Button>}>
       <div className="form-field">
         <label className="form-field-label" htmlFor={id.file}>
           {text.backup.file}

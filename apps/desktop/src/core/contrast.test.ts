@@ -14,6 +14,12 @@ test("status pairs: success 9.21, warning 9.01, danger 8.14", () => {
   assert.equal(contrastRatio("#ffa59c", "#3b1c19").toFixed(2), "8.14");
 });
 
+test("danger button text and border on the page, surface and dialog: 9.30, 8.62, 7.39", () => {
+  assert.equal(contrastRatio("#ffa59c", "#191919").toFixed(2), "9.30");
+  assert.equal(contrastRatio("#ffa59c", "#202020").toFixed(2), "8.62");
+  assert.equal(contrastRatio("#ffa59c", "#2c2c2c").toFixed(2), "7.39");
+});
+
 test("an invalid color throws", () => {
   assert.throws(() => contrastRatio("#fff", "#000000"), /CONTRAST_HEX_INVALID/);
 });

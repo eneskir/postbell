@@ -7,7 +7,7 @@ import { text } from "./text.ts";
 
 const t = text.setup;
 
-type ViewButton = { readonly label: string; readonly variant: ButtonVariant; readonly danger?: boolean; readonly act: (() => void) | null };
+type ViewButton = { readonly label: string; readonly variant: ButtonVariant; readonly act: (() => void) | null };
 type View = {
   readonly name: string;
   readonly tag?: string;
@@ -99,7 +99,7 @@ export function SetupApp({ port }: { port: SetupPort }) {
             </div>
           )}
           {view.buttons.map((b) => (
-            <Button key={b.label} variant={b.variant} danger={b.danger} disabled={!b.act} onClick={() => b.act?.()}>
+            <Button key={b.label} variant={b.variant} disabled={!b.act} onClick={() => b.act?.()}>
               {b.label}
             </Button>
           ))}
@@ -136,7 +136,7 @@ function viewOf(info: SetupInfo | null, phase: Phase, h: Handlers): View {
   const ask = askView(info, h, install, openApp);
   if (phase.kind === "ask") return ask;
   const label = uninstall ? t.removing : update ? t.updating : t.installing;
-  return { ...ask, name: "busy", busy: true, buttons: [{ label, variant: uninstall ? "secondary" : "primary", danger: uninstall, act: null }] };
+  return { ...ask, name: "busy", busy: true, buttons: [{ label, variant: uninstall ? "danger" : "primary", act: null }] };
 }
 
 function askView(info: SetupInfo, h: Handlers, install: () => void, openApp: () => void): View {
@@ -167,7 +167,7 @@ function askView(info: SetupInfo, h: Handlers, install: () => void, openApp: () 
         check: { label: t.removeData, checked: h.removeData, set: h.setRemoveData },
         busy: false,
         buttons: [
-          { label: t.remove, variant: "secondary", danger: true, act: () => void h.run("uninstall", false) },
+          { label: t.remove, variant: "danger", act: () => void h.run("uninstall", false) },
           { label: t.cancel, variant: "ghost", act: h.close },
         ],
       };

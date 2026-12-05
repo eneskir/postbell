@@ -361,7 +361,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
         </Button>
         {onRemove && (
           <span className="account-form-end">
-            <Button variant="ghost" danger onClick={onRemove}>
+            <Button variant="danger" onClick={onRemove}>
               {text.accounts.removeOpen}
             </Button>
           </span>
