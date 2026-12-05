@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { emptyDrawings, navIcons, type EmptyDrawingName, type IconName } from "./assets.gen.ts";
 import { text, type Message } from "./text.ts";
 
@@ -27,14 +27,24 @@ export function Icon({ name }: { name: IconName }) {
 export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost" | "danger";
 
 // `label`: the accessible name when the visible content is only a sign («‹»).
-type ButtonProps = { variant: ButtonVariant; disabled?: boolean; label?: string; ref?: Ref<HTMLButtonElement>; children: ReactNode } & (
+// `controls`: the id of the region this button shows and hides; `expanded` says whether it is shown.
+type ButtonProps = { variant: ButtonVariant; disabled?: boolean; label?: string; ref?: Ref<HTMLButtonElement>; expanded?: boolean; controls?: string; children: ReactNode } & (
   | { submit: true; onClick?: never }
   | { submit?: false; onClick: () => void }
 );
 
-export function Button({ variant, onClick, submit = false, disabled = false, label, ref, children }: ButtonProps) {
+export function Button({ variant, onClick, submit = false, disabled = false, label, ref, expanded, controls, children }: ButtonProps) {
   return (
-    <button ref={ref} type={submit ? "submit" : "button"} aria-label={label} className={`button button-${variant}`} onClick={onClick} disabled={disabled}>
+    <button
+      ref={ref}
+      type={submit ? "submit" : "button"}
+      aria-label={label}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      className={`button button-${variant}`}
+      onClick={onClick}
+      disabled={disabled}
+    >
       {children}
     </button>
   );
@@ -143,21 +153,38 @@ export function ErrorState({ tag, title, body, action, link }: { tag: string; ti
   );
 }
 
-export function Notice({ tone, children, action, later, detail }: { tone: "neutral" | "danger"; children: ReactNode; action?: Action; later?: Action; detail?: string }) {
+// `details`: lines «Ayrıntı» shows inside the notice; no button when there are none.
+export function Notice({ tone, children, action, later, details = [] }: { tone: "neutral" | "danger"; children: ReactNode; action?: Action; later?: Action; details?: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
     <div className={`notice${tone === "danger" ? " notice-danger" : ""}`} role={tone === "danger" ? "alert" : "status"}>
-      <p className="notice-text" title={detail}>
-        {children}
-      </p>
-      {action && (
-        <Button variant="tertiary" onClick={action.onClick}>
-          {action.label}
-        </Button>
-      )}
-      {later && (
-        <Button variant="ghost" onClick={later.onClick}>
-          {later.label}
-        </Button>
+      <div className="notice-row">
+        <p className="notice-text">{children}</p>
+        {details.length > 0 && (
+          <span className="notice-toggle">
+            <Button variant="ghost" expanded={open} controls={id} onClick={() => setOpen(!open)}>
+              {open ? text.notice.hideDetails : text.notice.details}
+            </Button>
+          </span>
+        )}
+        {action && (
+          <Button variant="tertiary" onClick={action.onClick}>
+            {action.label}
+          </Button>
+        )}
+        {later && (
+          <Button variant="ghost" onClick={later.onClick}>
+            {later.label}
+          </Button>
+        )}
+      </div>
+      {details.length > 0 && (
+        <ul id={id} className="notice-details" hidden={!open}>
+          {details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { parseManifestText, type Content, type ManifestError } from "./manifest.ts";
+import { parseManifestText, SUPPORTED_VERSION, type Content, type ManifestError } from "./manifest.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -9,8 +9,11 @@ export type PackageDir = { readonly dir: string; readonly manifest: string | nul
 export type PackageRejection =
   | { readonly code: "manifest-unreadable" }
   | { readonly code: "manifest"; readonly error: ManifestError }
+  | { readonly code: "newer-version"; readonly version: number }
   | { readonly code: "brand-mismatch"; readonly brand: string }
   | { readonly code: "duplicate-id"; readonly id: string };
+
+export type RejectedPackage = { readonly brand: BrandId; readonly dir: string; readonly why: PackageRejection };
 
 export type LoadedPackages = {
   readonly contents: readonly Content[];
@@ -19,7 +22,7 @@ export type LoadedPackages = {
   readonly sizes: ReadonlyMap<FileKey, number>;
   // The package folder relative to the brand folder.
   readonly dirs: ReadonlyMap<ContentKey, string>;
-  readonly rejected: readonly { readonly brand: BrandId; readonly dir: string; readonly why: PackageRejection }[];
+  readonly rejected: readonly RejectedPackage[];
 };
 
 export type FolderState =
@@ -38,7 +41,7 @@ export function loadPackages(scans: readonly { readonly brand: BrandId; readonly
   const missingFiles = new Set<FileKey>();
   const sizes = new Map<FileKey, number>();
   const dirs = new Map<ContentKey, string>();
-  const rejected: LoadedPackages["rejected"][number][] = [];
+  const rejected: RejectedPackage[] = [];
   for (const { brand, packages } of scans) {
     const seen = new Set<string>();
     for (const p of [...packages].sort((a, b) => a.dir.localeCompare(b.dir))) {
@@ -48,8 +51,11 @@ export function loadPackages(scans: readonly { readonly brand: BrandId; readonly
         continue;
       }
       const r = parseManifestText(p.manifest);
+      // A package waiting for approval is no error; it shows once approved.
+      if (!r.ok && r.error.code === "not-approved") continue;
       if (!r.ok) {
-        reject({ code: "manifest", error: r.error });
+        const v = r.error.code === "unknown-version" ? r.error.version : null;
+        reject(typeof v === "number" && Number.isInteger(v) && v > SUPPORTED_VERSION ? { code: "newer-version", version: v } : { code: "manifest", error: r.error });
         continue;
       }
       if (r.content.brand !== brand) {

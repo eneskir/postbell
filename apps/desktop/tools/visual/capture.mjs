@@ -362,6 +362,18 @@ const scenes = [
   ["today_v2--error", "?store=corrupt", async () => { await away(); }],
   ["today_v2--file-missing", "?packages=no-files", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
   ["today_v2--account-missing", "", async () => { await ungroup(); await open("Globex"); await row("X"); await away(); }],
+  ["today_v2--packages-error", "", async () => { await open(); await ungroup(); await row("09:00"); await tap(".notice button", "Ayrıntı"); await away(); }],
+  ["app--packages-error-closed", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
+  ["app--packages-error-focus", "", async () => {
+    await open();
+    await ungroup();
+    await row("09:00");
+    await keyboard();
+    await ev(`[...document.querySelectorAll(".notice button")].find((b) => b.innerText.trim() === "Ayrıntı").focus()`);
+    await key(" ", "Space", 32);
+    say("  check:", await ev(`(() => { const b = document.activeElement; const l = document.getElementById(b.getAttribute("aria-controls")); return b.innerText.trim() + ", aria-expanded " + b.getAttribute("aria-expanded") + ", list hidden " + l.hidden + ", outline " + getComputedStyle(b).outlineWidth; })()`));
+    await away();
+  }],
   ["today_v2--hover-focus", "", async () => {
     await open();
     await ungroup();
@@ -374,6 +386,8 @@ const scenes = [
   ["today_v2--unscheduled-selected", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("TikTok"); await away(); }],
   ["today_v2--toast", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", "Metni kopyala"); await sleep(200); await away(); }],
   ["today-all_v1--default", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
+  ["today-all_v1--problems", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
+  ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await tap(".notice button", "Ayrıntı"); await away(); }],
   ["today-all_v1--empty", "?packages=future", async () => { await ungroup(); await expand(); await noDump(); await away(); }],
   ["today-all_v1--loading", "?packages=wait", async () => { await ungroup(); await expand(); await away(); }],
   ["today-all_v1--first-run", "?store=missing", async () => { await noDump(); await away(); }],

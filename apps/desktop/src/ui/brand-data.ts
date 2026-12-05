@@ -1,4 +1,4 @@
-import { folderStateOf, loadPackages, type FolderState, type LoadedPackages, type PackageDir } from "../core/packages.ts";
+import { folderStateOf, loadPackages, type FolderState, type LoadedPackages, type PackageDir, type RejectedPackage } from "../core/packages.ts";
 import type { Port } from "../core/port.ts";
 import { deriveShares, type BrandId, type Share } from "../core/shares.ts";
 import { sidebarOrder } from "../core/sidebar.ts";
@@ -19,21 +19,20 @@ export async function loadBrandPackages(port: Port, store: StoreFile): Promise<B
   return { packages: loadPackages(scans), folders };
 }
 
-export type BrandReading = { readonly folder: FolderState; readonly rejected: LoadedPackages["rejected"] };
+export type BrandReading = { readonly folder: FolderState; readonly rejected: readonly RejectedPackage[] };
+
+const rejectedOf = (p: BrandPackages, brand: BrandId) => p.packages.rejected.filter((r) => r.brand === brand);
 
 export function readingOf(p: BrandPackages, brand: BrandId): BrandReading | null {
   const folder = p.folders.get(brand);
   if (!folder) return null;
-  return {
-    folder,
-    rejected: p.packages.rejected.filter((r) => r.brand === brand),
-  };
+  return { folder, rejected: rejectedOf(p, brand) };
 }
 
 export const brandStatesOf = (store: StoreFile, p: BrandPackages): BrandState[] =>
   sidebarOrder(store).flatMap((b) => {
     const folder = p.folders.get(b.id);
-    return folder ? [{ brand: b.id, folder, rejected: p.packages.rejected.filter((r) => r.brand === b.id).length }] : [];
+    return folder ? [{ brand: b.id, folder, rejected: rejectedOf(p, b.id) }] : [];
   });
 
 export const sharesOf = (store: StoreFile, p: LoadedPackages, now: LocalMs): Share[] =>
