@@ -268,3 +268,10 @@ test("Veriler: the file is named by the day, and an import keeps this computer's
   assert.deepEqual(importedStore(here, file), { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: true } });
   assert.deepEqual(parseStoreText(serializeStore(full)), { kind: "ready", store: full }, "an exported file reads back as the same store");
 });
+
+test("Veriler: with no readable store, an import gives the file's data with a first launch's backup state and Run value", () => {
+  const file: StoreFile = { ...full, settings: { ...DEFAULT_SETTINGS, launchAtLogin: true }, backup: { pending: "new-account" } };
+  const imported = importedStore(null, file);
+  assert.deepEqual(imported, { ...file, backup: {}, settings: { ...file.settings, launchAtLogin: false } });
+  assert.deepEqual(parseStoreText(serializeStore(imported)), { kind: "ready", store: imported }, "the result is a store that can be written and read back");
+});
