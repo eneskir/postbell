@@ -1,4 +1,4 @@
-import type { FolderState } from "./packages.ts";
+import type { FolderState, RejectedPackage } from "./packages.ts";
 import { plannedDate, todayGroups, type BrandId, type Share, type TodayGroups } from "./shares.ts";
 import { timeOf, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
@@ -43,18 +43,18 @@ function laterDay(shares: readonly Share[], today: LocalDate): TodayView["later"
 export type BrandProblem =
   | { readonly brand: BrandId; readonly kind: "missing" }
   | { readonly brand: BrandId; readonly kind: "unreadable" }
-  | { readonly brand: BrandId; readonly kind: "rejected"; readonly count: number };
+  | { readonly brand: BrandId; readonly kind: "rejected"; readonly packages: readonly RejectedPackage[] };
 
 export type HomeView = DayList & { readonly problems: readonly BrandProblem[] };
 
-export type BrandState = { readonly brand: BrandId; readonly folder: FolderState; readonly rejected: number };
+export type BrandState = { readonly brand: BrandId; readonly folder: FolderState; readonly rejected: readonly RejectedPackage[] };
 
 export function homeView(shares: readonly Share[], brands: readonly BrandState[], today: LocalDate): HomeView {
   const known = new Set(brands.map((b) => b.brand));
   const problems: BrandProblem[] = [];
   for (const b of brands) {
     if (b.folder.kind === "missing" || b.folder.kind === "unreadable") problems.push({ brand: b.brand, kind: b.folder.kind });
-    else if (b.rejected > 0) problems.push({ brand: b.brand, kind: "rejected", count: b.rejected });
+    else if (b.rejected.length > 0) problems.push({ brand: b.brand, kind: "rejected", packages: b.rejected });
   }
   return { ...dayList(shares.filter((s) => known.has(s.brand)), today), problems };
 }

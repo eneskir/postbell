@@ -24,10 +24,10 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, rerea
       </div>
     );
   const view = homeView(shares, brands, dateOf(now));
-  const problems = view.problems.map((p) => [brandOf(p.brand).name, text.home.problem(p)] as const);
+  const problems = view.problems.map((p) => [brandOf(p.brand).name, p] as const);
   const notice =
     problems.length > 0 ? (
-      <Notice tone="danger" action={{ label: text.folder.retry, onClick: reread }} detail={text.home.problemsDetail(problems)}>
+      <Notice tone="danger" action={{ label: text.folder.retry, onClick: reread }} details={text.home.problemsDetail(problems)}>
         {text.home.problems(problems)}
       </Notice>
     ) : null;

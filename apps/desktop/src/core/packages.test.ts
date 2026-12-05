@@ -58,6 +58,31 @@ test("unreadable, invalid, other-brand and duplicate-id packages are rejected wi
   );
 });
 
+test("a package waiting for approval is skipped, not rejected; a newer version is rejected as newer, a malformed version as broken", () => {
+  const raw = (patch: object) => JSON.stringify({ ...JSON.parse(manifest("x")), ...patch });
+  const r = loadPackages([
+    {
+      brand: B,
+      packages: [
+        pkg("1/pending", raw({ approval: "pending" })),
+        pkg("2/revision", raw({ approval: "revision" })),
+        pkg("3/v2", raw({ schemaVersion: 2 })),
+        pkg("4/v-text", raw({ schemaVersion: "2" })),
+        pkg("5/v-half", raw({ schemaVersion: 1.5 })),
+      ],
+    },
+  ]);
+  assert.deepEqual(r.contents, []);
+  assert.deepEqual(
+    r.rejected.map((x) => [x.dir, x.why]),
+    [
+      ["3/v2", { code: "newer-version", version: 2 }],
+      ["4/v-text", { code: "manifest", error: { code: "unknown-version", version: "2" } }],
+      ["5/v-half", { code: "manifest", error: { code: "unknown-version", version: 1.5 } }],
+    ],
+  );
+});
+
 test("the same id in two brands is not rejected", () => {
   const r = loadPackages([
     { brand: B, packages: [pkg("x", manifest("same"))] },

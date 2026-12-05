@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Content } from "./manifest.ts";
+import type { RejectedPackage } from "./packages.ts";
 import { deriveShares, fileKeyOf, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type FileKey, type ShareRecord } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
@@ -20,7 +21,7 @@ const accounts = (brand: BrandId): Account[] => [
   { id: `${brand}-pinterest` as AccountId, brand, network: "pinterest", handle: "@a", language: "en", times: {} },
 ];
 
-const read = (brand: BrandId): BrandState => ({ brand, folder: { kind: "read" }, rejected: 0 });
+const read = (brand: BrandId): BrandState => ({ brand, folder: { kind: "read" }, rejected: [] });
 
 const shares = (contents: readonly Content[], now: LocalMs, records: readonly ShareRecord[] = [], missingFiles: ReadonlySet<FileKey> = new Set()) =>
   deriveShares({ contents, accounts: [...accounts(P), ...accounts(O)], records, missingFiles, now });
@@ -129,19 +130,23 @@ test("Home: brands with a missing or unreadable folder or rejected packages are 
   const G = "locked" as BrandId;
   const E = "empty" as BrandId;
   const all = shares([content(P, "a", "2026-11-11", ["x"])], NOW("2026-11-11", "08:00"));
+  const rejected: RejectedPackage[] = [
+    { brand: P, dir: "2026-11-15/missing-title", why: { code: "manifest", error: { code: "invalid-shape", path: "title", rule: "required" } } },
+    { brand: P, dir: "2026-11-16/invalid-json", why: { code: "manifest-unreadable" } },
+  ];
   const v = homeView(
     all,
     [
-      { brand: O, folder: { kind: "missing" }, rejected: 0 },
-      { brand: P, folder: { kind: "read" }, rejected: 2 },
-      { brand: G, folder: { kind: "unreadable", code: "folder-read" }, rejected: 0 },
-      { brand: E, folder: { kind: "empty" }, rejected: 0 },
+      { brand: O, folder: { kind: "missing" }, rejected: [] },
+      { brand: P, folder: { kind: "read" }, rejected },
+      { brand: G, folder: { kind: "unreadable", code: "folder-read" }, rejected: [] },
+      { brand: E, folder: { kind: "empty" }, rejected: [] },
     ],
     D("2026-11-11"),
   );
   assert.deepEqual(v.problems, [
     { brand: O, kind: "missing" },
-    { brand: P, kind: "rejected", count: 2 },
+    { brand: P, kind: "rejected", packages: rejected },
     { brand: G, kind: "unreadable" },
   ]);
   assert.deepEqual(v.groups.upcoming.map((s) => s.id), ["initech/a/x"]);

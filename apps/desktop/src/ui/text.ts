@@ -461,6 +461,7 @@ export const text = {
       kind === "new-account" ? "Yeni hesabın şifresi yedekte yok. Bilgisayar değişirse kaybolur." : "Değişen şifre yedekte yok. Bilgisayar değişirse kaybolur.",
     later: "Sonra",
   },
+  notice: { details: "Ayrıntı", hideDetails: "Ayrıntıyı gizle" },
   folder: {
     tag: "Yüklenemedi",
     missingTitle: "İçerik klasörüne ulaşılamıyor",
@@ -471,7 +472,7 @@ export const text = {
     settings: "Marka ayarlarını aç",
     emptyTitle: "İçerik bekleniyor",
     emptyBody: "Onayladığın içerikler buraya düşer.",
-    rejected: (count: number) => (count === 1 ? "Bir paket okunamadı." : `${count} paket okunamadı.`),
+    rejected: (count: number) => (count === 1 ? "Bir paket alınmadı." : `${count} paket alınmadı.`),
     rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
   },
   today: {
@@ -566,12 +567,15 @@ export const text = {
   home: {
     emptyTitle: "Bugün paylaşım yok",
     emptyBody: "Haftaya bakmak için markanın takvimini aç.",
-    problem: (p: BrandProblem) => (p.kind === "missing" ? "klasör bulunamadı" : p.kind === "unreadable" ? "klasör okunamadı" : `${p.count} paket okunamadı`),
-    problems: (items: readonly (readonly [name: string, reason: string])[]) => {
+    problems: (items: readonly NamedProblem[]) => {
       const [only] = items;
-      return items.length === 1 && only ? `${only[0]}: ${only[1]}.` : `${items.length} marka gösterilemiyor: ${items.map(([n]) => n).join(", ")}.`;
+      return items.length === 1 && only ? `${only[0]}: ${problemText(only[1])}.` : `${items.length} marka gösterilemiyor: ${items.map(([n]) => n).join(", ")}.`;
     },
-    problemsDetail: (items: readonly (readonly [name: string, reason: string])[]) => items.map(([n, r]) => `${n}: ${r}`).join("\n"),
+    // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
+    problemsDetail: (items: readonly NamedProblem[]): string[] => {
+      const lines = items.flatMap(([n, p]) => (p.kind === "rejected" ? p.packages.map((x) => `${n} · ${x.dir}: ${rejectionText(x.why)}`) : [`${n}: ${problemText(p)}`]));
+      return items.length === 1 && items[0]?.[1].kind !== "rejected" ? [] : lines;
+    },
   },
   // `many`: the shell fills {n}; several alarms can land at once, e.g. after sleep.
   notify: {
@@ -731,12 +735,18 @@ export const text = {
   },
 } as const;
 
+type NamedProblem = readonly [name: string, problem: BrandProblem];
+
+const problemText = (p: BrandProblem) => (p.kind === "missing" ? "klasör bulunamadı" : p.kind === "unreadable" ? "klasör okunamadı" : `${p.packages.length} paket alınmadı`);
+
 function rejectionText(r: PackageRejection): string {
   switch (r.code) {
     case "manifest-unreadable":
-      return "manifest okunamadı";
+      return "paket bilgisi okunamadı";
     case "manifest":
-      return "manifest geçersiz";
+      return "paket bilgisi eksik ya da bozuk";
+    case "newer-version":
+      return "paket yeni bir Postbell sürümü istiyor";
     case "brand-mismatch":
       return `başka markanın paketi: ${r.brand}`;
     case "duplicate-id":

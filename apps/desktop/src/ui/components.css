@@ -154,13 +154,44 @@
 
 .notice {
   display: flex;
-  align-items: center;
-  gap: var(--space-xs);
+  flex-direction: column;
+  gap: var(--space-2xs);
   align-self: stretch;
   padding: var(--space-xs) var(--space-xs) var(--space-xs) var(--space-m);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-m);
   background: var(--color-surface);
+}
+
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* Holds the wider label's width, so «Ayrıntı» and «Ayrıntıyı gizle» sit in the same place. */
+.notice-toggle {
+  display: flex;
+  min-width: 112px; /* off-token: the Figma toggle's width, set by «Ayrıntıyı gizle» */
+}
+
+.notice-toggle > .button {
+  flex: 1;
+}
+
+.notice-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: 0 0 var(--space-xs);
+  list-style: none;
+  font: var(--text-label);
+  color: var(--color-text-muted);
+}
+
+.notice-details[hidden] {
+  display: none;
 }
 
 .notice-danger {
