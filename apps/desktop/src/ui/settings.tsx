@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
-import { text } from "./text.ts";
+import { MessageText } from "./components.tsx";
+import { text, type Message } from "./text.ts";
 
 const MENU_SIDE = 4;
 
@@ -19,7 +20,7 @@ export function SettingsGroup({ label, children }: { label: string; children: Re
 type RowProps = {
   readonly title: string;
   readonly description?: string;
-  readonly error?: string | null;
+  readonly error?: Message | null;
   readonly fieldId?: string;
   readonly muted?: boolean;
   readonly children?: ReactNode;
@@ -39,7 +40,7 @@ export function SettingRow({ title, description, error, fieldId, muted = false, 
         )}
         {note && (
           <span className={error ? "setting-error" : "setting-description"} id={fieldId ? `${fieldId}-note` : undefined} role={error ? "alert" : undefined}>
-            {note}
+            <MessageText m={note} />
           </span>
         )}
       </div>

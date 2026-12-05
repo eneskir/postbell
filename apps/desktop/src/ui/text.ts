@@ -210,11 +210,17 @@ const AI_CONTROLS = {
   toggle: (name: string) => `«${name}» düğmesini aç`,
 } satisfies Record<AiSwitch["control"], (name: string) => string>;
 
+// A message with a support code; the code shows on its own muted line under the text.
+export type Coded = { readonly text: string; readonly code: string };
+export type Message = string | Coded;
+const coded = (text: string, code: string): Coded => ({ text, code });
+
 export const text = {
+  codeLine: (code: string) => `Hata kodu: ${code.toLowerCase().replaceAll("_", "-")}`,
   loading: "Yükleniyor",
   sharesLoading: "Paylaşımlar yükleniyor…",
   version: (v: string) => `Sürüm ${v}`,
-  appInfoError: (code: string) => `Sürüm okunamadı. Uygulamayı kapatıp yeniden açın. (${code})`,
+  appInfoError: (code: string) => coded("Sürüm okunamadı. Uygulamayı kapatıp yeniden açın.", code),
   delay,
   lateBadge: (n: number) => `${n} gecikti`,
   todaySummary: (total: number, late: number, unscheduled = 0) => {
@@ -249,7 +255,7 @@ export const text = {
     moveToGroup: "Gruba taşı",
     ungroup: "Gruptan çıkar",
     removeBrand: "Markayı kaldır…",
-    saveError: (code: string) => `Değişiklik kaydedilemedi; Postbell kapanınca kaybolur. (${code})`,
+    saveError: (code: string) => coded("Değişiklik kaydedilemedi; Postbell kapanınca kaybolur.", code),
   },
   crumbs: "Konum",
   window: { minimize: "Küçült", maximize: "Büyüt", close: "Kapat" },
@@ -261,8 +267,8 @@ export const text = {
   store: {
     errorTag: "Yüklenemedi",
     errorTitle: "Paylaşım kayıtları açılamıyor",
-    errorBody: (code: string) => `Postbell'in kayıt dosyası okunamadı. Yeniden dene; sürerse Postbell'i kapatıp aç. (${code})`,
-    newerBody: "Kayıt dosyasını Postbell'in daha yeni bir sürümü yazmış. Postbell'i güncelleyip yeniden aç. (store-newer-version)",
+    errorBody: (code: string) => coded("Postbell'in kayıt dosyası okunamadı. Yeniden dene; sürerse Postbell'i kapatıp aç.", code),
+    newerBody: coded("Kayıt dosyasını Postbell'in daha yeni bir sürümü yazmış. Postbell'i güncelleyip yeniden aç.", "store-newer-version"),
     retry: "Yeniden dene",
     emptyTitle: "Henüz marka yok",
     emptyBody: "Marka ekle ve içerik klasörünü seç; paylaşımlar burada görünür.",
@@ -285,7 +291,7 @@ export const text = {
     cancel: "Vazgeç",
     nameTaken: "Bu adla bir marka var.",
     folderTaken: (brand: string) => `Bu klasörü ${brand} markası kullanıyor.`,
-    dialogError: (code: string) => `Klasör penceresi açılamadı. Yeniden dene. (${code})`,
+    dialogError: (code: string) => coded("Klasör penceresi açılamadı. Yeniden dene.", code),
     folderHelpSettings: "Hazır içeriklerin durduğu klasör.",
     groupTimes: "Paylaşım saatleri",
     timeRow: (handle: string, format: string) => `${handle} · ${format}`,
@@ -321,7 +327,7 @@ export const text = {
     withInstagram: "Instagram ile",
     unreadable: "Okunamadı",
     codesStored: (n: number) => `${n} kod, kasada`,
-    vaultError: "Şifre kasası açılamıyor. Hesaplar görünür, şifreler okunamıyor.",
+    vaultError: (code: string) => coded("Şifre kasası açılamıyor. Hesaplar görünür, şifreler okunamıyor.", code),
     retry: "Yeniden dene",
     stepPassword: "1 · Şifreyi al",
     stepOpen: "2 · Platformu aç",
@@ -333,9 +339,9 @@ export const text = {
     revealNote: "30 sn sonra gizlenir; kopya da panodan silinir.",
     vaultErrorNote: "Kasa açılınca şifre yeniden kopyalanabilir. Platformu şifresiz açabilirsin.",
     copied: "Şifre kopyalandı; 30 sn sonra panodan silinir.",
-    copyFailed: (code: string) => `Şifre kopyalanamadı. (${code})`,
-    revealFailed: (code: string) => `Şifre okunamadı. (${code})`,
-    openFailed: (code: string) => `Platform açılamadı. (${code})`,
+    copyFailed: (code: string) => coded("Şifre kopyalanamadı.", code),
+    revealFailed: (code: string) => coded("Şifre okunamadı.", code),
+    openFailed: (code: string) => coded("Platform açılamadı.", code),
     add: "Hesap ekle",
     emptyTitle: "İlk hesabını ekle",
     emptyBody: "İlk hesabı ekle; paylaşımlar hesaplarına düşer.",
@@ -357,9 +363,9 @@ export const text = {
     codesKeep: (n: number) => `${n} kod kasada. Değiştirmek için yenilerini yaz.`,
     codesPlaceholder: "Her satıra bir kod",
     vaultNote: "Şifre ve kodlar bu bilgisayarın kasasında durur.",
-    vaultWriteFailed: (code: string) => `Şifre kasaya yazılamadı; hesap kaydedilmedi. (${code})`,
+    vaultWriteFailed: (code: string) => coded("Şifre kasaya yazılamadı; hesap kaydedilmedi.", code),
     vaultTooLarge: "Şifre ve kodlar kasaya sığmıyor; kodları kısalt.",
-    vaultRemoveFailed: (code: string) => `Hesap kaldırıldı ama kasadaki şifresi silinemedi. (${code})`,
+    vaultRemoveFailed: (code: string) => coded("Hesap kaldırıldı ama kasadaki şifresi silinemedi.", code),
     fieldTwoStep: "2 adımlı doğrulama",
     fieldRecoveryEmail: "Kurtarma e-postası",
     fieldNote: "Not",
@@ -395,15 +401,15 @@ export const text = {
     closeToTrayNote: "Bildirimler gelmeye devam eder.",
     launchAtLogin: "Bilgisayar açılınca başlat",
     launchAtLoginNote: "Arka planda açılır.",
-    launchAtLoginFailed: (code: string) => `Açılış kaydı yazılamadı. (${code})`,
+    launchAtLoginFailed: (code: string) => coded("Açılış kaydı yazılamadı.", code),
     dataGroup: "Veriler",
     data: "Markalar, hesaplar, saatler ve Geçmiş",
     dataNote: "Şifreler girmez; dosya şifresiz kaydedilir.",
     export: "Dışa aktar",
     import: "İçe aktar",
     exported: (name: string) => `Veriler kaydedildi: ${name}`,
-    exportFailed: (code: string) => `Dosya kaydedilemedi. (${code})`,
-    importFailed: (code: string) => `Dosya açılamadı. (${code})`,
+    exportFailed: (code: string) => coded("Dosya kaydedilemedi.", code),
+    importFailed: (code: string) => coded("Dosya açılamadı.", code),
     importNotData: "Bu dosya Postbell verisi değil.",
     importNewer: "Bu dosya Postbell'in daha yeni bir sürümünden. Önce Postbell'i güncelle.",
     importTitle: "Veriler içe aktarılsın mı?",
@@ -438,15 +444,15 @@ export const text = {
     empty: "Kasada yedeklenecek şifre yok.",
     saveButton: "Yedeği kaydet…",
     saved: (n: number) => `${n} hesabın şifresi yedeğe alındı.`,
-    saveFailed: (code: string) => `Yedek kaydedilemedi. (${code})`,
+    saveFailed: (code: string) => coded("Yedek kaydedilemedi.", code),
     restoreTitle: "Yedekten yükle",
     restoreBody: "Aynı hesabın buradaki şifresi yedektekiyle değişir.",
     file: "Yedek dosyası",
     restoreButton: "Yükle",
     unreadable: "Yedek açılamadı: parola yanlış ya da dosya bozuk. Kasada hiçbir şey değişmedi.",
     restored: (n: number, skipped: number) => `${n} hesabın şifresi yüklendi${skipped > 0 ? `; ${skipped} hesap bu bilgisayarda yok` : ""}.`,
-    restoreFailed: (code: string) => `Yedek yüklenemedi; kasada hiçbir şey değişmedi. (${code})`,
-    pickFailed: (code: string) => `Yedek dosyası seçilemedi. (${code})`,
+    restoreFailed: (code: string) => coded("Yedek yüklenemedi; kasada hiçbir şey değişmedi.", code),
+    pickFailed: (code: string) => coded("Yedek dosyası seçilemedi.", code),
     cancel: "Vazgeç",
     // `accounts/V1 · backup-reminder`
     reminder: (kind: "new-account" | "changed-password") =>
@@ -458,7 +464,7 @@ export const text = {
     missingTitle: "İçerik klasörüne ulaşılamıyor",
     missingBody: "Klasör taşınmış ya da disk bağlı değil.",
     unreadableTitle: "İçerik klasörü okunamıyor",
-    unreadableBody: (code: string) => `Postbell klasörü açamadı; klasörün Windows izinlerine bak ya da başka klasör seç. (${code})`,
+    unreadableBody: (code: string) => coded("Postbell klasörü açamadı; klasörün Windows izinlerine bak ya da başka klasör seç.", code),
     retry: "Yeniden dene",
     settings: "Marka ayarlarını aç",
     emptyTitle: "İçerik bekleniyor",
@@ -702,9 +708,9 @@ export const text = {
     stateTitle: "Kurulum başlamadı",
     error: (uninstall: boolean, code: string) => {
       const [title, fix] = SETUP_ERRORS[code] ?? (uninstall ? ["Kaldırma tamamlanmadı", "Yeniden dene."] : ["Kurulum tamamlanmadı", "Yeniden dene; sürerse kurulum dosyasını yeniden indir."]);
-      return { title, line: `${fix} (${code})` };
+      return { title, line: coded(fix, code) };
     },
-    stateLine: (code: string) => `Kurulum dosyasını yeniden indir. (${code})`,
+    stateLine: (code: string) => coded("Kurulum dosyasını yeniden indir.", code),
   },
   placeholder: {
     body: "Bu sayfa henüz hazır değil.",

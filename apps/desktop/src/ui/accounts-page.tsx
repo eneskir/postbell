@@ -4,8 +4,8 @@ import { LANGUAGES, type Language } from "../core/manifest.ts";
 import { NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId, type Network, type TwoStep } from "../core/shares.ts";
 import { EMAIL_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
 import { CODES_MAX, EMPTY_VAULT_DRAFT, PASSWORD_MAX, signsInWithInstagram, type VaultDraft, type VaultStatus } from "../core/vault.ts";
-import { Button, EmptyState, Notice } from "./components.tsx";
-import { text } from "./text.ts";
+import { Button, EmptyState, MessageText, Notice } from "./components.tsx";
+import { text, type Message } from "./text.ts";
 
 type MissingRow = Extract<AccountRow, { kind: "missing" }>;
 
@@ -55,8 +55,8 @@ export function AccountsPage({ rows, selected, openAccount, addMissing, addAny, 
         </Notice>
       )}
       {vault.kind === "error" && (
-        <Notice tone="danger" detail={vault.code} action={{ label: text.accounts.retry, onClick: retryVault }}>
-          {text.accounts.vaultError}
+        <Notice tone="danger" action={{ label: text.accounts.retry, onClick: retryVault }}>
+          <MessageText m={text.accounts.vaultError(vault.code)} />
         </Notice>
       )}
       <div className="account-table" role="table" aria-label={text.page.accounts}>
@@ -250,7 +250,7 @@ type FormProps = {
   // What is in the vault now, for the edit placeholders; undefined for a new account.
   readonly stored?: VaultStatus;
   // Resolves to an error text when the account was not saved.
-  readonly onSave: (d: AccountDraft, secrets: VaultDraft) => Promise<string | null>;
+  readonly onSave: (d: AccountDraft, secrets: VaultDraft) => Promise<Message | null>;
   readonly onCancel: () => void;
   readonly onRemove?: () => void;
 };
@@ -261,7 +261,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
   const [secrets, setSecrets] = useState<VaultDraft>(EMPTY_VAULT_DRAFT);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<Message | null>(null);
   const problems = accountProblems(store, brand, draft, self);
   const handle = problems.find((p) => p.field === "handle");
   const language = problems.find((p) => p.field === "language");
@@ -349,7 +349,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
       <p className="share-note">{text.accounts.vaultNote}</p>
       {saveError && (
         <p className="form-field-error" role="alert">
-          {saveError}
+          <MessageText m={saveError} />
         </p>
       )}
       <div className="account-form-actions">

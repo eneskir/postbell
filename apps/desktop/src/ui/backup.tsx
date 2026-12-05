@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { passphraseLongEnough } from "../core/backup.ts";
-import { Button } from "./components.tsx";
-import { text } from "./text.ts";
+import { Button, MessageText } from "./components.tsx";
+import { text, type Message } from "./text.ts";
 
 // What a dialog's action reports back: null when done (the dialog closes), else where to show the error.
-export type DialogResult = null | { readonly field: "passphrase" | "form"; readonly message: string };
+export type DialogResult = null | { readonly field: "passphrase" | "form"; readonly message: Message };
 
 export function SaveDialog({ save, onClose }: { save: (passphrase: string) => Promise<DialogResult | "stay">; onClose: () => void }) {
   const [first, setFirst] = useState("");
   const [again, setAgain] = useState("");
-  const [error, setError] = useState<{ field: "first" | "again" | "form"; message: string } | null>(null);
+  const [error, setError] = useState<{ field: "first" | "again" | "form"; message: Message } | null>(null);
   const [busy, setBusy] = useState(false);
   const id = { first: useId(), again: useId() };
 
@@ -24,7 +24,7 @@ export function SaveDialog({ save, onClose }: { save: (passphrase: string) => Pr
     if (r === null) return true;
     return fail({ field: r.field === "passphrase" ? "first" : "form", message: r.message });
   };
-  const fail = (e: { field: "first" | "again" | "form"; message: string }) => {
+  const fail = (e: { field: "first" | "again" | "form"; message: Message }) => {
     setError(e);
     return false;
   };
@@ -41,7 +41,7 @@ export function SaveDialog({ save, onClose }: { save: (passphrase: string) => Pr
 
 export function RestoreDialog({ path, pick, restore, onClose }: { path: string; pick: () => Promise<void>; restore: (passphrase: string) => Promise<DialogResult>; onClose: () => void }) {
   const [passphrase, setPassphrase] = useState("");
-  const [error, setError] = useState<{ field: "passphrase" | "form"; message: string } | null>(null);
+  const [error, setError] = useState<{ field: "passphrase" | "form"; message: Message } | null>(null);
   const [busy, setBusy] = useState(false);
   const id = { file: useId(), passphrase: useId() };
 
@@ -78,7 +78,7 @@ type FormDialogProps = {
   readonly onClose: () => void;
   // True when the action is done and the dialog closes.
   readonly onSubmit: () => Promise<boolean>;
-  readonly formError: string | null;
+  readonly formError: Message | null;
   readonly actions: ReactNode;
   readonly children: ReactNode;
 };
@@ -139,7 +139,7 @@ function FormDialog({ title, body, onClose, onSubmit, formError, actions, childr
           {children}
           {formError && (
             <span className="form-field-error" role="alert">
-              {formError}
+              <MessageText m={formError} />
             </span>
           )}
         </div>
@@ -154,7 +154,7 @@ function FormDialog({ title, body, onClose, onSubmit, formError, actions, childr
   );
 }
 
-type PassFieldProps = { id: string; label: string; value: string; onChange: (v: string) => void; error: string | null; hint?: string; first?: boolean };
+type PassFieldProps = { id: string; label: string; value: string; onChange: (v: string) => void; error: Message | null; hint?: string; first?: boolean };
 
 function PassField({ id, label, value, onChange, error, hint, first = false }: PassFieldProps) {
   const note = error ?? hint;
@@ -177,7 +177,7 @@ function PassField({ id, label, value, onChange, error, hint, first = false }: P
       />
       {note && (
         <span className={error ? "form-field-error" : "form-field-hint"} id={`${id}-note`} role={error ? "alert" : undefined}>
-          {note}
+          <MessageText m={note} />
         </span>
       )}
     </div>

@@ -232,7 +232,7 @@ try {
     say(`  screen: ${await g.screen("update")}`);
     const e1 = await act(g, "Güncelle", "error");
     say(`  screen: ${e1.text}`);
-    check(e1.text.includes("SETUP_APP_RUNNING") && e1.text.includes("Postbell'i kapat"), "0.1.0 does not know «--quit»: «Postbell kapanmadı» and «Postbell'i kapat»");
+    check(e1.text.includes("Hata kodu: setup-app-running") && e1.text.includes("Postbell'i kapat"), "0.1.0 does not know «--quit»: «Postbell kapanmadı» and «Postbell'i kapat»");
     const i4 = await act(g, "Postbell'i kapat", "done");
     say(`  screen: ${i4.text}; ${i4.ms} ms`);
     check((await Promise.race([oldExit, sleep(3000).then(() => "timeout")])) !== "timeout", "the running 0.1.0 was ended");
