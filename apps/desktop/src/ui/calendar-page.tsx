@@ -99,7 +99,7 @@ function Chip({ share: s, day, index, compact, selected, openPanel }: ChipProps)
       onClick={() => openPanel(s.id)}
     >
       <span className="chip-meta">{compact || !status ? time : `${time} · ${status}`}</span>
-      <span className="chip-platform">{compact ? text.calendar.shortFormats[s.platform] : text.formats[s.platform]}</span>
+      <span className="chip-platform">{compact ? text.shortFormats[s.platform] : text.formats[s.platform]}</span>
       <span className={urgent ? "chip-status" : "chip-title"}>{urgent ? status : s.content.title}</span>
     </button>
   );

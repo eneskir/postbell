@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { ContentFile } from "../core/manifest.ts";
-import { panelSteps } from "../core/panel-steps.ts";
+import { nextReturnStep, panelSteps } from "../core/panel-steps.ts";
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import type { Share } from "../core/shares.ts";
 import { timeOf } from "../core/time.ts";
-import { Button, Check, Icon, Notice, Tag } from "./components.tsx";
+import { Button, Check, Icon, Notice, Tag, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
 
@@ -44,6 +44,23 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
   const skip = () => {
     focusMark.current = true;
     actions.skip();
+  };
+  const [returnStep, move] = useReducer(nextReturnStep, "idle");
+  useEffect(() => {
+    const focused = () => move("focused");
+    window.addEventListener("focus", focused);
+    return () => window.removeEventListener("focus", focused);
+  }, []);
+  const asking = returnStep === "asking" && steps.mark.kind === "ready";
+  const open = () => {
+    actions.open();
+    move("opened");
+  };
+  // The answer buttons give way to the mark button, so focus goes there.
+  const answer = (shared: boolean) => {
+    if (shared) actions.mark();
+    move("answered");
+    requestAnimationFrame(() => markButton.current?.focus());
   };
   const [copied, setCopied] = useState(0);
   useEffect(() => {
@@ -111,13 +128,28 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.share}</h3>
-        {shareStep(s, size, steps.share, actions.open, actions.addAccount, shareButton)}
+        {shareStep(s, size, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.mark}</h3>
-        <Button variant="secondary" ref={markButton} disabled={steps.mark.kind === "blocked"} onClick={finished ? actions.undo : actions.mark}>
-          {finished ? text.share.undo : text.share.mark}
-        </Button>
+        {/* Always mounted so that screen readers announce the question when it appears. */}
+        <p className={asking ? "share-question" : "visually-hidden"} role="status">
+          {asking ? text.share.returned(s.platform) : ""}
+        </p>
+        {asking ? (
+          <div className="share-actions">
+            <Button variant="primary" onClick={() => answer(true)}>
+              {text.share.shared}
+            </Button>
+            <Button variant="ghost" onClick={() => answer(false)}>
+              {text.share.notYet}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" ref={markButton} disabled={steps.mark.kind === "blocked"} onClick={finished ? actions.undo : actions.mark}>
+            {finished ? text.share.undo : text.share.mark}
+          </Button>
+        )}
       </section>
       {steps.skip && (
         <>
@@ -134,7 +166,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
   );
 }
 
-function shareStep(s: Share, size: number | null, state: ReturnType<typeof panelSteps>["share"], open: () => void, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
+function shareStep(s: Share, size: number | null, state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
     return (
@@ -148,7 +180,7 @@ function shareStep(s: Share, size: number | null, state: ReturnType<typeof panel
   return (
     <>
       <Checklist share={s} handle={s.account.handle} size={size} />
-      <Button variant="primary" ref={ref} onClick={open}>
+      <Button variant={openVariant} ref={ref} onClick={open}>
         {text.share.open(s.account.handle, s.platform)}
       </Button>
     </>

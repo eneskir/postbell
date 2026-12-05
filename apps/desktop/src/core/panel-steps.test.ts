@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markShare, panelSteps } from "./panel-steps.ts";
+import { markShare, nextReturnStep, panelSteps, type ReturnEvent, type ReturnStep } from "./panel-steps.ts";
 import { deriveShares, fileKeyOf, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type Share } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -55,4 +55,23 @@ test("finished share: mark step done, no skip, no second mark", () => {
     assert.deepEqual([panelSteps(s).mark, panelSteps(s).skip], [{ kind: "done" }, false], status);
     assert.deepEqual(markShare(s, "skipped", NOW), { ok: false, why: "finished" });
   }
+});
+
+const after = (events: readonly ReturnEvent[]) => events.reduce<ReturnStep>(nextReturnStep, "idle");
+
+test("return question: asked after opening and coming back, never on focus alone", () => {
+  assert.equal(after(["opened"]), "opened");
+  assert.equal(after(["opened", "focused"]), "asking");
+  assert.equal(after(["opened", "focused", "focused"]), "asking");
+  assert.equal(after(["focused"]), "idle");
+  assert.equal(after(["focused", "focused"]), "idle");
+});
+
+test("return question: an answer closes it; opening again hides it until the next return", () => {
+  assert.equal(after(["opened", "focused", "answered"]), "idle");
+  assert.equal(after(["opened", "focused", "answered", "focused"]), "idle");
+  assert.equal(after(["opened", "focused", "opened"]), "opened");
+  assert.equal(after(["opened", "focused", "opened", "focused"]), "asking");
+  assert.equal(after(["answered"]), "idle");
+  assert.equal(after(["opened", "answered"]), "opened");
 });
