@@ -13,17 +13,17 @@ export function Icon({ name }: { name: IconName }) {
   return <span className="icon" aria-hidden="true" style={{ maskImage: `url("${navIcons[name]}")` }} />;
 }
 
-export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost" | "danger";
 
 // `label`: the accessible name when the visible content is only a sign («‹»).
-type ButtonProps = { variant: ButtonVariant; disabled?: boolean; danger?: boolean; label?: string; ref?: Ref<HTMLButtonElement>; children: ReactNode } & (
+type ButtonProps = { variant: ButtonVariant; disabled?: boolean; label?: string; ref?: Ref<HTMLButtonElement>; children: ReactNode } & (
   | { submit: true; onClick?: never }
   | { submit?: false; onClick: () => void }
 );
 
-export function Button({ variant, onClick, submit = false, disabled = false, danger = false, label, ref, children }: ButtonProps) {
+export function Button({ variant, onClick, submit = false, disabled = false, label, ref, children }: ButtonProps) {
   return (
-    <button ref={ref} type={submit ? "submit" : "button"} aria-label={label} className={`button button-${variant}${danger ? " button-danger" : ""}`} onClick={onClick} disabled={disabled}>
+    <button ref={ref} type={submit ? "submit" : "button"} aria-label={label} className={`button button-${variant}`} onClick={onClick} disabled={disabled}>
       {children}
     </button>
   );

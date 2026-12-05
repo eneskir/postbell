@@ -57,7 +57,7 @@ export function ConfirmDialog({ title, body, confirm, cancel, onConfirm, onCance
         </p>
       </div>
       <div className="dialog-actions">
-        <Button variant="secondary" danger onClick={finish(onConfirm)}>
+        <Button variant="danger" onClick={finish(onConfirm)}>
           {confirm}
         </Button>
         <Button variant="ghost" ref={cancelRef} onClick={finish(onCancel)}>

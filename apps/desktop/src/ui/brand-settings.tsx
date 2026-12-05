@@ -48,7 +48,7 @@ export function BrandSettingsPage({ store, brand, pickFolder, update, onRemove }
         </SettingsGroup>
         <SettingsGroup label={text.brandForm.groupRemove}>
           <SettingRow title={text.brandForm.remove} description={text.brandForm.removeHelp}>
-            <Button variant="tertiary" danger onClick={() => onRemove(document.activeElement instanceof HTMLElement ? document.activeElement : null)}>
+            <Button variant="danger" onClick={() => onRemove(document.activeElement instanceof HTMLElement ? document.activeElement : null)}>
               {text.brandForm.removeOpen}
             </Button>
           </SettingRow>
