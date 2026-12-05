@@ -3,10 +3,13 @@ import type { LocalMs } from "./time.ts";
 
 export type StepState = { readonly kind: "ready" } | { readonly kind: "blocked"; readonly reason: ShareBlocker } | { readonly kind: "done" };
 
+// A share may have gone out from elsewhere (a phone), so a missing file or account never blocks marking.
+export type MarkState = { readonly kind: "ready" } | { readonly kind: "done" };
+
 export type PanelSteps = {
   readonly reveal: boolean;
   readonly share: StepState;
-  readonly mark: StepState;
+  readonly mark: MarkState;
   readonly skip: boolean;
 };
 
@@ -24,7 +27,7 @@ export function panelSteps(s: Share): PanelSteps {
   return {
     reveal: !s.blockers.includes("file-missing"),
     share: blocker ? blocked(blocker) : { kind: "ready" },
-    mark: finished(s) ? { kind: "done" } : blocker ? blocked(blocker) : { kind: "ready" },
+    mark: finished(s) ? { kind: "done" } : { kind: "ready" },
     skip: !finished(s),
   };
 }
@@ -41,11 +44,9 @@ const RETURN_STEPS = {
 
 export const nextReturnStep = (step: ReturnStep, event: ReturnEvent): ReturnStep => RETURN_STEPS[step][event];
 
-export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: ShareBlocker | "finished" };
+export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: "finished" };
 
 export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs): MarkResult {
   if (finished(s)) return { ok: false, why: "finished" };
-  const blocker = firstBlocker(s);
-  if (status === "done" && blocker) return { ok: false, why: blocker };
   return { ok: true, record: recordOf(s, status, at) };
 }

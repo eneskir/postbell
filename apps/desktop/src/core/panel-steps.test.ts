@@ -33,20 +33,27 @@ test("unblocked share: every step ready, marking works", () => {
   assert.deepEqual(markShare(s, "done", NOW), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt } });
 });
 
-test("missing file: no reveal, share and mark blocked; marking is refused, skipping works", () => {
+test("missing file: no reveal, share blocked; marking and skipping still write the same record", () => {
   const s = share("x", { missing: true });
-  const blocked = { kind: "blocked", reason: "file-missing" };
-  assert.deepEqual(panelSteps(s), { reveal: false, share: blocked, mark: blocked, skip: true });
-  assert.deepEqual(markShare(s, "done", NOW), { ok: false, why: "file-missing" });
+  assert.deepEqual(panelSteps(s), { reveal: false, share: { kind: "blocked", reason: "file-missing" }, mark: { kind: "ready" }, skip: true });
+  assert.deepEqual(markShare(s, "done", NOW), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt } });
   assert.equal(markShare(s, "skipped", NOW).ok, true);
 });
 
-test("missing account: the blocker is the account (the account comes first when the file is missing too)", () => {
+test("missing account: the share blocker is the account (it comes first when the file is missing too); marking works", () => {
   const s = share("tiktok", { missing: true });
-  const blocked = { kind: "blocked", reason: "account-missing" };
-  assert.deepEqual(panelSteps(s), { reveal: false, share: blocked, mark: blocked, skip: true });
-  assert.deepEqual(markShare(s, "done", NOW), { ok: false, why: "account-missing" });
+  assert.deepEqual(panelSteps(s), { reveal: false, share: { kind: "blocked", reason: "account-missing" }, mark: { kind: "ready" }, skip: true });
+  assert.deepEqual(markShare(s, "done", NOW), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt } });
   assert.equal(panelSteps(share("tiktok")).reveal, true);
+});
+
+test("account without a time: the share is unscheduled, marking works and records the planned day", () => {
+  const tiktok: Account = { id: "initech-tt" as AccountId, brand: B, network: "tiktok", handle: "@initech", language: "en", times: {} };
+  const s = deriveShares({ contents: [content], accounts: [...accounts, tiktok], records: [], missingFiles: new Set(), now: NOW }).find((x) => x.platform === "tiktok");
+  assert.ok(s);
+  assert.equal(s.plannedAt.kind, "unscheduled");
+  assert.deepEqual(panelSteps(s).mark, { kind: "ready" });
+  assert.deepEqual(markShare(s, "done", NOW), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt } });
 });
 
 test("finished share: mark step done, no skip, no second mark", () => {
