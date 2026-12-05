@@ -33,34 +33,34 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
   const missing = s.blockers.includes("file-missing");
   const tag = headTag(s);
   const steps = panelSteps(s);
-  const markButton = useRef<HTMLButtonElement>(null);
-  const focusMark = useRef(false);
+  const [returnStep, move] = useReducer(nextReturnStep, "idle");
+  const asking = returnStep === "asking" && steps.mark.kind === "ready";
   const finished = steps.mark.kind === "done";
+  const markButton = useRef<HTMLButtonElement>(null);
+  // Set when the pressed button goes away (skip, an answer to the question): focus moves to the mark button.
+  const focusMark = useRef(false);
   useEffect(() => {
-    if (!focusMark.current || !finished) return;
+    if (!focusMark.current || asking) return;
     focusMark.current = false;
     markButton.current?.focus();
-  }, [finished]);
+  }, [finished, asking]);
   const skip = () => {
     focusMark.current = true;
     actions.skip();
   };
-  const [returnStep, move] = useReducer(nextReturnStep, "idle");
   useEffect(() => {
     const focused = () => move("focused");
     window.addEventListener("focus", focused);
     return () => window.removeEventListener("focus", focused);
   }, []);
-  const asking = returnStep === "asking" && steps.mark.kind === "ready";
   const open = () => {
     actions.open();
     move("opened");
   };
-  // The answer buttons give way to the mark button, so focus goes there.
   const answer = (shared: boolean) => {
+    focusMark.current = true;
     if (shared) actions.mark();
     move("answered");
-    requestAnimationFrame(() => markButton.current?.focus());
   };
   const [copied, setCopied] = useState(0);
   useEffect(() => {

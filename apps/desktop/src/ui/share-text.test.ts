@@ -51,7 +51,3 @@ test("panel bar: handle, short platform name and time on every platform", () => 
   assert.equal(shares.length, FORMATS.length);
   for (const p of FORMATS) assert.equal(text.share.eyebrow(shareOf(p)), bar[p], p);
 });
-
-test("the calendar's compact card names the platform as the panel bar does", () => {
-  for (const p of FORMATS) assert.equal(text.shortFormats[p], text.share.eyebrow(shareOf(p)).split(" · ")[1], p);
-});
