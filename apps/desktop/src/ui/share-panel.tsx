@@ -146,7 +146,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
             </Button>
           </div>
         ) : (
-          <Button variant="secondary" ref={markButton} disabled={steps.mark.kind === "blocked"} onClick={finished ? actions.undo : actions.mark}>
+          <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : actions.mark}>
             {finished ? text.share.undo : text.share.mark}
           </Button>
         )}
