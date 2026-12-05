@@ -15,7 +15,7 @@ import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRec
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
 import { backupAccountsOf, reminderOf, withBackupSaved, withReminderLater, withVaultChange } from "../core/backup.ts";
 import { RestoreDialog, SaveDialog, type DialogResult } from "./backup.tsx";
-import { SettingsPage } from "./settings-page.tsx";
+import { RecoverySettings, SettingsPage } from "./settings-page.tsx";
 import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type VaultView } from "./accounts-page.tsx";
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
@@ -551,8 +551,12 @@ export function App({ port }: { port: Port }) {
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
       <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={update} onRemove={(back) => askRemove(settingsOf.id, back)} />
-    ) : route.kind === "settings" && store ? (
-      <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
+    ) : route.kind === "settings" ? (
+      store ? (
+        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
+      ) : (
+        <RecoverySettings importData={importData} />
+      )
     ) : route.kind === "home" && store ? (
       <HomePage
         brands={packages ? brandStatesOf(store, packages) : null}
