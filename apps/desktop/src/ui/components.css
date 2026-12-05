@@ -66,6 +66,13 @@
   background: var(--color-surface);
 }
 
+.code-line {
+  display: block;
+  margin-top: var(--space-2xs);
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
 .button:disabled {
   opacity: var(--opacity-disabled);
   pointer-events: none;

@@ -9,7 +9,7 @@ import { Button } from "./components.tsx";
 import { SettingRow, SettingsGroup, TextField } from "./settings.tsx";
 import { StickerPicker } from "./sticker-picker.tsx";
 import { stickerOf } from "./stickers.ts";
-import { text } from "./text.ts";
+import { text, type Message } from "./text.ts";
 
 type Update = (change: (s: StoreFile) => StoreFile) => void;
 
@@ -75,7 +75,7 @@ function NameRow({ store, brand, patch }: { store: StoreFile; brand: Brand; patc
 }
 
 function FolderRow({ store, brand, pickFolder, patch }: { store: StoreFile; brand: Brand; pickFolder: Props["pickFolder"]; patch: (p: BrandPatch) => void }) {
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<Message | null>(null);
   const choose = async () => {
     const r = await pickFolder();
     if (!r.ok) return setNote(text.brandForm.dialogError(r.error.code));

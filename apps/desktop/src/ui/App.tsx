@@ -24,7 +24,7 @@ import { brandStatesOf, loadBrandPackages, readingOf, sharesOf, type BrandPackag
 import { BrandNewPage } from "./brand-new.tsx";
 import { BrandSettingsPage } from "./brand-settings.tsx";
 import { instantOf, localNow, useNow } from "./clock.ts";
-import { focusBack, Notice, SkeletonList, type Action, type ToastView } from "./components.tsx";
+import { focusBack, MessageText, Notice, SkeletonList, type Action, type ToastView } from "./components.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { loadDump, type Dump, type ImageProbe } from "./dev-dump.ts";
 import { HomePage } from "./home-page.tsx";
@@ -36,7 +36,7 @@ import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { stickerOf } from "./stickers.ts";
-import { text } from "./text.ts";
+import { text, type Message } from "./text.ts";
 import { TodayPage } from "./today-page.tsx";
 
 type Dev = { readonly info: ParseResult<AppInfo>; readonly dump: Dump };
@@ -72,7 +72,7 @@ export function App({ port }: { port: Port }) {
   const [panel, setPanel] = useState<PanelState>({ kind: "closed" });
   const [toast, setToast] = useState<ToastView | null>(null);
   const toastId = useRef(0);
-  const say = useCallback((message: string, action?: Action) => setToast({ id: ++toastId.current, text: message, action }), []);
+  const say = useCallback((message: Message, action?: Action) => setToast({ id: ++toastId.current, text: message, action }), []);
   const dismissToast = useCallback((id: number) => setToast((t) => (t?.id === id ? null : t)), []);
   const [removing, setRemoving] = useState<{ readonly brand: BrandId; readonly back: HTMLElement | null } | null>(null);
   const [removingAccount, setRemovingAccount] = useState<{ readonly id: AccountId; readonly back: HTMLElement | null } | null>(null);
@@ -268,7 +268,7 @@ export function App({ port }: { port: Port }) {
   }, [port, closeToTray]);
   const changeSettings = useCallback((patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } })), [update]);
   // The switch flips at once; a failed write turns it back unless it was flipped again meanwhile.
-  const exportData = async (): Promise<string | null> => {
+  const exportData = async (): Promise<Message | null> => {
     const s = storeRef.current;
     if (!s) return null;
     const r = await port.data.save(dataFileName(dateOf(localNow())), serializeStore(s));
@@ -277,7 +277,7 @@ export function App({ port }: { port: Port }) {
     return null;
   };
   // Nothing changes until the file reads as a store and the user confirms.
-  const importData = async (): Promise<string | null> => {
+  const importData = async (): Promise<Message | null> => {
     const back = activeBack();
     const r = await port.data.open();
     if (!r.ok) return text.settings.importFailed(r.error.code);
@@ -364,7 +364,7 @@ export function App({ port }: { port: Port }) {
   const focusAccount = (id: AccountId) => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-account="${id}"]`)?.focus());
   const vaultWriteError = (e: PortError) => (e.code === "vault-too-large" ? text.accounts.vaultTooLarge : text.accounts.vaultWriteFailed(e.code));
   // The vault is written first, so an account is never saved without the password typed for it.
-  const createAccount = async (brand: BrandId, d: AccountDraft, secrets: VaultDraft): Promise<string | null> => {
+  const createAccount = async (brand: BrandId, d: AccountDraft, secrets: VaultDraft): Promise<Message | null> => {
     const s = storeRef.current;
     const r = s && addAccount(s, brand, d);
     if (!r?.ok) return null;
@@ -398,7 +398,7 @@ export function App({ port }: { port: Port }) {
     if (added) say(text.accounts.added(added.handle));
     return null;
   };
-  const saveAccount = async (id: AccountId, d: AccountDraft, secrets: VaultDraft): Promise<string | null> => {
+  const saveAccount = async (id: AccountId, d: AccountDraft, secrets: VaultDraft): Promise<Message | null> => {
     const s = storeRef.current;
     const r = s && updateAccount(s, id, d);
     if (!r?.ok) return null;
@@ -790,7 +790,9 @@ export function App({ port }: { port: Port }) {
     <Shell port={port} nav={nav} sidebar={store?.sidebar ?? null} onSidebar={(next) => update((s) => ({ ...s, sidebar: next }))} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
       {saveError && (
         <div className="page-body">
-          <Notice tone="danger">{text.nav.saveError(saveError)}</Notice>
+          <Notice tone="danger">
+            <MessageText m={text.nav.saveError(saveError)} />
+          </Notice>
         </div>
       )}
       <PageContent route={route} view={view} screen={screen} go={go} retry={() => setAttempt((a) => a + 1)} reading={brandReading} reread={() => void reloadPackages()}>
@@ -843,7 +845,7 @@ function DevDump({ dev: { info, dump } }: { dev: Dev }) {
     <div className="page-body">
       <dl className="dev-dump">
         <dt>{text.dev.app}</dt>
-        <dd className={info.ok ? undefined : "danger"}>{info.ok ? `${info.value.name} · ${text.version(info.value.version)}` : text.appInfoError(info.code)}</dd>
+        <dd className={info.ok ? undefined : "danger"}>{info.ok ? `${info.value.name} · ${text.version(info.value.version)}` : <MessageText m={text.appInfoError(info.code)} />}</dd>
         <dt>{text.dev.store}</dt>
         <dd>{dump.storePath}</dd>
         <dt>{text.dev.state}</dt>

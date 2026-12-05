@@ -5,15 +5,15 @@ import type { BackupState } from "../core/store.ts";
 import type { LocalDate } from "../core/time.ts";
 import { Button } from "./components.tsx";
 import { SettingRow, SettingSelect, SettingsGroup, Switch } from "./settings.tsx";
-import { text } from "./text.ts";
+import { text, type Message } from "./text.ts";
 
 type Props = {
   readonly settings: Settings;
   readonly change: (patch: Partial<Settings>) => void;
   readonly changeLaunch: (on: boolean) => Promise<PortResult<void>>;
   // Each returns the row's error text, or null.
-  readonly exportData: () => Promise<string | null>;
-  readonly importData: () => Promise<string | null>;
+  readonly exportData: () => Promise<Message | null>;
+  readonly importData: () => Promise<Message | null>;
   readonly backup: BackupState;
   readonly today: LocalDate;
   readonly openSave: () => void;
@@ -25,8 +25,8 @@ const t = text.settings;
 // `settings/V1 · default`; every value applies as soon as it changes, there is no save button.
 export function SettingsPage({ settings, change, changeLaunch, exportData, importData, backup, today, openSave, openRestore }: Props) {
   const [launchError, setLaunchError] = useState<PortErrorCode | null>(null);
-  const [dataError, setDataError] = useState<string | null>(null);
-  const data = (run: () => Promise<string | null>) => async () => setDataError(await run());
+  const [dataError, setDataError] = useState<Message | null>(null);
+  const data = (run: () => Promise<Message | null>) => async () => setDataError(await run());
   const launch = async (on: boolean) => {
     const r = await changeLaunch(on);
     setLaunchError(r.ok ? null : r.error.code);

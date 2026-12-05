@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { emptyDrawings, navIcons, type EmptyDrawingName, type IconName } from "./assets.gen.ts";
+import { text, type Message } from "./text.ts";
 
 export type Action = { readonly label: string; readonly onClick: () => void };
 
@@ -8,6 +9,16 @@ export const DRAG = { "data-tauri-drag-region": "deep" } as const;
 
 // Focus goes back to where it was before a toast, panel or dialog took it, or to the page once that element is gone.
 export const focusBack = (to: HTMLElement | null | undefined) => (to?.isConnected ? to : document.querySelector<HTMLElement>("main.page"))?.focus();
+
+export function MessageText({ m }: { m: Message }) {
+  if (typeof m === "string") return m;
+  return (
+    <>
+      {m.text}
+      <span className="code-line">{text.codeLine(m.code)}</span>
+    </>
+  );
+}
 
 export function Icon({ name }: { name: IconName }) {
   return <span className="icon" aria-hidden="true" style={{ maskImage: `url("${navIcons[name]}")` }} />;
@@ -38,7 +49,7 @@ export function Check({ checked, disabled = false, onChange, children }: { check
   );
 }
 
-export type ToastView = { readonly id: number; readonly text: string; readonly action?: Action };
+export type ToastView = { readonly id: number; readonly text: Message; readonly action?: Action };
 
 export const TOAST_MS = 5000;
 
@@ -65,7 +76,9 @@ export function Toast({ toast, onDismiss }: { toast: ToastView; onDismiss: (id: 
       }}
       onBlur={(e) => setFocus(e.currentTarget.contains(e.relatedTarget))}
     >
-      <span className="toast-text">{toast.text}</span>
+      <span className="toast-text">
+        <MessageText m={toast.text} />
+      </span>
       {action && (
         <button
           type="button"
@@ -108,12 +121,14 @@ export function EmptyState({ drawing, title, body, action }: { drawing: EmptyDra
   );
 }
 
-export function ErrorState({ tag, title, body, action, link }: { tag: string; title: string; body: string; action?: Action; link?: Action }) {
+export function ErrorState({ tag, title, body, action, link }: { tag: string; title: string; body: Message; action?: Action; link?: Action }) {
   return (
     <section className="state-block">
       <Tag tone="danger">{tag}</Tag>
       <h2 className="state-title">{title}</h2>
-      <p className="state-body">{body}</p>
+      <p className="state-body">
+        <MessageText m={body} />
+      </p>
       {action && (
         <Button variant="secondary" onClick={action.onClick}>
           {action.label}

@@ -2,8 +2,8 @@ import "./setup.css";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { askOf, errorButtons, isUpdate, type Job, type Phase, type SetupError, type SetupInfo, type SetupPort } from "../core/setup.ts";
 import { logos } from "./assets.gen.ts";
-import { Button, Check, DRAG, Tag, type ButtonVariant } from "./components.tsx";
-import { text } from "./text.ts";
+import { Button, Check, DRAG, MessageText, Tag, type ButtonVariant } from "./components.tsx";
+import { text, type Message } from "./text.ts";
 
 const t = text.setup;
 
@@ -12,7 +12,7 @@ type View = {
   readonly name: string;
   readonly tag?: string;
   readonly title: string;
-  readonly line?: string;
+  readonly line?: Message;
   readonly check?: { readonly label: string; readonly checked: boolean; readonly set: (v: boolean) => void };
   readonly busy: boolean;
   readonly buttons: readonly ViewButton[];
@@ -84,7 +84,11 @@ export function SetupApp({ port }: { port: SetupPort }) {
           <div className="setup-text">
             {view.tag && <Tag tone="danger">{view.tag}</Tag>}
             <h1 className="setup-title">{view.title}</h1>
-            {view.line && <p className="setup-line">{view.line}</p>}
+            {view.line && (
+              <p className="setup-line">
+                <MessageText m={view.line} />
+              </p>
+            )}
           </div>
           {view.check && (
             <Check checked={view.check.checked} disabled={view.busy} onChange={(c) => view.check?.set(c)}>
