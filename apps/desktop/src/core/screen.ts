@@ -33,4 +33,7 @@ export function loadStore(loaded: PortResult<{ readonly text: string | null }>):
   }
 }
 
-export const storeScreenOf = (store: StoreFile): Screen<StoreFile, StoreScreenError> => (store.brands.length ? { kind: "ready", value: store } : { kind: "empty" });
+// Only a file that reads but is not a store can be replaced by an import; the shell refuses to write over a newer version or a file it cannot read.
+export const importCanReplace = (code: StoreScreenError): boolean => code === "store-unreadable";
+
+export const storeScreenOf =(store: StoreFile): Screen<StoreFile, StoreScreenError> => (store.brands.length ? { kind: "ready", value: store } : { kind: "empty" });

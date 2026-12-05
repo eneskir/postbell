@@ -122,6 +122,11 @@
   color: var(--color-text);
 }
 
+.nav-row:disabled {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
 .nav-row[data-indent] {
   padding-left: var(--space-l);
 }

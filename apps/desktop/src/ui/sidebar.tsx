@@ -147,7 +147,7 @@ export function Sidebar({ store, collapsed, route, go, late, update, onToggleCol
               </Fragment>
             );
           })}
-          <NavItem icon="brand-add" label={text.page.brandNew} current={route.kind === "brand-new"} onClick={() => go({ kind: "brand-new" })} />
+          <NavItem icon="brand-add" label={text.page.brandNew} current={route.kind === "brand-new"} disabled={!store} onClick={() => go({ kind: "brand-new" })} />
         </div>
         <div className="nav-footer">
           <NavItem icon="history" label={text.page.history} current={route.kind === "history"} onClick={() => go({ kind: "history" })} />
@@ -233,13 +233,14 @@ type NavItemProps = {
   readonly indent?: boolean;
   readonly brandPage?: BrandId;
   readonly dragging?: boolean;
+  readonly disabled?: boolean;
   readonly onClick: () => void;
 };
 
-function NavItem({ icon, label, current = false, indent = false, brandPage, dragging = false, onClick }: NavItemProps) {
+function NavItem({ icon, label, current = false, indent = false, brandPage, dragging = false, disabled = false, onClick }: NavItemProps) {
   return (
     <Tip label={label}>
-      <button type="button" className="nav-row" data-indent={indent || undefined} data-brand-page={brandPage} data-dragging={dragging || undefined} aria-current={current ? "page" : undefined} onClick={onClick}>
+      <button type="button" className="nav-row" data-indent={indent || undefined} data-brand-page={brandPage} data-dragging={dragging || undefined} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
         <Icon name={icon} />
         <span className="nav-label">{label}</span>
       </button>

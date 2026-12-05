@@ -25,8 +25,6 @@ const t = text.settings;
 // `settings/V1 · default`; every value applies as soon as it changes, there is no save button.
 export function SettingsPage({ settings, change, changeLaunch, exportData, importData, backup, today, openSave, openRestore }: Props) {
   const [launchError, setLaunchError] = useState<PortErrorCode | null>(null);
-  const [dataError, setDataError] = useState<Message | null>(null);
-  const data = (run: () => Promise<Message | null>) => async () => setDataError(await run());
   const launch = async (on: boolean) => {
     const r = await changeLaunch(on);
     setLaunchError(r.ok ? null : r.error.code);
@@ -76,17 +74,40 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
             </Button>
           </SettingRow>
         </SettingsGroup>
-        <SettingsGroup label={t.dataGroup}>
-          <SettingRow title={t.data} description={t.dataNote} error={dataError}>
-            <Button variant="tertiary" onClick={data(exportData)}>
-              {t.export}
-            </Button>
-            <Button variant="tertiary" onClick={data(importData)}>
-              {t.import}
-            </Button>
-          </SettingRow>
-        </SettingsGroup>
+        <DataSettings exportData={exportData} importData={importData} />
       </div>
     </div>
+  );
+}
+
+// `settings/V1 · recovery`: with the store unreadable only an import can bring the data back.
+export function RecoverySettings({ importData }: Pick<Props, "importData">) {
+  return (
+    <div className="page-body">
+      <p className="page-summary">{t.recovery}</p>
+      <div className="settings">
+        <DataSettings importData={importData} />
+      </div>
+    </div>
+  );
+}
+
+// Without `exportData` there is nothing to export, so the row offers only the import.
+function DataSettings({ exportData, importData }: Partial<Pick<Props, "exportData">> & Pick<Props, "importData">) {
+  const [error, setError] = useState<Message | null>(null);
+  const run = (fn: () => Promise<Message | null>) => async () => setError(await fn());
+  return (
+    <SettingsGroup label={t.dataGroup}>
+      <SettingRow title={t.data} description={t.dataNote} error={error}>
+        {exportData && (
+          <Button variant="tertiary" onClick={run(exportData)}>
+            {t.export}
+          </Button>
+        )}
+        <Button variant="tertiary" onClick={run(importData)}>
+          {t.import}
+        </Button>
+      </SettingRow>
+    </SettingsGroup>
   );
 }

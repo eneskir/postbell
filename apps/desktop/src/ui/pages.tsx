@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Screen, StoreScreenError } from "../core/screen.ts";
+import { importCanReplace, type Screen, type StoreScreenError } from "../core/screen.ts";
 import type { BrandReading } from "./brand-data.ts";
 import type { BrandId } from "../core/shares.ts";
 import type { StoreFile } from "../core/store.ts";
@@ -34,17 +34,28 @@ export function PageContent({ route, view, screen, go, retry, reading, reread, c
           </div>
         </>
       );
-    case "error":
+    case "error": {
+      const recoverable = importCanReplace(screen.code);
+      if (recoverable && route.kind === "settings") {
+        return (
+          <>
+            <PageTitle view={view} />
+            {children}
+          </>
+        );
+      }
+      const settings = recoverable ? { label: text.store.openSettings, onClick: () => go({ kind: "settings" }) } : undefined;
       return (
         <>
           <PageTitle view={view} />
           {screen.code === "store-newer-version" ? (
             <ErrorState tag={text.store.errorTag} title={text.store.errorTitle} body={text.store.newerBody} />
           ) : (
-            <ErrorState tag={text.store.errorTag} title={text.store.errorTitle} body={text.store.errorBody(screen.code)} action={{ label: text.store.retry, onClick: retry }} />
+            <ErrorState tag={text.store.errorTag} title={text.store.errorTitle} body={text.store.errorBody(screen.code)} action={{ label: text.store.retry, onClick: retry }} link={settings} />
           )}
         </>
       );
+    }
     case "empty":
       return (
         <>
