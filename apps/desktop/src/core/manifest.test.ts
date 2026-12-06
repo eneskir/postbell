@@ -33,7 +33,7 @@ test("a version 1 package becomes entries of one file and no replies, approved b
   const r = parseManifest(valid());
   assert.ok(r.ok);
   if (!r.ok) return;
-  assert.equal(r.approvedBy, "manifest");
+  assert.deepEqual(r.approval, { by: "manifest", state: "approved" });
   assert.equal(r.content.brand, "initech");
   assert.equal(r.content.date, "2026-11-12");
   assert.deepEqual([r.content.rights, r.content.risk, r.content.works], [null, null, []]);
@@ -68,9 +68,11 @@ test("a version other than 1 or 2 gives unknown-version; version 2 judges a pack
   assert.deepEqual(errorOf(m), { code: "invalid-shape", path: "schemaVersion", rule: "required" });
 });
 
-test("an unapproved package gives not-approved; a broken shape reports the shape error first", () => {
-  assert.deepEqual(errorOf({ ...valid(), approval: "pending" }), { code: "not-approved", approval: "pending" });
-  assert.deepEqual(errorOf({ ...valid(), approval: "revision" }), { code: "not-approved", approval: "revision" });
+test("an unapproved version 1 package parses with its approval; a broken shape is still an error", () => {
+  for (const state of ["pending", "revision"] as const) {
+    const r = parseManifest({ ...valid(), approval: state });
+    assert.deepEqual(r.ok && r.approval, { by: "manifest", state });
+  }
   const m = { ...valid(), approval: "pending" } as Record<string, unknown>;
   delete m.title;
   assert.equal(errorOf(m)?.code, "invalid-shape");
@@ -162,7 +164,7 @@ test("version 2: every field lands in the model, works resolved on files, replie
   const r = parseManifest(validV2());
   assert.ok(r.ok);
   if (!r.ok) return;
-  assert.equal(r.approvedBy, "decision");
+  assert.deepEqual(r.approval, { by: "decision" });
   const [w1, w2] = validV2().works;
   const c = r.content;
   assert.deepEqual([c.rights, c.risk, c.works], ["public-domain", "İkinci eserin yılı kaynakta yaklaşık verilmiş.", [w1, w2]]);

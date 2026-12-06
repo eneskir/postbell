@@ -1,7 +1,23 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { folderStateOf, loadPackages, parseFileStamp, parsePackageDirs, type PackageDir } from "./packages.ts";
+import { DECISION_FILE, decide, moveDay, parseMoment, serializeDecision, skipPlatform, undo, type ActionResult, type DecisionFile, type Fingerprint } from "./decision.ts";
+import { fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
+import { parseManifestText } from "./manifest.ts";
+import {
+  folderStateOf,
+  loadPackages,
+  parseFileStamp,
+  parsePackageDirs,
+  type BrandScan,
+  type HashFiles,
+  type LoadedPackages,
+  type PackageDecision,
+  type PackageDir,
+  type PackageFile,
+} from "./packages.ts";
+import { sha256Hex } from "./sha256.ts";
 import type { BrandId } from "./shares.ts";
+import { parseDate } from "./time.ts";
 
 const manifest = (id: string, brand = "initech") =>
   JSON.stringify({
@@ -23,8 +39,14 @@ const pkg = (dir: string, text: string | null, files = ["main.mp4", "images/card
 });
 const B = "initech" as BrandId;
 
-test("packages become contents; a missing file is keyed by brand/content/path", () => {
-  const r = loadPackages([{ brand: B, packages: [pkg("2026-11-12/a", manifest("a")), pkg("2026-11-12/b", manifest("b"), ["main.mp4"])] }]);
+const FOLDER = "D:/brand";
+// Fails the test when the loader asks the shell to hash.
+const noHash: HashFiles = async () => assert.fail("hashed");
+const scan = (packages: readonly PackageDir[], brand = B): BrandScan => ({ brand, folder: FOLDER, packages });
+const reviews = (r: LoadedPackages) => r.packages.map((p) => [p.content.id, p.review.kind, p.decision.kind]);
+
+test("packages become contents; a missing file is keyed by brand/content/path", async () => {
+  const r = await loadPackages([scan([pkg("2026-11-12/a", manifest("a")), pkg("2026-11-12/b", manifest("b"), ["main.mp4"])])], noHash);
   assert.deepEqual(r.contents.map((c) => c.id), ["a", "b"]);
   assert.deepEqual([...r.missingFiles], ["initech/b/images/card.png"]);
   assert.deepEqual(
@@ -39,19 +61,11 @@ test("packages become contents; a missing file is keyed by brand/content/path", 
   assert.deepEqual(r.rejected, []);
 });
 
-test("unreadable, invalid, other-brand and duplicate-id packages are rejected with their reason", () => {
-  const r = loadPackages([
-    {
-      brand: B,
-      packages: [
-        pkg("1/unreadable", null),
-        pkg("2/broken", "{"),
-        pkg("3/other", manifest("c", "globex")),
-        pkg("4/first", manifest("d")),
-        pkg("5/second", manifest("d")),
-      ],
-    },
-  ]);
+test("unreadable, invalid, other-brand and duplicate-id packages are rejected with their reason", async () => {
+  const r = await loadPackages(
+    [scan([pkg("1/unreadable", null), pkg("2/broken", "{"), pkg("3/other", manifest("c", "globex")), pkg("4/first", manifest("d")), pkg("5/second", manifest("d"))])],
+    noHash,
+  );
   assert.deepEqual(r.contents.map((c) => c.id), ["d"]);
   assert.deepEqual(
     r.rejected.map((x) => [x.dir, x.why.code]),
@@ -59,21 +73,26 @@ test("unreadable, invalid, other-brand and duplicate-id packages are rejected wi
   );
 });
 
-test("a package waiting for approval is skipped, not rejected; a newer version is rejected as newer, a malformed version as broken", () => {
-  const raw = (patch: object) => JSON.stringify({ ...JSON.parse(manifest("x")), ...patch });
-  const r = loadPackages([
-    {
-      brand: B,
-      packages: [
-        pkg("1/pending", raw({ approval: "pending" })),
-        pkg("2/revision", raw({ approval: "revision" })),
-        pkg("3/v3", raw({ schemaVersion: 3 })),
-        pkg("4/v-text", raw({ schemaVersion: "2" })),
-        pkg("5/v-half", raw({ schemaVersion: 1.5 })),
-      ],
-    },
-  ]);
-  assert.deepEqual(r.contents, []);
+test("a version 1 package waiting for approval is listed, not shared, not rejected and holds no id; a newer version is rejected as newer", async () => {
+  const raw = (id: string, patch: object) => JSON.stringify({ ...JSON.parse(manifest(id)), ...patch });
+  const r = await loadPackages(
+    [
+      scan([
+        pkg("1/pending", raw("p", { approval: "pending" })),
+        pkg("2/revision", raw("r", { approval: "revision" })),
+        pkg("3/v3", raw("x", { schemaVersion: 3 })),
+        pkg("4/v-text", raw("x", { schemaVersion: "2" })),
+        pkg("5/v-half", raw("x", { schemaVersion: 1.5 })),
+        pkg("6/approved", manifest("a")),
+        pkg("7/other-brand", raw("o", { brand: "globex", approval: "pending" })),
+        pkg("8/approved-later", manifest("p")),
+      ]),
+    ],
+    noHash,
+  );
+  assert.deepEqual(r.contents.map((c) => c.id), ["a", "p"]);
+  assert.deepEqual(reviews(r), [["p", "pending", "manifest"], ["r", "revision", "manifest"], ["a", "approved", "manifest"], ["p", "approved", "manifest"]]);
+  assert.deepEqual([...r.dirs], [["initech/a", "6/approved"], ["initech/p", "8/approved-later"]]);
   assert.deepEqual(
     r.rejected.map((x) => [x.dir, x.why]),
     [
@@ -84,26 +103,162 @@ test("a package waiting for approval is skipped, not rejected; a newer version i
   );
 });
 
-test("a version 2 package waits for its decision file: neither a content nor rejected, and it does not hold its id", () => {
-  const v2 = JSON.stringify({
-    schemaVersion: 2, id: "a", brand: "initech", date: "2026-11-12", language: "en", title: "a", rights: "own",
-    files: [{ id: "main", kind: "image", role: "main", path: "main.png", width: 10, height: 10 }],
-    entries: [{ platform: "x", files: ["main"], text: "text", aiLabel: false }],
+test("the same id in two brands is not rejected", async () => {
+  const r = await loadPackages([scan([pkg("x", manifest("same"))]), scan([pkg("x", manifest("same", "globex"))], "globex" as BrandId)], noHash);
+  assert.equal(r.contents.length, 2);
+});
+
+// Version 2: a package folder on a fake disk, its decision taken by the core as the card will take it.
+const T0 = 1_765_000_000_000;
+const v2 = (id: string, patch: object = {}) =>
+  `${JSON.stringify({
+    schemaVersion: 2, id, brand: "initech", date: "2026-11-16", language: "en", title: id, rights: "own",
+    files: [
+      { id: "cover", kind: "image", role: "cover", path: "images/cover.png", width: 80, height: 100 },
+      { id: "page", kind: "image", role: "note", path: "images/page.png", width: 80, height: 100 },
+    ],
+    entries: [
+      { platform: "x", files: ["cover"], text: "text", aiLabel: false },
+      { platform: "instagram-post", files: ["cover", "page"], text: "text", aiLabel: false },
+    ],
     sources: [],
     aiUsage: { voice: false, visuals: false, text: false },
-  });
-  const r = loadPackages([{ brand: B, packages: [pkg("1/v2", v2, ["main.png"]), pkg("2/v1", manifest("a"))] }]);
+    ...patch,
+  })}\n`;
+
+type Disk = Readonly<Record<string, { readonly bytes: string; readonly modifiedMs: number }>>;
+const DISK: Disk = { "images/cover.png": { bytes: "cover", modifiedMs: T0 }, "images/page.png": { bytes: "page", modifiedMs: T0 } };
+const signature = (disk: Disk, path: string): HashedFile => {
+  const f = disk[path];
+  return f ? { path, sha256: sha256Hex(f.bytes), size: f.bytes.length, modifiedMs: f.modifiedMs } : { path, failure: "missing" };
+};
+const filesOn = (disk: Disk, manifestText: string, decisionText: string | null): PackageFile[] => [
+  { path: "manifest.json", size: manifestText.length, modifiedMs: T0 },
+  ...Object.entries(disk).map(([path, f]) => ({ path, size: f.bytes.length, modifiedMs: f.modifiedMs })),
+  ...(decisionText === null ? [] : [{ path: DECISION_FILE, size: decisionText.length, modifiedMs: T0 + 9 }]),
+];
+const fingerprintOn = (disk: Disk, manifestText: string): Fingerprint => {
+  const r = parseManifestText(manifestText);
+  if (!r.ok) assert.fail(JSON.stringify(r.error));
+  const listed = listedPaths(r.content);
+  return fingerprintOf(manifestText, listed, filesOn(disk, manifestText, null), null, listed.map((p) => signature(disk, p)));
+};
+const AT = parseMoment("2026-12-06T10:00:00+03:00");
+const at = (): NonNullable<typeof AT> => AT ?? assert.fail("moment");
+const done = (r: ActionResult): DecisionFile => (r.ok ? r.file : assert.fail(JSON.stringify(r)));
+const approve = (id: string, manifestText: string, disk = DISK, file: DecisionFile | null = null) =>
+  done(decide(file, id, { state: "approved", notes: [], fingerprint: fingerprintOn(disk, manifestText), approvedManifest: manifestText }, at()));
+const verdict = (id: string, state: "revision" | "held", manifestText: string) => done(decide(null, id, { state, notes: [], fingerprint: fingerprintOn(DISK, manifestText) }, at()));
+
+const v2pkg = (dir: string, manifestText: string, decision: DecisionFile | string | null, disk = DISK): PackageDir => {
+  const text = decision === null || typeof decision === "string" ? decision : serializeDecision(decision);
+  return { dir, manifest: manifestText, files: filesOn(disk, manifestText, text), decision: text === null ? { kind: "none" } : { kind: "text", text } };
+};
+
+// The shell's hash over a disk, recording what it was asked.
+function hashOn(disk: Disk) {
+  const asked: string[][] = [];
+  const hash: HashFiles = async (folder, dir, paths) => {
+    assert.equal(folder, FOLDER);
+    asked.push([dir, ...paths]);
+    return { ok: true, value: paths.map((p) => signature(disk, p)) };
+  };
+  return { hash, asked };
+}
+
+test("version 2: undecided waits; approved and unchanged is shared without hashing; held or pending is not shared, and held ignores changes", async () => {
+  const text = v2("a");
+  const undone = done(undo(approve("u", v2("u")), at(), fingerprintOn(DISK, v2("u"))));
+  const redrawn: Disk = { ...DISK, "images/page.png": { bytes: "new page", modifiedMs: T0 + 5 } };
+  const r = await loadPackages(
+    [
+      scan([
+        v2pkg("1/none", v2("n"), null),
+        v2pkg("2/approved", text, approve("a", text)),
+        v2pkg("3/held", v2("h"), verdict("h", "held", v2("h"))),
+        v2pkg("4/undone", v2("u"), undone),
+        v2pkg("5/held-changed", v2("m", { title: "new" }), verdict("m", "held", v2("m")), redrawn),
+      ]),
+    ],
+    noHash,
+  );
+  assert.deepEqual(reviews(r), [["n", "pending", "none"], ["a", "approved", "read"], ["h", "held", "read"], ["u", "pending", "read"], ["m", "held", "read"]]);
   assert.deepEqual(r.contents.map((c) => c.id), ["a"]);
-  assert.deepEqual([...r.dirs], [["initech/a", "2/v1"]]);
+  assert.deepEqual([...r.dirs], [["initech/n", "1/none"], ["initech/a", "2/approved"], ["initech/h", "3/held"], ["initech/u", "4/undone"], ["initech/m", "5/held-changed"]]);
   assert.deepEqual(r.rejected, []);
 });
 
-test("the same id in two brands is not rejected", () => {
-  const r = loadPackages([
-    { brand: B, packages: [pkg("x", manifest("same"))] },
-    { brand: "globex" as BrandId, packages: [pkg("x", manifest("same", "globex"))] },
-  ]);
-  assert.equal(r.contents.length, 2);
+test("version 2: a file saved again with the same bytes is hashed and stays approved; changed bytes or a changed manifest give changed", async () => {
+  const text = v2("a");
+  const file = approve("a", text);
+  const resaved: Disk = { ...DISK, "images/page.png": { bytes: "page", modifiedMs: T0 + 5 } };
+  const same = hashOn(resaved);
+  const kept = await loadPackages([scan([v2pkg("a", text, file, resaved)])], same.hash);
+  assert.deepEqual([reviews(kept), same.asked], [[["a", "approved", "read"]], [["a", "images/page.png"]]]);
+
+  const redrawn: Disk = { ...DISK, "images/page.png": { bytes: "new page", modifiedMs: T0 + 5 } };
+  const changed = await loadPackages([scan([v2pkg("a", text, file, redrawn)])], hashOn(redrawn).hash);
+  assert.deepEqual([reviews(changed), changed.contents], [[["a", "changed", "read"]], []]);
+
+  const retitled = await loadPackages([scan([v2pkg("a", v2("a", { title: "new" }), file)])], noHash);
+  assert.deepEqual(reviews(retitled), [["a", "changed", "read"]]);
+
+  const removed: Disk = { "images/cover.png": DISK["images/cover.png"]! };
+  const gone = await loadPackages([scan([v2pkg("a", text, file, removed)])], noHash);
+  assert.deepEqual(reviews(gone), [["a", "changed", "read"]]);
+});
+
+test("version 2: approved again after a change, the package is shared; a revision holds until the package changes", async () => {
+  const before = v2("a");
+  const after = v2("a", { title: "new" });
+  const again = approve("a", after, DISK, approve("a", before));
+  const r = await loadPackages([scan([v2pkg("1/a", after, again), v2pkg("2/r", v2("r"), verdict("r", "revision", v2("r"))), v2pkg("3/c", v2("c", { title: "new" }), verdict("c", "revision", v2("c")))])], noHash);
+  assert.deepEqual(reviews(r), [["a", "approved", "read"], ["r", "revision", "read"], ["c", "changed", "read"]]);
+  assert.deepEqual(r.contents.map((c) => c.id), ["a"]);
+});
+
+test("version 2: a skipped platform has no entry in the shared content, and a moved day replaces its date; the listed package keeps both", async () => {
+  const text = v2("a");
+  const day = parseDate("2026-11-20") ?? assert.fail("day");
+  const file = done(moveDay(done(skipPlatform(approve("a", text), "a", "x", true)), "a", day));
+  const r = await loadPackages([scan([v2pkg("a", text, file)])], noHash);
+  assert.deepEqual(r.contents.map((c) => [c.date, c.entries.map((e) => e.platform)]), [["2026-11-20", ["instagram-post"]]]);
+  assert.deepEqual(r.packages.map((p) => [p.content.date, p.content.entries.map((e) => e.platform)]), [["2026-11-16", ["x", "instagram-post"]]]);
+});
+
+test("version 2: a broken, unreadable or newer decision file reads as no decision; the stamp is the scan's", async () => {
+  const text = v2("a");
+  const good = serializeDecision(approve("a", text));
+  const scanned = (decision: PackageDir["decision"]): PackageDir => ({ ...v2pkg("a", text, good), decision });
+  const cases: [PackageDir["decision"], PackageDecision][] = [
+    [{ kind: "text", text: "{" }, { kind: "broken", why: { code: "invalid-decision", path: "$", rule: "json" }, stamp: { size: good.length, modifiedMs: T0 + 9 } }],
+    [{ kind: "text", text: good.replace('"packageId": "a"', '"packageId": "b"') }, { kind: "broken", why: { code: "invalid-decision", path: "packageId", rule: "package" }, stamp: { size: good.length, modifiedMs: T0 + 9 } }],
+    [{ kind: "too-large" }, { kind: "broken", why: { code: "too-large" }, stamp: { size: good.length, modifiedMs: T0 + 9 } }],
+    [{ kind: "not-utf8" }, { kind: "broken", why: { code: "not-utf8" }, stamp: { size: good.length, modifiedMs: T0 + 9 } }],
+    [{ kind: "unreadable" }, { kind: "broken", why: { code: "unreadable" }, stamp: { size: good.length, modifiedMs: T0 + 9 } }],
+    [{ kind: "text", text: good.replace('"schemaVersion": 1', '"schemaVersion": 2') }, { kind: "newer" }],
+  ];
+  for (const [decision, expected] of cases) {
+    const r = await loadPackages([scan([scanned(decision)])], noHash);
+    assert.deepEqual([r.packages[0]?.decision, r.packages[0]?.review, r.contents], [expected, { kind: "pending" }, []], JSON.stringify(decision));
+  }
+  const listed = await loadPackages([scan([v2pkg("a", text, good)])], noHash);
+  assert.deepEqual(listed.packages[0]?.decision.kind === "read" && listed.packages[0].decision.stamp, { size: good.length, modifiedMs: T0 + 9 });
+});
+
+test("version 2: when the shell cannot hash, whether the package changed is unknown and it is not shared", async () => {
+  const text = v2("a");
+  const touched: Disk = { ...DISK, "images/cover.png": { bytes: "cover", modifiedMs: T0 + 1 } };
+  const failing: HashFiles = async () => ({ ok: false, error: { code: "folder-read", detail: "locked" } });
+  const r = await loadPackages([scan([v2pkg("a", text, approve("a", text), touched)])], failing);
+  assert.deepEqual([r.packages[0]?.review, r.contents], [{ kind: "unchecked", code: "folder-read" }, []]);
+});
+
+test("a decision file next to a version 1 manifest is ignored; a version 2 package holds its id, decided or not", async () => {
+  const v1 = { ...pkg("1/v1", manifest("a")), decision: { kind: "text", text: "{" } } as const;
+  const r = await loadPackages([scan([v1, v2pkg("2/v2", v2("a"), null), v2pkg("3/b", v2("b"), null), pkg("4/b", manifest("b"))])], noHash);
+  assert.deepEqual(reviews(r), [["a", "approved", "manifest"], ["b", "pending", "none"]]);
+  assert.deepEqual(r.rejected.map((x) => [x.dir, x.why.code]), [["2/v2", "duplicate-id"], ["4/b", "duplicate-id"]]);
 });
 
 test("folder state: read, empty, missing and unreadable apart; an unregistered path counts as unreadable", () => {

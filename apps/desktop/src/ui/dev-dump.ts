@@ -45,10 +45,10 @@ export async function loadDump(port: Port, now: LocalMs, addRecord: boolean, pro
   const started = performance.now();
   for (const b of brands) {
     const r = await port.packages.read(b.folder);
-    if (r.ok) scans.push({ brand: b.id, packages: r.value });
+    if (r.ok) scans.push({ brand: b.id, folder: b.folder, packages: r.value });
     else errors.push(r.error);
   }
-  const p = loadPackages(scans);
+  const p = await loadPackages(scans, port.packages.hash);
   const readMs = Math.round(performance.now() - started);
   const storeDir = loaded.value.path.slice(0, Math.max(loaded.value.path.lastIndexOf("/"), loaded.value.path.lastIndexOf("\\")));
   const outside = await port.packages.read(storeDir);

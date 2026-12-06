@@ -1,5 +1,6 @@
 import { parseAppInfo } from "../../core/app-info.ts";
 import { passphraseLongEnough } from "../../core/backup.ts";
+import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
 import { parseAlarmTarget, type AlarmPlan, type Port, type TrayTexts } from "../../core/port.ts";
@@ -20,7 +21,6 @@ const FIXTURE_MODIFIED_MS = Date.UTC(2026, 10, 10, 9);
 // `?open=error`: Explorer and the browser fail to open.
 const openScenario = () => new URLSearchParams(location.search).get("open");
 const restored = new Set<string>();
-const DECISION_FILE = "postbell-decision.json";
 // Decision files written in this session by package folder; the scan returns them. `setAside` keeps no broken copy here.
 const decisions = new Map<string, { readonly text: string; readonly stamp: FileStamp }>();
 

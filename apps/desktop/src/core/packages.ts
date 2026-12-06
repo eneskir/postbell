@@ -1,4 +1,6 @@
-import { NEWEST_VERSION, parseManifestText, type Content, type ManifestError } from "./manifest.ts";
+import { currentOf, DECISION_FILE, isNewerDecision, parseDecisionText, type DecisionError, type DecisionFile } from "./decision.ts";
+import { filesToHash, fingerprintOf, listedPaths, matches, type HashedFile } from "./fingerprint.ts";
+import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError } from "./manifest.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -22,7 +24,37 @@ export type PackageRejection =
 
 export type RejectedPackage = { readonly brand: BrandId; readonly dir: string; readonly why: PackageRejection };
 
+// The decision file of a version 2 package as Postbell reads it; version 1 carries its approval in the manifest.
+// `stamp`: the file's size and time as the scan listed them, the `previous` of the next write; null when it listed none.
+export type PackageDecision =
+  | { readonly kind: "manifest" }
+  | { readonly kind: "none" }
+  | { readonly kind: "read"; readonly file: DecisionFile; readonly stamp: FileStamp | null }
+  // Read as no decision.
+  | { readonly kind: "broken"; readonly why: { readonly code: "too-large" | "not-utf8" | "unreadable" } | DecisionError; readonly stamp: FileStamp | null }
+  // From a later Postbell: left as it is, and no decision is taken on the package here.
+  | { readonly kind: "newer" };
+
+// Where a package stands with the designer; only `approved` is shared.
+export type Review =
+  | { readonly kind: "approved" | "pending" | "revision" | "held" }
+  // The package changed since the decision in effect, an approval or a revision: it waits for the designer.
+  | { readonly kind: "changed" }
+  // The shell could not hash the files whose size or time changed, so whether the package changed is unknown.
+  | { readonly kind: "unchecked"; readonly code: PortErrorCode };
+
+export type ReviewedPackage = {
+  readonly brand: BrandId;
+  readonly dir: string;
+  readonly content: Content;
+  readonly decision: PackageDecision;
+  readonly review: Review;
+};
+
 export type LoadedPackages = {
+  // Every package that parsed and was not rejected, decided or not.
+  readonly packages: readonly ReviewedPackage[];
+  // The approved packages as shared: on the designer's day, without the platforms the designer skipped.
   readonly contents: readonly Content[];
   // Files the manifests list: those not in the folder, and the byte size of those found.
   readonly missingFiles: ReadonlySet<FileKey>;
@@ -31,6 +63,10 @@ export type LoadedPackages = {
   readonly dirs: ReadonlyMap<ContentKey, string>;
   readonly rejected: readonly RejectedPackage[];
 };
+
+export type BrandScan = { readonly brand: BrandId; readonly folder: string; readonly packages: readonly PackageDir[] };
+// The shell's `packages.hash`.
+export type HashFiles = (folder: string, dir: string, paths: readonly string[]) => Promise<PortResult<readonly HashedFile[]>>;
 
 export type FolderState =
   | { readonly kind: "read" }
@@ -78,13 +114,53 @@ export function folderStateOf(r: PortResult<readonly PackageDir[]>): FolderState
   return r.value.length === 0 ? { kind: "empty" } : { kind: "read" };
 }
 
-export function loadPackages(scans: readonly { readonly brand: BrandId; readonly packages: readonly PackageDir[] }[]): LoadedPackages {
+function decisionOf(p: PackageDir, packageId: string): PackageDecision {
+  const listed = p.files.find((f) => f.path === DECISION_FILE);
+  const stamp = listed ? { size: listed.size, modifiedMs: listed.modifiedMs } : null;
+  switch (p.decision.kind) {
+    case "none":
+      return { kind: "none" };
+    case "text": {
+      const r = parseDecisionText(p.decision.text, packageId);
+      if (r.ok) return { kind: "read", file: r.file, stamp };
+      return isNewerDecision(r.error) ? { kind: "newer" } : { kind: "broken", why: r.error, stamp };
+    }
+    default:
+      return { kind: "broken", why: { code: p.decision.kind }, stamp };
+  }
+}
+
+// An approval or a revision holds while the package matches its row's fingerprint (`contracts/README.md`, «Decision file»).
+async function reviewOf(approval: Approval, decision: PackageDecision, content: Content, p: PackageDir, manifest: string, folder: string, hash: HashFiles): Promise<Review> {
+  if (approval.by === "manifest") return { kind: approval.state };
+  const row = decision.kind === "read" ? currentOf(decision.file) : null;
+  if (row === null || row.state === "pending" || row.state === "held") return { kind: row?.state ?? "pending" };
+  const listed = listedPaths(content);
+  const paths = filesToHash(listed, p.files, row.fingerprint);
+  let hashed: readonly HashedFile[] = [];
+  if (paths.length > 0) {
+    const r = await hash(folder, p.dir, paths);
+    if (!r.ok) return { kind: "unchecked", code: r.error.code };
+    hashed = r.value;
+  }
+  return matches(row.fingerprint, fingerprintOf(manifest, listed, p.files, row.fingerprint, hashed)) ? { kind: row.state } : { kind: "changed" };
+}
+
+function shared(content: Content, decision: PackageDecision): Content {
+  if (decision.kind !== "read") return content;
+  const { day, skipped } = decision.file;
+  return { ...content, date: day ?? content.date, entries: content.entries.filter((e) => !skipped.includes(e.platform)) };
+}
+
+// Hashes only the files of an approved or revised package whose size or time differ from its decision.
+export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles): Promise<LoadedPackages> {
+  const reviewed: ReviewedPackage[] = [];
   const contents: Content[] = [];
   const missingFiles = new Set<FileKey>();
   const sizes = new Map<FileKey, number>();
   const dirs = new Map<ContentKey, string>();
   const rejected: RejectedPackage[] = [];
-  for (const { brand, packages } of scans) {
+  for (const { brand, folder, packages } of scans) {
     const seen = new Set<string>();
     for (const p of [...packages].sort((a, b) => a.dir.localeCompare(b.dir))) {
       const reject = (why: PackageRejection) => rejected.push({ brand, dir: p.dir, why });
@@ -93,34 +169,38 @@ export function loadPackages(scans: readonly { readonly brand: BrandId; readonly
         continue;
       }
       const r = parseManifestText(p.manifest);
-      // A package waiting for approval is no error; it shows once approved.
-      if (!r.ok && r.error.code === "not-approved") continue;
       if (!r.ok) {
         const v = r.error.code === "unknown-version" ? r.error.version : null;
         reject(typeof v === "number" && Number.isInteger(v) && v > NEWEST_VERSION ? { code: "newer-version", version: v } : { code: "manifest", error: r.error });
         continue;
       }
-      // A version 2 package is approved in its decision file, which this loader does not read: it waits.
-      if (r.approvedBy === "decision") continue;
+      // A version 1 package not approved in its manifest fails with `not-approved`, the last check, so it is never a
+      // `brand-mismatch`; and a package that fails holds no id (`contracts/README.md`). It is listed without its id or files.
+      const fails = r.approval.by === "manifest" && r.approval.state !== "approved";
       if (r.content.brand !== brand) {
-        reject({ code: "brand-mismatch", brand: r.content.brand });
+        if (!fails) reject({ code: "brand-mismatch", brand: r.content.brand });
         continue;
       }
-      if (seen.has(r.content.id)) {
-        reject({ code: "duplicate-id", id: r.content.id });
-        continue;
+      if (!fails) {
+        if (seen.has(r.content.id)) {
+          reject({ code: "duplicate-id", id: r.content.id });
+          continue;
+        }
+        seen.add(r.content.id);
+        dirs.set(contentKeyOf(brand, r.content.id as ContentId), p.dir);
+        const present = new Map(p.files.map((f) => [f.path, f.size]));
+        for (const f of r.content.files) {
+          const key = fileKeyOf(brand, r.content.id as ContentId, f.path);
+          const size = present.get(f.path);
+          if (size === undefined) missingFiles.add(key);
+          else sizes.set(key, size);
+        }
       }
-      seen.add(r.content.id);
-      dirs.set(contentKeyOf(brand, r.content.id as ContentId), p.dir);
-      const present = new Map(p.files.map((f) => [f.path, f.size]));
-      for (const f of r.content.files) {
-        const key = fileKeyOf(brand, r.content.id as ContentId, f.path);
-        const size = present.get(f.path);
-        if (size === undefined) missingFiles.add(key);
-        else sizes.set(key, size);
-      }
-      contents.push(r.content);
+      const decision = r.approval.by === "manifest" ? ({ kind: "manifest" } as const) : decisionOf(p, r.content.id);
+      const review = await reviewOf(r.approval, decision, r.content, p, p.manifest, folder, hash);
+      reviewed.push({ brand, dir: p.dir, content: r.content, decision, review });
+      if (review.kind === "approved") contents.push(shared(r.content, decision));
     }
   }
-  return { contents, missingFiles, sizes, dirs, rejected };
+  return { packages: reviewed, contents, missingFiles, sizes, dirs, rejected };
 }

@@ -1,4 +1,4 @@
-import { folderStateOf, loadPackages, type FolderState, type LoadedPackages, type PackageDir, type RejectedPackage } from "../core/packages.ts";
+import { folderStateOf, loadPackages, type BrandScan, type FolderState, type LoadedPackages, type RejectedPackage } from "../core/packages.ts";
 import type { Port } from "../core/port.ts";
 import { deriveShares, type BrandId, type Share } from "../core/shares.ts";
 import { sidebarOrder } from "../core/sidebar.ts";
@@ -9,14 +9,14 @@ import type { BrandState } from "../core/today.ts";
 export type BrandPackages = { readonly packages: LoadedPackages; readonly folders: ReadonlyMap<BrandId, FolderState> };
 
 export async function loadBrandPackages(port: Port, store: StoreFile): Promise<BrandPackages> {
-  const scans: { brand: BrandId; packages: readonly PackageDir[] }[] = [];
+  const scans: BrandScan[] = [];
   const folders = new Map<BrandId, FolderState>();
   for (const b of store.brands) {
     const r = await port.packages.read(b.folder);
     folders.set(b.id, folderStateOf(r));
-    if (r.ok) scans.push({ brand: b.id, packages: r.value });
+    if (r.ok) scans.push({ brand: b.id, folder: b.folder, packages: r.value });
   }
-  return { packages: loadPackages(scans), folders };
+  return { packages: await loadPackages(scans, port.packages.hash), folders };
 }
 
 export type BrandReading = { readonly folder: FolderState; readonly rejected: readonly RejectedPackage[] };

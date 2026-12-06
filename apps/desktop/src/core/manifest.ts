@@ -63,13 +63,12 @@ export type Content = {
 export type ManifestError =
   | { readonly code: "invalid-json" }
   | { readonly code: "unknown-version"; readonly version: unknown }
-  | { readonly code: "invalid-shape"; readonly path: string; readonly rule: string }
-  | { readonly code: "not-approved"; readonly approval: string };
+  | { readonly code: "invalid-shape"; readonly path: string; readonly rule: string };
 
-// `manifest`: a version 1 package carries its approval; `decision`: a version 2 package is approved in its decision file.
-export type ManifestResult =
-  | { readonly ok: true; readonly content: Content; readonly approvedBy: "manifest" | "decision" }
-  | { readonly ok: false; readonly error: ManifestError };
+// A version 1 package carries its approval in the manifest; a version 2 package is decided in its decision file.
+export type Approval = { readonly by: "manifest"; readonly state: ManifestV1["approval"] } | { readonly by: "decision" };
+
+export type ManifestResult = { readonly ok: true; readonly content: Content; readonly approval: Approval } | { readonly ok: false; readonly error: ManifestError };
 
 export const NEWEST_VERSION = 2;
 
@@ -133,11 +132,9 @@ function fromV1(m: ManifestV1): ManifestResult {
     entries.push({ platform: e.platform, files: [file], text: e.text, aiLabel: e.aiLabel, replies: [] });
   }
 
-  if (m.approval !== "approved") return { ok: false, error: { code: "not-approved", approval: m.approval } };
-
   return {
     ok: true,
-    approvedBy: "manifest",
+    approval: { by: "manifest", state: m.approval },
     content: {
       id: m.id,
       brand: m.brand,
@@ -244,7 +241,7 @@ function fromV2(m: ManifestV2): ManifestResult {
 
   return {
     ok: true,
-    approvedBy: "decision",
+    approval: { by: "decision" },
     content: {
       id: m.id,
       brand: m.brand,
