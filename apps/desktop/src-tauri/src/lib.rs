@@ -498,17 +498,38 @@ fn second_instance(app: &AppHandle, argv: Vec<String>) {
     show_main(app);
 }
 
+/// ERROR_BUSY from WebView2: a Postbell that closed a moment ago still holds the WebView2 data folder.
+const WEBVIEW_BUSY: &str = "HRESULT(0x800700AA)";
+const WEBVIEW_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// The main window has `create: false` in `tauri.conf.json` so that setup mode never builds it.
 fn open_main(app: &tauri::App, log: &log::Log) -> Result<(), Box<dyn std::error::Error>> {
     let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("WINDOW_CONFIG_MISSING")?;
-    if let Err(e) = tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.build()) {
+    let start = std::time::Instant::now();
+    let mut busy = false;
+    loop {
+        let e = match tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.build()) {
+            Ok(_) => {
+                if busy {
+                    log.line(&format!("window: WebView2 was busy, opened after {} ms", start.elapsed().as_millis()));
+                }
+                return Ok(());
+            }
+            Err(e) => e,
+        };
+        busy = e.to_string().contains(WEBVIEW_BUSY);
+        if busy && start.elapsed() < WEBVIEW_BUSY_WAIT {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            continue;
+        }
         log.line(&format!("WINDOW_CREATE_FAILED: {e}"));
+        // A self-test runs unattended, so it ends without a dialog.
         #[cfg(windows)]
-        setup::webview_missing(&e.to_string());
-        #[cfg(not(windows))]
+        if app.state::<Options>().self_test.is_none() {
+            setup::webview_missing(&e.to_string());
+        }
         return Err(e.into());
     }
-    Ok(())
 }
 
 pub fn run() {
