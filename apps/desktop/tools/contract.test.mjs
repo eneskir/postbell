@@ -1,6 +1,41 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSchema, typeOf } from "./contract.mjs";
+import { checkSchema, render, typeOf } from "./contract.mjs";
+import { validate } from "../src/core/schema.ts";
+import { manifestSchemaV2 } from "../src/core/manifest-v2.gen.ts";
+import { decisionSchemaV1 } from "../src/core/decision.gen.ts";
+
+const sha = "0".repeat(64);
+
+const manifestV2 = {
+  schemaVersion: 2,
+  id: "ulm-and-munich",
+  brand: "bezierhouse",
+  date: "2026-12-11",
+  language: "en",
+  title: "Ulm and Munich",
+  rights: "public-domain",
+  risk: "One poster is still in copyright in some countries.",
+  works: [{ id: "w1", maker: "Firstname Lastname", title: "Poster", year: "1952", source: "Museum" }],
+  files: [
+    { id: "x1", kind: "image", role: "work", path: "x/1.jpg", width: 1200, height: 1500, alt: "A poster.", work: "w1" },
+    { id: "x2", kind: "image", role: "note", path: "x/2.jpg", width: 1200, height: 1500, alt: "A note page." },
+  ],
+  entries: [{ platform: "x", files: ["x1", "x2"], text: "Two posters.", aiLabel: false, replies: [{ text: "Source.", files: ["x2"] }] }],
+  sources: [{ title: "Museum collection" }],
+  aiUsage: { voice: false, visuals: false, text: true },
+};
+
+const decisionFile = {
+  schemaVersion: 1,
+  packageId: "ulm-and-munich",
+  history: [
+    { at: "2026-12-06T10:00:00+03:00", state: "revision", notes: [{ text: "Shorter text.", target: { kind: "text", platform: "x" } }] },
+    { at: "2026-12-06T11:00:00.250Z", state: "approved", notes: [], fingerprint: { manifest: sha, files: [{ path: "x/1.jpg", sha256: sha, size: 1, modifiedMs: 0 }] }, approvedManifest: "{}" },
+  ],
+  skipped: ["instagram-post"],
+  day: "2026-12-12",
+};
 
 test("the contract generator never silently skips a rule it does not support", () => {
   assert.throws(() => checkSchema({ type: "object", additionalProperties: false, properties: { a: { type: "string", format: "uri" } } }), /CONTRACT_KEYWORD: \$\.a\.format/);
@@ -13,4 +48,36 @@ test("type from schema: a required field has no question mark, an optional one h
   const t = typeOf({ type: "object", additionalProperties: false, required: ["a"], properties: { a: { enum: ["x", "y"] }, b: { type: "integer" } } });
   assert.match(t, /readonly a: "x" \| "y";/);
   assert.match(t, /readonly b\?: number;/);
+});
+
+test("each generated file names its schema, value and type", () => {
+  const text = render({ $id: "x", type: "object", additionalProperties: false, properties: {} }, { schema: "x.schema.json", value: "xSchema", type: "X" });
+  assert.match(text, /from contracts\/x\.schema\.json\./);
+  assert.match(text, /export const xSchema: Schema = /);
+  assert.match(text, /export type X = /);
+});
+
+test("manifest v2: a package with several images, an X reply and credits is valid", () => {
+  assert.equal(validate(manifestSchemaV2, manifestV2), null);
+});
+
+test("manifest v2 has no approval field and refuses a version 1 manifest", () => {
+  assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, approval: { status: "approved" } }), { path: "approval", rule: "additionalProperties" });
+  assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, schemaVersion: 1 }), { path: "schemaVersion", rule: "const" });
+});
+
+test("manifest v2: an X reply carries at most four images", () => {
+  const entries = [{ ...manifestV2.entries[0], replies: [{ text: "Five.", files: ["x1", "x2", "x1", "x2", "x1"] }] }];
+  assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, entries }), { path: "entries[0].replies[0].files", rule: "maxItems" });
+});
+
+test("decision file: history with a note target, a fingerprint and the approved text is valid", () => {
+  assert.equal(validate(decisionSchemaV1, decisionFile), null);
+});
+
+test("decision file: a moment needs seconds and a time zone, a note an allowed target", () => {
+  const noZone = { ...decisionFile, history: [{ ...decisionFile.history[0], at: "2026-12-06T10:00:00" }] };
+  assert.deepEqual(validate(decisionSchemaV1, noZone), { path: "history[0].at", rule: "pattern" });
+  const badTarget = { ...decisionFile, history: [{ ...decisionFile.history[0], notes: [{ text: "x", target: { kind: "title" } }] }] };
+  assert.deepEqual(validate(decisionSchemaV1, badTarget), { path: "history[0].notes[0].target.kind", rule: "enum" });
 });
