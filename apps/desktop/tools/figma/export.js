@@ -47,7 +47,9 @@ if (PART === 0) {
     variables.push({ name: v.name, type: v.resolvedType, value });
   }
   const textStyles = [];
+  // The app's styles are `text/*`; the site's `site/*` styles are set in apps/site/style.css.
   for (const s of await figma.getLocalTextStylesAsync()) {
+    if (!s.name.startsWith("text/")) continue;
     if (s.lineHeight.unit !== "PIXELS") throw new Error("line height is not in pixels: " + s.name);
     if (s.letterSpacing.value !== 0) throw new Error("letter spacing is not 0: " + s.name);
     textStyles.push({ name: s.name, family: s.fontName.family, style: s.fontName.style, size: s.fontSize, lineHeight: s.lineHeight.value });
