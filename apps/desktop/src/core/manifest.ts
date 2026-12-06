@@ -76,7 +76,7 @@ export const NEWEST_VERSION = 2;
 const shape = (path: string, rule: string): ManifestResult => ({ ok: false, error: { code: "invalid-shape", path, rule } });
 
 // JSON can carry lone surrogates (`\ud83d`): JS strings keep them, the shell's Rust strings reject them.
-function illFormedPath(value: unknown, path: string): string | null {
+export function illFormedPath(value: unknown, path: string): string | null {
   if (typeof value === "string") return /\p{Cs}/u.test(value) ? path : null;
   const children: [string, unknown][] = Array.isArray(value)
     ? value.map((v, i) => [`${path}[${i}]`, v])
