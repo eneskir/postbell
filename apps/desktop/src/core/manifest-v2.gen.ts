@@ -135,7 +135,7 @@ export const manifestSchemaV2: Schema = {
           },
           "path": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+            "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?(?:/[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?)*$",
             "maxLength": 200
           },
           "width": {
@@ -166,7 +166,7 @@ export const manifestSchemaV2: Schema = {
     "entries": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 20,
+      "maxItems": 6,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -211,8 +211,7 @@ export const manifestSchemaV2: Schema = {
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "text",
-                "files"
+                "text"
               ],
               "properties": {
                 "text": {
@@ -222,7 +221,7 @@ export const manifestSchemaV2: Schema = {
                 },
                 "files": {
                   "type": "array",
-                  "maxItems": 4,
+                  "maxItems": 20,
                   "items": {
                     "type": "string",
                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
@@ -320,7 +319,7 @@ export type ManifestV2 = {
     readonly aiLabel: boolean;
     readonly replies?: readonly ({
       readonly text: string;
-      readonly files: readonly (string)[];
+      readonly files?: readonly (string)[];
     })[];
   })[];
   readonly sources: readonly ({
