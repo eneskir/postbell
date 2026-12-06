@@ -1,10 +1,10 @@
 //! `postbell-decision.json` in a package folder (`contracts/README.md`, «Decision file»): the scan reads it without
 //! following a link, and `write` replaces it by a temp file and one rename, only while it is the file the scan saw.
-use crate::packages::{self, Registry};
+use crate::packages::{self, Capped, Registry};
 use crate::store::PortErr;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -44,26 +44,14 @@ pub struct Change {
 }
 
 /// A folder, symlink or junction at the name is unreadable: following a link would send the text of a file outside the
-/// brand folder to the UI.
+/// brand folder to the UI. `path` must be canonical (`packages::read_capped`).
 pub fn scan(path: &Path) -> Scanned {
-    let size = match fs::symlink_metadata(path) {
-        Err(e) if e.kind() == ErrorKind::NotFound => return Scanned::None,
-        Ok(m) if m.is_file() => m.len(),
-        _ => return Scanned::Unreadable,
-    };
-    if size > MAX_BYTES {
-        return Scanned::TooLarge;
+    match packages::read_capped(path, MAX_BYTES) {
+        Capped::Missing => Scanned::None,
+        Capped::Bytes(bytes) => String::from_utf8(bytes).map_or(Scanned::NotUtf8, |text| Scanned::Text { text }),
+        Capped::TooLarge => Scanned::TooLarge,
+        Capped::Unreadable => Scanned::Unreadable,
     }
-    let Ok(file) = fs::File::open(path) else { return Scanned::Unreadable };
-    // The file may have grown since; never read more than one byte past the limit.
-    let mut bytes = Vec::with_capacity(size as usize + 1);
-    if file.take(MAX_BYTES + 1).read_to_end(&mut bytes).is_err() {
-        return Scanned::Unreadable;
-    }
-    if bytes.len() as u64 > MAX_BYTES {
-        return Scanned::TooLarge;
-    }
-    String::from_utf8(bytes).map_or(Scanned::NotUtf8, |text| Scanned::Text { text })
 }
 
 /// Writes the decision file of the package at `dir` (as `packages::read` gives it) and returns its stamp, which the
@@ -84,17 +72,45 @@ fn write_cut(registry: &Registry, folder: &str, dir: &str, change: &Change, now:
         return Err(PortErr::new("DECISION_WRITE", format!("text over {MAX_BYTES} bytes")));
     }
     let root = packages::package_root(registry, folder, dir)?;
+    write_at(&root, dir, change, now, cut)
+}
+
+/// Writes into `root` as `package_root` checked it; a folder on its path may have been swapped for a link since.
+fn write_at(root: &Path, dir: &str, change: &Change, now: SystemTime, cut: Cut) -> Result<Stamp, PortErr> {
+    // Held until the write ends: from here on no folder on the path can be swapped for a link.
+    let _pinned = pin(root)?;
     if !fs::symlink_metadata(root.join("manifest.json")).is_ok_and(|m| m.is_file()) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", format!("no manifest.json: {dir}")));
     }
     let temp = root.join(temp_name());
     // `create_new` never opens what is already at the name, such as a link planted there.
     let file = fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(failed)?;
-    let done = fill(file, &temp, &change.text).map_err(failed).and_then(|stamp| replace(&root, &temp, change, now, cut).map(|()| stamp));
+    let done = fill(file, &temp, &change.text).map_err(failed).and_then(|stamp| replace(root, &temp, change, now, cut).map(|()| stamp));
     if done.is_err() {
         let _ = fs::remove_file(&temp);
     }
     done
+}
+
+/// Opens the package folder without delete sharing, after `package_root` checked it by name. While the handle is open,
+/// Windows refuses to rename or remove the folder and every folder above it, so a name checked here leads to the same
+/// folder until the write ends.
+#[cfg(windows)]
+fn pin(root: &Path) -> Result<fs::File, PortErr> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let open = || fs::OpenOptions::new().access_mode(FILE_LIST_DIRECTORY.0).share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0).open(root);
+    let folder = retried(open).map_err(failed)?;
+    // The name may have been swapped between the check and the open.
+    if packages::final_path(&folder).map_err(failed)? != root {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", format!("the package moved: {}", root.display())));
+    }
+    Ok(folder)
+}
+
+#[cfg(not(windows))]
+fn pin(_: &Path) -> Result<fs::File, PortErr> {
+    Err(PortErr::new("DECISION_WRITE", "unsupported"))
 }
 
 /// The stamp is read after the file is closed, when its time is the one a later scan lists.
@@ -141,11 +157,11 @@ fn replace(root: &Path, temp: &Path, change: &Change, now: SystemTime, cut: Cut)
     renamed.map_err(failed)
 }
 
-fn retried(mut rename: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+fn retried<T>(mut attempt: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let until = Instant::now() + RENAME_RETRY;
     let mut wait = Duration::from_millis(20);
     loop {
-        match rename() {
+        match attempt() {
             Err(e) if busy(&e) && Instant::now() + wait < until => {
                 std::thread::sleep(wait);
                 wait = (wait * 2).min(Duration::from_millis(500));
@@ -346,6 +362,36 @@ mod tests {
         }
         assert_eq!(names(&d.join("outside")), ["manifest.json"]);
         assert_eq!(names(&d.join("brand")), ["2026-12-06", "manifest.json"]);
+    }
+
+    /// The package folder was swapped for a junction to an outside folder after `package_root` checked it.
+    #[test]
+    #[cfg(windows)]
+    fn a_package_swapped_for_a_junction_after_the_check_gets_no_file() {
+        let (d, r, folder) = brand("swapped");
+        let root = packages::package_root(&r, &folder, PKG).unwrap();
+        let real = root.with_file_name("package-real");
+        fs::rename(&root, &real).unwrap();
+        junction(&root, &d.join("outside"));
+        let got = write_at(&root, PKG, &change("x", None, false), SystemTime::now(), Cut::Never);
+        assert_eq!(got.unwrap_err().code, "FOLDER_NOT_REGISTERED");
+        assert_eq!(names(&d.join("outside")), ["manifest.json"]);
+        assert_eq!(names(&real), ["manifest.json"]);
+    }
+
+    /// While a write holds the package folder, neither it nor a folder above it can be renamed, so no name on its path
+    /// can be swapped for a link.
+    #[test]
+    #[cfg(windows)]
+    fn a_pinned_package_and_the_folders_above_it_cannot_be_renamed() {
+        let (d, r, folder) = brand("pinned");
+        let root = packages::package_root(&r, &folder, PKG).unwrap();
+        let held = pin(&root).unwrap();
+        for p in [root.clone(), d.join("brand").join("2026-12-06"), d.join("brand")] {
+            assert!(fs::rename(&p, p.with_file_name("moved")).is_err(), "{}", p.display());
+        }
+        drop(held);
+        fs::rename(&root, root.with_file_name("moved")).unwrap();
     }
 
     #[test]
