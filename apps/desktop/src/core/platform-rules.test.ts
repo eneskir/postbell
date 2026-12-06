@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ContentFile, PlatformEntry } from "./manifest.ts";
+import type { ContentFile, Platform, PlatformEntry } from "./manifest.ts";
 import { checklistOf, hashtagCount, PLATFORM_RULES, textLength, xLength, type Checklist } from "./platform-rules.ts";
 
 const video = (width: number, height: number, durationSec: number): ContentFile => ({ id: "main", kind: "video", role: "main", path: "main.mp4", width, height, durationSec });
 const image = (width: number, height: number): ContentFile => ({ id: "card", kind: "image", role: "card", path: "card.png", width, height });
-const entry = (platform: PlatformEntry["platform"], file: ContentFile, text = "", aiLabel = false): PlatformEntry => ({ platform, file, text, aiLabel });
+const entry = (platform: Platform, file: ContentFile, text = "", aiLabel = false): PlatformEntry<Platform> => ({ platform, files: [file], text, aiLabel, replies: [] });
+// Every file the same size; none when `n` is undefined.
+const bytes = (n?: number) => () => n;
 // Each measure checked, true when it passed; a measure is never both a failed row and in the passed row.
 const measured = (list: Checklist) => {
   const failed = list.failed.map((f) => f.measure);
@@ -56,49 +58,49 @@ test("a hashtag follows a space or punctuation and holds a letter", () => {
 });
 
 test("X: a 150-second video is over 140 seconds, its ratio fits, and no AI switch is listed", () => {
-  const checks = checklistOf(entry("x", video(1080, 1920, 150), "metin", true), 600 * 1024 * 1024);
+  const checks = checklistOf(entry("x", video(1080, 1920, 150), "metin", true), bytes(600 * 1024 * 1024));
   assert.deepEqual(measured(checks), { text: true, duration: false, size: false, ratio: true });
   assert.deepEqual(todos(checks), ["account"]);
 });
 
 test("Instagram Reels: a vertical 1080p video fits, and the AI label is a phone-only to-do", () => {
-  const checks = checklistOf(entry("instagram-reels", video(1080, 1920, 30), "#a #b", true), undefined);
+  const checks = checklistOf(entry("instagram-reels", video(1080, 1920, 30), "#a #b", true), bytes());
   assert.deepEqual(measured(checks), { text: true, hashtags: true, duration: true, ratio: true, "short-side": true });
   const ai = checks.todos.find((c) => c.todo === "ai-label");
   assert.deepEqual(ai && "aiSwitch" in ai ? [ai.aiSwitch.name, ai.aiSwitch.phoneOnly] : null, ["Add AI label", true]);
-  assert.equal(measured(checklistOf(entry("instagram-reels", video(540, 960, 30), "#a #b #c #d #e #f"), undefined)).hashtags, false);
-  assert.equal(measured(checklistOf(entry("instagram-reels", video(540, 960, 30)), undefined))["short-side"], false);
+  assert.equal(measured(checklistOf(entry("instagram-reels", video(540, 960, 30), "#a #b #c #d #e #f"), bytes())).hashtags, false);
+  assert.equal(measured(checklistOf(entry("instagram-reels", video(540, 960, 30)), bytes()))["short-side"], false);
 });
 
 test("Instagram post: 3:4 is the tallest image, a video gets only text checks", () => {
-  assert.equal(measured(checklistOf(entry("instagram-post", image(1080, 1440)), undefined)).ratio, true);
-  assert.equal(measured(checklistOf(entry("instagram-post", image(1080, 1920)), undefined)).ratio, false);
-  assert.deepEqual(measured(checklistOf(entry("instagram-post", video(1080, 1350, 20)), undefined)), { text: true, hashtags: true });
+  assert.equal(measured(checklistOf(entry("instagram-post", image(1080, 1440)), bytes())).ratio, true);
+  assert.equal(measured(checklistOf(entry("instagram-post", image(1080, 1920)), bytes())).ratio, false);
+  assert.deepEqual(measured(checklistOf(entry("instagram-post", video(1080, 1350, 20)), bytes())), { text: true, hashtags: true });
 });
 
 test("YouTube Shorts: wider than square or over 3 minutes fails; Pinterest: under 4 seconds fails", () => {
-  assert.deepEqual(measured(checklistOf(entry("youtube-shorts", video(1920, 1080, 181)), undefined)), { text: true, hashtags: true, duration: false, ratio: false });
-  assert.equal(measured(checklistOf(entry("pinterest", video(1080, 1920, 3)), undefined)).duration, false);
-  assert.equal(measured(checklistOf(entry("pinterest", image(1000, 1500)), 21 * 1024 * 1024)).size, false);
+  assert.deepEqual(measured(checklistOf(entry("youtube-shorts", video(1920, 1080, 181)), bytes())), { text: true, hashtags: true, duration: false, ratio: false });
+  assert.equal(measured(checklistOf(entry("pinterest", video(1080, 1920, 3)), bytes())).duration, false);
+  assert.equal(measured(checklistOf(entry("pinterest", image(1000, 1500)), bytes(21 * 1024 * 1024))).size, false);
 });
 
 test("TikTok: only the duration is measured; no AI label to-do when the entry does not need one", () => {
-  const checks = checklistOf(entry("tiktok", video(1080, 1920, 61 * 60), "x".repeat(5000)), undefined);
+  const checks = checklistOf(entry("tiktok", video(1080, 1920, 61 * 60), "x".repeat(5000)), bytes());
   assert.deepEqual(measured(checks), { duration: false });
   assert.deepEqual(todos(checks), ["account"]);
 });
 
 test("the Figma example: Reels with 7 hashtags lists two to-dos, one failed row and what passed, in rule order", () => {
   const caption = "Look closely. #arthistory #painting #mirror #portrait #museum #art #history";
-  const list = checklistOf(entry("instagram-reels", video(1080, 1920, 41), caption, true), 26 * 1024 * 1024);
+  const list = checklistOf(entry("instagram-reels", video(1080, 1920, 41), caption, true), bytes(26 * 1024 * 1024));
   assert.deepEqual(todos(list), ["account", "ai-label"]);
   assert.deepEqual(list.failed, [{ measure: "hashtags", value: 7, min: undefined, max: 5, effect: "extra-hidden" }]);
   assert.deepEqual(list.passed, ["text", "duration", "ratio", "short-side"]);
 });
 
 test("a failed row carries both ends of its limit and the platform's effect", () => {
-  assert.deepEqual(checklistOf(entry("pinterest", video(1080, 1920, 3)), undefined).failed, [{ measure: "duration", value: 3, min: 4, max: 300, effect: "refused" }]);
-  const shorts = checklistOf(entry("youtube-shorts", video(1920, 1080, 181), "#a ".repeat(61)), undefined);
+  assert.deepEqual(checklistOf(entry("pinterest", video(1080, 1920, 3)), bytes()).failed, [{ measure: "duration", value: 3, min: 4, max: 300, effect: "refused" }]);
+  const shorts = checklistOf(entry("youtube-shorts", video(1920, 1080, 181), "#a ".repeat(61)), bytes());
   assert.deepEqual(
     shorts.failed.map((f) => [f.measure, f.effect]),
     [
@@ -110,6 +112,23 @@ test("a failed row carries both ends of its limit and the platform's effect", ()
 });
 
 test("without the file's size, size is neither failed nor passed", () => {
-  assert.deepEqual(checklistOf(entry("x", image(1200, 675)), undefined).passed, ["text"]);
-  assert.deepEqual(checklistOf(entry("x", image(1200, 675)), 1024).passed, ["text", "size"]);
+  assert.deepEqual(checklistOf(entry("x", image(1200, 675)), bytes()).passed, ["text"]);
+  assert.deepEqual(checklistOf(entry("x", image(1200, 675)), bytes(1024)).passed, ["text", "size"]);
+});
+
+test("a limit fails once, with the value of the first file that breaks it", () => {
+  const post: PlatformEntry<Platform> = { platform: "instagram-post", files: [image(1080, 1350), image(1080, 1920), image(1080, 2400)], text: "", aiLabel: false, replies: [] };
+  const list = checklistOf(post, bytes());
+  assert.deepEqual(list.failed, [{ measure: "ratio", value: 1080 / 1920, min: 3 / 4, max: 1.91, effect: "may-refuse" }]);
+  assert.deepEqual(list.passed, ["text", "hashtags"]);
+});
+
+test("file limits read the replies' files too, each file by its own kind and size", () => {
+  const big = { ...image(1200, 675), id: "big", path: "big.png" };
+  const thread: PlatformEntry<Platform> = { platform: "x", files: [image(1200, 675)], text: "", aiLabel: false, replies: [{ text: "more", files: [big] }] };
+  const sizes = new Map([["card.png", 1024], ["big.png", 6 * 1024 * 1024]]);
+  const list = checklistOf(thread, (f) => sizes.get(f.path));
+  assert.deepEqual(list.failed, [{ measure: "size", value: 6 * 1024 * 1024, min: undefined, max: 5 * 1024 * 1024, effect: "refused" }]);
+  assert.deepEqual(list.passed, ["text"], "no video, so no video limit");
+  assert.deepEqual(checklistOf(thread, (f) => (f.path === "card.png" ? 1024 : undefined)).passed, ["text", "size"], "one file's size is enough to measure");
 });

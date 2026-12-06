@@ -14,7 +14,8 @@ const EXPECTED = {
   "initech/2026-11-13/green-sky": "parsed",
   "initech/2026-11-14/signature": "parsed",
   "initech/2026-11-15/missing-title": "invalid-shape title (required)",
-  "initech/2026-11-15/version-2": "unknown-version 2",
+  "initech/2026-11-15/version-3": "unknown-version 3",
+  "initech/2026-11-16/carousel": "parsed",
   "initech/2026-11-16/invalid-json": "invalid-json",
   "initech/2026-11-16/not-approved": "not-approved pending",
 };
@@ -28,5 +29,12 @@ test("a package with a missing file parses and names the file; the others miss n
   const rows = report(FIXTURES).filter((r) => r.result === "parsed");
   assert.deepEqual(rows.filter((r) => r.missing.length).map((r) => [r.name, r.missing]), [["globex/2026-11-14/missing-file", ["images/detail-1x1.png"]]]);
   assert.deepEqual([...new Set(rows.map((r) => r.brand))].sort(), ["globex", "initech"]);
-  assert.deepEqual([...new Set(rows.map((r) => r.date))].sort(), ["2026-11-12", "2026-11-13", "2026-11-14"]);
+  assert.deepEqual([...new Set(rows.map((r) => r.date))].sort(), ["2026-11-12", "2026-11-13", "2026-11-14", "2026-11-16"]);
+});
+
+test("a parsed row names its version and, per entry, its files and replies", () => {
+  const rows = Object.fromEntries(report(FIXTURES).map((r) => [r.name, r]));
+  const line = (name) => [rows[name]?.version, rows[name]?.entries];
+  assert.deepEqual(line("initech/2026-11-16/carousel"), [2, "x 2 files 2 replies, instagram-post 3 files"]);
+  assert.deepEqual(line("initech/2026-11-13/green-sky"), [1, "instagram-post 1 file, pinterest 1 file, x 1 file"]);
 });

@@ -66,7 +66,7 @@ test("a package waiting for approval is skipped, not rejected; a newer version i
       packages: [
         pkg("1/pending", raw({ approval: "pending" })),
         pkg("2/revision", raw({ approval: "revision" })),
-        pkg("3/v2", raw({ schemaVersion: 2 })),
+        pkg("3/v3", raw({ schemaVersion: 3 })),
         pkg("4/v-text", raw({ schemaVersion: "2" })),
         pkg("5/v-half", raw({ schemaVersion: 1.5 })),
       ],
@@ -76,11 +76,25 @@ test("a package waiting for approval is skipped, not rejected; a newer version i
   assert.deepEqual(
     r.rejected.map((x) => [x.dir, x.why]),
     [
-      ["3/v2", { code: "newer-version", version: 2 }],
+      ["3/v3", { code: "newer-version", version: 3 }],
       ["4/v-text", { code: "manifest", error: { code: "unknown-version", version: "2" } }],
       ["5/v-half", { code: "manifest", error: { code: "unknown-version", version: 1.5 } }],
     ],
   );
+});
+
+test("a version 2 package waits for its decision file: neither a content nor rejected, and it does not hold its id", () => {
+  const v2 = JSON.stringify({
+    schemaVersion: 2, id: "a", brand: "initech", date: "2026-11-12", language: "en", title: "a", rights: "own",
+    files: [{ id: "main", kind: "image", role: "main", path: "main.png", width: 10, height: 10 }],
+    entries: [{ platform: "x", files: ["main"], text: "text", aiLabel: false }],
+    sources: [],
+    aiUsage: { voice: false, visuals: false, text: false },
+  });
+  const r = loadPackages([{ brand: B, packages: [pkg("1/v2", v2, ["main.png"]), pkg("2/v1", manifest("a"))] }]);
+  assert.deepEqual(r.contents.map((c) => c.id), ["a"]);
+  assert.deepEqual([...r.dirs], [["initech/a", "2/v1"]]);
+  assert.deepEqual(r.rejected, []);
 });
 
 test("the same id in two brands is not rejected", () => {

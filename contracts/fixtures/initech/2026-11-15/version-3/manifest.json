@@ -1,10 +1,10 @@
 {
-  "schemaVersion": 2,
-  "id": "initech-2026-11-15-version-2",
+  "schemaVersion": 3,
+  "id": "initech-2026-11-15-version-3",
   "brand": "initech",
   "date": "2026-11-15",
   "language": "en",
-  "title": "Version 2 package",
+  "title": "Version 3 package",
   "approval": "approved",
   "files": [
     {

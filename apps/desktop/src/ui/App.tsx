@@ -652,11 +652,11 @@ export function App({ port }: { port: Port }) {
     if (folder === undefined || dir === undefined) return null;
     return { folder, path: `${dir}/${path}`, size: packages?.packages.sizes.get(fileKeyOf(brand, content, path)) ?? null };
   };
-  const placeOf = (s: Share) => placeOfFile(s.brand, s.content.id as ContentId, s.file.path);
+  const placeOf = (s: Share) => placeOfFile(s.brand, s.content.id as ContentId, s.entry.files[0].path);
   const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.size !== null ? port.files.url(place.folder, place.path) : null);
   const actionsOf = (s: Share, place: ReturnType<typeof placeOf>): ShareActions => ({
     copy: () =>
-      navigator.clipboard.writeText(s.text).then(
+      navigator.clipboard.writeText(s.entry.text).then(
         () => true,
         () => {
           say(text.toast.copyFailed);
@@ -679,7 +679,7 @@ export function App({ port }: { port: Port }) {
       });
     },
     open: () =>
-      void port.links.openSharePage(s.platform, s.text).then((r) => {
+      void port.links.openSharePage(s.platform, s.entry.text).then((r) => {
         if (!r.ok) say(text.toast.openFailed);
         else if (r.value === "text-dropped") say(text.toast.textDropped);
       }),
@@ -727,7 +727,7 @@ export function App({ port }: { port: Port }) {
           <SharePanel
             key={selectedShare.id}
             share={selectedShare}
-            size={place?.size ?? null}
+            sizeOf={(f) => placeOfFile(selectedShare.brand, selectedShare.content.id as ContentId, f.path)?.size ?? undefined}
             url={urlOf(place)}
             go={go}
             actions={actionsOf(selectedShare, place)}

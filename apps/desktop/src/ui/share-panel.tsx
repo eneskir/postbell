@@ -23,14 +23,15 @@ export type ShareActions = {
 
 type Props = {
   readonly share: Share;
-  readonly size: number | null;
+  readonly sizeOf: (f: ContentFile) => number | undefined;
   readonly url: string | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
-export function SharePanel({ share: s, size, url, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
   const missing = s.blockers.includes("file-missing");
+  const file = s.entry.files[0];
   const tag = headTag(s);
   const steps = panelSteps(s);
   const [returnStep, move] = useReducer(nextReturnStep, "idle");
@@ -93,8 +94,8 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
           {text.share.noTimeNotice(s.platform)}
         </Notice>
       )}
-      <Preview file={s.file} url={missing ? null : url} />
-      <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(s.file, missing ? null : size)}</p>
+      <Preview file={file} url={missing ? null : url} />
+      <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
       {missing && (
         <div className="share-missing">
           <p className="share-missing-text">{text.share.missingNotice}</p>
@@ -106,7 +107,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
       <hr className="share-divider" />
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.prepare}</h3>
-        <p className="share-caption">{s.text}</p>
+        <p className="share-caption">{s.entry.text}</p>
         <div className="share-actions">
           <Button variant="tertiary" onClick={copy}>
             <span className="copy-label">
@@ -128,7 +129,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.share}</h3>
-        {shareStep(s, size, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
+        {shareStep(s, sizeOf, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
       </section>
       <section className="share-step">
         <h3 className="share-step-title">{text.share.steps.mark}</h3>
@@ -166,7 +167,7 @@ export function SharePanel({ share: s, size, url, go, actions }: Props) {
   );
 }
 
-function shareStep(s: Share, size: number | null, state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
+function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
     return (
@@ -179,7 +180,7 @@ function shareStep(s: Share, size: number | null, state: ReturnType<typeof panel
     );
   return (
     <>
-      <Checklist share={s} handle={s.account.handle} size={size} />
+      <Checklist share={s} handle={s.account.handle} sizeOf={sizeOf} />
       <Button variant={openVariant} ref={ref} onClick={open}>
         {text.share.open(s.account.handle, s.platform)}
       </Button>
@@ -188,8 +189,8 @@ function shareStep(s: Share, size: number | null, state: ReturnType<typeof panel
 }
 
 // The to-dos block nothing and are kept only while the panel stays on this share (it remounts per share).
-function Checklist({ share: s, handle, size }: { share: Share; handle: string; size: number | null }) {
-  const list = checklistOf(s, size ?? undefined);
+function Checklist({ share: s, handle, sizeOf }: { share: Share; handle: string; sizeOf: Props["sizeOf"] }) {
+  const list = checklistOf(s.entry, sizeOf);
   const [done, setDone] = useState<ReadonlySet<Todo["todo"]>>(new Set());
   const tick = (todo: Todo["todo"], on: boolean) =>
     setDone((d) => {
@@ -207,8 +208,8 @@ function Checklist({ share: s, handle, size }: { share: Share; handle: string; s
           </Check>
         </li>
       ))}
-      {list.failed.map((f) => (
-        <li key={f.measure} className="check-result check-failed">
+      {list.failed.map((f, i) => (
+        <li key={`${f.measure}-${i}`} className="check-result check-failed">
           <span className="check-mark" aria-hidden="true">
             !
           </span>

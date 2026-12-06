@@ -1,4 +1,4 @@
-import type { ContentFile, Platform, PlatformEntry } from "./manifest.ts";
+import { filesOf, type ContentFile, type Platform, type PlatformEntry } from "./manifest.ts";
 
 // The share panel's checklist. Each limit is from the platform's own help or developer page, read on
 // `RULES_READ` (the AI switch names on 2026-12-01); a limit no official page states is left out rather than guessed.
@@ -178,34 +178,37 @@ export type Todo = { readonly todo: "account" } | { readonly todo: "ai-label"; r
 export type Failed = { readonly measure: Measure; readonly value: number; readonly min?: number; readonly max?: number; readonly effect: Effect };
 export type Checklist = { readonly todos: readonly Todo[]; readonly failed: readonly Failed[]; readonly passed: readonly Measure[] };
 
-// `size` is the file's bytes when the package folder has the file; without it the size limit is not checked.
-export function checklistOf(entry: PlatformEntry, size: number | undefined): Checklist {
+// `sizeOf` gives a file's bytes when the package folder has the file; a file without one is left out of the size limit.
+// A limit applies when the entry or a reply has a file of its kind; it fails once, with the first failing file's value.
+export function checklistOf(entry: PlatformEntry<Platform>, sizeOf: (f: ContentFile) => number | undefined): Checklist {
   const rules = PLATFORM_RULES[entry.platform];
-  const f = entry.file;
-  const valueOf = (m: Measure): number | undefined => {
-    switch (m) {
+  const all = filesOf(entry);
+  const valuesOf = (l: Limit): readonly number[] => {
+    const files = l.kind === undefined ? all : all.filter((f) => f.kind === l.kind);
+    if (files.length === 0) return [];
+    switch (l.measure) {
       case "text":
-        return textLength(entry.text, rules.counting);
+        return [textLength(entry.text, rules.counting)];
       case "hashtags":
-        return hashtagCount(entry.text);
+        return [hashtagCount(entry.text)];
       case "duration":
-        return f.durationSec;
+        return files.flatMap((f) => f.durationSec ?? []);
       case "ratio":
-        return f.width / f.height;
+        return files.map((f) => f.width / f.height);
       case "short-side":
-        return Math.min(f.width, f.height);
+        return files.map((f) => Math.min(f.width, f.height));
       case "size":
-        return size;
+        return files.flatMap((f) => sizeOf(f) ?? []);
     }
   };
   const failed: Failed[] = [];
   const measured: Measure[] = [];
   for (const l of rules.limits) {
-    if (l.kind !== undefined && l.kind !== f.kind) continue;
-    const value = valueOf(l.measure);
-    if (value === undefined) continue;
+    const values = valuesOf(l);
+    if (values.length === 0) continue;
     if (!measured.includes(l.measure)) measured.push(l.measure);
-    if ((l.min !== undefined && value < l.min) || (l.max !== undefined && value > l.max)) failed.push({ measure: l.measure, value, min: l.min, max: l.max, effect: l.effect });
+    const value = values.find((v) => (l.min !== undefined && v < l.min) || (l.max !== undefined && v > l.max));
+    if (value !== undefined) failed.push({ measure: l.measure, value, min: l.min, max: l.max, effect: l.effect });
   }
   const todos: Todo[] = [{ todo: "account" }];
   if (entry.aiLabel && rules.aiSwitch) todos.push({ todo: "ai-label", aiSwitch: rules.aiSwitch });

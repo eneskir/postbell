@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Language, Platform } from "./manifest.ts";
+import { parseManifest, type Language, type Platform } from "./manifest.ts";
 import {
   accountFor,
   deriveShares,
@@ -175,4 +175,35 @@ test("time per format: Reels and posts on one Instagram account get their own ti
   const reelsOnly = account("instagram", { "instagram-reels": "14:15" });
   const post = only(input({ contents: [content("c1", "2026-11-11", ["instagram-post"])], accounts: [reelsOnly] }));
   assert.deepEqual([post.account?.id, post.plannedAt.kind, post.blockers], ["initech-instagram", "unscheduled", []]);
+});
+
+// A version 2 package: an X post with an image in its reply, and a long YouTube video.
+function contentV2() {
+  const r = parseManifest({
+    schemaVersion: 2, id: "c2", brand: "initech", date: "2026-11-11", language: "en", title: "c2", rights: "own",
+    files: [
+      { id: "card", kind: "image", role: "card", path: "card.png", width: 10, height: 10 },
+      { id: "note", kind: "image", role: "note", path: "note.png", width: 10, height: 10 },
+      { id: "film", kind: "video", role: "main", path: "film.mp4", width: 1920, height: 1080, durationSec: 600 },
+    ],
+    entries: [
+      { platform: "x", files: ["card"], text: "text", aiLabel: false, replies: [{ text: "more", files: ["note"] }] },
+      { platform: "youtube", title: "In full", files: ["film"], text: "", aiLabel: false },
+    ],
+    sources: [],
+    aiUsage: { voice: false, visuals: false, text: false },
+  });
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.content;
+}
+
+test("a long YouTube video, a platform Postbell makes no share for, gives no share", () => {
+  const shares = deriveShares(input({ contents: [contentV2()], accounts: accountsAt({ x: "09:00", "youtube-shorts": "19:00" }) }));
+  assert.deepEqual(shares.map((s) => s.id), ["initech/c2/x"]);
+});
+
+test("blockers: a missing reply file blocks the share like a missing post file", () => {
+  assert.deepEqual(only(input({ contents: [contentV2()], missingFiles: new Set(["initech/c2/note.png" as FileKey]) })).blockers, ["file-missing"]);
+  assert.deepEqual(only(input({ contents: [contentV2()], missingFiles: new Set(["initech/c2/card.png" as FileKey]) })).blockers, ["file-missing"]);
+  assert.deepEqual(only(input({ contents: [contentV2()], missingFiles: new Set(["initech/c2/film.mp4" as FileKey]) })).blockers, [], "another entry's file");
 });

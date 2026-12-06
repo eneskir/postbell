@@ -1,4 +1,4 @@
-import type { Content, ContentFile, Language, Platform } from "./manifest.ts";
+import { filesOf, type Content, type EntryPlatform, type Language, type Platform, type PlatformEntry } from "./manifest.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { at, dateOf, MINUTE, parseDate, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
@@ -31,6 +31,7 @@ const NETWORK_OF: Readonly<Record<Platform, Network>> = {
 };
 export const networkOf = (p: Platform): Network => NETWORK_OF[p];
 export const FORMATS = Object.keys(NETWORK_OF) as readonly Platform[];
+const isSharePlatform = (p: EntryPlatform): p is Platform => (FORMATS as readonly EntryPlatform[]).includes(p);
 export const formatsOf = (n: Network): readonly Platform[] => FORMATS.filter((p) => NETWORK_OF[p] === n);
 
 export type Times = Partial<Readonly<Record<Platform, TimeOfDay>>>;
@@ -88,11 +89,9 @@ export type Share = {
   readonly content: Content;
   readonly brand: BrandId;
   readonly platform: Platform;
+  readonly entry: PlatformEntry<Platform>;
   readonly account: Account | null;
   readonly plannedAt: PlannedAt;
-  readonly file: ContentFile;
-  readonly text: string;
-  readonly aiLabel: boolean;
   readonly status: ShareStatus;
   readonly blockers: readonly ShareBlocker[];
 };
@@ -124,24 +123,22 @@ export function deriveShares(input: DeriveInput): Share[] {
     const brand = content.brand as BrandId;
     const date = parseDate(content.date);
     if (!date) throw new Error(`SHARES_DATE_INVALID: ${content.id}`);
-    for (const entry of content.entries) {
+    for (const entry of content.entries.filter((e): e is PlatformEntry<Platform> => isSharePlatform(e.platform))) {
       const id = shareIdOf(brand, content.id as ContentId, entry.platform);
       const account = accountFor(input.accounts, brand, entry.platform, content.language);
       const time = account?.times[entry.platform];
       const plannedAt: PlannedAt = time === undefined ? { kind: "unscheduled", date } : { kind: "at", at: at(date, time) };
       const blockers: ShareBlocker[] = [];
-      if (input.missingFiles.has(fileKeyOf(brand, content.id as ContentId, entry.file.path))) blockers.push("file-missing");
+      if (filesOf(entry).some((f) => input.missingFiles.has(fileKeyOf(brand, content.id as ContentId, f.path)))) blockers.push("file-missing");
       if (!account) blockers.push("account-missing");
       out.push({
         id,
         content,
         brand,
         platform: entry.platform,
+        entry,
         account,
         plannedAt,
-        file: entry.file,
-        text: entry.text,
-        aiLabel: entry.aiLabel,
         status: statusOf(plannedAt, records.get(id), input.now, input.lateAfterMin ?? DEFAULT_SETTINGS.reminderInterval),
         blockers,
       });

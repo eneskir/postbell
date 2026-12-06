@@ -1,4 +1,4 @@
-import { parseManifestText, SUPPORTED_VERSION, type Content, type ManifestError } from "./manifest.ts";
+import { NEWEST_VERSION, parseManifestText, type Content, type ManifestError } from "./manifest.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -55,9 +55,11 @@ export function loadPackages(scans: readonly { readonly brand: BrandId; readonly
       if (!r.ok && r.error.code === "not-approved") continue;
       if (!r.ok) {
         const v = r.error.code === "unknown-version" ? r.error.version : null;
-        reject(typeof v === "number" && Number.isInteger(v) && v > SUPPORTED_VERSION ? { code: "newer-version", version: v } : { code: "manifest", error: r.error });
+        reject(typeof v === "number" && Number.isInteger(v) && v > NEWEST_VERSION ? { code: "newer-version", version: v } : { code: "manifest", error: r.error });
         continue;
       }
+      // A version 2 package is approved in its decision file, which this loader does not read: it waits.
+      if (r.approvedBy === "decision") continue;
       if (r.content.brand !== brand) {
         reject({ code: "brand-mismatch", brand: r.content.brand });
         continue;
