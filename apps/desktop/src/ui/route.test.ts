@@ -72,6 +72,10 @@ test("pressing the open row again closes the panel, another row opens; the gener
   const content = (id: string): PanelState => ({ kind: "content", content: id as ContentKey });
   assert.deepEqual(rowPick(content("a"), content("a")), closed);
   assert.deepEqual(rowPick(content("a"), content("b")), content("b"));
+  const approval = (brand: BrandId, dir: string): PanelState => ({ kind: "approval", brand, dir });
+  assert.deepEqual(rowPick(approval(initech, "a"), approval(initech, "a")), closed);
+  assert.deepEqual(rowPick(approval(initech, "a"), approval(initech, "b")), approval(initech, "b"));
+  assert.deepEqual(rowPick(approval(initech, "a"), approval(other, "a")), approval(other, "a"));
   assert.deepEqual(rowPick(missing("x", "en", true), missing("x", "en", true)), closed);
   assert.deepEqual(rowPick(missing("x", "en", true), missing("x", "tr", true)), missing("x", "tr", true));
   assert.deepEqual(rowPick(missing("x", "en", false), missing("x", "en", true)), missing("x", "en", true));

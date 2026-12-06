@@ -12,6 +12,8 @@ export type PanelState =
   | { readonly kind: "closed" }
   | { readonly kind: "share"; readonly share: ShareId }
   | { readonly kind: "content"; readonly content: ContentKey }
+  // A package on the Onay page, by its folder in the brand folder: a pending version 1 package holds no id.
+  | { readonly kind: "approval"; readonly brand: BrandId; readonly dir: string }
   | { readonly kind: "account"; readonly account: AccountId; readonly editing?: boolean }
   | { readonly kind: "account-new"; readonly draft: AccountDraft; readonly row: { readonly languageShown: boolean } | null };
 
@@ -19,6 +21,7 @@ export function rowPick(current: PanelState, next: PanelState): PanelState {
   const same =
     (current.kind === "share" && next.kind === "share" && current.share === next.share) ||
     (current.kind === "content" && next.kind === "content" && current.content === next.content) ||
+    (current.kind === "approval" && next.kind === "approval" && current.brand === next.brand && current.dir === next.dir) ||
     (current.kind === "account" && next.kind === "account" && current.account === next.account) ||
     (current.kind === "account-new" &&
       next.kind === "account-new" &&

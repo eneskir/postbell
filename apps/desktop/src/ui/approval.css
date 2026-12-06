@@ -35,14 +35,6 @@
   font: var(--text-caption);
 }
 
-.approval-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  height: var(--size-row);
-  padding: 0 var(--space-xs);
-}
-
 .approval-row-done .share-title {
   color: var(--color-text-muted);
 }
@@ -86,4 +78,126 @@
 
 .approval-status-warning {
   color: var(--color-warning);
+}
+
+.approval-row-selected .content-thumb {
+  background: var(--color-surface-raised);
+}
+
+.card-meta,
+.card-risk-label,
+.card-risk-text,
+.card-work,
+.card-credit-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.card-meta,
+.card-credit-line {
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.card-risk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.card-risk-label {
+  color: var(--color-warning);
+  font: var(--text-label);
+}
+
+.card-risk-text,
+.card-work {
+  color: var(--color-text);
+  font: var(--text-body);
+}
+
+.card-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+
+.card-section-title {
+  display: flex;
+  align-items: center;
+  height: var(--size-group-label);
+  margin: 0;
+  color: var(--color-text);
+  font: var(--text-label);
+}
+
+.card-credit {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+}
+
+.card-credit-thumb {
+  display: block;
+  flex: none;
+  width: var(--size-credit-thumb-width);
+  height: var(--size-credit-thumb-height);
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--color-border);
+}
+
+.card-credit-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.card-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.card-field-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: var(--size-group-label);
+}
+
+.card-field-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-count {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.card-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+/* At the page's own ratio: Instagram's single format makes a page of another shape visible here. */
+.card-page {
+  display: block;
+  flex: none;
+  width: var(--size-page-thumb);
+  aspect-ratio: var(--page-ratio);
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--color-border);
 }

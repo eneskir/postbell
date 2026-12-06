@@ -57,6 +57,14 @@ const PIN_SPECS = "https://help.pinterest.com/en/article/review-pin-specs";
 const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image-or-video";
 
 const MB = 1024 * 1024;
+
+// Counters only the content card shows: X's photos in one post or reply and an image description's length
+// (read 2026-12-06), a YouTube title's length (read 2026-12-07).
+export const CARD_LIMITS = {
+  xPhotos: { max: 4, source: "https://help.x.com/en/using-x/posting-gifs-and-pictures" },
+  xAlt: { max: 1000, source: "https://help.x.com/en/using-x/write-image-descriptions" },
+  youtubeTitle: { max: 100, source: YT_API },
+} as const;
 // Five since December 2025, from Instagram's own post quoted by the press; the API page still says 30.
 const IG_HASHTAG_LIMIT: Limit = { measure: "hashtags", max: 5, effect: "extra-hidden", source: IG_HASHTAGS };
 // The page's computer version says the feature is not available on computers.

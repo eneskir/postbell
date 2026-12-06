@@ -4,11 +4,10 @@ import { nextReturnStep, panelSteps } from "../core/panel-steps.ts";
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import type { Share } from "../core/shares.ts";
 import { timeOf } from "../core/time.ts";
-import { Button, Check, Icon, Notice, Tag, type ButtonVariant } from "./components.tsx";
+import { Button, Check, CopyButton, Notice, Tag, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
 
-const COPIED_MS = 1500;
 
 export type ShareActions = {
   readonly copy: () => Promise<boolean>;
@@ -63,14 +62,6 @@ export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
     if (shared) actions.mark();
     move("answered");
   };
-  const [copied, setCopied] = useState(0);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(0), COPIED_MS);
-    return () => clearTimeout(t);
-  }, [copied]);
-  useEffect(() => setCopied(0), [s.id]);
-  const copy = () => void actions.copy().then((ok) => ok && setCopied(Date.now()));
   const shareButton = useRef<HTMLButtonElement>(null);
   const focusShare = useRef(false);
   useEffect(() => {
@@ -109,17 +100,7 @@ export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
         <h3 className="share-step-title">{text.share.steps.prepare}</h3>
         <p className="share-caption">{s.entry.text}</p>
         <div className="share-actions">
-          <Button variant="tertiary" onClick={copy}>
-            <span className="copy-label">
-              {text.share.copy}
-              <span className={copied ? "copy-tick copy-tick-on" : "copy-tick"}>
-                <Icon name="tick" />
-              </span>
-            </span>
-          </Button>
-          <span className="visually-hidden" role="status">
-            {copied ? text.toast.copied : ""}
-          </span>
+          <CopyButton key={s.id} label={text.share.copy} copy={actions.copy} />
           {steps.reveal && (
             <Button variant="tertiary" onClick={actions.reveal}>
               {text.share.reveal}

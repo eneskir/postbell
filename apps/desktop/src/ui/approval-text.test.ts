@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { EntryPlatform } from "../core/manifest.ts";
 import type { LocalDate } from "../core/time.ts";
 import { text } from "./text.ts";
 
@@ -35,4 +36,51 @@ test("week tally and mix: in their fixed order, zeros left out, nothing at all w
   assert.equal(text.approval.tally({ approved: 2, pending: 4, revision: 0, held: 1 }), "2 onaylı, 4 bekliyor, 1 bekletiliyor");
   assert.equal(text.approval.mix({ "public-domain": 5, own: 0, recent: 2 }), "5 kamu malı, 2 yakın dönem");
   assert.equal(text.approval.mix({ "public-domain": 0, own: 0, recent: 0 }), "");
+});
+
+const field = (length: [number, number | null], photos: [number, number] | null = null, hashtags: [number, number] | null = null) => ({
+  target: { kind: "content" } as const,
+  text: "",
+  length: { n: length[0], max: length[1] },
+  photos: photos && { n: photos[0], max: photos[1] },
+  hashtags: hashtags && { n: hashtags[0], max: hashtags[1] },
+});
+
+test("card counter: photos and hashtags before the length, thousands grouped, the length alone where no limit is known", () => {
+  const count = text.approval.card.count;
+  assert.equal(count(field([113, 280], [3, 4])), "3 / 4 görsel · 113 / 280");
+  assert.equal(count(field([590, 2200], null, [5, 5])), "5 / 5 etiket · 590 / 2.200");
+  assert.equal(count(field([1234, null])), "1.234 karakter");
+  assert.equal(count(field([41, 1000])), "41 / 1.000");
+});
+
+test("card names: the panel bar's day and networks, an alt text's picture and networks", () => {
+  const c = text.approval.card;
+  assert.equal(c.eyebrow("2026-11-22" as LocalDate, ["x", "instagram"]), "Paz 22 Kasım · X ve Instagram");
+  assert.equal(c.eyebrow("2026-11-20" as LocalDate, ["x", "instagram", "tiktok"]), "Cum 20 Kasım · X, Instagram ve TikTok");
+  assert.equal(c.alt({ role: "cover", n: null, part: null }, ["instagram"]), "Kapak · Instagram");
+  assert.equal(c.alt({ role: "work", n: 1, part: null }, ["x", "instagram"]), "Görsel 1 · X ve Instagram");
+  assert.equal(c.alt({ role: "work", n: 1, part: 2 }, ["x"]), "Görsel 1b · X");
+  assert.equal(c.alt({ role: "note", n: 2, part: null }, ["x"]), "Not sayfası 2 · X");
+});
+
+test("card files: only an image carousel off X has pages", () => {
+  const c = text.approval.card;
+  const file = (kind: "image" | "video") => ({ id: kind, kind, role: "main" as const, path: `${kind}`, width: 1, height: 1 });
+  const label = (p: EntryPlatform, kinds: ("image" | "video")[]) => [c.pages(p, kinds.map(file)), c.pageCount(p, kinds.map(file))];
+  assert.deepEqual(label("instagram-post", ["image", "image"]), ["Sayfalar", "2 sayfa"]);
+  assert.deepEqual(label("instagram-post", ["image"]), ["Dosya", ""]);
+  assert.deepEqual(label("youtube", ["video", "image"]), ["Dosyalar", "2 dosya"]);
+  assert.deepEqual(label("x", ["image", "image"]), ["Dosyalar", "2 dosya"]);
+});
+
+test("card credit and work lines leave out what the manifest does not give", () => {
+  const c = text.approval.card;
+  const w = { id: "w", maker: "Firstname Lastname", title: "Green Field", year: "1911", source: "Sample museum" };
+  assert.equal(c.work(1, w), "1. Green Field, 1911");
+  assert.equal(c.credit(w, "public-domain"), "Firstname Lastname · Sample museum · Kamu malı");
+  assert.equal(c.work(2, { id: "v", title: "Untitled" }), "2. Untitled");
+  assert.equal(c.credit({ id: "v", maker: "Firstname Lastname" }, null), "Firstname Lastname");
+  assert.equal(c.meta("recent", { kind: "pending" }), "Yakın dönem · Onay bekliyor");
+  assert.equal(c.meta(null, { kind: "approved" }), "Onaylı");
 });

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { ContentFile } from "../core/manifest.ts";
 import { emptyDrawings, navIcons, type EmptyDrawingName, type IconName } from "./assets.gen.ts";
 import { text, type Message } from "./text.ts";
@@ -29,12 +29,22 @@ export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost" | "da
 
 // `label`: the accessible name when the visible content is only a sign («‹»).
 // `controls`: the id of the region this button shows and hides; `expanded` says whether it is shown.
-type ButtonProps = { variant: ButtonVariant; disabled?: boolean; label?: string; ref?: Ref<HTMLButtonElement>; expanded?: boolean; controls?: string; children: ReactNode } & (
+// `describedBy`: the id of what the button acts on, when its name alone repeats («Kopyala»).
+type ButtonProps = {
+  variant: ButtonVariant;
+  disabled?: boolean;
+  label?: string;
+  ref?: Ref<HTMLButtonElement>;
+  expanded?: boolean;
+  controls?: string;
+  describedBy?: string;
+  children: ReactNode;
+} & (
   | { submit: true; onClick?: never }
   | { submit?: false; onClick: () => void }
 );
 
-export function Button({ variant, onClick, submit = false, disabled = false, label, ref, expanded, controls, children }: ButtonProps) {
+export function Button({ variant, onClick, submit = false, disabled = false, label, ref, expanded, controls, describedBy, children }: ButtonProps) {
   return (
     <button
       ref={ref}
@@ -42,12 +52,40 @@ export function Button({ variant, onClick, submit = false, disabled = false, lab
       aria-label={label}
       aria-expanded={expanded}
       aria-controls={controls}
+      aria-describedby={describedBy}
       className={`button button-${variant}`}
       onClick={onClick}
       disabled={disabled}
     >
       {children}
     </button>
+  );
+}
+
+const COPIED_MS = 1500;
+
+// `copy` resolves true once the text is on the clipboard; then the tick shows and the status line says so.
+export function CopyButton({ label, copy, describedBy }: { label: string; copy: () => Promise<boolean>; describedBy?: string }) {
+  const [copied, setCopied] = useState(0);
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(0), COPIED_MS);
+    return () => clearTimeout(id);
+  }, [copied]);
+  return (
+    <>
+      <Button variant="tertiary" describedBy={describedBy} onClick={() => void copy().then((ok) => ok && setCopied(Date.now()))}>
+        <span className="copy-label">
+          {label}
+          <span className={copied ? "copy-tick copy-tick-on" : "copy-tick"}>
+            <Icon name="tick" />
+          </span>
+        </span>
+      </Button>
+      <span className="visually-hidden" role="status">
+        {copied ? text.toast.copied : ""}
+      </span>
+    </>
   );
 }
 
@@ -224,7 +262,8 @@ export function SkeletonList({ label, groups = SKELETON.length }: { label?: stri
 }
 
 // A video loads its first frame only once its row scrolls into view: a list can grow long (İçerikler's Bitenler).
-export function Thumb({ file, url }: { file: ContentFile; url: string | null }) {
+// `className` sizes the box; a row's thumbnail by default.
+export function Thumb({ file, url, className = "content-thumb", style }: { file: ContentFile; url: string | null; className?: string; style?: CSSProperties }) {
   const box = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(file.kind === "image");
   const [failed, setFailed] = useState<string | null>(null);
@@ -239,7 +278,7 @@ export function Thumb({ file, url }: { file: ContentFile; url: string | null }) 
   }, [seen]);
   const show = url !== null && seen && failed !== url;
   return (
-    <span ref={box} className="content-thumb" aria-hidden="true">
+    <span ref={box} className={className} style={style} aria-hidden="true">
       {show &&
         (file.kind === "image" ? (
           <img className="content-thumb-media" src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
