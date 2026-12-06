@@ -8,6 +8,7 @@ import { dateOf } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { approvalView } from "../core/approval.ts";
+import { cardOf } from "../core/approval-card.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -20,6 +21,7 @@ import { RecoverySettings, SettingsPage } from "./settings-page.tsx";
 import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type VaultView } from "./accounts-page.tsx";
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
+import { ApprovalCard } from "./approval-card.tsx";
 import { ApprovalPage } from "./approval-page.tsx";
 import { ContentPanel, ContentsPage, type ContentActions } from "./contents-page.tsx";
 import { brandStatesOf, loadBrandPackages, readingOf, sharesOf, type BrandPackages } from "./brand-data.ts";
@@ -212,6 +214,11 @@ export function App({ port }: { port: Port }) {
     [route, packages, now],
   );
 
+  const approvalRow = useMemo(
+    () => (panel.kind === "approval" && approval ? (approval.weeks.flatMap((w) => w.rows).find((r) => r.pkg.brand === panel.brand && r.pkg.dir === panel.dir) ?? null) : null),
+    [panel, approval],
+  );
+
   const showPanel = useCallback((next: PanelState) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setPanel(next);
@@ -238,7 +245,8 @@ export function App({ port }: { port: Port }) {
     if (panel.kind === "share" && store && packages && !shares.some((s) => s.id === panel.share)) closePanel();
     if (panel.kind === "account" && store && !store.accounts.some((a) => a.id === panel.account)) closePanel();
     if (panel.kind === "content" && packages && !(contents && contentRowOf(contents, panel.content))) closePanel();
-  }, [panel, store, packages, shares, contents, closePanel]);
+    if (panel.kind === "approval" && packages && !approvalRow) closePanel();
+  }, [panel, store, packages, shares, contents, approvalRow, closePanel]);
 
   const accountIds = store?.accounts.map((a) => a.id).join(" ") ?? null;
   useEffect(() => {
@@ -610,6 +618,8 @@ export function App({ port }: { port: Port }) {
         view={approval}
         today={dateOf(now)}
         thumbUrl={(r) => urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path))}
+        selected={panel.kind === "approval" ? panel.dir : null}
+        openPanel={(dir) => pickRow({ kind: "approval", brand: route.brand, dir })}
         go={go}
         reread={() => void reloadPackages()}
       />
@@ -670,15 +680,16 @@ export function App({ port }: { port: Port }) {
   };
   const placeOf = (s: Share) => placeOfFile(s.brand, s.content.id as ContentId, s.entry.files[0].path);
   const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.size !== null ? port.files.url(place.folder, place.path) : null);
+  const copyText = (value: string) =>
+    navigator.clipboard.writeText(value).then(
+      () => true,
+      () => {
+        say(text.toast.copyFailed);
+        return false;
+      },
+    );
   const actionsOf = (s: Share, place: ReturnType<typeof placeOf>): ShareActions => ({
-    copy: () =>
-      navigator.clipboard.writeText(s.entry.text).then(
-        () => true,
-        () => {
-          say(text.toast.copyFailed);
-          return false;
-        },
-      ),
+    copy: () => copyText(s.entry.text),
     reveal: () => {
       if (!place) return say(text.toast.fileMissing);
       void port.files.reveal(place.folder, place.path).then((r) => {
@@ -736,6 +747,7 @@ export function App({ port }: { port: Port }) {
       });
     },
   });
+  const shownCard = approvalRow && cardOf(approvalRow.pkg.content);
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -751,6 +763,20 @@ export function App({ port }: { port: Port }) {
         ),
         onClose: closePanel,
       }
+    : approvalRow && shownCard
+      ? {
+          eyebrow: text.approval.card.eyebrow(approvalRow.day, shownCard.networks),
+          content: (
+            <ApprovalCard
+              key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
+              row={approvalRow}
+              card={shownCard}
+              urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
+              copy={copyText}
+            />
+          ),
+          onClose: closePanel,
+        }
     : selectedContent
       ? {
           eyebrow: text.contents.eyebrow(selectedContent.file),

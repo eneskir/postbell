@@ -43,28 +43,104 @@ const IMAGE = "image.png";
 const IMAGE_SIZE = 1000;
 const DECIDED_AT = "2026-11-08T10:00:00+03:00" as Moment;
 
+// A full content for the card frames: works with credits, an X post and replies, Instagram pages, alt texts.
+// The structure and text lengths of the Figma frames' two contents; the texts are the sample's own.
+type CardSpec = {
+  readonly title: string;
+  readonly rights: Rights;
+  readonly risk?: string;
+  readonly works: readonly (readonly [title: string, year: string, source: string])[];
+  // The X post carries the first `inPost` works, the reply the rest.
+  readonly inPost: number;
+  readonly post: string;
+  readonly reply: string;
+  readonly caption: string;
+  readonly cover: string;
+};
+const MAKER = "Firstname Lastname";
+const COLLAGES: CardSpec = {
+  title: "Paper collages from one city",
+  rights: "public-domain",
+  works: [
+    ["Ticket Study No. 4", "1922", "Sample Collage Museum, via Sample Commons"],
+    ["Study No. 59. Continental", "1926", "Sample Commons"],
+    ["Untitled (Collage with Train Ticket)", "1927", "Sample Commons"],
+  ],
+  inPost: 3,
+  post: "Firstname Lastname, one city, 1922-1927. Small collages of tickets he kept for years.\n#firstname #collage #paper #dadaism",
+  reply:
+    "All three by Firstname Lastname.\n1. Ticket Study No. 4, 1922. Sample Collage Museum, via Sample Commons\n2. Study No. 59. Continental, 1926. Sample Commons\n3. Untitled (Collage with Train Ticket), 1927. Commons",
+  caption:
+    "Firstname Lastname, one city, 1922-1927. Small collages of tickets he kept for years.\n1. Firstname Lastname, Ticket Study No. 4, 1922. Sample Collage Museum, via Sample Commons\n2. Firstname Lastname, Study No. 59. Continental, 1926. Sample Commons\n3. Firstname Lastname, Untitled (Collage with Train Ticket), 1927. Sample Commons\nNotes from:\n1. Sample Collage Museum, Sample City\n2. Catalogue no. 1370, via a sample auction record, and Sample Papers no. 14, Collage: Type and Typography\n3. Catalogue no. 1515, via a sample auction record\n#firstname #collage #paper #dadaism #arthistory",
+  cover: "Firstname Lastname, one city, 1922-1927. Small collages of tickets he kept for years, sample.",
+};
+const POSTERS: CardSpec = {
+  title: "Posters from two cities, 1949-1972",
+  rights: "recent",
+  works: [
+    ["Jazz", "c. 1950", "Sample Museum"],
+    ["Physics of Everyday Life", "1949-51", "Sample Museum"],
+    ["Household Goods", "c. 1951", "Sample Museum"],
+    ["Games 1972, swimming", "1972", "Sample Museum"],
+    ["Games 1972, fencing", "1972", "Sample Museum"],
+  ],
+  inPost: 4,
+  post: "Firstname Lastname, two cities, 1949-1972. Evening-class posters, then the Games.\n#firstname #games1972 #posterdesign #graphicdesign",
+  reply:
+    "All five by Firstname Lastname.\n1. Jazz, c. 1950\n2. Physics of Everyday Life, 1949-51\n3. Household Goods, c. 1951\n4. Games 1972, swimming, 1972\n5. Games 1972, fencing, 1972\nSource: Sample Museum (@samplemuseum).",
+  caption:
+    "Firstname Lastname, two cities, 1949-1972. Evening-class posters, then the Games.\n1. Firstname Lastname, Jazz, c. 1950. Sample\n2. Firstname Lastname, Physics of Everyday Life, 1949-51. Sample\n3. Firstname Lastname, Household Goods, c. 1951. Sample\n4. Firstname Lastname, Games 1972, swimming, 1972. Sample\n5. Firstname Lastname, Games 1972, fencing, 1972. Sample\nNotes from:\n1. Sample Archive\n2. Sample Archive\n3. Sample Archive\n4. Sample Magazine, 2021\n5. Firstname Lastname, quoted in Sample Magazine, 2021\n#firstname #games1972 #posterdesign #graphicdesign #designhistory",
+  cover: "Firstname Lastname, two cities, 1949-1972. Evening-class posters, then the Games, sample.",
+};
+const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki görselin notları da o kayıtlardaki eser tanımından.";
+
+// `?packages=card`, `card-risk`, `card-carousel`: the Figma card frames' content in place of one pending row.
+export type CardScene = "card" | "card-risk" | "card-carousel";
+const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
+  card: ["2026-11-22", COLLAGES],
+  "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
+  "card-carousel": ["2026-11-20", POSTERS],
+};
+
+const PAGE = { kind: "image", width: 1080, height: 1440 } as const;
+function cardManifest(base: object, s: CardSpec) {
+  const works = s.works.map(([title, year, source], i) => ({ id: `work-${i + 1}`, maker: MAKER, title, year, source }));
+  const workFiles = works.map((w, i) => ({ ...PAGE, id: `work-${i + 1}`, role: "work", path: `work-${i + 1}.png`, alt: `${w.title}. ${MAKER}, ${w.year}.`, work: w.id }));
+  const notes = works.map((w, i) => ({ ...PAGE, id: `note-${i + 1}`, role: "note", path: `note-${i + 1}.png`, work: w.id }));
+  const ids = (fs: readonly { id: string }[]) => fs.map((f) => f.id);
+  return {
+    ...base,
+    title: s.title,
+    rights: s.rights,
+    ...(s.risk ? { risk: s.risk } : {}),
+    works,
+    files: [{ ...PAGE, id: "cover", role: "cover", path: "cover.png", alt: s.cover }, ...workFiles, ...notes],
+    entries: [
+      { platform: "x", files: ids(workFiles.slice(0, s.inPost)), text: s.post, aiLabel: false, replies: [{ text: s.reply, ...(workFiles.length > s.inPost ? { files: ids(workFiles.slice(s.inPost)) } : {}) }] },
+      { platform: "instagram-post", files: ["cover", ...ids(workFiles), ...ids(notes)], text: s.caption, aiLabel: false },
+    ],
+  };
+}
+
 // `?packages=weeks`: version 2 packages whose image is not in the folder; a decided one matches its decision without hashing.
-export function weekPackages(brand: string): PackageDir[] {
+export function weekPackages(brand: string, scene: CardScene | null = null): PackageDir[] {
+  const card = scene && CARD_ROWS[scene];
   return WEEKS.map(([date, title, rights, state, risk], i) => {
     const id = `${brand}-${date}-${String(i + 1).padStart(2, "0")}`;
-    const manifest = JSON.stringify({
-      schemaVersion: 2,
-      id,
-      brand,
-      date,
-      language: "en",
-      title,
-      rights,
-      ...(risk ? { risk: "Eserin yılı kaynakta yaklaşık verilmiş." } : {}),
-      files: [{ id: "image", kind: "image", role: "main", path: IMAGE, width: 1080, height: 1350, alt: title }],
-      entries: [{ platform: "x", files: ["image"], text: title, aiLabel: false }],
-      sources: [{ title: "Sample museum, collection page", url: "https://example.com/collection/1", license: "CC0-1.0" }],
-      aiUsage: { voice: false, visuals: false, text: false },
-    });
-    const files = [
-      { path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS },
-      { path: IMAGE, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS },
-    ];
+    const base = { schemaVersion: 2, id, brand, date, language: "en", sources: [{ title: "Sample museum, collection page", url: "https://example.com/collection/1", license: "CC0-1.0" }], aiUsage: { voice: false, visuals: false, text: false } };
+    const asCard = card && card[0] === date && state === "pending" ? cardManifest(base, card[1]) : null;
+    const manifest = JSON.stringify(
+      asCard ?? {
+        ...base,
+        title,
+        rights,
+        ...(risk ? { risk: "Eserin yılı kaynakta yaklaşık verilmiş." } : {}),
+        files: [{ id: "image", kind: "image", role: "main", path: IMAGE, width: 1080, height: 1350, alt: title }],
+        entries: [{ platform: "x", files: ["image"], text: title, aiLabel: false }],
+      },
+    );
+    const paths = asCard ? asCard.files.map((f) => f.path) : [IMAGE];
+    const files = [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...paths.map((path) => ({ path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))];
     if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };
     const fingerprint = { manifest: sha256Hex(manifest), files: [{ path: IMAGE, sha256: sha256Hex(id), size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }] };
     const decision: Decision = state === "approved" ? { state, notes: [], fingerprint, approvedManifest: manifest } : { state, notes: [], fingerprint };

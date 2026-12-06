@@ -1,4 +1,5 @@
-import type { ContentFile, Language, Platform, Rights } from "../core/manifest.ts";
+import type { AltName, CardText, Limited } from "../core/approval-card.ts";
+import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../core/approval.ts";
 import type { ContentGroup, ContentTag } from "../core/contents.ts";
@@ -149,10 +150,24 @@ const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", tiktok: "u",
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Yok", app: "Doğrulama uygulaması", sms: "SMS", email: "E-posta", key: "Güvenlik anahtarı" };
 
-const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) => {
-  const parts = ["Hesap", ...(hasTimes ? ["paylaşım saatleri"] : []), ...(secret ? [secret === "password" ? "kasadaki şifresi" : "kasadaki yedek kodları"] : [])];
-  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} ve ${parts.at(-1)}`;
-};
+const carousel = (p: EntryPlatform, files: readonly ContentFile[]) => p !== "x" && files.every((f) => f.kind === "image");
+
+// «X», «X ve Instagram», «X, Instagram ve TikTok».
+const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} ve ${parts.at(-1)}`);
+
+const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
+  andList(["Hesap", ...(hasTimes ? ["paylaşım saatleri"] : []), ...(secret ? [secret === "password" ? "kasadaki şifresi" : "kasadaki yedek kodları"] : [])]);
+
+// A picture's name in the content card's alt texts, by its role in the package.
+const ALT_ROLES = {
+  work: "Görsel",
+  cover: "Kapak",
+  note: "Not sayfası",
+  main: "Ana görsel",
+  detail: "Ayrıntı",
+  card: "Kart",
+  thumbnail: "Video kapağı",
+} satisfies Record<FileRole, string>;
 
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n][0]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n][0]);
 
@@ -573,6 +588,40 @@ export const text = {
     } satisfies Record<Review["kind"], string>,
     emptyTitle: "Önümüzdeki haftalar boş",
     emptyBody: "Klasöre gelen yeni içerikler onayın için burada sıralanır.",
+    card: {
+      // «Paz 22 Kasım · X ve Instagram».
+      eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+        const d = new Date(Date.parse(`${day}T00:00:00Z`));
+        return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
+      },
+      meta: (rights: Rights | null, review: Review) => [...(rights ? [text.approval.rights[rights]] : []), text.approval.status[review.kind]].join(" · "),
+      works: "Görseller",
+      // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
+      work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+      credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && text.approval.rights[rights]].filter(Boolean).join(" · "),
+      section: (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]),
+      post: (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama"),
+      reply: (i: number) => `Yanıt ${i + 1}`,
+      title: "Başlık",
+      // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
+      pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Dosya" : carousel(p, files) ? "Sayfalar" : "Dosyalar"),
+      pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
+      alts: "Alt metinler",
+      // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
+      alt: (name: AltName, networks: readonly Network[]) =>
+        `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`,
+      // «3 / 4 görsel · 113 / 280», «5 / 5 etiket · 590 / 2.200», «96 karakter».
+      count: (f: CardText) => {
+        const num = (n: number) => n.toLocaleString("tr-TR");
+        const of = (c: Limited, unit: string) => `${num(c.n)} / ${num(c.max)} ${unit}`;
+        return [
+          ...(f.photos ? [of(f.photos, "görsel")] : []),
+          ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
+          f.length.max === null ? `${num(f.length.n)} karakter` : `${num(f.length.n)} / ${num(f.length.max)}`,
+        ].join(" · ");
+      },
+      copy: "Kopyala",
+    },
   },
   history: {
     summary: (total: number, skipped: number) => {

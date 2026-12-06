@@ -39,6 +39,9 @@
   --size-window-button: 46px; /* Windows caption button width. */
   --size-thumb-width: 24px;
   --size-thumb-height: 32px;
+  --size-credit-thumb-width: 36px;
+  --size-credit-thumb-height: 48px;
+  --size-page-thumb: 48px;
   --size-empty-art: 960px;
   --size-tile: 40px;
   --size-field-name: 320px;

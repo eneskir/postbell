@@ -1,0 +1,106 @@
+import type { NoteTarget } from "./decision.ts";
+import { filesOf, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Work } from "./manifest.ts";
+import { CARD_LIMITS, hashtagCount, PLATFORM_RULES, textLength } from "./platform-rules.ts";
+import { networkOf, type Network } from "./shares.ts";
+
+// The content card: what the designer reads before deciding, top to bottom.
+
+// A count against its limit; `max` is null where no official page gives one, and the card shows the length only.
+export type Count = { readonly n: number; readonly max: number | null };
+export type Limited = { readonly n: number; readonly max: number };
+
+export type CardText = {
+  // The field a note on it is tied to (phase 13).
+  readonly target: NoteTarget;
+  readonly text: string;
+  readonly length: Count;
+  // X only: the photos the post or reply carries.
+  readonly photos: Limited | null;
+  // Only where the platform limits hashtags.
+  readonly hashtags: Limited | null;
+};
+
+// `n` follows the manifest's order of works; `file` is the work's first own image, null when it has none.
+export type CardWork = { readonly n: number; readonly work: Work; readonly file: ContentFile | null };
+
+export type CardSection = {
+  readonly platform: EntryPlatform;
+  // In posting order. On X, only the files the works above do not show.
+  readonly pages: readonly ContentFile[];
+  readonly title: CardText | null;
+  readonly text: CardText;
+  readonly replies: readonly CardText[];
+};
+
+// A work's picture is named by the work's number, and by its order among that work's pictures when the work has
+// several (`part`); another role by its order among the posted pictures of that role, when there are several.
+export type AltName = { readonly role: FileRole; readonly n: number | null; readonly part: number | null };
+
+export type CardAlt = { readonly name: AltName; readonly networks: readonly Network[]; readonly field: CardText };
+
+export type Card = {
+  readonly works: readonly CardWork[];
+  readonly sections: readonly CardSection[];
+  readonly alts: readonly CardAlt[];
+  // The networks the content is made for, in entry order.
+  readonly networks: readonly Network[];
+};
+
+export const entryNetwork = (p: EntryPlatform): Network => (p === "youtube" ? "youtube" : networkOf(p));
+
+// A long video's description and hashtags fall under the same pages as a Short's.
+const rulesOf = (p: EntryPlatform) => PLATFORM_RULES[p === "youtube" ? "youtube-shorts" : p];
+const limitOf = (p: EntryPlatform, measure: "text" | "hashtags") => rulesOf(p).limits.find((l) => l.measure === measure)?.max ?? null;
+
+// `files`: an X post's or reply's own files; X takes up to four photos or one video, and a video has no photo count.
+function field(p: EntryPlatform, target: NoteTarget, text: string, files: readonly ContentFile[] | null): CardText {
+  const tags = limitOf(p, "hashtags");
+  return {
+    target,
+    text,
+    length: { n: textLength(text, rulesOf(p).counting), max: limitOf(p, "text") },
+    photos: files && files.length > 0 && files.every((f) => f.kind === "image") ? { n: files.length, max: CARD_LIMITS.xPhotos.max } : null,
+    hashtags: tags === null ? null : { n: hashtagCount(text), max: tags },
+  };
+}
+
+const plain = (target: NoteTarget, text: string, max: number | null): CardText => ({ target, text, length: { n: [...text].length, max }, photos: null, hashtags: null });
+
+function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection {
+  const p = e.platform;
+  const x = p === "x";
+  const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
+  return {
+    platform: p,
+    pages: x ? filesOf(e).filter((f) => !shown.has(f)) : e.files,
+    title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
+    text: field(p, { kind: "text", platform: p }, e.text, x ? e.files : null),
+    // The parser allows replies only on X.
+    replies: e.replies.map((r, i) => field(p, { kind: "reply", platform: "x", reply: i }, r.text, r.files)),
+  };
+}
+
+const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
+
+export function cardOf(c: Content): Card {
+  const works = c.works.map((work, i) => ({ n: i + 1, work, file: c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null }));
+  const shown = new Set(works.flatMap((w) => w.file ?? []));
+
+  // Each posted picture, in the manifest's file order, with the networks that post it.
+  const postedBy = (f: ContentFile) => unique(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => entryNetwork(e.platform)));
+  const posted = c.files.filter((f) => f.kind === "image").map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
+  const order = (f: ContentFile, same: (g: ContentFile) => boolean) => {
+    const list = posted.map(([g]) => g).filter(same);
+    return list.length > 1 ? list.indexOf(f) + 1 : null;
+  };
+  const nameOf = (f: ContentFile): AltName => {
+    const work = f.role === "work" ? f.work : undefined;
+    if (work) return { role: f.role, n: c.works.findIndex((w) => w.id === work.id) + 1, part: order(f, (g) => g.role === "work" && g.work?.id === work.id) };
+    return { role: f.role, n: order(f, (g) => g.role === f.role), part: null };
+  };
+  const alts = posted.flatMap(([f, networks]): CardAlt[] =>
+    f.alt === undefined ? [] : [{ name: nameOf(f), networks, field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
+  );
+
+  return { works, sections: c.entries.map((e) => section(e, shown)), alts, networks: unique(c.entries.map((e) => entryNetwork(e.platform))) };
+}

@@ -15,11 +15,14 @@ type PageProps = {
   readonly view: ApprovalView | null;
   readonly today: LocalDate;
   readonly thumbUrl: (row: ApprovalRow) => string | null;
+  // The open card's package folder.
+  readonly selected: string | null;
+  readonly openPanel: (dir: string) => void;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
 };
 
-export function ApprovalPage({ brand, reading, view, today, thumbUrl, go, reread }: PageProps) {
+export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, openPanel, go, reread }: PageProps) {
   if (!reading || !view) return <ApprovalSkeleton />;
   // An empty folder is an empty Onay: the next step is the producer's, so it offers no button.
   const block = reading.folder.kind === "empty" ? null : folderBlock(brand, reading, go, reread);
@@ -53,7 +56,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, go, reread
             </div>
             <ul className="share-list">
               {w.rows.map((r) => (
-                <ApprovalRowView key={r.pkg.dir} row={r} url={thumbUrl(r)} />
+                <ApprovalRowView key={r.pkg.dir} row={r} url={thumbUrl(r)} selected={r.pkg.dir === selected} openPanel={openPanel} />
               ))}
             </ul>
           </section>
@@ -63,18 +66,22 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, go, reread
   );
 }
 
-function ApprovalRowView({ row: r, url }: { row: ApprovalRow; url: string | null }) {
+type RowProps = { row: ApprovalRow; url: string | null; selected: boolean; openPanel: (dir: string) => void };
+
+function ApprovalRowView({ row: r, url, selected, openPanel }: RowProps) {
   const { content, review } = r.pkg;
   return (
-    <li className={`approval-row${review.kind === "approved" ? " approval-row-done" : ""}`}>
-      <span className="approval-day">{text.calendar.day(r.day)}</span>
-      <Thumb file={r.file} url={url} />
-      <span className="share-title">{content.title}</span>
-      <span className="approval-rights">{content.rights && text.approval.rights[content.rights]}</span>
-      <span className="approval-risk">{content.risk !== null && text.approval.risk}</span>
-      <span className="approval-status">
-        <Status review={review} />
-      </span>
+    <li className={`share-row${review.kind === "approved" ? " approval-row-done" : ""}${selected ? " share-row-selected approval-row-selected" : ""}`}>
+      <button type="button" className="share-row-main" aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.pkg.dir)}>
+        <span className="approval-day">{text.calendar.day(r.day)}</span>
+        <Thumb file={r.file} url={url} />
+        <span className="share-title">{content.title}</span>
+        <span className="approval-rights">{content.rights && text.approval.rights[content.rights]}</span>
+        <span className="approval-risk">{content.risk !== null && text.approval.risk}</span>
+        <span className="approval-status">
+          <Status review={review} />
+        </span>
+      </button>
     </li>
   );
 }

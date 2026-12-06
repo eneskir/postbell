@@ -1,0 +1,192 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cardOf, type CardText } from "./approval-card.ts";
+import { parseManifest, type Content } from "./manifest.ts";
+import { testContent } from "./test-content.ts";
+
+const image = (id: string, role: string, extra: object = {}) => ({ id, kind: "image", role, path: `images/${id}.png`, width: 1080, height: 1440, ...extra });
+
+function v2(over: Record<string, unknown> = {}): Content {
+  const r = parseManifest({
+    schemaVersion: 2,
+    id: "initech-2026-11-16-carousel",
+    brand: "initech",
+    date: "2026-11-16",
+    language: "en",
+    title: "Two paintings",
+    rights: "public-domain",
+    works: [
+      { id: "field", maker: "Firstname Lastname", title: "Green Field", year: "1911", source: "Sample museum" },
+      { id: "harbor", maker: "Firstname Lastname", title: "Blue Harbor", year: "c. 1925", source: "Sample museum" },
+    ],
+    files: [
+      image("cover", "cover", { alt: "Title page." }),
+      image("note-1", "note", { alt: "A note on the field.", work: "field" }),
+      image("work-1", "work", { alt: "A green field.", work: "field" }),
+      image("work-2", "work", { alt: "A blue harbor.", work: "harbor" }),
+      image("unposted", "detail", { alt: "Not in any entry." }),
+    ],
+    entries: [
+      { platform: "x", files: ["work-1", "work-2"], text: "Two coasts 🌊 #art", aiLabel: false, replies: [{ text: "Where.", files: ["note-1"] }, { text: "Both in the museum." }] },
+      { platform: "instagram-post", files: ["cover", "work-1", "work-2"], text: "Swipe. #art #coast #sea", aiLabel: false },
+    ],
+    sources: [{ title: "Sample museum", url: "https://example.com", license: "CC0-1.0" }],
+    aiUsage: { voice: false, visuals: false, text: false },
+    ...over,
+  });
+  if (!r.ok) throw new Error(JSON.stringify(r.error));
+  return r.content;
+}
+
+const counts = (t: CardText) => [t.length, t.photos, t.hashtags];
+
+test("works are numbered in manifest order, each with its own work picture, not a note about it", () => {
+  const card = cardOf(v2());
+  assert.deepEqual(
+    card.works.map((w) => [w.n, w.work.title, w.file?.id ?? null]),
+    [
+      [1, "Green Field", "work-1"],
+      [2, "Blue Harbor", "work-2"],
+    ],
+  );
+});
+
+test("X shows only the files the works do not show and counts its photos and weighted length; another platform shows its pages and hashtags", () => {
+  const [x, ig] = cardOf(v2()).sections;
+  assert.equal(x?.platform, "x");
+  assert.deepEqual(x?.pages.map((f) => f.id), ["note-1"]);
+  // The emoji counts 2 on X.
+  assert.deepEqual(counts(x!.text), [{ n: 18, max: 280 }, { n: 2, max: 4 }, null]);
+  assert.deepEqual(x?.replies.map(counts), [
+    [{ n: 6, max: 280 }, { n: 1, max: 4 }, null],
+    [{ n: 19, max: 280 }, null, null],
+  ]);
+  assert.deepEqual(x?.replies.map((r) => r.target), [
+    { kind: "reply", platform: "x", reply: 0 },
+    { kind: "reply", platform: "x", reply: 1 },
+  ]);
+  assert.equal(ig?.platform, "instagram-post");
+  assert.deepEqual(ig?.pages.map((f) => f.id), ["cover", "work-1", "work-2"]);
+  assert.deepEqual(counts(ig!.text), [{ n: 23, max: 2200 }, null, { n: 3, max: 5 }]);
+  assert.deepEqual(ig?.replies, []);
+  assert.equal(ig?.title, null);
+});
+
+test("alt texts follow the file order, once each, with the networks that post them and X's limit only where X posts them", () => {
+  const card = cardOf(v2());
+  assert.deepEqual(
+    card.alts.map((a) => [a.field.target, a.name, a.networks, a.field.length]),
+    [
+      [{ kind: "alt", file: "cover" }, { role: "cover", n: null, part: null }, ["instagram"], { n: 11, max: null }],
+      [{ kind: "alt", file: "note-1" }, { role: "note", n: null, part: null }, ["x"], { n: 20, max: 1000 }],
+      [{ kind: "alt", file: "work-1" }, { role: "work", n: 1, part: null }, ["x", "instagram"], { n: 14, max: 1000 }],
+      [{ kind: "alt", file: "work-2" }, { role: "work", n: 2, part: null }, ["x", "instagram"], { n: 14, max: 1000 }],
+    ],
+  );
+  assert.deepEqual(card.networks, ["x", "instagram"]);
+});
+
+test("pictures of one role other than a work are numbered among the posted ones, with or without alt text, only when there are several", () => {
+  const c = v2({
+    files: [
+      image("note-0", "note"),
+      image("note-1", "note", { alt: "One." }),
+      image("note-2", "note", { alt: "Two." }),
+      image("note-9", "note", { alt: "Not posted." }),
+      image("cover", "cover", { alt: "Title." }),
+      image("work-1", "work", { work: "field" }),
+    ],
+    entries: [{ platform: "instagram-post", files: ["cover", "note-0", "note-1", "note-2", "work-1"], text: "t", aiLabel: false }],
+  });
+  assert.deepEqual(
+    cardOf(c).alts.map((a) => a.name),
+    [
+      { role: "note", n: 2, part: null },
+      { role: "note", n: 3, part: null },
+      { role: "cover", n: null, part: null },
+    ],
+  );
+  // A work with no picture of its own shows none.
+  assert.deepEqual(
+    cardOf(c).works.map((w) => w.file?.id ?? null),
+    ["work-1", null],
+  );
+});
+
+test("a version 1 package has no works or alt texts; its X photo is the main file", () => {
+  const card = cardOf(testContent({ id: "v1", platforms: ["x", "instagram-reels"] }));
+  assert.deepEqual(card.works, []);
+  assert.deepEqual(card.alts, []);
+  assert.deepEqual(counts(card.sections[0]!.text), [{ n: 4, max: 280 }, { n: 1, max: 4 }, null]);
+  assert.deepEqual(card.sections[0]?.pages.map((f) => f.id), ["main"]);
+  assert.deepEqual(card.sections[1]?.pages.map((f) => f.id), ["main"]);
+});
+
+test("an X video shows on X with no photo count, and a long YouTube video counts its title and description in characters", () => {
+  const c = v2({
+    files: [
+      { id: "film", kind: "video", role: "main", path: "film.mp4", width: 1920, height: 1080, durationSec: 600 },
+      image("still", "detail"),
+    ],
+    works: [],
+    entries: [
+      { platform: "x", files: ["film"], text: "Watch.", aiLabel: false, replies: [{ text: "Both.", files: ["still"] }] },
+      { platform: "youtube", files: ["film"], title: "Gün ışığı", text: "Açıklama #ğ", aiLabel: false },
+    ],
+  });
+  const [x, yt] = cardOf(c).sections;
+  assert.equal(x?.text.photos, null);
+  assert.deepEqual(x?.pages.map((f) => f.id), ["film", "still"]);
+  assert.deepEqual(yt?.title && [yt.title.target, yt.title.length], [{ kind: "title", platform: "youtube" }, { n: 9, max: 100 }]);
+  assert.deepEqual(counts(yt!.text), [{ n: 11, max: 5000 }, null, { n: 1, max: 60 }]);
+  assert.deepEqual(cardOf(c).networks, ["x", "youtube"]);
+});
+
+test("a work's alt text takes the work's number whatever the file order, and a network posting twice is named once", () => {
+  const c = v2({
+    files: [image("work-2", "work", { alt: "Harbor.", work: "harbor" }), image("work-1", "work", { alt: "Field.", work: "field" })],
+    entries: [
+      { platform: "instagram-post", files: ["work-2", "work-1"], text: "t", aiLabel: false },
+      { platform: "instagram-reels", files: ["work-2"], text: "t", aiLabel: false },
+    ],
+  });
+  const card = cardOf(c);
+  assert.deepEqual(
+    card.alts.map((a) => [a.field.target, a.name.n, a.networks]),
+    [
+      [{ kind: "alt", file: "work-2" }, 2, ["instagram"]],
+      [{ kind: "alt", file: "work-1" }, 1, ["instagram"]],
+    ],
+  );
+  assert.deepEqual(card.networks, ["instagram"]);
+});
+
+test("a work with two pictures shows its first image and names their alt texts apart; a video never stands for a work", () => {
+  const c = v2({
+    works: [{ id: "field", maker: "Firstname Lastname", title: "Green Field", year: "1911", source: "Sample museum" }],
+    files: [
+      { id: "clip", kind: "video", role: "work", path: "clip.mp4", width: 1080, height: 1920, durationSec: 9, work: "field" },
+      image("whole", "work", { alt: "The whole field.", work: "field" }),
+      image("close", "work", { alt: "A close look.", work: "field" }),
+    ],
+    entries: [{ platform: "instagram-post", files: ["whole", "close"], text: "t", aiLabel: false }],
+  });
+  const card = cardOf(c);
+  assert.equal(card.works[0]?.file?.id, "whole");
+  assert.deepEqual(
+    card.alts.map((a) => a.name),
+    [
+      { role: "work", n: 1, part: 1 },
+      { role: "work", n: 1, part: 2 },
+    ],
+  );
+});
+
+test("X counts photos only when every file of the post is an image", () => {
+  const c = v2({
+    works: [],
+    files: [image("a", "detail"), { id: "film", kind: "video", role: "main", path: "film.mp4", width: 1920, height: 1080, durationSec: 9 }],
+    entries: [{ platform: "x", files: ["a", "film"], text: "Mixed.", aiLabel: false, replies: [] }],
+  });
+  assert.equal(cardOf(c).sections[0]?.text.photos, null);
+});

@@ -234,6 +234,9 @@ const scenes = [
   ["approval_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
   ["approval_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
   ["approval_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
+  ["approval_v1--card", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],
   ["calendar_v1--selected", "", async () => {
