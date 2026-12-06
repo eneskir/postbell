@@ -158,7 +158,8 @@ export const fakePort: Port = {
     },
   },
   files: {
-    url: (folder, path) => fileUrls[`${fixturePath(folder)}${path}`] ?? "",
+    // A file not in the fixtures fails to load, as a file the real shell cannot read does.
+    url: (folder, path) => fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
     async reveal(folder, path) {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       if (!(`${fixturePath(folder)}${path}` in fileUrls)) return { ok: false, error: { code: "file-missing", detail: path } };
