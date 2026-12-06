@@ -1,3 +1,4 @@
+use crate::decision;
 use crate::store::PortErr;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -21,6 +22,7 @@ pub struct PackageDir {
     pub dir: String,
     pub manifest: Option<String>,
     pub files: Vec<PackageFile>,
+    pub decision: decision::Scanned,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -99,7 +101,7 @@ pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortEr
 }
 
 /// Milliseconds since 1970-01-01 UTC, rounded down: a time before 1970 is negative.
-fn ms_since_epoch(t: SystemTime) -> i64 {
+pub(crate) fn ms_since_epoch(t: SystemTime) -> i64 {
     match t.duration_since(UNIX_EPOCH) {
         Ok(after) => i64::try_from(after.as_millis()).unwrap_or(i64::MAX),
         Err(e) => -i64::try_from(e.duration().as_nanos().div_ceil(1_000_000)).unwrap_or(i64::MAX),
@@ -115,12 +117,20 @@ fn plain_relative(p: &str) -> bool {
 /// Hashes files of the package at `dir` (as `read` gives it; empty for a package at the folder itself). Every path is
 /// checked before the disk is touched; one that leads outside the package, also through a link, refuses the whole call.
 pub fn hash(registry: &Registry, folder: &str, dir: &str, paths: &[String]) -> Result<Vec<Hashed>, PortErr> {
+    if let Some(p) = paths.iter().find(|p| !plain_relative(p)) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", p));
+    }
+    let root = package_root(registry, folder, dir)?;
+    let mut buffer = vec![0; HASH_BUFFER];
+    paths.iter().map(|p| hash_one(&root, p, &mut buffer)).collect()
+}
+
+/// The canonical folder of the package at `dir` in the registered `folder`: strictly inside it, or the folder itself for an
+/// empty `dir`, also after following links.
+pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Result<PathBuf, PortErr> {
     let refused = |what: &str| PortErr::new("FOLDER_NOT_REGISTERED", what);
     if !(dir.is_empty() || plain_relative(dir)) {
         return Err(refused(dir));
-    }
-    if let Some(p) = paths.iter().find(|p| !plain_relative(p)) {
-        return Err(refused(p));
     }
     let canonical = fs::canonicalize(folder).ok();
     if !registry.allows(folder, canonical.as_deref()) {
@@ -138,8 +148,7 @@ pub fn hash(registry: &Registry, folder: &str, dir: &str, paths: &[String]) -> R
     if !root.is_dir() {
         return Err(PortErr::new("FOLDER_MISSING", format!("not a folder: {dir}")));
     }
-    let mut buffer = vec![0; HASH_BUFFER];
-    paths.iter().map(|p| hash_one(&root, p, &mut buffer)).collect()
+    Ok(root)
 }
 
 fn hash_one(root: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr> {
@@ -204,7 +213,10 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>) -> std
             return Err(std::io::Error::other(format!("more than {MAX_PACKAGES} packages")));
         }
         let small = fs::metadata(&manifest).is_ok_and(|m| m.len() <= MAX_MANIFEST);
-        out.push(PackageDir { dir: rel(root, dir), manifest: small.then(|| fs::read_to_string(&manifest).ok()).flatten(), files });
+        // Read after `list`: a decision file replaced in between pairs the old size and time with the new text, which
+        // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
+        let decision = decision::scan(&dir.join(decision::FILE));
+        out.push(PackageDir { dir: rel(root, dir), manifest: small.then(|| fs::read_to_string(&manifest).ok()).flatten(), files, decision });
         return Ok(());
     }
     if depth >= FIND_DEPTH {
@@ -444,6 +456,7 @@ mod tests {
                     PackageFile { path: "main.mp4".into(), size: 4, modified_ms: T + 1 },
                     PackageFile { path: "manifest.json".into(), size: 2, modified_ms: T },
                 ],
+                decision: decision::Scanned::None,
             }]
         );
     }

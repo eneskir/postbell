@@ -5,7 +5,13 @@ import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey,
 // Paths use "/" and are relative to the brand folder (`dir`) and the package folder (`files`); sizes are bytes,
 // `modifiedMs` milliseconds since 1970-01-01 UTC, rounded down.
 export type PackageFile = { readonly path: string; readonly size: number; readonly modifiedMs: number };
-export type PackageDir = { readonly dir: string; readonly manifest: string | null; readonly files: readonly PackageFile[] };
+export type FileStamp = Pick<PackageFile, "size" | "modifiedMs">;
+// `postbell-decision.json` as the scan found it. A folder or a link at that name is `unreadable`: the scan never follows one.
+export type ScannedDecision =
+  | { readonly kind: "none" }
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "too-large" | "not-utf8" | "unreadable" };
+export type PackageDir = { readonly dir: string; readonly manifest: string | null; readonly files: readonly PackageFile[]; readonly decision: ScannedDecision };
 
 export type PackageRejection =
   | { readonly code: "manifest-unreadable" }
@@ -31,6 +37,41 @@ export type FolderState =
   | { readonly kind: "empty" }
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly code: PortErrorCode };
+
+const fields = (raw: unknown) => (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+
+// The shell's answer to `decisions.write`, and each file the scan lists.
+export function parseFileStamp(raw: unknown): FileStamp | null {
+  const { size, modifiedMs } = fields(raw);
+  return Number.isSafeInteger(size) && (size as number) >= 0 && Number.isSafeInteger(modifiedMs) ? { size: size as number, modifiedMs: modifiedMs as number } : null;
+}
+
+function parseScannedDecision(raw: unknown): ScannedDecision | null {
+  const { kind, text } = fields(raw);
+  if (kind === "text") return typeof text === "string" ? { kind, text } : null;
+  return kind === "none" || kind === "too-large" || kind === "not-utf8" || kind === "unreadable" ? { kind } : null;
+}
+
+// The shell's answer to `packages.read`.
+export function parsePackageDirs(raw: unknown): readonly PackageDir[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: PackageDir[] = [];
+  for (const p of raw) {
+    const { dir, manifest, files, decision } = fields(p);
+    if (typeof dir !== "string" || !(manifest === null || typeof manifest === "string") || !Array.isArray(files)) return null;
+    const listed: PackageFile[] = [];
+    for (const f of files) {
+      const { path } = fields(f);
+      const stamp = parseFileStamp(f);
+      if (typeof path !== "string" || stamp === null) return null;
+      listed.push({ path, ...stamp });
+    }
+    const scanned = parseScannedDecision(decision);
+    if (scanned === null) return null;
+    out.push({ dir, manifest, files: listed, decision: scanned });
+  }
+  return out;
+}
 
 export function folderStateOf(r: PortResult<readonly PackageDir[]>): FolderState {
   if (!r.ok) return r.error.code === "folder-missing" ? { kind: "missing" } : { kind: "unreadable", code: r.error.code };

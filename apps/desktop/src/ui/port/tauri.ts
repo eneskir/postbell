@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseAppInfo } from "../../core/app-info.ts";
 import { parseBackupSaved, parseRestored } from "../../core/backup.ts";
 import { parseHashedFiles } from "../../core/fingerprint.ts";
-import type { PackageDir, PackageFile } from "../../core/packages.ts";
+import { parseFileStamp, parsePackageDirs } from "../../core/packages.ts";
 import { parseAlarmTarget, parsePortError, RESTORE_RESULTS, SHARE_OPEN_RESULTS, type Port, type PortResult } from "../../core/port.ts";
 import { serializeStore } from "../../core/store.ts";
 import { parseVaultStatus } from "../../core/vault.ts";
@@ -15,20 +15,6 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<Por
   } catch (e) {
     return { ok: false, error: parsePortError(e) };
   }
-}
-
-const isFiles = (v: unknown): v is PackageFile[] =>
-  Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null && typeof x.path === "string" && Number.isSafeInteger(x.size) && x.size >= 0 && Number.isSafeInteger(x.modifiedMs));
-
-function parsePackages(raw: unknown): PackageDir[] | null {
-  if (!Array.isArray(raw)) return null;
-  const out: PackageDir[] = [];
-  for (const p of raw) {
-    const { dir, manifest, files } = (p ?? {}) as Record<string, unknown>;
-    if (typeof dir !== "string" || !(manifest === null || typeof manifest === "string") || !isFiles(files)) return null;
-    out.push({ dir, manifest, files: files.map((f) => ({ path: f.path, size: f.size, modifiedMs: f.modifiedMs })) });
-  }
-  return out;
 }
 
 export const tauriPort: Port = {
@@ -50,7 +36,7 @@ export const tauriPort: Port = {
     async read(folder) {
       const r = await call<unknown>("packages_read", { folder });
       if (!r.ok) return r;
-      const list = parsePackages(r.value);
+      const list = parsePackageDirs(r.value);
       return list ? { ok: true, value: list } : { ok: false, error: { code: "shell-unavailable", detail: "PACKAGES_SHAPE" } };
     },
     async hash(folder, dir, paths) {
@@ -58,6 +44,14 @@ export const tauriPort: Port = {
       if (!r.ok) return r;
       const hashed = parseHashedFiles(r.value, paths);
       return hashed ? { ok: true, value: hashed } : { ok: false, error: { code: "shell-unavailable", detail: "PACKAGES_HASH_SHAPE" } };
+    },
+  },
+  decisions: {
+    async write(folder, dir, change) {
+      const r = await call<unknown>("decision_write", { folder, dir, change });
+      if (!r.ok) return r;
+      const stamp = parseFileStamp(r.value);
+      return stamp ? { ok: true, value: stamp } : { ok: false, error: { code: "shell-unavailable", detail: "DECISION_WRITE_SHAPE" } };
     },
   },
   files: {

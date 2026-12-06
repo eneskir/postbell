@@ -1,7 +1,7 @@
 import { parseAppInfo } from "../../core/app-info.ts";
 import { passphraseLongEnough } from "../../core/backup.ts";
 import type { Language } from "../../core/manifest.ts";
-import type { PackageDir } from "../../core/packages.ts";
+import type { FileStamp, PackageDir } from "../../core/packages.ts";
 import { parseAlarmTarget, type AlarmPlan, type Port, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
@@ -20,15 +20,21 @@ const FIXTURE_MODIFIED_MS = Date.UTC(2026, 10, 10, 9);
 // `?open=error`: Explorer and the browser fail to open.
 const openScenario = () => new URLSearchParams(location.search).get("open");
 const restored = new Set<string>();
+const DECISION_FILE = "postbell-decision.json";
+// Decision files written in this session by package folder; the scan returns them. `setAside` keeps no broken copy here.
+const decisions = new Map<string, { readonly text: string; readonly stamp: FileStamp }>();
 
 function packagesOf(brandFolder: string): PackageDir[] {
   const prefix = fixturePath(brandFolder);
   return Object.entries(manifests)
     .filter(([path]) => path.startsWith(prefix))
-    .map(([path, text]) => {
+    .map(([path, text]): PackageDir => {
       const dir = path.slice(prefix.length, -"/manifest.json".length);
       const own = `${prefix}${dir}/`;
-      return { dir, manifest: text, files: files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0, modifiedMs: FIXTURE_MODIFIED_MS })) };
+      const listed = files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0, modifiedMs: FIXTURE_MODIFIED_MS }));
+      const written = decisions.get(own);
+      if (!written) return { dir, manifest: text, files: listed, decision: { kind: "none" } };
+      return { dir, manifest: text, files: [...listed, { path: DECISION_FILE, ...written.stamp }], decision: { kind: "text", text: written.text } };
     });
 }
 
@@ -136,6 +142,17 @@ export const fakePort: Port = {
           return text === undefined ? { path, failure: "missing" } : { path, sha256: sha256Hex(text), size: text.length, modifiedMs: FIXTURE_MODIFIED_MS };
         }),
       };
+    },
+  },
+  decisions: {
+    async write(folder, dir, { text, previous }) {
+      const own = `${fixturePath(folder)}${dir}/`;
+      if (!store.brands.some((b) => b.folder === folder) || !(`${own}manifest.json` in manifests)) return { ok: false, error: { code: "folder-not-registered", detail: `${folder} ${dir}` } };
+      const onDisk = decisions.get(own)?.stamp ?? null;
+      if (onDisk?.size !== previous?.size || onDisk?.modifiedMs !== previous?.modifiedMs) return { ok: false, error: { code: "decision-changed", detail: dir } };
+      const stamp = { size: new TextEncoder().encode(text).byteLength, modifiedMs: Date.now() };
+      decisions.set(own, { text, stamp });
+      return { ok: true, value: stamp };
     },
   },
   files: {
