@@ -29,19 +29,24 @@ export function describe(error) {
   }
 }
 
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const entryLine = (e) => [e.platform, count(e.files.length, "file", "files"), ...(e.replies.length ? [count(e.replies.length, "reply", "replies")] : [])].join(" ");
+
 export function report(root) {
   return findManifests(root).map((file) => {
     const pkg = dirname(file);
     const name = relative(root, pkg).split(sep).join("/");
-    const r = parseManifestText(readFileSync(file, "utf8"));
+    const text = readFileSync(file, "utf8");
+    const r = parseManifestText(text);
     if (!r.ok) return { name, result: describe(r.error) };
     const missing = r.content.files.filter((f) => !existsSync(join(pkg, ...f.path.split("/")))).map((f) => f.path);
     return {
       name,
       result: "parsed",
+      version: JSON.parse(text).schemaVersion,
       brand: r.content.brand,
       date: r.content.date,
-      platforms: r.content.entries.map((e) => e.platform).join(", "),
+      entries: r.content.entries.map(entryLine).join(", "),
       missing,
     };
   });
@@ -56,7 +61,7 @@ function main(args) {
   }
   const width = Math.max(...rows.map((r) => r.name.length));
   for (const r of rows) {
-    const extra = r.result === "parsed" ? `  ${r.brand} ${r.date}  [${r.platforms}]${r.missing.length ? `  missing files: ${r.missing.join(", ")}` : ""}` : "";
+    const extra = r.result === "parsed" ? `  v${r.version} ${r.brand} ${r.date}  [${r.entries}]${r.missing.length ? `  missing files: ${r.missing.join(", ")}` : ""}` : "";
     console.log(`${r.name.padEnd(width)}  ${r.result}${extra}`);
   }
   const parsed = rows.filter((r) => r.result === "parsed").length;

@@ -90,7 +90,8 @@ Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-16. I
 | `initech/2026-11-13/green-sky`, `globex/2026-11-13/yesil-gok` | image package, parses |
 | `globex/2026-11-14/missing-file` | parses; `images/detail-1x1.png` is not in the folder |
 | `initech/2026-11-15/missing-title` | `invalid-shape` `title` `required` |
-| `initech/2026-11-15/version-2` | `unknown-version` 2 (the loader shows `newer-version`), until Postbell reads version 2 |
+| `initech/2026-11-15/version-3` | `unknown-version` 3 (the loader shows `newer-version`) |
+| `initech/2026-11-16/carousel` | version 2 image package with X replies, parses; waits for a decision |
 | `initech/2026-11-16/not-approved` | `not-approved` `pending` |
 | `initech/2026-11-16/invalid-json` | `invalid-json` |
 

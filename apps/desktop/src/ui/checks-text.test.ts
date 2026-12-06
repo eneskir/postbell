@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ContentFile, PlatformEntry } from "../core/manifest.ts";
+import type { ContentFile, Platform, PlatformEntry } from "../core/manifest.ts";
 import { checklistOf, PLATFORM_RULES } from "../core/platform-rules.ts";
 import { ratio, text } from "./text.ts";
 
 const MB = 1024 * 1024;
 const video = (width: number, height: number, durationSec: number): ContentFile => ({ id: "main", kind: "video", role: "main", path: "main.mp4", width, height, durationSec });
 const image = (width: number, height: number): ContentFile => ({ id: "card", kind: "image", role: "card", path: "card.png", width, height });
-const entry = (platform: PlatformEntry["platform"], file: ContentFile, caption = "", aiLabel = false): PlatformEntry => ({ platform, file, text: caption, aiLabel });
+const entry = (platform: Platform, file: ContentFile, caption = "", aiLabel = false): PlatformEntry<Platform> => ({ platform, files: [file], text: caption, aiLabel, replies: [] });
 // The rows below the account to-do, as the panel writes them.
-const rows = (e: PlatformEntry, size?: number) => {
-  const list = checklistOf(e, size);
+const rows = (e: PlatformEntry<Platform>, size?: number) => {
+  const list = checklistOf(e, () => size);
   return [
     ...list.todos.flatMap((t) => (t.todo === "ai-label" ? [text.share.checks.aiLabel(t.aiSwitch)] : [])),
     ...list.failed.map(text.share.checks.failed),
