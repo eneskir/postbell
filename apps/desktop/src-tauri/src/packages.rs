@@ -358,6 +358,13 @@ mod tests {
         d.join("brand").join("2026-11-12").join("package")
     }
 
+    /// A junction needs no admin rights, unlike a file symlink.
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+
     fn registered(d: &Path) -> (Registry, String) {
         let folder = d.join("brand").to_string_lossy().to_string();
         let mut r = Registry::default();
@@ -465,16 +472,12 @@ mod tests {
         assert_eq!(code(&gone, "C:/no/such/folder", PKG, &["main.mp4"]), "FOLDER_MISSING");
     }
 
-    /// A junction needs no admin rights, unlike a file symlink, which this test leaves out for that reason.
+    /// A file symlink needs admin rights, so this test leaves it out.
     #[test]
     #[cfg(windows)]
     fn a_junction_leading_outside_the_package_is_refused() {
         let d = tree("junction");
         let (r, folder) = registered(&d);
-        let junction = |link: &Path, target: &Path| {
-            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
-            assert!(made.status.success(), "{made:?}");
-        };
         let pkg = package(&d);
         junction(&pkg.join("out"), &d);
         junction(&d.join("brand").join("2026-11-12").join("linked"), &d);
@@ -501,8 +504,7 @@ mod tests {
         fs::create_dir_all(d.join("outside")).unwrap();
         fs::write(d.join("outside").join("card.png"), "abc").unwrap();
         fs::rename(root.join("images"), root.join("images-real")).unwrap();
-        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(root.join("images")).arg(d.join("outside")).output().unwrap();
-        assert!(made.status.success(), "{made:?}");
+        junction(&root.join("images"), &d.join("outside"));
         let mut buffer = vec![0; 4096];
         assert_eq!(hash_at(&checked, "images/card.png", &mut buffer).unwrap_err().code, "FOLDER_NOT_REGISTERED");
         let real = fs::canonicalize(root.join("images-real").join("card.png")).unwrap();
@@ -518,8 +520,7 @@ mod tests {
         fs::write(d.join("outside").join("manifest.json"), "outside").unwrap();
         let listed = fs::canonicalize(package(&d)).unwrap();
         fs::rename(&listed, listed.with_file_name("package-real")).unwrap();
-        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&listed).arg(d.join("outside")).output().unwrap();
-        assert!(made.status.success(), "{made:?}");
+        junction(&listed, &d.join("outside"));
         assert!(matches!(read_capped(&listed.join("manifest.json"), MAX_MANIFEST), Capped::Unreadable));
         assert!(matches!(read_capped(&listed.with_file_name("package-real").join("manifest.json"), MAX_MANIFEST), Capped::Bytes(b) if b == b"{}"));
     }
