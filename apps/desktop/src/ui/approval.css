@@ -1,0 +1,89 @@
+.week-label {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-xs) var(--space-xs);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+.week-label-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  height: var(--size-group-label);
+}
+
+.week-label-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  font: var(--text-label);
+}
+
+.week-label-tally {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.week-label-mix {
+  display: flex;
+  align-items: center;
+  height: var(--size-week-mix);
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
+.approval-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  height: var(--size-row);
+  padding: 0 var(--space-xs);
+}
+
+.approval-row-done .share-title {
+  color: var(--color-text-muted);
+}
+
+.approval-day,
+.approval-rights,
+.approval-risk {
+  flex: none;
+  overflow: hidden;
+  font: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.approval-day {
+  width: var(--size-cell-day);
+  color: var(--color-text-muted);
+}
+
+.approval-rights {
+  width: var(--size-cell-rights);
+  color: var(--color-text-muted);
+}
+
+.approval-risk {
+  width: var(--size-cell-risk);
+  color: var(--color-warning);
+}
+
+.approval-status {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  width: var(--size-cell-standing);
+}
+
+.approval-status-text {
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.approval-status-warning {
+  color: var(--color-warning);
+}

@@ -7,6 +7,7 @@ import "./components.css";
 import "./today.css";
 import "./contents.css";
 import "./calendar.css";
+import "./approval.css";
 import "./history.css";
 import "./share-panel.css";
 import "./accounts.css";

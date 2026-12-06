@@ -7,6 +7,7 @@ import type { Port, PortError, PortErrorCode } from "../core/port.ts";
 import { dateOf } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
+import { approvalView } from "../core/approval.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -19,6 +20,7 @@ import { RecoverySettings, SettingsPage } from "./settings-page.tsx";
 import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type VaultView } from "./accounts-page.tsx";
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
+import { ApprovalPage } from "./approval-page.tsx";
 import { ContentPanel, ContentsPage, type ContentActions } from "./contents-page.tsx";
 import { brandStatesOf, loadBrandPackages, readingOf, sharesOf, type BrandPackages } from "./brand-data.ts";
 import { BrandNewPage } from "./brand-new.tsx";
@@ -205,6 +207,10 @@ export function App({ port }: { port: Port }) {
   const shares = useMemo(() => (store && packages ? sharesOf(store, packages.packages, now) : []), [store, packages, now]);
   const late = useCallback((b: BrandId) => lateCount(shares, b), [shares]);
   const contents = useMemo(() => (route.kind === "brand" && route.page === "contents" ? contentsView(shares, route.brand, dateOf(now)) : null), [route, shares, now]);
+  const approval = useMemo(
+    () => (route.kind === "brand" && route.page === "approval" && packages ? approvalView(packages.packages.packages, route.brand, dateOf(now)) : null),
+    [route, packages, now],
+  );
 
   const showPanel = useCallback((next: PanelState) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -594,6 +600,16 @@ export function App({ port }: { port: Port }) {
         selected={panel.kind === "content" ? panel.content : null}
         thumbUrl={(r) => urlOf(placeOfFile(r.brand, r.content.id as ContentId, r.file.path))}
         openPanel={(content) => pickRow({ kind: "content", content })}
+        go={go}
+        reread={() => void reloadPackages()}
+      />
+    ) : route.kind === "brand" && route.page === "approval" && store ? (
+      <ApprovalPage
+        brand={route.brand}
+        reading={brandReading(route.brand)}
+        view={approval}
+        today={dateOf(now)}
+        thumbUrl={(r) => urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path))}
         go={go}
         reread={() => void reloadPackages()}
       />

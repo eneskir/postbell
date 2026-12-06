@@ -33,7 +33,7 @@ export function assertNever(x: never): never {
   throw new Error(`UNHANDLED_CASE ${JSON.stringify(x)}`);
 }
 
-export const pageIcon: Record<BrandPage, IconName> = { today: "today", contents: "contents", calendar: "calendar", accounts: "accounts" };
+export const pageIcon: Record<BrandPage, IconName> = { today: "today", contents: "contents", calendar: "calendar", approval: "approval", accounts: "accounts" };
 
 export function sameRoute(a: Route, b: Route): boolean {
   switch (a.kind) {
