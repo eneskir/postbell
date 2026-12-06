@@ -89,7 +89,7 @@ mod tests {
         fs::write(store::path(&d), "{corrupt").unwrap();
         keep(&d, 9).unwrap();
         assert_eq!(fs::read_to_string(d.join("store.before-import-9.json")).unwrap(), "{corrupt");
-        store::save(&d, "{\"version\":4}").unwrap();
-        assert_eq!(store::load(&d).unwrap().as_deref(), Some("{\"version\":4}"));
+        store::save(&d, "{\"version\":5}").unwrap();
+        assert_eq!(store::load(&d).unwrap().as_deref(), Some("{\"version\":5}"));
     }
 }

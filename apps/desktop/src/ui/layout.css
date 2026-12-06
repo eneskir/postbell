@@ -23,10 +23,15 @@
   --size-cell-add: 88px;
   --size-cell-count: 120px;
   --size-cell-next: 112px;
+  --size-cell-day: 64px;
+  --size-cell-rights: 96px;
+  --size-cell-risk: 80px;
+  --size-cell-standing: 112px;
   --size-row-mini: 32px;
   --size-chip-skeleton: 66px;
   --size-sticker-row: 20px;
   --size-group-label: 32px;
+  --size-week-mix: 16px;
   --size-switch-width: 44px;
   --size-switch-height: 24px;
   --size-switch-knob: 20px;
@@ -56,6 +61,13 @@
   --skeleton-text-5: 260px;
   --skeleton-meta-1: 96px;
   --skeleton-meta-2: 64px;
+  --skeleton-text-6: 180px;
+  --skeleton-week-name: 168px;
+  --skeleton-week-tally: 200px;
+  --skeleton-week-mix: 144px;
+  --skeleton-day: 40px;
+  --skeleton-rights: 72px;
+  --skeleton-standing: 88px;
 
   --opacity-hover-primary: 0.88;
   --opacity-disabled: 0.4;

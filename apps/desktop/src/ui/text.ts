@@ -1,11 +1,12 @@
-import type { ContentFile, Language, Platform } from "../core/manifest.ts";
+import type { ContentFile, Language, Platform, Rights } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
+import { RIGHTS, STANDINGS, type Standing } from "../core/approval.ts";
 import type { ContentGroup, ContentTag } from "../core/contents.ts";
 import type { HistoryFilter } from "../core/history.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../core/platform-rules.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../core/shares.ts";
-import { DAY, dateOf, formatTime, timeOf, type LocalDate, type LocalMs, type TimeOfDay } from "../core/time.ts";
-import type { PackageRejection } from "../core/packages.ts";
+import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../core/time.ts";
+import type { PackageRejection, Review } from "../core/packages.ts";
 import type { ReminderInterval, StartScreen } from "../core/settings.ts";
 import type { BrandProblem } from "../core/today.ts";
 import type { StickerName } from "./assets.gen.ts";
@@ -97,6 +98,19 @@ function delay(minutes: number): string {
   if (!h) return `${m} dk`;
   return m ? `${h} sa ${m} dk` : `${h} sa`;
 }
+
+// «9-15 Kasım 2026», «30 Kasım-6 Aralık 2026»; `year` false leaves the year out, but a range across two years names both.
+function dateRange(first: LocalDate, last: LocalDate, year: boolean): string {
+  const [a, b] = [new Date(`${first}T00:00:00Z`), new Date(`${last}T00:00:00Z`)];
+  const [ay, by] = [a.getUTCFullYear(), b.getUTCFullYear()];
+  const [am, bm] = [MONTHS[a.getUTCMonth()], MONTHS[b.getUTCMonth()]];
+  if (ay !== by) return `${a.getUTCDate()} ${am} ${ay}-${b.getUTCDate()} ${bm} ${by}`;
+  const y = year ? ` ${by}` : "";
+  return am === bm ? `${a.getUTCDate()}-${b.getUTCDate()} ${bm}${y}` : `${a.getUTCDate()} ${am}-${b.getUTCDate()} ${bm}${y}`;
+}
+
+const TALLY_WORDS = { approved: "onaylı", pending: "bekliyor", revision: "değişsin", held: "bekletiliyor" } satisfies Record<Standing, string>;
+const MIX_WORDS = { "public-domain": "kamu malı", own: "kendi işin", recent: "yakın dönem" } satisfies Record<Rights, string>;
 
 const interval = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60} saat` : `${minutes} dakika`);
 
@@ -234,6 +248,7 @@ export const text = {
     today: "Bugün",
     contents: "İçerikler",
     calendar: "Takvim",
+    approval: "Onay",
     accounts: "Hesaplar",
     history: "Geçmiş",
     settings: "Ayarlar",
@@ -516,14 +531,7 @@ export const text = {
   calendar: {
     summary: (total: number, finished: number) => `Bu hafta ${total} paylaşım, ${finished}'${possessive(finished)} tamam.`,
     loading: "Takvim yükleniyor…",
-    range: (first: LocalDate, last: LocalDate) => {
-      const [a, b] = [new Date(`${first}T00:00:00Z`), new Date(`${last}T00:00:00Z`)];
-      const [ay, by] = [a.getUTCFullYear(), b.getUTCFullYear()];
-      const [am, bm] = [MONTHS[a.getUTCMonth()], MONTHS[b.getUTCMonth()]];
-      if (ay !== by) return `${a.getUTCDate()} ${am} ${ay}-${b.getUTCDate()} ${bm} ${by}`;
-      if (am !== bm) return `${a.getUTCDate()} ${am}-${b.getUTCDate()} ${bm} ${by}`;
-      return `${a.getUTCDate()}-${b.getUTCDate()} ${bm} ${by}`;
-    },
+    range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
     day: (date: LocalDate) => {
       const d = new Date(`${date}T00:00:00Z`);
       return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
@@ -536,6 +544,35 @@ export const text = {
     emptyBody: "Başka haftaya oklarla geç.",
     noTime: "Saat yok",
     status: { late: "gecikti", due: "saati geldi", done: "paylaşıldı", skipped: "atlandı" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+  },
+  approval: {
+    summary: (total: number, pending: number, revision: number) => {
+      const parts = [`${total} içerik`];
+      if (pending) parts.push(`${pending}'${possessive(pending)} onay bekliyor`);
+      if (revision) parts.push(`${revision}'${possessive(revision)} değişecek`);
+      return `${parts.join(", ")}.`;
+    },
+    loading: "Haftalar yükleniyor…",
+    // «Bu hafta · 9-15 Kasım», «Gelecek hafta · 16-22 Kasım», then «23-29 Kasım»; another year adds it.
+    week: (start: LocalDate, offset: number, today: LocalDate) => {
+      const range = dateRange(start, weekOf(start)[6]!, start.slice(0, 4) !== today.slice(0, 4));
+      return offset === 0 ? `Bu hafta · ${range}` : offset === 1 ? `Gelecek hafta · ${range}` : range;
+    },
+    // Zeros are left out.
+    tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${t[k]} ${TALLY_WORDS[k]}`).join(", "),
+    mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${m[k]} ${MIX_WORDS[k]}`).join(", "),
+    rights: { "public-domain": "Kamu malı", own: "Kendi işin", recent: "Yakın dönem" } satisfies Record<Rights, string>,
+    risk: "Risk notu",
+    status: {
+      approved: "Onaylı",
+      pending: "Onay bekliyor",
+      changed: "Değişti",
+      unchecked: "Okunamadı",
+      revision: "Değişsin",
+      held: "Bekletiliyor",
+    } satisfies Record<Review["kind"], string>,
+    emptyTitle: "Önümüzdeki haftalar boş",
+    emptyBody: "Klasöre gelen yeni içerikler onayın için burada sıralanır.",
   },
   history: {
     summary: (total: number, skipped: number) => {

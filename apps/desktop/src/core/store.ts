@@ -5,9 +5,10 @@ import { FORMATS, formatsOf, NETWORKS, TWO_STEP, type Account, type AccountDetai
 import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 // Version 2 added the account details (e-mail, 2-step type, recovery e-mail, note) and the title and planned time on
-// records; version 3 the vault backup state; version 4 the app settings and the last open page. An older file reads as
-// version 4 with the newer fields at their defaults; the next save writes version 4.
-export const STORE_VERSION = 4;
+// records; version 3 the vault backup state; version 4 the app settings and the last open page; version 5 the Onay
+// page as a last page. An older file reads as version 5 with the newer fields at their defaults; the next save writes
+// version 5.
+export const STORE_VERSION = 5;
 
 export type Brand = {
   readonly id: BrandId;
@@ -100,7 +101,7 @@ const settingsSchema = obj(
 const PLACE_KINDS: readonly Place["kind"][] = ["home", "history", "settings", "brand", "brand-settings"];
 const placeSchema = obj({ kind: { type: "string", enum: PLACE_KINDS }, brand: str(40, { pattern: SLUG }), page: { type: "string", enum: BRAND_PAGES } }, ["kind"]);
 
-type Version = 1 | 2 | 3 | 4;
+type Version = 1 | 2 | 3 | 4 | 5;
 const storeSchema = (version: Version): Schema => {
   const base: Record<string, Schema> = {
   version: { type: "integer", const: version },
@@ -119,7 +120,7 @@ const storeSchema = (version: Version): Schema => {
   },
   accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(accountV2, Object.keys(accountV1)) },
   records: { type: "array", items: version === 1 ? obj(recordV1) : obj(recordV2, Object.keys(recordV1)) },
-  settings: version === 4 ? settingsSchema : obj({}, []),
+  settings: version >= 4 ? settingsSchema : obj({}, []),
   sidebar: obj({
     collapsed: { type: "boolean" },
     width: { type: "integer", minimum: SIDEBAR_MIN, maximum: SIDEBAR_MAX },
@@ -149,7 +150,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 ? version : 4), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -212,7 +213,7 @@ export function parseStoreText(text: string | null): StoreState {
   };
 }
 
-// Versions 1 to 3 are version 4 without the newer fields.
+// Versions 1 to 3 are version 5 without the newer fields; version 4 has them all.
 type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];

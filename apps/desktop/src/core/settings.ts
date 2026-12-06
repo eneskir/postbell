@@ -20,8 +20,8 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true };
 
-export type BrandPage = "today" | "contents" | "calendar" | "accounts";
-export const BRAND_PAGES: readonly BrandPage[] = ["today", "contents", "calendar", "accounts"];
+export type BrandPage = "today" | "contents" | "calendar" | "approval" | "accounts";
+export const BRAND_PAGES: readonly BrandPage[] = ["today", "contents", "calendar", "approval", "accounts"];
 
 // A page the app can open on. The brand form is not one: it is left for the page it was opened from.
 export type Place =

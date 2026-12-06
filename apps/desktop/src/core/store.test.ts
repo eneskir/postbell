@@ -27,7 +27,7 @@ const full: StoreFile = withRecord(
 );
 
 const FILE = `{
-  "version": 4,
+  "version": 5,
   "brands": [
     {
       "id": "initech",
@@ -90,7 +90,7 @@ const SETTINGS_TEXT = /"settings": \{\n[^}]*\}/;
 const LAST_PAGE_TEXT = /,\n {2}"lastPage": \{\n[^}]*\}/;
 // The same store as an older version wrote it: no settings or last page, and before version 3 no backup state.
 const older = (v: 1 | 2 | 3, text = FILE) => {
-  const t = text.replace('"version": 4', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
+  const t = text.replace('"version": 5', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
   return v === 3 ? t : t.replace(',\n  "backup": {}', "");
 };
 
@@ -146,12 +146,12 @@ test("a broken file is unreadable and not writable", () => {
 });
 
 test("an unknown (newer) version is newer-version whatever its shape, and not writable", () => {
-  for (const text of ['{"version": 5}', '{"version": 7, "brands": "new shape"}']) {
+  for (const text of ['{"version": 6}', '{"version": 7, "brands": "new shape"}']) {
     const s = parseStoreText(text);
     assert.equal(s.kind, "newer-version");
     assert.equal(canWrite(s), false);
   }
-  assert.deepEqual(parseStoreText(FILE.replace('"version": 4', '"version": 0')), { kind: "unreadable", reason: "invalid-shape", path: "version", rule: "const" });
+  assert.deepEqual(parseStoreText(FILE.replace('"version": 5', '"version": 0')), { kind: "unreadable", reason: "invalid-shape", path: "version", rule: "const" });
 });
 
 test("one record per share: marking again replaces the old one", () => {
@@ -175,8 +175,9 @@ test("undo removes the record; without a record the same object returns (no writ
   assert.equal(withoutRecord(undone, id), undone);
 });
 
-test("version 1 to 3 files read as version 4 with the default settings, and are written back as version 4", () => {
+test("version 1 to 4 files read as version 5 with the default settings, and are written back as version 5", () => {
   for (const v of [1, 2, 3] as const) assert.deepEqual(parseStoreText(older(v)), { kind: "ready", store: full });
+  assert.deepEqual(parseStoreText(FILE.replace('"version": 5', '"version": 4')), { kind: "ready", store: full }, "version 4 has every field");
   assert.deepEqual(full.settings, DEFAULT_SETTINGS);
   assert.equal(serializeStore(full), FILE);
 });
@@ -236,14 +237,14 @@ test("version 4: changed settings are stored and read back the same; an absent o
     [FILE.replace('"reminderInterval": 30', '"reminderInterval": 45'), { kind: "unreadable", reason: "invalid-shape", path: "settings.reminderInterval", rule: "enum" }],
     [FILE.replace('"startScreen": "home"', '"startScreen": "calendar"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.startScreen", rule: "enum" }],
     [FILE.replace('"closeToTray": true', '"closeToTray": "yes"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.closeToTray", rule: "type" }],
-    [FILE.replace('"version": 4', '"version": 3').replace(LAST_PAGE_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.notifyOnTime", rule: "additionalProperties" }],
+    [FILE.replace('"version": 5', '"version": 3').replace(LAST_PAGE_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.notifyOnTime", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
 });
 
 test("version 4: the last page is stored and read back the same, and checked", () => {
   const initech = "initech" as BrandId;
-  for (const lastPage of [{ kind: "brand", brand: initech, page: "calendar" }, { kind: "brand-settings", brand: initech }, { kind: "history" }] as const) {
+  for (const lastPage of [{ kind: "brand", brand: initech, page: "calendar" }, { kind: "brand", brand: initech, page: "approval" }, { kind: "brand-settings", brand: initech }, { kind: "history" }] as const) {
     const s: StoreFile = { ...full, lastPage };
     assert.deepEqual(parseStoreText(serializeStore(s)), { kind: "ready", store: s });
   }
