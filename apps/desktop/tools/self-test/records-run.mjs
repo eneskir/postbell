@@ -73,9 +73,12 @@ async function launch(port, report) {
       if (await ev(expr)) return;
       await sleep(100);
     }
-    throw new Error(`timed out: ${what}`);
+    const page = await ev(`JSON.stringify([location.href, document.body?.innerText.slice(0, 200)])`).catch((e) => String(e));
+    throw new Error(`timed out: ${what}; page ${page}`);
   };
   // The fixtures are dated 12-16 November 2026: the page's clock is set to 13 November 14:20 and the page reloaded, so the run does not depend on the real date: yesterday's X is late and gets marked, today's X is skipped and stays in Bitenler.
+  // The window shows about:blank before it loads the app; a reload then would keep it blank.
+  await waitFor(`location.href !== "about:blank"`, "the app page");
   await send("Page.enable");
   await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
   await send("Page.reload", { ignoreCache: true });
@@ -106,8 +109,10 @@ async function openToday(a) {
 }
 async function press(a, label) {
   await a.waitFor(`!!__panel(${JSON.stringify(label)})`, `panel button «${label}»`);
+  const before = JSON.stringify(records());
   await a.ev(`__panel(${JSON.stringify(label)}).click()`);
-  await sleep(600);
+  // The store file is written a moment after the click; a press that writes nothing fails its check after 5 s.
+  for (let t = 0; t < 5000 && JSON.stringify(records()) === before; t += 100) await sleep(100);
   say(`  «${label}» → records ${JSON.stringify(records().map((r) => [r.share, r.status]))}`);
 }
 
