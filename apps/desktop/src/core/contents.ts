@@ -38,7 +38,7 @@ const byTime = (a: Share, b: Share) => timeKey(a) - timeKey(b) || FORMATS.indexO
 const finishedAt = (r: ContentRow): number => Math.max(...r.shares.map((s) => (s.status.kind === "done" || s.status.kind === "skipped" ? s.status.at : 0)));
 
 // The preview file: the package's main file, which every manifest has.
-const mainFile = (c: Content): ContentFile => c.files.find((f) => f.role === "main") ?? c.files[0]!;
+export const mainFile = (c: Content): ContentFile => c.files.find((f) => f.role === "main") ?? c.files[0]!;
 
 function tagOf(left: readonly Share[], done: number): ContentTag | null {
   const late = left.filter((s) => s.status.kind === "late").length;
