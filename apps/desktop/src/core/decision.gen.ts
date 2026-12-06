@@ -28,7 +28,8 @@ export const decisionSchemaV1: Schema = {
         "required": [
           "at",
           "state",
-          "notes"
+          "notes",
+          "fingerprint"
         ],
         "properties": {
           "at": {
@@ -137,7 +138,7 @@ export const decisionSchemaV1: Schema = {
                   "properties": {
                     "path": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$",
+                      "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?(?:/[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?)*$",
                       "maxLength": 200
                     },
                     "sha256": {
@@ -149,8 +150,7 @@ export const decisionSchemaV1: Schema = {
                       "minimum": 0
                     },
                     "modifiedMs": {
-                      "type": "integer",
-                      "minimum": 0
+                      "type": "integer"
                     }
                   }
                 }
@@ -160,7 +160,7 @@ export const decisionSchemaV1: Schema = {
           "approvedManifest": {
             "type": "string",
             "minLength": 2,
-            "maxLength": 200000
+            "maxLength": 1048576
           }
         }
       }
@@ -203,7 +203,7 @@ export type DecisionFileV1 = {
         readonly reply?: number;
       };
     })[];
-    readonly fingerprint?: {
+    readonly fingerprint: {
       readonly manifest: string;
       readonly files: readonly ({
         readonly path: string;

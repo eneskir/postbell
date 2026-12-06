@@ -30,7 +30,7 @@ const decisionFile = {
   schemaVersion: 1,
   packageId: "ulm-and-munich",
   history: [
-    { at: "2026-12-06T10:00:00+03:00", state: "revision", notes: [{ text: "Shorter text.", target: { kind: "text", platform: "x" } }] },
+    { at: "2026-12-06T10:00:00+03:00", state: "revision", notes: [{ text: "Shorter text.", target: { kind: "text", platform: "x" } }], fingerprint: { manifest: sha, files: [] } },
     { at: "2026-12-06T11:00:00.250Z", state: "approved", notes: [], fingerprint: { manifest: sha, files: [{ path: "x/1.jpg", sha256: sha, size: 1, modifiedMs: 0 }] }, approvedManifest: "{}" },
   ],
   skipped: ["instagram-post"],
@@ -66,9 +66,16 @@ test("manifest v2 has no approval field and refuses a version 1 manifest", () =>
   assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, schemaVersion: 1 }), { path: "schemaVersion", rule: "const" });
 });
 
-test("manifest v2: an X reply carries at most four images", () => {
-  const entries = [{ ...manifestV2.entries[0], replies: [{ text: "Five.", files: ["x1", "x2", "x1", "x2", "x1"] }] }];
-  assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, entries }), { path: "entries[0].replies[0].files", rule: "maxItems" });
+test("manifest v2: a reply may be text only, but never empty", () => {
+  const textOnly = [{ ...manifestV2.entries[0], replies: [{ text: "Source." }] }];
+  assert.equal(validate(manifestSchemaV2, { ...manifestV2, entries: textOnly }), null);
+  const empty = [{ ...manifestV2.entries[0], replies: [{ text: "", files: ["x1"] }] }];
+  assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, entries: empty }), { path: "entries[0].replies[0].text", rule: "minLength" });
+});
+
+test("decision file: every row records the package it was decided on", () => {
+  const { fingerprint, ...row } = decisionFile.history[0];
+  assert.deepEqual(validate(decisionSchemaV1, { ...decisionFile, history: [row] }), { path: "history[0].fingerprint", rule: "required" });
 });
 
 test("decision file: history with a note target, a fingerprint and the approved text is valid", () => {
