@@ -89,6 +89,27 @@ test("manifest v2: a video entry may carry a cover image and a title", () => {
   assert.deepEqual(validate(manifestSchemaV2, { ...manifestV2, files, entries: emptyTitle }), { path: "entries[0].title", rule: "minLength" });
 });
 
+const at = (schema, path) =>
+  path.split(".").reduce((node, key) => {
+    const [name, ...arrays] = key.split("[]");
+    return arrays.reduce((n) => n.items, name ? node.properties[name] : node);
+  }, schema);
+
+test("the platform list and the shared patterns read the same in every place they are written", () => {
+  const platforms = at(manifestSchemaV2, "entries[].platform").enum;
+  for (const path of ["history[].notes[].target.platform", "skipped[]"]) assert.deepEqual(at(decisionSchemaV1, path).enum, platforms, path);
+  assert.equal(at(manifestSchemaV2, "entries").maxItems, platforms.length);
+  assert.equal(at(decisionSchemaV1, "skipped").maxItems, platforms.length);
+  const same = (schema, paths, expected) => {
+    for (const path of paths) assert.equal(at(schema, path).pattern, expected, path);
+  };
+  const id = at(manifestSchemaV2, "files[].id").pattern;
+  same(manifestSchemaV2, ["id", "brand", "works[].id", "files[].work", "entries[].files[]", "entries[].replies[].files[]"], id);
+  same(decisionSchemaV1, ["packageId", "history[].notes[].target.file", "history[].notes[].target.work"], id);
+  same(decisionSchemaV1, ["history[].fingerprint.files[].path"], at(manifestSchemaV2, "files[].path").pattern);
+  same(decisionSchemaV1, ["day"], at(manifestSchemaV2, "date").pattern);
+});
+
 test("decision file: every row records the package it was decided on", () => {
   const { fingerprint, ...row } = decisionFile.history[0];
   assert.deepEqual(validate(decisionSchemaV1, { ...decisionFile, history: [row] }), { path: "history[0].fingerprint", rule: "required" });
