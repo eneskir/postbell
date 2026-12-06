@@ -146,12 +146,15 @@ fn store_backup(dir: State<DataDir>) -> Result<String, PortErr> {
     store::backup(&dir.0, secs).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// A large brand folder takes seconds to scan, so this runs on the blocking pool with a copy of the allow list: the window
+/// and the media protocol never wait for it.
 #[tauri::command]
-fn packages_read(folder: String, registry: State<Registry>) -> Result<Vec<packages::PackageDir>, PortErr> {
-    packages::read(&*registry.allow_list()?, &folder)
+async fn packages_read(app: AppHandle, folder: String) -> Result<Vec<packages::PackageDir>, PortErr> {
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    tauri::async_runtime::spawn_blocking(move || packages::read(&registry, &folder)).await.map_err(|e| PortErr::new("FOLDER_READ", e))?
 }
 
-/// A video takes seconds to hash, so this runs on the blocking pool with a copy of the allow list instead of its lock.
+/// A video takes seconds to hash, so this runs on the blocking pool like `packages_read`.
 #[tauri::command]
 async fn packages_hash(app: AppHandle, folder: String, dir: String, paths: Vec<String>) -> Result<Vec<packages::Hashed>, PortErr> {
     let registry = app.state::<Registry>().allow_list()?.clone();

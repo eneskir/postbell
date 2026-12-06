@@ -3,7 +3,7 @@ use crate::store::PortErr;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::io::{ErrorKind, Read};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -15,6 +15,9 @@ const MAX_MANIFEST: u64 = 1024 * 1024;
 /// Far above a real brand folder; more makes the folder an error instead of a long freeze.
 const MAX_PACKAGES: usize = 5_000;
 const MAX_FILES: usize = 10_000;
+/// Manifest and decision text of one folder together: a decision file may be 16 MiB, so without this a few thousand
+/// packages would make one reply of gigabytes. Far above a real brand folder; more makes the folder an error.
+const MAX_TEXT: u64 = 64 * 1024 * 1024;
 const HASH_BUFFER: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -95,9 +98,67 @@ pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortEr
         }
     };
     let mut out = Vec::new();
-    find(&root, &root, 0, &mut out).map_err(|e| PortErr::new("FOLDER_READ", e))?;
+    find(&root, &root, 0, &mut out, &mut 0).map_err(|e| PortErr::new("FOLDER_READ", e))?;
     out.sort_by(|a, b| a.dir.cmp(&b.dir));
     Ok(out)
+}
+
+/// Where an open file or folder really is, after every link on the way, in the form `fs::canonicalize` gives. A check on
+/// it holds for what is then read or written through the handle; a check on a path name holds only until the name changes.
+#[cfg(windows)]
+pub(crate) fn final_path(file: &fs::File) -> io::Result<PathBuf> {
+    use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED};
+    let mut buf = vec![0u16; 512];
+    loop {
+        // SAFETY: the handle stays open for the call, and the slice carries its own length.
+        let n = unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut buf, FILE_NAME_NORMALIZED) } as usize;
+        match n {
+            0 => return Err(io::Error::last_os_error()),
+            n if n < buf.len() => return Ok(PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]))),
+            n => buf.resize(n, 0),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn final_path(_: &fs::File) -> io::Result<PathBuf> {
+    Err(ErrorKind::Unsupported.into())
+}
+
+/// A file the scan reads: missing, its bytes, or why it has none.
+pub(crate) enum Capped {
+    Missing,
+    Bytes(Vec<u8>),
+    TooLarge,
+    Unreadable,
+}
+
+/// Reads at most `max` bytes of the file at the canonical `path`, never through a link at its name, and only from the folder
+/// the path names: a folder swapped for a link after the listing would otherwise send another folder's file to the UI.
+pub(crate) fn read_capped(path: &Path, max: u64) -> Capped {
+    let size = match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Capped::Missing,
+        Ok(m) if m.is_file() => m.len(),
+        _ => return Capped::Unreadable,
+    };
+    if size > max {
+        return Capped::TooLarge;
+    }
+    let Ok(file) = fs::File::open(path) else { return Capped::Unreadable };
+    if final_path(&file).ok().as_deref().and_then(Path::parent) != path.parent() {
+        return Capped::Unreadable;
+    }
+    // The file may have grown since; never read more than one byte past the limit.
+    let mut bytes = Vec::with_capacity(size as usize + 1);
+    if file.take(max + 1).read_to_end(&mut bytes).is_err() {
+        return Capped::Unreadable;
+    }
+    if bytes.len() as u64 > max {
+        return Capped::TooLarge;
+    }
+    Capped::Bytes(bytes)
 }
 
 /// Milliseconds since 1970-01-01 UTC, rounded down: a time before 1970 is negative.
@@ -152,27 +213,36 @@ pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Resu
 }
 
 fn hash_one(root: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr> {
-    let failed = |failure| Ok(Hashed::Failed { path: path.to_string(), failure });
-    let unreadable = |e: std::io::Error| PortErr::new("FOLDER_READ", format!("{path}: {e}"));
     let real = match fs::canonicalize(root.join(path)) {
         Ok(r) => r,
-        Err(e) if e.kind() == ErrorKind::NotFound => return failed(Failure::Missing),
-        Err(e) => return Err(unreadable(e)),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Hashed::Failed { path: path.to_string(), failure: Failure::Missing }),
+        Err(e) => return Err(PortErr::new("FOLDER_READ", format!("{path}: {e}"))),
     };
     if !real.starts_with(root) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
     }
+    hash_at(&real, path, buffer)
+}
+
+/// Hashes the file at `real` as `hash_one` checked it; a folder on its path may have been swapped for a link since.
+fn hash_at(real: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr> {
+    let failed = |failure| Ok(Hashed::Failed { path: path.to_string(), failure });
+    let unreadable = |e: std::io::Error| PortErr::new("FOLDER_READ", format!("{path}: {e}"));
     // Opening a folder fails on Windows, so a folder at a file's path is told apart first.
-    match fs::metadata(&real) {
+    match fs::metadata(real) {
         Err(e) if e.kind() == ErrorKind::NotFound => return failed(Failure::Missing),
         Err(e) => return Err(unreadable(e)),
         Ok(m) if !m.is_file() => return failed(Failure::NotFile),
         Ok(_) => {}
     }
-    let mut file = match fs::File::open(&real) {
+    let mut file = match fs::File::open(real) {
         Err(e) if e.kind() == ErrorKind::NotFound => return failed(Failure::Missing),
         other => other.map_err(unreadable)?,
     };
+    // A folder on the path swapped for a link since the check leads the open elsewhere; the handle shows where it went.
+    if final_path(&file).map_err(unreadable)? != real {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
+    }
     let meta = file.metadata().map_err(unreadable)?;
     let modified_ms = ms_since_epoch(meta.modified().map_err(unreadable)?);
     let mut hasher = Sha256::new();
@@ -203,27 +273,36 @@ fn subdirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(v)
 }
 
-fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>) -> std::io::Result<()> {
+/// `text` counts the manifest and decision text read so far.
+fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: &mut u64) -> std::io::Result<()> {
     let manifest = dir.join("manifest.json");
-    if manifest.is_file() {
+    if fs::symlink_metadata(&manifest).is_ok_and(|m| m.is_file()) {
         let mut files = Vec::new();
         list(dir, dir, 0, &mut files)?;
         files.sort_by(|a: &PackageFile, b: &PackageFile| a.path.cmp(&b.path));
         if out.len() >= MAX_PACKAGES {
             return Err(std::io::Error::other(format!("more than {MAX_PACKAGES} packages")));
         }
-        let small = fs::metadata(&manifest).is_ok_and(|m| m.len() <= MAX_MANIFEST);
+        let manifest = match read_capped(&manifest, MAX_MANIFEST) {
+            Capped::Bytes(b) => String::from_utf8(b).ok(),
+            _ => None,
+        };
         // Read after `list`: a decision file replaced in between pairs the old size and time with the new text, which
         // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
         let decision = decision::scan(&dir.join(decision::FILE));
-        out.push(PackageDir { dir: rel(root, dir), manifest: small.then(|| fs::read_to_string(&manifest).ok()).flatten(), files, decision });
+        let decided = if let decision::Scanned::Text { text: t } = &decision { t.len() } else { 0 };
+        *text += (manifest.as_ref().map_or(0, String::len) + decided) as u64;
+        if *text > MAX_TEXT {
+            return Err(std::io::Error::other(format!("more than {} MiB of manifest and decision text", MAX_TEXT >> 20)));
+        }
+        out.push(PackageDir { dir: rel(root, dir), manifest, files, decision });
         return Ok(());
     }
     if depth >= FIND_DEPTH {
         return Ok(());
     }
     for d in subdirs(dir)? {
-        find(root, &d, depth + 1, out)?;
+        find(root, &d, depth + 1, out, text)?;
     }
     Ok(())
 }
@@ -409,6 +488,59 @@ mod tests {
         assert_eq!(code("2026-11-12/linked", "secret.txt"), "FOLDER_NOT_REGISTERED");
         assert_eq!(code("2026-11-12/brand", "2026-11-12/package/main.mp4"), "FOLDER_NOT_REGISTERED", "the brand folder is no package");
         assert_eq!(hash(&r, &folder, PKG, &paths(&["main.mp4"])).unwrap().len(), 1);
+    }
+
+    /// A folder on the hashed path was swapped for a junction to an outside folder that holds a file of the same name
+    /// after the path was checked: that file is not hashed.
+    #[test]
+    #[cfg(windows)]
+    fn a_folder_swapped_for_a_junction_after_the_check_is_not_hashed() {
+        let d = tree("swapped-hash");
+        let root = fs::canonicalize(package(&d)).unwrap();
+        let checked = fs::canonicalize(root.join("images").join("card.png")).unwrap();
+        fs::create_dir_all(d.join("outside")).unwrap();
+        fs::write(d.join("outside").join("card.png"), "abc").unwrap();
+        fs::rename(root.join("images"), root.join("images-real")).unwrap();
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(root.join("images")).arg(d.join("outside")).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let mut buffer = vec![0; 4096];
+        assert_eq!(hash_at(&checked, "images/card.png", &mut buffer).unwrap_err().code, "FOLDER_NOT_REGISTERED");
+        let real = fs::canonicalize(root.join("images-real").join("card.png")).unwrap();
+        assert!(matches!(hash_at(&real, "images-real/card.png", &mut buffer), Ok(Hashed::File { .. })));
+    }
+
+    /// The scan listed a folder that was swapped for a junction before its files were read: nothing is read through it.
+    #[test]
+    #[cfg(windows)]
+    fn a_read_through_a_folder_swapped_for_a_junction_is_unreadable() {
+        let d = tree("swapped");
+        fs::create_dir_all(d.join("outside")).unwrap();
+        fs::write(d.join("outside").join("manifest.json"), "outside").unwrap();
+        let listed = fs::canonicalize(package(&d)).unwrap();
+        fs::rename(&listed, listed.with_file_name("package-real")).unwrap();
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&listed).arg(d.join("outside")).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+        assert!(matches!(read_capped(&listed.join("manifest.json"), MAX_MANIFEST), Capped::Unreadable));
+        assert!(matches!(read_capped(&listed.with_file_name("package-real").join("manifest.json"), MAX_MANIFEST), Capped::Bytes(b) if b == b"{}"));
+    }
+
+    #[test]
+    fn the_text_of_one_folder_is_bounded_in_total() {
+        let d = std::env::temp_dir().join(format!("postbell-text-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        // Four packages of 16 MiB text each make exactly the limit.
+        for i in 0..4 {
+            let pkg = d.join(format!("package-{i}"));
+            fs::create_dir_all(&pkg).unwrap();
+            fs::write(pkg.join("manifest.json"), "{}").unwrap();
+            fs::File::create(pkg.join(decision::FILE)).unwrap().set_len(MAX_TEXT / 4 - 2).unwrap();
+        }
+        let mut r = Registry::default();
+        r.set(vec![d.display().to_string()]);
+        assert_eq!(read(&r, &d.display().to_string()).unwrap().len(), 4);
+        fs::write(d.join("package-0").join("manifest.json"), "{ }").unwrap();
+        assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
