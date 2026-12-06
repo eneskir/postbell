@@ -164,8 +164,7 @@ mod tests {
 
     #[test]
     fn reveal_target_stays_inside_registered_folder() {
-        let d = std::env::temp_dir().join(format!("postbell-open-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+        let d = crate::test_dir::TestDir::new("open");
         fs::create_dir_all(d.join("brand").join("package")).unwrap();
         fs::write(d.join("brand").join("package").join("main.mp4"), "0").unwrap();
         fs::write(d.join("secret.txt"), "x").unwrap();

@@ -238,6 +238,7 @@ fn rename_new(_: &Path, _: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
     use std::sync::{Arc, Barrier};
@@ -245,9 +246,8 @@ mod tests {
     const PKG: &str = "2026-12-06/package";
 
     /// A registered brand folder with one package, and an outside folder that also holds a manifest.
-    fn brand(name: &str) -> (PathBuf, Registry, String) {
-        let d = std::env::temp_dir().join(format!("postbell-decision-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+    fn brand(name: &str) -> (TestDir, Registry, String) {
+        let d = TestDir::new(&format!("decision-{name}"));
         fs::create_dir_all(package(&d)).unwrap();
         fs::create_dir_all(d.join("outside")).unwrap();
         fs::write(package(&d).join("manifest.json"), "{}").unwrap();
@@ -592,8 +592,7 @@ mod tests {
 
     #[test]
     fn the_scan_reads_each_kind_of_decision_file() {
-        let d = std::env::temp_dir().join(format!("postbell-decision-scan-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+        let d = TestDir::new("decision-scan");
         let at = |dir: &str| d.join("brand").join(dir);
         for dir in ["none", "text", "not-utf8", "too-large", "at-limit", "folder", "locked", "junction"] {
             fs::create_dir_all(at(dir)).unwrap();
@@ -632,7 +631,6 @@ mod tests {
             assert_eq!(got["locked"], (true, Scanned::Unreadable));
             assert_eq!(got["junction"], (false, Scanned::Unreadable));
         }
-        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

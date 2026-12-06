@@ -327,6 +327,7 @@ fn list(base: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageFile>) -> st
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::time::Duration;
 
     const T: i64 = 1_765_000_000_123;
@@ -341,9 +342,8 @@ mod tests {
         fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
     }
 
-    fn tree(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("postbell-pkg-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+    fn tree(name: &str) -> TestDir {
+        let d = TestDir::new(&format!("pkg-{name}"));
         let p = package(&d);
         fs::create_dir_all(p.join("images")).unwrap();
         for (file, text, ms) in [("manifest.json", "{}", T), ("main.mp4", "0123", T + 1), ("images/card.png", "", T + 2)] {
@@ -527,8 +527,7 @@ mod tests {
 
     #[test]
     fn the_text_of_one_folder_is_bounded_in_total() {
-        let d = std::env::temp_dir().join(format!("postbell-text-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+        let d = TestDir::new("text");
         // Four packages of 16 MiB text each make exactly the limit.
         for i in 0..4 {
             let pkg = d.join(format!("package-{i}"));
@@ -541,7 +540,6 @@ mod tests {
         assert_eq!(read(&r, &d.display().to_string()).unwrap().len(), 4);
         fs::write(d.join("package-0").join("manifest.json"), "{ }").unwrap();
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
-        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
@@ -560,8 +558,7 @@ mod tests {
     // The folder appears after registration (a drive attached later): inside is allowed, the folder itself and outside are not.
     #[test]
     fn contains_resolves_folder_that_appears_after_registration() {
-        let d = std::env::temp_dir().join(format!("postbell-pkg-later-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+        let d = TestDir::new("pkg-later");
         let mut r = Registry::default();
         r.set(vec![d.join("brand").to_string_lossy().to_string()]);
         fs::create_dir_all(d.join("brand").join("package")).unwrap();
@@ -631,7 +628,7 @@ mod tests {
 
     #[test]
     fn an_oversized_manifest_is_unreadable_and_too_many_files_is_an_error() {
-        let d = std::env::temp_dir().join(format!("postbell-caps-{}", std::process::id()));
+        let d = TestDir::new("caps");
         let pkg = d.join("2026-11-12").join("package");
         fs::create_dir_all(&pkg).unwrap();
         fs::File::create(pkg.join("manifest.json")).unwrap().set_len(MAX_MANIFEST + 1).unwrap();
@@ -644,7 +641,6 @@ mod tests {
             fs::File::create(pkg.join(format!("{i}.txt"))).unwrap();
         }
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
-        fs::remove_dir_all(&d).unwrap();
     }
 }
 

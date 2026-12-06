@@ -675,8 +675,7 @@ mod tests {
     /// No legacy folder; only legacy (renamed); both (new wins, missing items move, non-empty legacy stays); a second run.
     #[test]
     fn legacy_folder_moves_without_overwriting() {
-        let root = std::env::temp_dir().join(format!("postbell-legacy-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::test_dir::TestDir::new("legacy-test");
         let (old, new) = (root.join("old"), root.join("Roaming").join("new"));
         move_legacy(&old, &new).unwrap();
         assert!(!new.exists(), "nothing to do without a legacy folder");
@@ -695,16 +694,13 @@ mod tests {
         assert!(new.join("only-old").exists() && old.join("flag").exists() && !old.join("only-old").exists());
         move_legacy(&old, &new).unwrap();
         assert_eq!(std::fs::read(new.join("flag")).unwrap(), b"1");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// Real Windows calls under a test root, writing to HKCU only under `TEST_REG_PREFIX`; run with `cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn install_and_uninstall_under_test_root() {
-        let root = std::env::temp_dir().join(format!("postbell-setup-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = crate::test_dir::TestDir::new("setup-test");
         let src = root.join("Downloads").join("Postbell_0.1.1_x64-setup.exe");
         std::fs::create_dir_all(src.parent().unwrap()).unwrap();
         std::fs::copy(std::env::current_exe().unwrap(), &src).unwrap();
@@ -747,6 +743,5 @@ mod tests {
         uninstall(&un, true, &|_, _| {}).unwrap();
         assert!(!p.data_roaming.exists());
         win::reg_delete_tree(TEST_REG_PREFIX.trim_end_matches('\\')).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

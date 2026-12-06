@@ -1,6 +1,6 @@
 # Checks «Bilgisayar açılınca başlat» on the release postbell.exe: python -I -X utf8 apps/desktop/tools/self-test/autostart-run.py <evidence file>
 # Test copies write under `autostart::TEST_PREFIX`; the real Run key is only read, to show it is untouched.
-import ctypes, json, pathlib, re, subprocess, sys, tempfile, time, winreg
+import ctypes, json, pathlib, re, shutil, subprocess, sys, tempfile, time, winreg
 from ctypes import wintypes
 
 APP = pathlib.Path(__file__).resolve().parents[2]
@@ -104,4 +104,6 @@ delete_tree(TEST_ROOT)
 say("RESULT:", "pass" if ok else "FAIL")
 if len(sys.argv) > 1:
     pathlib.Path(sys.argv[1]).write_text("\n".join(out) + "\n", encoding="utf-8")
+if ok:
+    shutil.rmtree(base)  # a failed run keeps its folder to be looked at
 sys.exit(0 if ok else 1)

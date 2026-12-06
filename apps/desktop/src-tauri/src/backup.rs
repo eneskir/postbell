@@ -270,8 +270,7 @@ mod tests {
 
     #[test]
     fn save_replaces_the_file_whole_and_load_refuses_a_huge_one() {
-        let dir = std::env::temp_dir().join(format!("postbell-backup-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::test_dir::TestDir::new("backup");
         let path = dir.join("y.age");
         save(&path, b"first").unwrap();
         save(&path, b"second").unwrap();
@@ -279,7 +278,6 @@ mod tests {
         assert!(!dir.join("y.age.tmp").exists());
         std::fs::write(&path, vec![0u8; MAX_FILE as usize + 1]).unwrap();
         assert_eq!(load(&path).unwrap_err().code, "BACKUP_UNREADABLE");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

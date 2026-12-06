@@ -14,6 +14,8 @@ mod setup;
 #[cfg(windows)]
 mod setup_win;
 mod store;
+#[cfg(test)]
+mod test_dir;
 mod tray;
 mod vault;
 

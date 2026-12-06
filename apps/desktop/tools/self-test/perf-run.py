@@ -1,7 +1,7 @@
 # Measures launch time (5 runs) and idle CPU and memory of postbell.exe in self-test mode, with no other load:
 #   python -I -X utf8 apps/desktop/tools/self-test/perf-run.py <evidence folder> [--exe <postbell.exe>] [--idle <seconds, 600>]
 # Launch time ends at the report file's mtime: in self-test mode `ready` writes the report where it would show the window.
-import json, pathlib, statistics, subprocess, sys, tempfile, time
+import json, pathlib, shutil, statistics, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 args = sys.argv[1:]
@@ -62,4 +62,6 @@ if rows:
 ok = bool(runs) and statistics.median(runs) < 1500 and bool(rows) and statistics.mean(cpu) < 1 and statistics.median(priv) < 250
 say(f"RESULT: {'pass' if ok else 'FAIL (over budget or not measured)'}")
 (OUT / "perf-run.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+if ok:
+    shutil.rmtree(base)  # a failed run keeps its folder to be looked at
 sys.exit(0 if ok else 1)

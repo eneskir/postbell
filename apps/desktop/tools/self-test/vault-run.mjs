@@ -4,7 +4,7 @@
 // `--data-dir` makes the exe use the "Postbell test" service, so the run never touches real entries.
 // Clicks go through WebView2's debugging port, opened for this process only by WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -209,4 +209,5 @@ say(`  log: ${logText.trim().split(/\r?\n/).join(" | ") || "(none)"}`);
 check(!logText.includes(PW), "8. the log never holds the password");
 say(`RESULT: ${ok ? "pass" : "FAIL"}`);
 writeFileSync(OUT, `${lines.join("\n")}\n`, "utf8");
+if (ok) rmSync(base, { recursive: true }); // a failed run keeps its folder to be looked at
 process.exit(ok ? 0 : 1);

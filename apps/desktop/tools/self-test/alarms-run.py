@@ -1,5 +1,5 @@
 # Checks that the release postbell.exe receives the UI's alarm list and tray texts in self-test mode: python -I -X utf8 apps/desktop/tools/self-test/alarms-run.py <evidence file>
-import json, pathlib, re, subprocess, sys, tempfile, time
+import json, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 EXE = APP / "src-tauri/target/release/postbell.exe"
@@ -68,4 +68,6 @@ check(counts and counts[-1] == 6, f"the alarm list is unchanged: alarms: {counts
 say("RESULT:", "pass" if ok else "FAIL")
 if len(sys.argv) > 1:
     pathlib.Path(sys.argv[1]).write_text("\n".join(out) + "\n", encoding="utf-8")
+if ok:
+    shutil.rmtree(base)  # a failed run keeps its folder to be looked at
 sys.exit(0 if ok else 1)

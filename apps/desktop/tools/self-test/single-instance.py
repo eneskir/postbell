@@ -1,6 +1,6 @@
 # Checks the single-instance lock of the release postbell.exe in self-test mode: python -I -X utf8 apps/desktop/tools/self-test/single-instance.py <evidence file>
 # The first instance opens the real data folder, read-only.
-import json, pathlib, subprocess, sys, tempfile, time
+import json, pathlib, shutil, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 
@@ -43,4 +43,6 @@ first.wait(10)
 check(procs() == [], "no Postbell running at the end")
 say("RESULT:", "pass" if ok else "FAIL")
 pathlib.Path(sys.argv[1]).write_text("\n".join(log) + "\n", encoding="utf-8")
+if ok:
+    shutil.rmtree(base)  # a failed run keeps its folder to be looked at
 sys.exit(0 if ok else 1)
