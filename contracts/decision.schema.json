@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "postbell-decision-1",
+  "title": "Postbell decision file, version 1",
+  "description": "postbell-decision.json, which Postbell writes next to a version 2 manifest.json: the designer's decisions on that package, oldest first, plus skipped platforms and a moved day. Only Postbell writes it; the content pipeline may read it. Field meanings are in contracts/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "packageId", "history", "skipped"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "packageId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 80 },
+    "history": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "state", "notes"],
+        "properties": {
+          "at": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,3})?(?:Z|[+-][0-9]{2}:[0-9]{2})$" },
+          "state": { "enum": ["approved", "revision", "pending", "held"] },
+          "undo": { "type": "boolean" },
+          "notes": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["text", "target"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+                "target": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind"],
+                  "properties": {
+                    "kind": { "enum": ["content", "file", "alt", "credit", "entry", "text", "reply"] },
+                    "file": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 40 },
+                    "work": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 40 },
+                    "platform": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "pinterest"] },
+                    "reply": { "type": "integer", "minimum": 0, "maximum": 24 }
+                  }
+                }
+              }
+            }
+          },
+          "fingerprint": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["manifest", "files"],
+            "properties": {
+              "manifest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+              "files": {
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["path", "sha256", "size", "modifiedMs"],
+                  "properties": {
+                    "path": { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$", "maxLength": 200 },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                    "size": { "type": "integer", "minimum": 0 },
+                    "modifiedMs": { "type": "integer", "minimum": 0 }
+                  }
+                }
+              }
+            }
+          },
+          "approvedManifest": { "type": "string", "minLength": 2, "maxLength": 200000 }
+        }
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "maxItems": 6,
+      "items": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "pinterest"] }
+    },
+    "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+  }
+}
