@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn line_appends_and_rotates() {
-        let dir = std::env::temp_dir().join(format!("postbell-log-{}", now_ms()));
+        let dir = crate::test_dir::TestDir::new("log");
         let log = Log::new(&dir);
         log.line("alarms: 2");
         log.line("two\nlines");
@@ -86,13 +86,12 @@ mod tests {
         log.line("new");
         assert!(dir.join("logs").join("postbell.old.log").exists());
         assert!(fs::read_to_string(dir.join("logs").join("postbell.log")).unwrap().ends_with(" new\n"));
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn failed_rotation_still_writes_the_line() {
         // Something that cannot move into the old file's place (here a non-empty folder; in practice a file open elsewhere).
-        let dir = std::env::temp_dir().join(format!("postbell-log-rot-{}", now_ms()));
+        let dir = crate::test_dir::TestDir::new("log-rot");
         let log = Log::new(&dir);
         fs::create_dir_all(dir.join("logs").join("postbell.old.log")).unwrap();
         fs::write(dir.join("logs").join("postbell.old.log").join("x"), b"x").unwrap();
@@ -103,12 +102,11 @@ mod tests {
         let last: Vec<&str> = text.lines().rev().take(2).collect();
         assert!(last[1].ends_with(" one") && last[0].ends_with(" two"), "{last:?}");
         assert!(text.len() > MAX_BYTES as usize, "rotation failed, so the lines went to the end of the same file");
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn lines_from_many_threads_stay_whole() {
-        let dir = std::env::temp_dir().join(format!("postbell-log-thr-{}", now_ms()));
+        let dir = crate::test_dir::TestDir::new("log-thr");
         let log = std::sync::Arc::new(Log::new(&dir));
         let threads: Vec<_> = (0..8)
             .map(|t| {
@@ -128,6 +126,5 @@ mod tests {
             assert!(seen.insert(mid.to_string()), "twice: {mid}");
         }
         assert_eq!(seen.len(), 800);
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

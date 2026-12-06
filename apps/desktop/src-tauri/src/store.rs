@@ -104,26 +104,20 @@ pub fn brand_folders(text: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    pub fn temp_dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("postbell-test-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        d
-    }
+    use crate::test_dir::TestDir;
 
     const CURRENT_A: &str = r#"{"version":5,"brands":[{"folder":"C:/a"}]}"#;
     const CURRENT_B: &str = r#"{"version":5,"brands":[]}"#;
 
     #[test]
     fn missing_file_is_first_launch() {
-        let d = temp_dir("missing");
+        let d = TestDir::new("test-missing");
         assert_eq!(load(&d), Ok(None));
     }
 
     #[test]
     fn save_then_load_round_trips() {
-        let d = temp_dir("roundtrip");
+        let d = TestDir::new("test-roundtrip");
         save(&d, CURRENT_A).unwrap();
         save(&d, CURRENT_B).unwrap();
         assert_eq!(load(&d).unwrap().as_deref(), Some(CURRENT_B));
@@ -132,7 +126,7 @@ mod tests {
 
     #[test]
     fn cut_mid_write_keeps_old_file_and_cleanup_removes_tmp() {
-        let d = temp_dir("cut");
+        let d = TestDir::new("test-cut");
         save(&d, CURRENT_A).unwrap();
         let r = save_cut(&d, CURRENT_B, Cut::HalfWritten);
         assert_eq!(r.unwrap_err().code, "STORE_WRITE");
@@ -146,7 +140,7 @@ mod tests {
 
     #[test]
     fn newer_version_on_disk_is_never_overwritten() {
-        let d = temp_dir("newer");
+        let d = TestDir::new("test-newer");
         let newer = r#"{"version":6,"future":true}"#;
         fs::write(path(&d), newer).unwrap();
         assert_eq!(save(&d, CURRENT_B).unwrap_err().code, "STORE_NEWER_VERSION");
@@ -155,7 +149,7 @@ mod tests {
 
     #[test]
     fn unreadable_file_on_disk_is_never_overwritten() {
-        let d = temp_dir("unreadable");
+        let d = TestDir::new("test-unreadable");
         let bytes = [b'{', 0xFF, 0xFE, b'}'];
         fs::write(path(&d), bytes).unwrap();
         assert_eq!(save(&d, CURRENT_B).unwrap_err().code, "STORE_READ");
@@ -164,7 +158,7 @@ mod tests {
 
     #[test]
     fn only_current_version_is_written() {
-        let d = temp_dir("version");
+        let d = TestDir::new("test-version");
         assert_eq!(save(&d, r#"{"version":6}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":4}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":3}"#).unwrap_err().code, "STORE_WRITE");
@@ -176,7 +170,7 @@ mod tests {
 
     #[test]
     fn first_save_over_an_older_version_keeps_a_copy_once() {
-        let d = temp_dir("older");
+        let d = TestDir::new("test-older");
         let v1 = r#"{"version":1,"brands":[]}"#;
         fs::write(path(&d), v1).unwrap();
         save(&d, CURRENT_A).unwrap();
@@ -187,7 +181,7 @@ mod tests {
         fs::write(path(&d), r#"{"version":1,"brands":[{"folder":"C:/later"}]}"#).unwrap();
         save(&d, CURRENT_A).unwrap();
         assert_eq!(fs::read_to_string(d.join("store.v1.json")).unwrap(), v1, "an existing copy is never overwritten");
-        let d = temp_dir("older-4");
+        let d = TestDir::new("test-older-4");
         let v4 = r#"{"version":4,"brands":[]}"#;
         fs::write(path(&d), v4).unwrap();
         save(&d, CURRENT_A).unwrap();
@@ -196,7 +190,7 @@ mod tests {
 
     #[test]
     fn backup_copies_unreadable_file() {
-        let d = temp_dir("backup");
+        let d = TestDir::new("test-backup");
         fs::write(path(&d), "{corrupt").unwrap();
         let b = backup(&d, 42).unwrap();
         assert_eq!(fs::read_to_string(b).unwrap(), "{corrupt");

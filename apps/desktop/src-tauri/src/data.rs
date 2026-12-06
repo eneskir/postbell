@@ -37,14 +37,8 @@ pub fn keep(dir: &Path, unix_secs: u64) -> Result<(), PortErr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::fs;
-
-    fn temp_dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("postbell-data-test-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        d
-    }
 
     #[test]
     fn only_a_bare_json_name_is_suggested() {
@@ -56,14 +50,15 @@ mod tests {
 
     #[test]
     fn a_written_file_reads_back() {
-        let f = temp_dir("round").join("v.json");
+        let d = TestDir::new("data-test-round");
+        let f = d.join("v.json");
         write(&f, "{\"version\":4,\"note\":\"Geçmiş\"}").unwrap();
         assert_eq!(read(&f).unwrap(), "{\"version\":4,\"note\":\"Geçmiş\"}");
     }
 
     #[test]
     fn an_oversized_or_binary_file_is_refused() {
-        let d = temp_dir("refuse");
+        let d = TestDir::new("data-test-refuse");
         let big = d.join("big.json");
         fs::File::create(&big).unwrap().set_len(MAX_BYTES + 1).unwrap();
         assert_eq!(read(&big).unwrap_err().code, "DATA_TOO_LARGE");
@@ -75,7 +70,7 @@ mod tests {
 
     #[test]
     fn keep_copies_the_store_and_skips_a_first_launch() {
-        let d = temp_dir("keep");
+        let d = TestDir::new("data-test-keep");
         keep(&d, 7).unwrap();
         assert!(!d.join("store.before-import-7.json").exists());
         fs::write(store::path(&d), "{\"version\":4}").unwrap();
@@ -85,7 +80,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_store_is_kept_before_an_import_replaces_it() {
-        let d = temp_dir("keep-unreadable");
+        let d = TestDir::new("data-test-keep-unreadable");
         fs::write(store::path(&d), "{corrupt").unwrap();
         keep(&d, 9).unwrap();
         assert_eq!(fs::read_to_string(d.join("store.before-import-9.json")).unwrap(), "{corrupt");

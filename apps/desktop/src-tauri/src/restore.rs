@@ -74,10 +74,10 @@ pub fn copy_into(source: &Path, target: &Path, inside: &dyn Fn(&Path) -> bool) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    fn setup(tag: &str) -> (PathBuf, String, Registry) {
-        let d = std::env::temp_dir().join(format!("postbell-restore-{tag}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+    fn setup(tag: &str) -> (TestDir, String, Registry) {
+        let d = TestDir::new(&format!("restore-{tag}"));
         fs::create_dir_all(d.join("brand").join("2026-11-12").join("package")).unwrap();
         fs::write(d.join("source.mp4"), "video").unwrap();
         fs::write(d.join("source.mov"), "video").unwrap();

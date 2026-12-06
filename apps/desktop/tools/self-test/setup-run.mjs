@@ -4,7 +4,7 @@
 // Clicks go through WebView2's debugging port, opened for these processes only by WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -273,4 +273,5 @@ check(after === before, "the real install, shortcuts, data folders and registry 
 if (after !== before) say(`  before: ${before}\n  after: ${after}`);
 say(`RESULT: ${ok ? "pass" : "FAIL"}`);
 writeFileSync(OUT, `${lines.join("\n")}\n`, "utf8");
+if (ok) rmSync(ROOT, { recursive: true }); // a failed run keeps its folder to be looked at
 process.exit(ok ? 0 : 1);

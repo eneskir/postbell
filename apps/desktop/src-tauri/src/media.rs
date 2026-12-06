@@ -141,12 +141,12 @@ fn serve(path: &Path, head: bool, range_header: Option<&str>) -> std::io::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
     use std::fs;
 
     // brand/package/main.mp4 (10 bytes), and secret.txt outside.
-    fn tree(name: &str) -> (PathBuf, Registry) {
-        let d = std::env::temp_dir().join(format!("postbell-media-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
+    fn tree(name: &str) -> (TestDir, Registry) {
+        let d = TestDir::new(&format!("media-{name}"));
         fs::create_dir_all(d.join("brand").join("package")).unwrap();
         fs::write(d.join("brand").join("package").join("main.mp4"), b"0123456789").unwrap();
         fs::write(d.join("secret.txt"), b"outside").unwrap();
@@ -202,7 +202,6 @@ mod tests {
         assert_eq!(respond(Ok(big.clone()), &Method::HEAD, None, &log).status(), StatusCode::PAYLOAD_TOO_LARGE);
         let r = respond(Ok(big), &Method::GET, Some("bytes=0-"), &log);
         assert_eq!((r.status(), r.body().len() as u64), (StatusCode::PARTIAL_CONTENT, CHUNK));
-        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -214,7 +213,6 @@ mod tests {
         assert_eq!((r.status(), r.body().len()), (StatusCode::INTERNAL_SERVER_ERROR, 0));
         let text = fs::read_to_string(d.join("logs").join("postbell.log")).unwrap();
         assert!(text.contains(" MEDIA_READ: ") && !text.contains("brand"), "{text}");
-        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

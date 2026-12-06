@@ -1,5 +1,5 @@
 # Runs the release postbell.exe in self-test mode against temp data folders: python -I -X utf8 apps/desktop/tools/self-test/store-run.py <evidence file>
-import hashlib, json, pathlib, subprocess, sys, tempfile, time
+import hashlib, json, pathlib, shutil, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 
@@ -133,4 +133,6 @@ if times:
 
 say("RESULT:", "pass" if ok else "FAIL")
 pathlib.Path(sys.argv[1]).write_text("\n".join(log) + "\n", encoding="utf-8")
+if ok:
+    shutil.rmtree(base)  # a failed run keeps its folder to be looked at
 sys.exit(0 if ok else 1)
