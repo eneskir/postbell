@@ -22,8 +22,6 @@ export function describe(error) {
       return `${error.code} ${error.path} (${error.rule})`;
     case "unknown-version":
       return `${error.code} ${JSON.stringify(error.version)}`;
-    case "not-approved":
-      return `${error.code} ${error.approval}`;
     default:
       return error.code;
   }
@@ -39,6 +37,7 @@ export function report(root) {
     const text = readFileSync(file, "utf8");
     const r = parseManifestText(text);
     if (!r.ok) return { name, result: describe(r.error) };
+    if (r.approval.by === "manifest" && r.approval.state !== "approved") return { name, result: `not-approved ${r.approval.state}` };
     const missing = r.content.files.filter((f) => !existsSync(join(pkg, ...f.path.split("/")))).map((f) => f.path);
     return {
       name,

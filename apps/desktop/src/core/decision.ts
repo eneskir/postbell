@@ -43,6 +43,7 @@ export type ActionResult =
   | { readonly ok: false; readonly reason: "rows" | "size" | "nothing-to-undo" }
   | { readonly ok: false; readonly reason: "invalid"; readonly error: DecisionError };
 
+export const DECISION_FILE = "postbell-decision.json";
 const MAX_BYTES = 16 * 1024 * 1024;
 const MAX_ROWS = 500;
 const MAX_OFFSET_MIN = 14 * 60;
