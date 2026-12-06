@@ -77,6 +77,7 @@ export const decisionSchemaV1: Schema = {
                         "alt",
                         "credit",
                         "entry",
+                        "title",
                         "text",
                         "reply"
                       ]
@@ -98,6 +99,7 @@ export const decisionSchemaV1: Schema = {
                         "instagram-post",
                         "tiktok",
                         "youtube-shorts",
+                        "youtube",
                         "pinterest"
                       ]
                     },
@@ -167,7 +169,7 @@ export const decisionSchemaV1: Schema = {
     },
     "skipped": {
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 7,
       "items": {
         "enum": [
           "x",
@@ -175,6 +177,7 @@ export const decisionSchemaV1: Schema = {
           "instagram-post",
           "tiktok",
           "youtube-shorts",
+          "youtube",
           "pinterest"
         ]
       }
@@ -196,10 +199,10 @@ export type DecisionFileV1 = {
     readonly notes: readonly ({
       readonly text: string;
       readonly target: {
-        readonly kind: "content" | "file" | "alt" | "credit" | "entry" | "text" | "reply";
+        readonly kind: "content" | "file" | "alt" | "credit" | "entry" | "title" | "text" | "reply";
         readonly file?: string;
         readonly work?: string;
-        readonly platform?: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "pinterest";
+        readonly platform?: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
         readonly reply?: number;
       };
     })[];
@@ -214,6 +217,6 @@ export type DecisionFileV1 = {
     };
     readonly approvedManifest?: string;
   })[];
-  readonly skipped: readonly ("x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "pinterest")[];
+  readonly skipped: readonly ("x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest")[];
   readonly day?: string;
 };

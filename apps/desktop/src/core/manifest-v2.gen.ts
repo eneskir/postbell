@@ -130,7 +130,8 @@ export const manifestSchemaV2: Schema = {
               "card",
               "cover",
               "work",
-              "note"
+              "note",
+              "thumbnail"
             ]
           },
           "path": {
@@ -166,7 +167,7 @@ export const manifestSchemaV2: Schema = {
     "entries": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 6,
+      "maxItems": 7,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -184,6 +185,7 @@ export const manifestSchemaV2: Schema = {
               "instagram-post",
               "tiktok",
               "youtube-shorts",
+              "youtube",
               "pinterest"
             ]
           },
@@ -196,6 +198,11 @@ export const manifestSchemaV2: Schema = {
               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
               "maxLength": 40
             }
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           },
           "text": {
             "type": "string",
@@ -304,7 +311,7 @@ export type ManifestV2 = {
   readonly files: readonly ({
     readonly id: string;
     readonly kind: "video" | "image";
-    readonly role: "main" | "detail" | "card" | "cover" | "work" | "note";
+    readonly role: "main" | "detail" | "card" | "cover" | "work" | "note" | "thumbnail";
     readonly path: string;
     readonly width: number;
     readonly height: number;
@@ -313,8 +320,9 @@ export type ManifestV2 = {
     readonly work?: string;
   })[];
   readonly entries: readonly ({
-    readonly platform: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "pinterest";
+    readonly platform: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
     readonly files: readonly (string)[];
+    readonly title?: string;
     readonly text: string;
     readonly aiLabel: boolean;
     readonly replies?: readonly ({

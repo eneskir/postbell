@@ -34,10 +34,10 @@
                   "additionalProperties": false,
                   "required": ["kind"],
                   "properties": {
-                    "kind": { "enum": ["content", "file", "alt", "credit", "entry", "text", "reply"] },
+                    "kind": { "enum": ["content", "file", "alt", "credit", "entry", "title", "text", "reply"] },
                     "file": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 40 },
                     "work": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 40 },
-                    "platform": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "pinterest"] },
+                    "platform": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "youtube", "pinterest"] },
                     "reply": { "type": "integer", "minimum": 0, "maximum": 24 }
                   }
                 }
@@ -73,8 +73,8 @@
     },
     "skipped": {
       "type": "array",
-      "maxItems": 6,
-      "items": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "pinterest"] }
+      "maxItems": 7,
+      "items": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "youtube", "pinterest"] }
     },
     "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
   }
