@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
+import type { ContentFile } from "../core/manifest.ts";
 import { emptyDrawings, navIcons, type EmptyDrawingName, type IconName } from "./assets.gen.ts";
 import { text, type Message } from "./text.ts";
 
@@ -219,5 +220,32 @@ export function SkeletonList({ label, groups = SKELETON.length }: { label?: stri
         ))}
       </div>
     </div>
+  );
+}
+
+// A video loads its first frame only once its row scrolls into view: a list can grow long (İçerikler's Bitenler).
+export function Thumb({ file, url }: { file: ContentFile; url: string | null }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [seen, setSeen] = useState(file.kind === "image");
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (seen || !el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setSeen(true);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  const show = url !== null && seen && failed !== url;
+  return (
+    <span ref={box} className="content-thumb" aria-hidden="true">
+      {show &&
+        (file.kind === "image" ? (
+          <img className="content-thumb-media" src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
+        ) : (
+          <video className="content-thumb-media" src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
+        ))}
+    </span>
   );
 }
