@@ -46,10 +46,14 @@ test("X counts Latin and Turkish letters 1, CJK 2, an emoji sequence 2 and a lin
   assert.equal(xLength("a".repeat(280)), 280);
 });
 
-test("plain text counts code points and YouTube counts UTF-8 bytes", () => {
+test("plain text counts code points, and a YouTube description counts them too", () => {
   assert.equal(textLength("ğ👍", "chars"), 2);
-  assert.equal(textLength("ğ", "bytes"), 2);
-  assert.equal(textLength("a", "bytes"), 1);
+});
+
+test("a Shorts description of 5,000 Turkish letters fits; one more is cut", () => {
+  const short = video(1080, 1920, 30);
+  assert.equal(measured(checklistOf(entry("youtube-shorts", short, "ğ".repeat(5000)), bytes())).text, true);
+  assert.deepEqual(checklistOf(entry("youtube-shorts", short, "ğ".repeat(5001)), bytes()).failed, [{ measure: "text", value: 5001, min: undefined, max: 5000, effect: "cut" }]);
 });
 
 test("a hashtag follows a space or punctuation and holds a letter", () => {

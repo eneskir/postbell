@@ -8,8 +8,8 @@ export const RULES_READ = "2026-11-23";
 // `text`: the share text's length (`Counting`); `hashtags`: over the limit the platform drops or ignores them;
 // `ratio`: width / height; `short-side`: the smaller of width and height in pixels; `size`: file bytes.
 export type Measure = "text" | "hashtags" | "duration" | "ratio" | "short-side" | "size";
-// Code points; X's weighted count (`xLength`); UTF-8 bytes (YouTube's description).
-export type Counting = "chars" | "x-weighted" | "bytes";
+// Code points; X's weighted count (`xLength`).
+export type Counting = "chars" | "x-weighted";
 // What the platform does with a share past the limit, as its page says. `may-refuse`: the page gives the limit but
 // not what happens past it.
 export type Effect = "cut" | "extra-hidden" | "all-ignored" | "not-short" | "refused" | "may-refuse";
@@ -107,8 +107,9 @@ export const PLATFORM_RULES: Readonly<Record<Platform, PlatformRules>> = {
   },
   // The share text goes to the description; a Short is square or vertical and at most 3 minutes.
   "youtube-shorts": {
-    counting: "bytes",
+    counting: "chars",
     limits: [
+      // Characters, not bytes (read again 2026-12-07).
       { measure: "text", max: 5000, effect: "cut", source: YT_API },
       { measure: "hashtags", max: 60, effect: "all-ignored", source: YT_HASHTAGS },
       { measure: "duration", kind: "video", max: 3 * 60, effect: "not-short", source: YT_SHORTS },
@@ -165,7 +166,6 @@ export function xLength(text: string): number {
 
 export function textLength(text: string, counting: Counting): number {
   if (counting === "x-weighted") return xLength(text);
-  if (counting === "bytes") return new TextEncoder().encode(text).length;
   return [...text].length;
 }
 
