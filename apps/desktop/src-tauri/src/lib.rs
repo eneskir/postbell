@@ -2,6 +2,7 @@ mod alarms;
 mod autostart;
 mod backup;
 mod data;
+mod decision;
 mod dialog;
 mod log;
 mod media;
@@ -157,6 +158,15 @@ async fn packages_hash(app: AppHandle, folder: String, dir: String, paths: Vec<S
     tauri::async_runtime::spawn_blocking(move || packages::hash(&registry, &folder, &dir, &paths))
         .await
         .map_err(|e| PortErr::new("FOLDER_READ", e))?
+}
+
+/// On the blocking pool like `packages_hash`: the text may be 16 MiB, and a rename over a file another program reads is retried for seconds.
+#[tauri::command]
+async fn decision_write(app: AppHandle, folder: String, dir: String, change: decision::Change) -> Result<decision::Stamp, PortErr> {
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    tauri::async_runtime::spawn_blocking(move || decision::write(&registry, &folder, &dir, &change))
+        .await
+        .map_err(|e| PortErr::new("DECISION_WRITE", e))?
 }
 
 #[tauri::command]
@@ -640,7 +650,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, dialog_pick_folder, file_reveal, file_restore, share_page_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

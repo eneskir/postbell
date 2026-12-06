@@ -2,7 +2,7 @@ import type { AppInfo, ParseResult } from "./app-info.ts";
 import type { BackupAccount, BackupSaved, Restored } from "./backup.ts";
 import type { HashedFile } from "./fingerprint.ts";
 import type { Platform } from "./manifest.ts";
-import type { PackageDir } from "./packages.ts";
+import type { FileStamp, PackageDir } from "./packages.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
 import type { StoreFile } from "./store.ts";
 import type { LocalDate } from "./time.ts";
@@ -24,6 +24,11 @@ export interface Port extends ReadyPort {
     // Hashes files of the package at `dir` as `read` gives it, one answer per path in order; a path leading out of the package,
     // also through a link, refuses the whole call with `folder-not-registered`.
     hash(folder: string, dir: string, paths: readonly string[]): Promise<PortResult<readonly HashedFile[]>>;
+  };
+  readonly decisions: {
+    // Replaces `postbell-decision.json` of the package at `dir` by a temp file and one rename, with the containment of `packages.hash`;
+    // returns the written file's stamp, the `previous` of the next write.
+    write(folder: string, dir: string, change: DecisionWrite): Promise<PortResult<FileStamp>>;
   };
   // `path` is relative to the brand folder, with "/"; the shell serves only registered brand folders.
   readonly files: {
@@ -99,6 +104,11 @@ export interface Port extends ReadyPort {
   };
 }
 
+// Mirrors `src-tauri/src/decision.rs` `Change`. `previous`: the decision file's stamp as the scan listed it, null when it listed none;
+// a file on disk that differs gives `decision-changed`. `setAside`: the file on disk is first renamed to
+// `postbell-decision-broken-<YYYYMMDDTHHMMSSZ>.json`, never over an existing one.
+export type DecisionWrite = { readonly text: string; readonly previous: FileStamp | null; readonly setAside: boolean };
+
 // Sent to the shell's alarm service (`src-tauri/src/alarms.rs` `Plan`); `at` is Unix milliseconds.
 export type AlarmTarget = { readonly brand: BrandId; readonly share: ShareId };
 export type WireAlarm = {
@@ -143,6 +153,10 @@ export type PortErrorCode =
   | "folder-not-registered"
   | "folder-missing"
   | "folder-read"
+  | "decision-read-only"
+  | "decision-disk-full"
+  | "decision-changed"
+  | "decision-write"
   | "dialog-failed"
   | "file-missing"
   | "file-type"
@@ -168,7 +182,7 @@ export type PortError = { readonly code: PortErrorCode; readonly detail: string 
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "autostart-failed", "data-write", "data-read", "data-too-large", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "autostart-failed", "data-write", "data-read", "data-too-large", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };
