@@ -2,8 +2,9 @@ import { NEWEST_VERSION, parseManifestText, type Content, type ManifestError } f
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
-// Paths use "/" and are relative to the brand folder (`dir`) and the package folder (`files`); sizes are bytes.
-export type PackageFile = { readonly path: string; readonly size: number };
+// Paths use "/" and are relative to the brand folder (`dir`) and the package folder (`files`); sizes are bytes,
+// `modifiedMs` milliseconds since 1970-01-01 UTC, rounded down.
+export type PackageFile = { readonly path: string; readonly size: number; readonly modifiedMs: number };
 export type PackageDir = { readonly dir: string; readonly manifest: string | null; readonly files: readonly PackageFile[] };
 
 export type PackageRejection =

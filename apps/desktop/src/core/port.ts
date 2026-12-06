@@ -1,5 +1,6 @@
 import type { AppInfo, ParseResult } from "./app-info.ts";
 import type { BackupAccount, BackupSaved, Restored } from "./backup.ts";
+import type { HashedFile } from "./fingerprint.ts";
 import type { Platform } from "./manifest.ts";
 import type { PackageDir } from "./packages.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
@@ -20,6 +21,9 @@ export interface Port extends ReadyPort {
   readonly packages: {
     // Reads only a registered brand folder; any other path gives `folder-not-registered`.
     read(folder: string): Promise<PortResult<readonly PackageDir[]>>;
+    // Hashes files of the package at `dir` as `read` gives it, one answer per path in order; a path leading out of the package,
+    // also through a link, refuses the whole call with `folder-not-registered`.
+    hash(folder: string, dir: string, paths: readonly string[]): Promise<PortResult<readonly HashedFile[]>>;
   };
   // `path` is relative to the brand folder, with "/"; the shell serves only registered brand folders.
   readonly files: {

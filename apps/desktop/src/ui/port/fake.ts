@@ -3,6 +3,7 @@ import { passphraseLongEnough } from "../../core/backup.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { PackageDir } from "../../core/packages.ts";
 import { parseAlarmTarget, type AlarmPlan, type Port, type TrayTexts } from "../../core/port.ts";
+import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import { emptyStore, serializeStore, withRecord, type StoreFile } from "../../core/store.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
@@ -14,6 +15,8 @@ const fileUrls = import.meta.glob<string>("../../../../../contracts/fixtures/**/
 const fileTexts = import.meta.glob<string>("../../../../../contracts/fixtures/**/*", { query: "?raw", import: "default", eager: true });
 const files = Object.keys(fileUrls);
 const fixturePath = (folder: string) => `${ROOT}${folder.replace(/^fixtures\//, "")}/`;
+// Every fixture file has this modification time, so a second fingerprint hashes nothing.
+const FIXTURE_MODIFIED_MS = Date.UTC(2026, 10, 10, 9);
 // `?open=error`: Explorer and the browser fail to open.
 const openScenario = () => new URLSearchParams(location.search).get("open");
 const restored = new Set<string>();
@@ -25,7 +28,7 @@ function packagesOf(brandFolder: string): PackageDir[] {
     .map(([path, text]) => {
       const dir = path.slice(prefix.length, -"/manifest.json".length);
       const own = `${prefix}${dir}/`;
-      return { dir, manifest: text, files: files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0 })) };
+      return { dir, manifest: text, files: files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0, modifiedMs: FIXTURE_MODIFIED_MS })) };
     });
 }
 
@@ -121,6 +124,18 @@ export const fakePort: Port = {
       if (scenario === "empty") return { ok: true, value: [] };
       if (scenario === "future") return { ok: true, value: packagesOf(folder).filter((p) => p.dir.slice(0, 10) > dateOf(localNow())) };
       return { ok: true, value: packagesOf(folder) };
+    },
+    // The sha256 of the text Vite gives for the file, which for an image is not its bytes.
+    async hash(folder, dir, paths) {
+      if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
+      const base = `${fixturePath(folder)}${dir ? `${dir}/` : ""}`;
+      return {
+        ok: true,
+        value: paths.map((path) => {
+          const text = fileTexts[`${base}${path}`];
+          return text === undefined ? { path, failure: "missing" } : { path, sha256: sha256Hex(text), size: text.length, modifiedMs: FIXTURE_MODIFIED_MS };
+        }),
+      };
     },
   },
   files: {

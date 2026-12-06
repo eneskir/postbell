@@ -18,6 +18,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
     selfTest: async () => ({ active: true, addRecord: true }),
     packages: {
       read: async (folder) => (folder in packages ? { ok: true, value: packages[folder]! } : { ok: false, error: { code: "folder-not-registered", detail: folder } }),
+      hash: async () => ({ ok: true, value: [] }),
     },
     files: { url: (folder, path) => `${folder}/${path}`, reveal: async () => ({ ok: true, value: undefined }), restore: async () => ({ ok: true, value: "cancelled" }) },
     links: { openSharePage: async () => ({ ok: true, value: "opened" }) },
@@ -91,7 +92,7 @@ test("preview probe: the first image in the folder loads, the store file's must 
     aiUsage: { voice: false, visuals: false, text: false },
   });
   const store = { ...emptyStore(), brands: [{ id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "D:/p" }] };
-  const files = [{ path: "main.mp4", size: 4 }, { path: "images/card.png", size: 216 }, { path: "manifest.json", size: 2 }];
+  const files = [{ path: "main.mp4", size: 4, modifiedMs: 0 }, { path: "images/card.png", size: 216, modifiedMs: 0 }, { path: "manifest.json", size: 2, modifiedMs: 0 }];
   const s = stubPort(serializeStore(store), { "D:/p": [{ dir: "2026-11-12/a", manifest, files }] });
   const asked: string[] = [];
   const d = await loadDump(s.port, NOW, false, async (url) => (asked.push(url), url.startsWith("D:/p/") ? "160 x 90" : null));
