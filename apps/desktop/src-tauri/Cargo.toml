@@ -23,6 +23,8 @@ arboard = { version = "3.7.0", default-features = false }
 zeroize = "1.9.2"
 # Password backup: one passphrase-encrypted file in the age format (scrypt key, authenticated encryption).
 age = "0.12.1"
+# Package fingerprint: the sha256 of each listed file; the version `age` already uses (Cargo.lock).
+sha2 = { version = "0.10.9", default-features = false }
 
 # Same version Tauri already uses (Cargo.lock), so only API features are enabled.
 [target.'cfg(windows)'.dependencies]
@@ -40,3 +42,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+# sha2's hardware SHA-256 path runs four times slower at opt-level "s".
+[profile.release.package.sha2]
+opt-level = 3

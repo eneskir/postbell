@@ -2,6 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseAppInfo } from "../../core/app-info.ts";
 import { parseBackupSaved, parseRestored } from "../../core/backup.ts";
+import { parseHashedFiles } from "../../core/fingerprint.ts";
 import type { PackageDir, PackageFile } from "../../core/packages.ts";
 import { parseAlarmTarget, parsePortError, RESTORE_RESULTS, SHARE_OPEN_RESULTS, type Port, type PortResult } from "../../core/port.ts";
 import { serializeStore } from "../../core/store.ts";
@@ -17,7 +18,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<Por
 }
 
 const isFiles = (v: unknown): v is PackageFile[] =>
-  Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null && typeof x.path === "string" && Number.isSafeInteger(x.size) && x.size >= 0);
+  Array.isArray(v) && v.every((x) => typeof x === "object" && x !== null && typeof x.path === "string" && Number.isSafeInteger(x.size) && x.size >= 0 && Number.isSafeInteger(x.modifiedMs));
 
 function parsePackages(raw: unknown): PackageDir[] | null {
   if (!Array.isArray(raw)) return null;
@@ -25,7 +26,7 @@ function parsePackages(raw: unknown): PackageDir[] | null {
   for (const p of raw) {
     const { dir, manifest, files } = (p ?? {}) as Record<string, unknown>;
     if (typeof dir !== "string" || !(manifest === null || typeof manifest === "string") || !isFiles(files)) return null;
-    out.push({ dir, manifest, files: files.map((f) => ({ path: f.path, size: f.size })) });
+    out.push({ dir, manifest, files: files.map((f) => ({ path: f.path, size: f.size, modifiedMs: f.modifiedMs })) });
   }
   return out;
 }
@@ -51,6 +52,12 @@ export const tauriPort: Port = {
       if (!r.ok) return r;
       const list = parsePackages(r.value);
       return list ? { ok: true, value: list } : { ok: false, error: { code: "shell-unavailable", detail: "PACKAGES_SHAPE" } };
+    },
+    async hash(folder, dir, paths) {
+      const r = await call<unknown>("packages_hash", { folder, dir, paths });
+      if (!r.ok) return r;
+      const hashed = parseHashedFiles(r.value, paths);
+      return hashed ? { ok: true, value: hashed } : { ok: false, error: { code: "shell-unavailable", detail: "PACKAGES_HASH_SHAPE" } };
     },
   },
   files: {

@@ -150,6 +150,15 @@ fn packages_read(folder: String, registry: State<Registry>) -> Result<Vec<packag
     packages::read(&*registry.allow_list()?, &folder)
 }
 
+/// A video takes seconds to hash, so this runs on the blocking pool with a copy of the allow list instead of its lock.
+#[tauri::command]
+async fn packages_hash(app: AppHandle, folder: String, dir: String, paths: Vec<String>) -> Result<Vec<packages::Hashed>, PortErr> {
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    tauri::async_runtime::spawn_blocking(move || packages::hash(&registry, &folder, &dir, &paths))
+        .await
+        .map_err(|e| PortErr::new("FOLDER_READ", e))?
+}
+
 #[tauri::command]
 fn file_reveal(folder: String, path: String, registry: State<Registry>) -> Result<(), PortErr> {
     let target = open::reveal_target(&*registry.allow_list()?, &folder, &path)?;
@@ -631,7 +640,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, dialog_pick_folder, file_reveal, file_restore, share_page_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, dialog_pick_folder, file_reveal, file_restore, share_page_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

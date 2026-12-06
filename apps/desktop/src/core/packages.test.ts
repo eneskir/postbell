@@ -18,7 +18,7 @@ const fakeSize = (path: string) => path.length;
 const pkg = (dir: string, text: string | null, files = ["main.mp4", "images/card.png", "manifest.json"]): PackageDir => ({
   dir,
   manifest: text,
-  files: files.map((path) => ({ path, size: fakeSize(path) })),
+  files: files.map((path) => ({ path, size: fakeSize(path), modifiedMs: 0 })),
 });
 const B = "initech" as BrandId;
 
