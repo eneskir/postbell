@@ -1,5 +1,6 @@
 // Marks, undoes and skips shares in the release postbell.exe, then checks the store after a reopen; approves, undoes and
-// revises a version 2 package in Onay and checks its decision file. The brand folder is a copy of the Initech fixtures:
+// revises a version 2 package in Onay and checks its decision file; skips a platform and approves with a note, then
+// changes a picture and a text on disk and approves again. The brand folder is a copy of the Initech fixtures:
 //   node apps/desktop/tools/self-test/records-run.mjs <evidence file> [--exe <installed postbell.exe>]
 // Clicks go through WebView2's debugging port, opened for this process only by WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
 import { execFileSync, spawn } from "node:child_process";
@@ -90,6 +91,7 @@ async function launch(port, report) {
   say(`  process ${p.pid}`);
   return {
     ev,
+    send,
     waitFor,
     close: () => {
       ws.close();
@@ -211,6 +213,58 @@ try {
   check(row.endsWith("Değişsin"), "the row shows «Değişsin» after reopening");
   check(sha(readFileSync(decisionFile)) === h3, "the decision file is unchanged after reopening");
   d.close();
+  await sleep(1500);
+
+  say("5. undo, skip X, approve with a note");
+  const e = await launch(9345, join(base, "r5.json"));
+  await openCard(e);
+  await decide(e, "Kararı geri al", 4);
+  // The undo keeps every decision button busy until the package is read again.
+  await e.waitFor(`!!__panel("X'i atla") && __panel("X'i atla").getAttribute("aria-disabled") !== "true"`, "the «X'i atla» button, not busy");
+  await e.ev(`__panel("X'i atla").click()`);
+  for (let t = 0; t < 10000 && (decision()?.skipped ?? []).length === 0; t += 100) await sleep(100);
+  check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]) && states().length === 4, "skip: the file lists X as skipped and gains no row");
+  const NOTE = "Kapak biraz karanlık.";
+  await e.waitFor(`!!document.querySelector(".note-field")`, "the note field");
+  await e.ev(`document.querySelector(".note-field").focus()`);
+  await e.send("Input.insertText", { text: NOTE });
+  await e.waitFor(`!!__panel("Notu ekle") && !__panel("Onayla").getAttribute("aria-disabled")`, "«Notu ekle», the skip written");
+  await e.ev(`__panel("Notu ekle").click()`);
+  await decide(e, "Onayla", 5);
+  const withNote = decision()?.history[4];
+  check(withNote?.state === "approved" && JSON.stringify(withNote.notes) === JSON.stringify([{ text: NOTE, target: { kind: "content" } }]), "approve: the row carries the note on the whole content");
+  check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "approve: X stays skipped");
+  await e.waitFor(`document.querySelectorAll(".card-history li").length === 5`, "five history lines");
+  const lines = await e.ev(`[...document.querySelectorAll(".card-history li")].map((l) => l.innerText.replace(/\\s+/g, " "))`);
+  say(`  history: ${JSON.stringify(lines)}`);
+  check(lines[0]?.startsWith("Onayladın") && lines[0].includes("Bütün içerik: " + NOTE) && lines[1]?.startsWith("Kararı geri aldın"), "the card's history: the approval with its note on top, the undo under it");
+  e.close();
+  await sleep(1500);
+
+  say("6. a picture and a text change on disk; approve again");
+  const picture = join(PKG, "images/work-2-4x5.png");
+  writeFileSync(picture, Buffer.concat([readFileSync(picture), Buffer.from("changed")]));
+  const oldText = "Swipe for the second one.";
+  writeFileSync(join(PKG, "manifest.json"), readFileSync(join(PKG, "manifest.json"), "utf8").replace(oldText, "Swipe for the later one."), "utf8");
+  const f = await launch(9346, join(base, "r6.json"));
+  await openCard(f);
+  await f.waitFor(`!!document.querySelector(".card-risk")`, "the changed block");
+  const row6 = await f.ev(`__rows().find((t) => t.includes(${JSON.stringify(TITLE)}))`);
+  const blocks = await f.ev(`[...document.querySelectorAll(".card-risk p")].map((p) => p.innerText)`);
+  say(`  row: ${row6}; blocks: ${JSON.stringify(blocks)}`);
+  check(row6.endsWith("Değişti"), "the row shows «Değişti»");
+  check(blocks.includes("Onaydan sonra değişti") && blocks.includes("Üretici 1 görseli ve 1 metni değiştirdi. Yeniden onaylayana kadar paylaşılmaz."), "the block says what changed");
+  const marked = await f.ev(`[...document.querySelectorAll(".card-changed")].map((p) => p.closest(".card-credit")?.querySelector(".card-work")?.innerText ?? p.innerText)`);
+  const words = await f.ev(`[...document.querySelectorAll("mark.card-change")].map((m) => m.innerText)`);
+  say(`  marks: ${JSON.stringify(marked)}; words: ${JSON.stringify(words)}`);
+  check(JSON.stringify(marked) === JSON.stringify(["2. Blue Harbor, c. 1925"]) && JSON.stringify(words) === JSON.stringify(["later", "second"]), "«Dosya değişti» under the second work; the changed word, then the approved one");
+  await decide(f, "Yeniden onayla", 6);
+  const again = decision()?.history[5];
+  const nowText = readFileSync(join(PKG, "manifest.json"), "utf8");
+  check(again?.state === "approved" && again.approvedManifest === nowText && again.fingerprint.files.find((x) => x.path === "images/work-2-4x5.png")?.sha256 === sha(readFileSync(picture)), "approve again: the new row holds the manifest and the picture as they are on disk");
+  await f.waitFor(`!document.querySelector(".card-risk p")?.innerText.includes("değişti") && __rows().find((t) => t.includes(${JSON.stringify(TITLE)}))?.endsWith("Onaylı")`, "the row approved again");
+  check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "X stays skipped");
+  f.close();
 } catch (e) {
   ok = false;
   say(`ERROR: ${e.message}`);
