@@ -1,5 +1,5 @@
 import { currentOf, DECISION_FILE, isNewerDecision, parseDecisionText, type DecisionError, type DecisionFile } from "./decision.ts";
-import { filesToHash, fingerprintOf, listedPaths, matches, type HashedFile } from "./fingerprint.ts";
+import { changedSince, filesToHash, fingerprintOf, listedPaths, matches, type HashedFile, type PackageChange } from "./fingerprint.ts";
 import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError } from "./manifest.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
@@ -38,8 +38,9 @@ export type PackageDecision =
 // Where a package stands with the designer; only `approved` is shared.
 export type Review =
   | { readonly kind: "approved" | "pending" | "revision" | "held" }
-  // The package changed since the decision in effect, an approval or a revision: it waits for the designer.
-  | { readonly kind: "changed" }
+  // The package changed since the decision in effect, an approval or a revision: it waits for the designer. `before` is the
+  // manifest the approval kept; a revision keeps none, so its manifest change has no fields.
+  | { readonly kind: "changed"; readonly since: "approved" | "revision"; readonly changes: readonly PackageChange[]; readonly before: string | null }
   // The shell could not hash the files whose size or time changed, so whether the package changed is unknown.
   | { readonly kind: "unchecked"; readonly code: PortErrorCode };
 
@@ -146,7 +147,10 @@ async function reviewOf(approval: Approval, decision: PackageDecision, content: 
     if (!r.ok) return { kind: "unchecked", code: r.error.code };
     hashed = r.value;
   }
-  return matches(row.fingerprint, fingerprintOf(manifest, listed, p.files, row.fingerprint, hashed)) ? { kind: row.state } : { kind: "changed" };
+  const current = fingerprintOf(manifest, listed, p.files, row.fingerprint, hashed);
+  if (matches(row.fingerprint, current)) return { kind: row.state };
+  const before = row.state === "approved" ? row.approvedManifest : null;
+  return { kind: "changed", since: row.state, changes: changedSince(row.fingerprint, before, current, manifest), before };
 }
 
 function shared(content: Content, decision: PackageDecision): Content {

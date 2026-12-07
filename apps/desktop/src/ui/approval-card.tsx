@@ -1,6 +1,7 @@
 import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApprovalRow } from "../core/approval.ts";
 import { canSkip, noteTargets, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
+import { cardChanges, type CardChanges, type Split, type TextChange } from "../core/card-changes.ts";
 import { historyOf } from "../core/decision-history.ts";
 import { instantOf, targetKey, type DecisionFile, type Note, type NoteTarget } from "../core/decision.ts";
 import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
@@ -44,12 +45,15 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
+  const changes = review.kind === "changed" ? cardChanges(content, card, review) : null;
+  const field = (name: string, f: CardText) => <CopyField name={name} field={f} copy={copy} notes={notes} change={changes?.texts.get(targetKey(f.target))} />;
   return (
     <>
       <div className="share-head">
         <h2 className="panel-heading">{content.title}</h2>
         <p className="card-meta">{t.meta(content.rights, review)}</p>
       </div>
+      {changes && <ChangedBlock changes={changes} />}
       {content.risk !== null && (
         <div className="card-risk">
           <p className="card-risk-label">{text.approval.risk}</p>
@@ -69,6 +73,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                   <div className="card-credit-text">
                     <p className="card-work">{t.work(w.n, w.work)}</p>
                     <p className="card-credit-line">{t.credit(w.work, content.rights)}</p>
+                    {changes?.works.has(w.work.id) && <p className="card-changed">{text.approval.changed.file}</p>}
                   </div>
                 </div>
                 {notesOn(w.target)}
@@ -92,12 +97,13 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                     <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
                   ))}
                 </div>
+                {changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
               </div>
             )}
-            {s.title && <CopyField name={t.title} field={s.title} copy={copy} notes={notes} />}
-            <CopyField name={t.post(s.platform)} field={s.text} copy={copy} notes={notes} />
+            {s.title && field(t.title, s.title)}
+            {field(t.post(s.platform), s.text)}
             {s.replies.map((r, i) => (
-              <CopyField key={i} name={t.reply(i)} field={r} copy={copy} notes={notes} />
+              <Fragment key={i}>{field(t.reply(i), r)}</Fragment>
             ))}
           </PlatformSection>
         </Fragment>
@@ -108,7 +114,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
           <section className="card-section">
             <h3 className="card-section-title">{t.alts}</h3>
             {card.alts.map((a) => (
-              <CopyField key={targetKey(a.field.target)} name={t.alt(a.name, a.networks)} field={a.field} copy={copy} notes={notes} />
+              <Fragment key={targetKey(a.field.target)}>{field(t.alt(a.name, a.networks), a.field)}</Fragment>
             ))}
           </section>
         </>
@@ -117,6 +123,26 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
     </>
   );
 }
+
+// The yellow block under the title: what the producer changed and what that means for sharing.
+function ChangedBlock({ changes }: { changes: CardChanges }) {
+  const t = text.approval.changed;
+  return (
+    <div className="card-risk">
+      <p className="card-risk-label">{t.title(changes.since)}</p>
+      <p className="card-risk-text">{t.body(changes)}</p>
+    </div>
+  );
+}
+
+// The changed words in yellow.
+const marked = ([head, changed, tail]: Split) => (
+  <>
+    {head}
+    {changed && <mark className="card-change">{changed}</mark>}
+    {tail}
+  </>
+);
 
 // Each decision with its time and the package state it was given on, and the notes it wrote, named as the target
 // menu names them.
@@ -197,7 +223,9 @@ function PlatformSection({ card, section, skips, notes, children }: { card: Card
 }
 
 // A copied text: its name, counter and «Kopyala» above the exact text that is copied; an empty text has nothing to copy.
-function CopyField({ name, field, copy, notes }: { name: string; field: CardText; copy: (text: string) => Promise<boolean>; notes: CardNotes }) {
+// A text changed since the approval shows its changed words, then the text as it was approved.
+type FieldProps = { name: string; field: CardText; copy: (text: string) => Promise<boolean>; notes: CardNotes; change: TextChange | undefined };
+function CopyField({ name, field, copy, notes, change }: FieldProps) {
   const nameId = useId();
   return (
     <>
@@ -209,8 +237,14 @@ function CopyField({ name, field, copy, notes }: { name: string; field: CardText
           <span className="card-count">{text.approval.card.count(field)}</span>
           {field.text !== "" && <CopyButton label={text.approval.card.copy} copy={() => copy(field.text)} describedBy={nameId} />}
         </div>
-        <p className="share-caption">{field.text}</p>
+        <p className="share-caption">{change ? marked(change.after) : field.text}</p>
       </div>
+      {change?.before && (
+        <div className="card-field">
+          <p className="card-field-name card-before-name">{text.approval.changed.before}</p>
+          <p className="share-caption card-before">{marked(change.before)}</p>
+        </div>
+      )}
       <TargetNotes notes={notes} target={field.target} />
     </>
   );

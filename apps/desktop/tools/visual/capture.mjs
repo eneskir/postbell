@@ -269,6 +269,9 @@ const scenes = [
     await ev(`(() => { let e = document.querySelector(".card-history"); while (e && e.scrollHeight <= e.clientHeight) e = e.parentElement; e.scrollTop = e.scrollHeight; })()`);
     await away();
   }],
+  // Changed since the approval: the yellow block, «Dosya değişti», the changed words and the approved text, «Yeniden onayla».
+  ["approval_v1--changed", "?packages=card-changed", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--changed-revision", "?packages=card-changed-revision", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],

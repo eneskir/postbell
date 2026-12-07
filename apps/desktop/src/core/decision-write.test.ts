@@ -125,7 +125,7 @@ test("undo after a change writes pending with the package as it is now; it waits
   const f = folder();
   await f.act(approve);
   f.setManifest(manifest("new title"));
-  assert.deepEqual((await f.load()).packages[0]?.review, { kind: "changed" });
+  assert.equal((await f.load()).packages[0]?.review.kind, "changed");
   assert.deepEqual(await f.act({ kind: "undo" }, LATER), { ok: true });
   const read = f.file();
   assert.ok(read.ok);

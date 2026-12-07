@@ -16,7 +16,8 @@ type Spec = { id: string; date: string; review?: Review["kind"]; rights?: Rights
 const pkg = ({ id, date, review = "pending", rights = "public-domain", brand = P, dir = id, day }: Spec): ReviewedPackage => {
   const decision: PackageDecision =
     day === undefined ? { kind: "none" } : { kind: "read", file: { packageId: id, history: [], skipped: [], day: day === null ? null : D(day) }, stamp: null };
-  const r: Review = review === "unchecked" ? { kind: "unchecked", code: "folder-read" } : { kind: review };
+  const r: Review =
+    review === "unchecked" ? { kind: "unchecked", code: "folder-read" } : review === "changed" ? { kind: "changed", since: "approved", changes: [{ kind: "manifest" }], before: null } : { kind: review };
   return { brand, dir, content: { ...testContent({ id, date, platforms: ["x"], brand }), rights, risk: null }, manifest: "", files: [], decision, review: r };
 };
 

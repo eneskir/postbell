@@ -120,25 +120,34 @@ function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection
 
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
 
+// Each posted picture, in the manifest's file order, with the networks that post it.
+function postedPictures(c: Content): readonly (readonly [ContentFile, readonly Network[]])[] {
+  const postedBy = (f: ContentFile) => unique(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => entryNetwork(e.platform)));
+  return c.files.filter((f) => f.kind === "image").map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
+}
+
+// The name the card gives a file; a file that is not a posted picture is numbered by nothing but its work.
+export function fileNamer(c: Content): (f: ContentFile) => AltName {
+  const posted = postedPictures(c).map(([f]) => f);
+  const order = (f: ContentFile, same: (g: ContentFile) => boolean) => {
+    const list = posted.filter(same);
+    return list.length > 1 && list.includes(f) ? list.indexOf(f) + 1 : null;
+  };
+  return (f) => {
+    const work = f.role === "work" ? f.work : undefined;
+    if (work) return { role: f.role, n: c.works.findIndex((w) => w.id === work.id) + 1, part: order(f, (g) => g.role === "work" && g.work?.id === work.id) };
+    return { role: f.role, n: order(f, (g) => g.role === f.role), part: null };
+  };
+}
+
 export function cardOf(c: Content): Card {
   const works = c.works.map((work, i): CardWork => {
     const file = c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null;
     return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id } };
   });
   const shown = new Set(works.flatMap((w) => w.file ?? []));
-
-  // Each posted picture, in the manifest's file order, with the networks that post it.
-  const postedBy = (f: ContentFile) => unique(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => entryNetwork(e.platform)));
-  const posted = c.files.filter((f) => f.kind === "image").map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
-  const order = (f: ContentFile, same: (g: ContentFile) => boolean) => {
-    const list = posted.map(([g]) => g).filter(same);
-    return list.length > 1 ? list.indexOf(f) + 1 : null;
-  };
-  const nameOf = (f: ContentFile): AltName => {
-    const work = f.role === "work" ? f.work : undefined;
-    if (work) return { role: f.role, n: c.works.findIndex((w) => w.id === work.id) + 1, part: order(f, (g) => g.role === "work" && g.work?.id === work.id) };
-    return { role: f.role, n: order(f, (g) => g.role === f.role), part: null };
-  };
+  const posted = postedPictures(c);
+  const nameOf = fileNamer(c);
   const alts = posted.flatMap(([f, networks]): CardAlt[] =>
     f.alt === undefined ? [] : [{ name: nameOf(f), networks, field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
   );
