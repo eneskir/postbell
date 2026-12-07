@@ -5,8 +5,6 @@ import { logos } from "./assets.gen.ts";
 import { Button, Check, DRAG, MessageText, Tag, type ButtonVariant } from "./components.tsx";
 import { text, type Message } from "./text.ts";
 
-const t = text.setup;
-
 type ViewButton = { readonly label: string; readonly variant: ButtonVariant; readonly act: (() => void) | null };
 type View = {
   readonly name: string;
@@ -19,6 +17,7 @@ type View = {
 };
 
 export function SetupApp({ port }: { port: SetupPort }) {
+  const t = text.setup;
   const [info, setInfo] = useState<SetupInfo | null | undefined>(undefined);
   const [phase, setPhase] = useState<Phase>({ kind: "ask" });
   const [desktop, setDesktop] = useState(false);
@@ -124,6 +123,7 @@ type Handlers = {
 };
 
 function viewOf(info: SetupInfo | null, phase: Phase, h: Handlers): View {
+  const t = text.setup;
   const closeButton: ViewButton = { label: t.close, variant: "secondary", act: h.close };
   if (!info) return { name: "error", tag: t.tag.install, title: t.stateTitle, line: t.stateLine(t.stateCode), busy: false, buttons: [closeButton] };
   const uninstall = info.mode === "uninstall";
@@ -144,6 +144,7 @@ function viewOf(info: SetupInfo | null, phase: Phase, h: Handlers): View {
 }
 
 function askView(info: SetupInfo, h: Handlers, install: () => void, openApp: () => void): View {
+  const t = text.setup;
   const ask = askOf(info);
   const installed = info.installed.kind === "none" ? "" : info.installed.version;
   switch (ask) {
@@ -179,6 +180,7 @@ function askView(info: SetupInfo, h: Handlers, install: () => void, openApp: () 
 }
 
 function errorView(info: SetupInfo, job: Job, error: SetupError, h: Handlers): View {
+  const t = text.setup;
   const tag = job === "open-app" ? t.tag.open : job === "uninstall" ? t.tag.uninstall : isUpdate(info) ? t.tag.update : t.tag.install;
   const { title, line } = t.error(job === "uninstall", error.code);
   const work = job === "uninstall" ? "uninstall" : "install";
