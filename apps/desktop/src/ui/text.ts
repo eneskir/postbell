@@ -1,5 +1,6 @@
 import type { AltName, CardText, Limited, TargetPlace } from "../core/approval-card.ts";
 import { NOTE_LIMITS } from "../core/decision.ts";
+import type { HistoryLine } from "../core/decision-history.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
@@ -657,6 +658,16 @@ export const text = {
       // «Onaylarsan yalnız X ve Instagram'da paylaşılır.»
       only: (shared: readonly EntryPlatform[]) => `Onaylarsan yalnız ${andList([...shared.slice(0, -1).map(sectionName), ...shared.slice(-1).map(sectionAt)])} paylaşılır.`,
       failed: (p: EntryPlatform, skip: boolean) => (skip ? `${sectionName(p)} atlanamadı.` : "Atlama geri alınamadı."),
+    },
+    // «Karar geçmişi» at the card's end, newest first.
+    history: {
+      title: "Karar geçmişi",
+      line: (kind: HistoryLine["kind"]) => (kind === "undo" ? "Kararı geri aldın" : DECIDED[kind]),
+      // «bugün 14:20 · 2. hâli»; an undo has only its time.
+      meta: (at: LocalMs, today: LocalDate, version: number | null) => (version === null ? decidedAt(at, today) : `${decidedAt(at, today)} · ${version}. hâli`),
+      // A note whose part is no longer on the card, as when the producer removed a picture.
+      gone: "Kartta olmayan bir yer",
+      note: (place: string, body: string) => `${place}: ${body}`,
     },
     // A note tied to a part of the card, written with the next decision.
     notes: {
