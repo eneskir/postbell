@@ -11,6 +11,7 @@ const cargo = existsSync(local) ? `"${local}"` : "cargo";
 const steps = [
   ["typecheck", "npx --no-install tsc --noEmit"],
   ["layer rule", "node tools/check-layers.mjs"],
+  ["text reads", "node tools/check-text-reads.mjs"],
   ["tokens up to date", "node tools/tokens.mjs --check"],
   ["style rule", "node tools/check-styles.mjs"],
   ["contract up to date", "node tools/contract.mjs --check"],

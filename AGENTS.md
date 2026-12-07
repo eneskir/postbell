@@ -16,7 +16,7 @@ Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content
 
 ## Checks
 
-- Before every PR → `npm run check` in `apps/desktop` (types, layer rule, generated files, style rule, tests, license notices, known advisories, old name, Rust tests; the advisory step needs the network) and `python3 tools/secret_scan.py` (secrets, credential files, personal data, local paths); also run the secret scan's tests and the title check's tests with `python3 -m unittest discover -s tools`.
+- Before every PR → `npm run check` in `apps/desktop` (types, layer rule, text reads, generated files, style rule, tests, license notices, known advisories, old name, Rust tests; the advisory step needs the network) and `python3 tools/secret_scan.py` (secrets, credential files, personal data, local paths); also run the secret scan's tests and the title check's tests with `python3 -m unittest discover -s tools`.
 - PR title → `TITLE="fix: ..." python3 tools/check_pr_title.py`: Conventional Commits, 100 characters at most. The Check workflow runs the other checks on every PR; the PR title workflow runs the title check when a PR opens, gets new commits or has its title edited.
 - Interface without the Rust shell → `npm run dev`; it runs on a fake shell with the sample packages in `contracts/fixtures`.
 - Site text or style change → `node tools/site/line-breaks.mjs` (needs Edge): 0 findings at every width, both languages.

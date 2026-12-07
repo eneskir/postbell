@@ -20,10 +20,9 @@ type Props = {
   readonly openRestore: () => void;
 };
 
-const t = text.settings;
-
 // `settings/V1 · default`; every value applies as soon as it changes, there is no save button.
 export function SettingsPage({ settings, change, changeLaunch, exportData, importData, backup, today, openSave, openRestore }: Props) {
+  const t = text.settings;
   const [launchError, setLaunchError] = useState<PortErrorCode | null>(null);
   const launch = async (on: boolean) => {
     const r = await changeLaunch(on);
@@ -82,6 +81,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
 
 // `settings/V1 · recovery`: with the store unreadable only an import can bring the data back.
 export function RecoverySettings({ importData }: Pick<Props, "importData">) {
+  const t = text.settings;
   return (
     <div className="page-body">
       <p className="page-summary">{t.recovery}</p>
@@ -94,6 +94,7 @@ export function RecoverySettings({ importData }: Pick<Props, "importData">) {
 
 // Without `exportData` there is nothing to export, so the row offers only the import.
 function DataSettings({ exportData, importData }: Partial<Pick<Props, "exportData">> & Pick<Props, "importData">) {
+  const t = text.settings;
   const [error, setError] = useState<Message | null>(null);
   const run = (fn: () => Promise<Message | null>) => async () => setError(await fn());
   return (
