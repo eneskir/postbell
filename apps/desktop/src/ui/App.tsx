@@ -8,9 +8,10 @@ import { dateOf } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { approvalView } from "../core/approval.ts";
-import { cardOf, noteTargets } from "../core/approval-card.ts";
+import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import type { Note } from "../core/decision.ts";
-import { decidable, readsAgain, standingDecision, writeDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { decidable, readsAgain, skippedOf, standingDecision, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import type { EntryPlatform } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -159,19 +160,34 @@ export function App({ port }: { port: Port }) {
     return read;
   }, [port]);
 
+  // One decision file write at a time: a second one would find the file changed under it. The bar and the skip buttons
+  // wait while it runs.
+  const [writing, setWriting] = useState(false);
   // Resolves once the packages are read again, so the bar never shows the decision before the card does.
-  const decide = useCallback(
-    async (pkg: DecidablePackage, action: DecisionAction, progress: Progress): Promise<WriteOutcome> => {
+  const writeFile = useCallback(
+    async (pkg: DecidablePackage, write: (folder: string) => Promise<WriteOutcome>): Promise<WriteOutcome> => {
       const folder = storeRef.current?.brands.find((b) => b.id === pkg.brand)?.folder;
       if (folder === undefined) return { ok: false, code: "folder-not-registered" };
+      setWriting(true);
+      try {
+        const r = await write(folder);
+        if (r.ok || readsAgain(r.code)) await reloadPackages();
+        return r;
+      } finally {
+        setWriting(false);
+      }
+    },
+    [reloadPackages],
+  );
+  const decide = (pkg: DecidablePackage, action: DecisionAction, progress: Progress) =>
+    writeFile(pkg, async (folder) => {
       const r = await writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, pkg, action, momentNow(), progress);
       // The written notes leave the drafts as the decision that carries them shows.
       if (r.ok && action.kind === "decide") changeDrafts(packageKey(pkg), (notes) => notes.filter((n) => !action.notes.includes(n)));
-      if (r.ok || readsAgain(r.code)) await reloadPackages();
       return r;
-    },
-    [port, reloadPackages],
-  );
+    });
+  const skip = (pkg: DecidablePackage, platform: EntryPlatform, skipIt: boolean) =>
+    writeFile(pkg, (folder) => writeSkip({ write: port.decisions.write }, folder, pkg, platform, skipIt));
 
   useEffect(() => {
     const onFocus = () => void reloadPackages();
@@ -784,6 +800,7 @@ export function App({ port }: { port: Port }) {
   // Notes are added only before a decision; a decided package shows none until it is undone.
   const noteKey = decidablePkg && !standingDecision(decidablePkg) ? packageKey(decidablePkg) : null;
   const shownNotes = (noteKey && drafts.get(noteKey)) || [];
+  const skipped = decidablePkg ? skippedOf(decidablePkg) : [];
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -810,6 +827,7 @@ export function App({ port }: { port: Port }) {
               urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
               copy={copyText}
               notes={{ list: shownNotes, added: addedNote, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
+              skips={decidablePkg && { skipped, busy: writing, run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
             />
           ),
           bar: decidablePkg ? (
@@ -817,7 +835,9 @@ export function App({ port }: { port: Port }) {
               key={packageKey(decidablePkg)}
               pkg={decidablePkg}
               today={dateOf(now)}
-              targets={noteTargets(shownCard)}
+              targets={noteTargets(shownCard, skipped)}
+              shared={sharingOnly(shownCard, skipped)}
+              locked={writing}
               notes={shownNotes}
               addNote={(note) => {
                 changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);

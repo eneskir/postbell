@@ -131,6 +131,19 @@
   font: var(--text-label);
 }
 
+.card-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+}
+
+.card-skipped {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
 .card-credit {
   display: flex;
   align-items: flex-start;

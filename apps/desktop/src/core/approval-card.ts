@@ -59,12 +59,12 @@ export type TargetPlace =
 
 export type TargetOption = { readonly target: NoteTarget; readonly place: TargetPlace };
 
-// The note targets in the card's order: the whole content, each work, each platform's texts, each alt text.
-export function noteTargets(card: Card): readonly TargetOption[] {
+// The note targets in the card's order: the whole content, each work, each shared platform's texts, each alt text.
+export function noteTargets(card: Card, skipped: readonly EntryPlatform[]): readonly TargetOption[] {
   return [
     { target: { kind: "content" }, place: { kind: "content" } },
     ...card.works.map((w): TargetOption => ({ target: w.target, place: { kind: "work", n: w.n } })),
-    ...card.sections.flatMap((s): TargetOption[] => [
+    ...sharedSections(card, skipped).flatMap((s): TargetOption[] => [
       ...(s.title ? [{ target: s.title.target, place: { kind: "title", platform: s.platform } } as const] : []),
       { target: s.text.target, place: { kind: "text", platform: s.platform } },
       ...s.replies.map((r, i): TargetOption => ({ target: r.target, place: { kind: "reply", platform: s.platform, reply: i } })),
@@ -72,6 +72,19 @@ export function noteTargets(card: Card): readonly TargetOption[] {
     ...card.alts.map((a): TargetOption => ({ target: a.field.target, place: { kind: "alt", name: a.name, networks: a.networks } })),
   ];
 }
+
+export const sharedSections = (card: Card, skipped: readonly EntryPlatform[]): readonly CardSection[] => card.sections.filter((s) => !skipped.includes(s.platform));
+
+// The platforms an approval still shares on, named while some of the card's sections are skipped; null when none is,
+// and when a decision file Postbell did not write skips them all.
+export function sharingOnly(card: Card, skipped: readonly EntryPlatform[]): readonly EntryPlatform[] | null {
+  const shared = sharedSections(card, skipped).map((s) => s.platform);
+  return shared.length > 0 && shared.length < card.sections.length ? shared : null;
+}
+
+// The last shared section cannot be skipped: sharing nowhere is Değişsin or Beklet.
+export const canSkip = (card: Card, skipped: readonly EntryPlatform[], platform: EntryPlatform): boolean =>
+  !skipped.includes(platform) && sharedSections(card, skipped).some((s) => s.platform !== platform);
 
 // A long video's description and hashtags fall under the same pages as a Short's.
 const rulesOf = (p: EntryPlatform) => PLATFORM_RULES[p === "youtube" ? "youtube-shorts" : p];

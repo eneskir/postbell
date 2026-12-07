@@ -1,5 +1,6 @@
-import { currentOf, decide, serializeDecision, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
+import { currentOf, decide, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
 import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
+import type { EntryPlatform } from "./manifest.ts";
 import type { PackageDecision, ReviewedPackage } from "./packages.ts";
 import type { Port, PortErrorCode } from "./port.ts";
 
@@ -20,6 +21,8 @@ export function standingDecision(pkg: DecidablePackage): StandingRow | null {
   const row = pkg.decision.kind === "read" ? pkg.decision.file.history.at(-1) : undefined;
   return row && row.state !== "pending" && pkg.review.kind !== "changed" ? row : null;
 }
+
+export const skippedOf = (pkg: DecidablePackage): readonly EntryPlatform[] => (pkg.decision.kind === "read" ? pkg.decision.file.skipped : []);
 
 // `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer
 // did not see. The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
@@ -64,8 +67,17 @@ export async function writeDecision(io: DecisionIo, folder: string, pkg: Decidab
   if (action.kind === "undo") result = file ? undo(file, at, fingerprint) : { ok: false, reason: "nothing-to-undo" };
   else if (action.state === "approved") result = decide(file, pkg.content.id, { state: "approved", notes: action.notes, fingerprint, approvedManifest: pkg.manifest }, at);
   else result = decide(file, pkg.content.id, { state: action.state, notes: action.notes, fingerprint }, at);
-  if (!result.ok) return { ok: false, code: REASON[result.reason] };
+  return save(io, folder, pkg, result);
+}
 
+// Skips a platform, or shares it again, in the decision file the scan listed; the history stays as it is. Nothing is
+// hashed: a skip covers no files.
+export async function writeSkip(io: Pick<DecisionIo, "write">, folder: string, pkg: DecidablePackage, platform: EntryPlatform, skip: boolean): Promise<WriteOutcome> {
+  return save(io, folder, pkg, skipPlatform(pkg.decision.kind === "read" ? pkg.decision.file : null, pkg.content.id, platform, skip));
+}
+
+async function save(io: Pick<DecisionIo, "write">, folder: string, pkg: DecidablePackage, result: ActionResult): Promise<WriteOutcome> {
+  if (!result.ok) return { ok: false, code: REASON[result.reason] };
   const stamp = pkg.decision.kind === "none" ? null : pkg.decision.stamp;
   const written = await io.write(folder, pkg.dir, { text: serializeDecision(result.file), previous: stamp, setAside: pkg.decision.kind === "broken" });
   return written.ok ? { ok: true } : { ok: false, code: written.error.code };

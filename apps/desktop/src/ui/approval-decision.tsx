@@ -2,6 +2,7 @@ import { useId, useRef, useState, type CSSProperties } from "react";
 import type { TargetOption } from "../core/approval-card.ts";
 import { instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
+import type { EntryPlatform } from "../core/manifest.ts";
 import type { LocalDate } from "../core/time.ts";
 import { localNow } from "./clock.ts";
 import { Button } from "./components.tsx";
@@ -13,6 +14,10 @@ type Props = {
   readonly today: LocalDate;
   // Where a note can be tied, in the card's order; the first is the whole content.
   readonly targets: readonly TargetOption[];
+  // The platforms an approval shares on, once one is skipped; null while none is.
+  readonly shared: readonly EntryPlatform[] | null;
+  // Another write to the decision file runs.
+  readonly locked: boolean;
   // Notes added since the last decision; they are written with the next one.
   readonly notes: readonly Note[];
   readonly addNote: (note: Note) => void;
@@ -30,7 +35,7 @@ type BarState =
 // The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
 // are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
 // «Kararı geri al».
-export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props) {
+export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
@@ -60,6 +65,7 @@ export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props)
   };
 
   const busy = state.kind === "busy" ? state : null;
+  const waiting = busy !== null || locked;
   const label = (verb: Verb, idle: string) => (busy?.verb === verb ? t.busy[verb] : idle);
   const reading = busy && busy.total > 0 && (
     <div className="decision-message">
@@ -80,7 +86,7 @@ export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props)
           <p className="decision-info" id={messageId}>
             {t.decided(standing.state, localNow(new Date(epochMs(standing.at))), today)}
           </p>
-          <Button variant="ghost-action" describedBy={messageId} busy={busy !== null} onClick={() => void act("undo")}>
+          <Button variant="ghost-action" describedBy={messageId} busy={waiting} onClick={() => void act("undo")}>
             {label("undo", t.undo)}
           </Button>
         </div>
@@ -102,7 +108,7 @@ export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props)
         </div>
         <div className="decision-actions">
           {retry && (
-            <Button variant="primary" describedBy={messageId} onClick={() => void act(state.verb)}>
+            <Button variant="primary" describedBy={messageId} busy={locked} onClick={() => void act(state.verb)}>
               {t.retry}
             </Button>
           )}
@@ -114,24 +120,30 @@ export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props)
     );
   }
 
-  const counted = notes.length > 0 ? messageId : undefined;
+  // What a decision now carries: the platforms it shares on, the notes it writes.
+  const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length > 0 ? [text.approval.notes.pending(notes.length)] : [])];
+  const counted = lines.length > 0 ? messageId : undefined;
   return (
     <div ref={bar} className="decision-bar">
       {compose}
       {reading ||
         (counted && (
-          <p className="decision-info" id={counted}>
-            {text.approval.notes.pending(notes.length)}
-          </p>
+          <div className="decision-message" id={counted}>
+            {lines.map((l) => (
+              <p key={l} className="decision-info">
+                {l}
+              </p>
+            ))}
+          </div>
         ))}
       <div className="decision-actions">
-        <Button variant="primary" describedBy={counted} busy={busy !== null} onClick={() => void act("approved")}>
+        <Button variant="primary" describedBy={counted} busy={waiting} onClick={() => void act("approved")}>
           {label("approved", t.approve)}
         </Button>
-        <Button variant="secondary" describedBy={counted} busy={busy !== null} onClick={() => void act("revision")}>
+        <Button variant="secondary" describedBy={counted} busy={waiting} onClick={() => void act("revision")}>
           {label("revision", t.revise)}
         </Button>
-        <Button variant="ghost-action" describedBy={counted} busy={busy !== null} onClick={() => void act("held")}>
+        <Button variant="ghost-action" describedBy={counted} busy={waiting} onClick={() => void act("held")}>
           {label("held", t.hold)}
         </Button>
       </div>

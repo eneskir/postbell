@@ -124,3 +124,23 @@ test("a note target is named as the card names it, the platform first; the count
   assert.match(n.full, /50 not/);
 });
 
+test("skipping names the card's section with the suffix it is read with; the bar names where an approval still shares", () => {
+  const s = text.approval.skip;
+  const all: EntryPlatform[] = ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "youtube", "pinterest"];
+  assert.deepEqual(all.map(s.skip), ["X'i atla", "Reels'i atla", "Instagram'ı atla", "TikTok'u atla", "Shorts'u atla", "YouTube'u atla", "Pinterest'i atla"]);
+  assert.deepEqual(all.map(s.line), [
+    "Bu içerik X'te paylaşılmayacak.",
+    "Bu içerik Reels'te paylaşılmayacak.",
+    "Bu içerik Instagram'da paylaşılmayacak.",
+    "Bu içerik TikTok'ta paylaşılmayacak.",
+    "Bu içerik Shorts'ta paylaşılmayacak.",
+    "Bu içerik YouTube'da paylaşılmayacak.",
+    "Bu içerik Pinterest'te paylaşılmayacak.",
+  ]);
+  assert.deepEqual([s.only(["instagram-post"]), s.only(["x", "instagram-post"]), s.only(["x", "tiktok", "pinterest"])], [
+    "Onaylarsan yalnız Instagram'da paylaşılır.",
+    "Onaylarsan yalnız X ve Instagram'da paylaşılır.",
+    "Onaylarsan yalnız X, TikTok ve Pinterest'te paylaşılır.",
+  ]);
+  assert.deepEqual([s.failed("x", true), s.failed("x", false)], ["X atlanamadı.", "Atlama geri alınamadı."]);
+});
