@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { text } from "./text.ts";
+import { setLanguage, text } from "./text.ts";
 import { dative } from "./text/tr.ts";
+
+setLanguage("tr");
 
 test("dative suffix on a number follows the last word of how it is read", () => {
   const cases: [number, string][] = [

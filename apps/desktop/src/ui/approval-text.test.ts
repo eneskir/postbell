@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { EntryPlatform } from "../core/manifest.ts";
 import { parseLocal, type LocalDate } from "../core/time.ts";
-import { text } from "./text.ts";
+import { setLanguage, text } from "./text.ts";
+
+setLanguage("tr");
 
 const today = "2026-11-12" as LocalDate;
 const week = (start: string, offset: number) => text.approval.week(start as LocalDate, offset, today);

@@ -8,7 +8,9 @@ import { testContent } from "../core/test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type LocalMs, type TimeOfDay } from "../core/time.ts";
 import { instantOf, localNow } from "./clock.ts";
 import { alarmPlan } from "./notify.ts";
-import { text } from "./text.ts";
+import { setLanguage, text } from "./text.ts";
+
+setLanguage("tr");
 
 const P = "initech" as BrandId;
 const day = parseDate("2026-11-12") as LocalDate;
