@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, findPage } from "../cdp.mjs";
+import { webviewArgs } from "./language.mjs";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -62,7 +63,7 @@ const CLOCK = `(() => { const R = Date; const off = new R(2026, 10, 13, 14, 20).
 
 async function launch(port, report) {
   const p = spawn(EXE, ["--self-test", report, "--self-test-stay", "--data-dir", data], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: webviewArgs(`--remote-debugging-port=${port}`) },
     stdio: "ignore",
   });
   const kill = () => execFileSync("taskkill", ["/F", "/T", "/PID", String(p.pid)], { stdio: "ignore" });

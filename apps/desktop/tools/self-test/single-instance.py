@@ -1,10 +1,14 @@
 # Checks the single-instance lock of the release postbell.exe in self-test mode: python -I -X utf8 apps/desktop/tools/self-test/single-instance.py <evidence file>
 # The first instance opens the real data folder, read-only.
-import json, pathlib, shutil, subprocess, sys, tempfile, time
+import os, json, pathlib, shutil, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 
 EXE = str(APP / "src-tauri/target/release/postbell.exe")
+
+# The interface language: Turkish unless POSTBELL_TEST_LANG names another; WebView2 takes it as Windows' language list.
+LANG = os.environ.get("POSTBELL_TEST_LANG", "tr")
+os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--lang={LANG} --accept-lang={LANG}"
 base = pathlib.Path(tempfile.gettempdir()) / f"postbell-single-instance-{int(time.time())}"
 base.mkdir()
 log, ok = [], True

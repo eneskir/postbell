@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, findPage } from "../cdp.mjs";
+import { webviewArgs } from "./language.mjs";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -100,7 +101,7 @@ const readOr = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
 
 async function launch(exe, extra, port, report) {
   const p = spawn(exe, [...extra, "--setup-root", ROOT, "--self-test", report, "--self-test-stay"], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: webviewArgs(`--remote-debugging-port=${port}`) },
     stdio: "ignore",
   });
   const spawnError = await new Promise((r) => {
@@ -224,7 +225,7 @@ try {
     run("reg", ["add", `HKCU\\${NSIS_KEY}`, "/v", "Installer Language", "/t", "REG_SZ", "/d", "1055", "/f"]);
     const oldData = join(ROOT, "old-data");
     mkdirSync(oldData, { recursive: true });
-    const old = spawn(P.exe, ["--self-test", join(ROOT, "r-old.json"), "--self-test-stay", "--data-dir", oldData], { stdio: "ignore" });
+    const old = spawn(P.exe, ["--self-test", join(ROOT, "r-old.json"), "--self-test-stay", "--data-dir", oldData], { stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: webviewArgs() } });
     const oldExit = new Promise((r) => old.once("exit", (code) => r(code)));
     for (let i = 0; i < 100 && !existsSync(join(ROOT, "r-old.json")); i++) await sleep(100);
     say(`  0.1.0 running (process ${old.pid}, self-test report ${existsSync(join(ROOT, "r-old.json")) ? "written" : "missing"})`);

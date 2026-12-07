@@ -1,7 +1,7 @@
 # Measures launch time (5 runs) and idle CPU and memory of postbell.exe in self-test mode, with no other load:
 #   python -I -X utf8 apps/desktop/tools/self-test/perf-run.py <evidence folder> [--exe <postbell.exe>] [--idle <seconds, 600>]
 # Launch time ends at the report file's mtime: in self-test mode `ready` writes the report where it would show the window.
-import json, pathlib, shutil, statistics, subprocess, sys, tempfile, time
+import os, json, pathlib, shutil, statistics, subprocess, sys, tempfile, time
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 args = sys.argv[1:]
@@ -9,6 +9,10 @@ if not args:
     print("usage: perf-run.py <evidence folder> [--exe <postbell.exe>] [--idle <seconds>]"); sys.exit(2)
 OUT = pathlib.Path(args[0]); OUT.mkdir(parents=True, exist_ok=True)
 EXE = pathlib.Path(args[args.index("--exe") + 1]) if "--exe" in args else APP / "src-tauri/target/release/postbell.exe"
+
+# The interface language: Turkish unless POSTBELL_TEST_LANG names another; WebView2 takes it as Windows' language list.
+LANG = os.environ.get("POSTBELL_TEST_LANG", "tr")
+os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--lang={LANG} --accept-lang={LANG}"
 IDLE = int(args[args.index("--idle") + 1]) if "--idle" in args else 600
 if not EXE.exists():
     print(f"no exe: {EXE}"); sys.exit(2)
