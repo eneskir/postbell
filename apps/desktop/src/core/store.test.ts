@@ -283,8 +283,9 @@ test("version 4: the last page is stored and read back the same, and checked", (
 test("Veriler: the file is named by the day, and an import keeps this computer's vault backup state and Run value", () => {
   assert.equal(dataFileName(parseDate("2026-11-23") as LocalDate), "postbell-veriler-2026-11-23.json");
   const here: StoreFile = { ...full, backup: { last: at(parseDate("2026-11-03") as LocalDate, parseTime("10:00") as TimeOfDay) }, settings: { ...DEFAULT_SETTINGS, launchAtLogin: true } };
-  const file: StoreFile = { ...emptyStore(), settings: { ...DEFAULT_SETTINGS, reminderInterval: 60, launchAtLogin: false }, backup: { pending: "new-account" } };
+  const file: StoreFile = { ...emptyStore(), settings: { ...DEFAULT_SETTINGS, reminderInterval: 60, launchAtLogin: false, language: "en-GB" }, backup: { pending: "new-account" } };
   assert.deepEqual(importedStore(here, file), { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: true } });
+  assert.equal(importedStore({ ...here, settings: { ...here.settings, language: "tr" } }, file).settings.language, "en-GB", "the file's interface language comes with it");
   assert.deepEqual(parseStoreText(serializeStore(full)), { kind: "ready", store: full }, "an exported file reads back as the same store");
 });
 
