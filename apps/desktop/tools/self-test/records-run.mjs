@@ -248,9 +248,9 @@ try {
   writeFileSync(join(PKG, "manifest.json"), readFileSync(join(PKG, "manifest.json"), "utf8").replace(oldText, "Swipe for the later one."), "utf8");
   const f = await launch(9346, join(base, "r6.json"));
   await openCard(f);
-  await f.waitFor(`!!document.querySelector(".card-risk")`, "the changed block");
+  await f.waitFor(`!!document.querySelector(".card-warning")`, "the changed block");
   const row6 = await f.ev(`__rows().find((t) => t.includes(${JSON.stringify(TITLE)}))`);
-  const blocks = await f.ev(`[...document.querySelectorAll(".card-risk p")].map((p) => p.innerText)`);
+  const blocks = await f.ev(`[...document.querySelectorAll(".card-warning p")].map((p) => p.innerText)`);
   say(`  row: ${row6}; blocks: ${JSON.stringify(blocks)}`);
   check(row6.endsWith("Değişti"), "the row shows «Değişti»");
   check(blocks.includes("Onaydan sonra değişti") && blocks.includes("Üretici 1 görseli ve 1 metni değiştirdi. Yeniden onaylayana kadar paylaşılmaz."), "the block says what changed");
@@ -262,7 +262,7 @@ try {
   const again = decision()?.history[5];
   const nowText = readFileSync(join(PKG, "manifest.json"), "utf8");
   check(again?.state === "approved" && again.approvedManifest === nowText && again.fingerprint.files.find((x) => x.path === "images/work-2-4x5.png")?.sha256 === sha(readFileSync(picture)), "approve again: the new row holds the manifest and the picture as they are on disk");
-  await f.waitFor(`!document.querySelector(".card-risk p")?.innerText.includes("değişti") && __rows().find((t) => t.includes(${JSON.stringify(TITLE)}))?.endsWith("Onaylı")`, "the row approved again");
+  await f.waitFor(`!document.querySelector(".card-warning p")?.innerText.includes("değişti") && __rows().find((t) => t.includes(${JSON.stringify(TITLE)}))?.endsWith("Onaylı")`, "the row approved again");
   check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "X stays skipped");
   f.close();
 } catch (e) {

@@ -3,7 +3,7 @@ import { NOTE_LIMITS } from "../core/decision.ts";
 import type { HistoryLine } from "../core/decision-history.ts";
 import type { CardChanges } from "../core/card-changes.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
-import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
+import type { ContentFile, EntryPlatform, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../core/approval.ts";
 import type { ContentGroup, ContentTag } from "../core/contents.ts";
@@ -175,7 +175,7 @@ const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "
 const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
   andList(["Hesap", ...(hasTimes ? ["paylaşım saatleri"] : []), ...(secret ? [secret === "password" ? "kasadaki şifresi" : "kasadaki yedek kodları"] : [])]);
 
-// A picture's name in the content card's alt texts, by its role in the package.
+// A file's name on the content card, by its role in the package.
 const ALT_ROLES = {
   work: "Görsel",
   cover: "Kapak",
@@ -184,9 +184,10 @@ const ALT_ROLES = {
   detail: "Ayrıntı",
   card: "Kart",
   thumbnail: "Video kapağı",
-} satisfies Record<FileRole, string>;
+  video: "Video",
+} satisfies Record<AltName["role"], string>;
 
-// «Kapak», «Not sayfası 2», a work's second picture «Görsel 1b».
+// «Kapak», «Not sayfası 2», «Video 2», a work's second picture «Görsel 1b».
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n][0]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n][0]);
@@ -681,7 +682,7 @@ export const text = {
       file: "Dosya değişti",
       // «Kapak, Not sayfası 2 değişti.»
       pages: (names: readonly AltName[]) => `${names.map(fileName).join(", ")} değişti.`,
-      before: "Onaydan önceki hâli",
+      before: "Onayladığın hâli",
     },
     // «Karar geçmişi» at the card's end, newest first.
     history: {

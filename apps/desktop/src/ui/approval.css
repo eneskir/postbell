@@ -85,8 +85,8 @@
 }
 
 .card-meta,
-.card-risk-label,
-.card-risk-text,
+.card-warning-label,
+.card-warning-text,
 .card-work,
 .card-credit-line {
   margin: 0;
@@ -99,18 +99,18 @@
   font: var(--text-label);
 }
 
-.card-risk {
+.card-warning {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
 }
 
-.card-risk-label {
+.card-warning-label {
   color: var(--color-warning);
   font: var(--text-label);
 }
 
-.card-risk-text,
+.card-warning-text,
 .card-work {
   color: var(--color-text);
   font: var(--text-body);

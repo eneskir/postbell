@@ -1,4 +1,4 @@
-import { currentOf, decide, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
+import { currentOf, decide, decisionsInEffect, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
 import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
 import type { EntryPlatform } from "./manifest.ts";
 import type { PackageDecision, ReviewedPackage } from "./packages.ts";
@@ -15,10 +15,11 @@ export type DecidablePackage = ReviewedPackage & { readonly decision: Extract<Pa
 export const decidable = (p: ReviewedPackage): DecidablePackage | null =>
   p.decision.kind === "none" || p.decision.kind === "read" || p.decision.kind === "broken" ? (p as DecidablePackage) : null;
 
-// The decision that stands until undone. A package changed since its approval or revision waits for a new decision.
+// The decision that stands until undone, with the time it was taken, also after an undo restored it. A package changed
+// since its approval or revision waits for a new decision.
 export type StandingRow = Exclude<Row, { readonly state: "pending" }>;
 export function standingDecision(pkg: DecidablePackage): StandingRow | null {
-  const row = pkg.decision.kind === "read" ? pkg.decision.file.history.at(-1) : undefined;
+  const row = pkg.decision.kind === "read" ? decisionsInEffect(pkg.decision.file.history).at(-1) : undefined;
   return row && row.state !== "pending" && pkg.review.kind !== "changed" ? row : null;
 }
 

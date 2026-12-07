@@ -204,6 +204,14 @@ test("the bar's standing decision: a decision until undone; none while pending o
   f.setManifest(manifest("new title"));
   assert.equal(await standing(), null);
 
+  // An undo restores the decision below with the time it was taken, not the undo's.
+  const r = folder();
+  const row = async () => standingDecision(decidable((await r.load()).packages[0] ?? assert.fail("no package")) ?? assert.fail("not decidable"));
+  await r.act(approve, AT);
+  await r.act({ kind: "decide", state: "revision", notes: [] }, LATER);
+  await r.act({ kind: "undo" }, moment("2026-12-07T14:30:00+03:00"));
+  assert.deepEqual([(await row())?.state, (await row())?.at], ["approved", AT]);
+
   // A file the shell cannot hash leaves the approval standing, though unchecked.
   const g = folder();
   await g.act(approve);

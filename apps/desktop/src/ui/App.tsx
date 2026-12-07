@@ -124,7 +124,8 @@ export function App({ port }: { port: Port }) {
       }
       if (r.store) {
         const n = ++reading.current;
-        const read = loadBrandPackages(port, r.store).then((p) => (live && n === reading.current ? setPackages(p) : latestRead.current));
+        // A newer read is waited for; this one is the newest, so returning `latestRead` would wait on itself.
+        const read = loadBrandPackages(port, r.store).then((p) => (n !== reading.current ? latestRead.current : live ? setPackages(p) : undefined));
         latestRead.current = read;
         await read;
       }
@@ -797,8 +798,9 @@ export function App({ port }: { port: Port }) {
   });
   const shownCard = approvalRow && cardOf(approvalRow.pkg.content);
   const decidablePkg = approvalRow && decidable(approvalRow.pkg);
-  // Notes are added only before a decision; a decided package shows none until it is undone.
-  const noteKey = decidablePkg && !standingDecision(decidablePkg) ? packageKey(decidablePkg) : null;
+  // Notes are added and platforms skipped only before a decision; a decided package shows no notes until it is undone.
+  const open = decidablePkg !== null && !standingDecision(decidablePkg);
+  const noteKey = decidablePkg && open ? packageKey(decidablePkg) : null;
   const shownNotes = (noteKey && drafts.get(noteKey)) || [];
   const skipped = decidablePkg ? skippedOf(decidablePkg) : [];
   const panelView: PanelView | null = selectedShare
@@ -826,8 +828,8 @@ export function App({ port }: { port: Port }) {
               card={shownCard}
               urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
               copy={copyText}
-              notes={{ list: shownNotes, added: addedNote, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
-              skips={decidablePkg && { skipped, busy: writing, run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
+              notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
+              skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
               decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
               today={dateOf(now)}
             />
@@ -1002,3 +1004,5 @@ function DevDump({ dev: { info, dump } }: { dev: Dev }) {
 }
 
 const packageKey = (p: { readonly brand: string; readonly dir: string }) => `${p.brand}/${p.dir}`;
+// Changes with each decision and skip the scan reads.
+const decisionRead = (p: DecidablePackage) => (p.decision.kind === "read" ? `${p.decision.file.history.length}:${p.decision.file.skipped.join(",")}` : p.decision.kind);

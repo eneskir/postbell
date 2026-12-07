@@ -1,7 +1,6 @@
 import { cardOf, fileNamer, type AltName, type Card, type CardText } from "./approval-card.ts";
-import { targetKey } from "./decision.ts";
-import type { PackageChange } from "./fingerprint.ts";
-import { parseManifestText, type Content, type EntryPlatform } from "./manifest.ts";
+import { targetKey, type NoteTarget } from "./decision.ts";
+import { filesOf, parseManifestText, type Content, type EntryPlatform } from "./manifest.ts";
 import type { Review } from "./packages.ts";
 
 // A text cut where it changed: the part before, the changed words, the part after.
@@ -22,12 +21,34 @@ export type CardChanges = {
   readonly texts: ReadonlyMap<string, TextChange>;
 };
 
-// Fields a changed card text accounts for: a post, its title, a reply, an alt text.
-const TEXT_FIELD = /^(entries\[[^\]]+\]\.(text|title|replies(\[\d+\](\.text)?)?)|files\[[^\]]+\]\.alt)$/;
-const FILE_FIELD = /^files\[([^\]]+)\]/;
+const cardTexts = (card: Card): readonly CardText[] => [...card.sections.flatMap((s) => [...(s.title ? [s.title] : []), s.text, ...s.replies]), ...card.alts.map((a) => a.field)];
 
-const cardTexts = (card: Card): ReadonlyMap<string, CardText> =>
-  new Map([...card.sections.flatMap((s) => [...(s.title ? [s.title] : []), s.text, ...s.replies]), ...card.alts.map((a) => a.field)].map((t) => [targetKey(t.target), t]));
+// A card text's field: its path as `changedSince` names it, and its text in `c`, undefined where `c` has none.
+function textField(t: NoteTarget, c: Content): { readonly path: string; readonly text: string | undefined } | null {
+  switch (t.kind) {
+    case "text":
+    case "title":
+    case "reply": {
+      const e = c.entries.find((x) => x.platform === t.platform);
+      if (t.kind === "reply") return { path: `entries[${t.platform}].replies[${t.reply}].text`, text: e?.replies[t.reply]?.text };
+      return { path: `entries[${t.platform}].${t.kind}`, text: e?.[t.kind] };
+    }
+    case "alt":
+      return { path: `files[${t.file}].alt`, text: c.files.find((f) => f.id === t.file)?.alt };
+    case "content":
+    case "file":
+    case "credit":
+    case "entry":
+      return null;
+  }
+}
+
+// The platforms that post each file.
+const postings = (c: Content): ReadonlyMap<string, ReadonlySet<string>> =>
+  new Map(c.files.map((f) => [f.id, new Set(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => e.platform))]));
+
+const FILE_FIELD = /^files\[([^\]]+)\](.*)$/;
+const POSTING = /^entries\[([^\]]+)\](?:\.replies\[\d+\])?\.files(?:\[|$)/;
 
 // Words whole, every other character alone.
 const tokens = (s: string): readonly string[] => s.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]/gsu) ?? [];
@@ -48,41 +69,62 @@ export function cardChanges(content: Content, card: Card, review: Extract<Review
   const parsed = review.before === null ? null : parseManifestText(review.before);
   const old = parsed?.ok ? parsed.content : null;
   const { changes } = review;
+  const now = cardTexts(card);
+  const was = old ? cardTexts(cardOf(old)) : [];
+
+  // Each card text against the same field before, wherever the card showed it then.
+  const texts = new Map<string, TextChange>();
+  let removed = 0;
+  if (old) {
+    for (const t of now) {
+      const before = textField(t.target, old)?.text;
+      if (before === undefined) texts.set(targetKey(t.target), { after: ["", t.text, ""], before: null });
+      else if (before !== t.text) texts.set(targetKey(t.target), splitChange(before, t.text));
+    }
+    // An alt text that left with its picture is counted as the picture.
+    const gone = (t: NoteTarget) => t.kind === "alt" && !content.files.some((f) => f.id === t.file);
+    removed = was.filter((t) => textField(t.target, content)?.text === undefined && !gone(t.target)).length;
+  }
 
   // A file is known by its id in either manifest; a path neither lists stands for itself.
   const idOf = (path: string) => content.files.find((f) => f.path === path)?.id ?? old?.files.find((f) => f.path === path)?.id ?? path;
   const files = new Set<string>();
+  // A file a platform posts now and did not before, or the other way round: changed for that platform.
+  const reposted = new Map<string, ReadonlySet<string>>();
+  if (old) {
+    const [then, posted] = [postings(old), postings(content)];
+    for (const id of new Set([...then.keys(), ...posted.keys()])) {
+      const [a, b] = [then.get(id) ?? new Set<string>(), posted.get(id) ?? new Set<string>()];
+      const moved = new Set([...a, ...b].filter((p) => a.has(p) !== b.has(p)));
+      if (moved.size > 0) reposted.set(id, moved);
+    }
+  }
+  const repostedOn = (p: string) => [...reposted.values()].some((s) => s.has(p));
+
+  const textPaths = [...now, ...was].flatMap((t) => textField(t.target, content)?.path ?? []);
+  let other = false;
   for (const c of changes) {
     if (c.kind === "file-added" || c.kind === "file-removed" || c.kind === "file-changed") files.add(idOf(c.path));
-    const field = c.kind === "field" && !TEXT_FIELD.test(c.path) ? FILE_FIELD.exec(c.path) : null;
-    if (field?.[1] !== undefined) files.add(field[1]);
-  }
-  const fileOf = (id: string) => content.files.find((f) => f.id === id) ?? old?.files.find((f) => f.id === id);
-
-  const texts = new Map<string, TextChange>();
-  let removed = 0;
-  if (old) {
-    const before = cardTexts(cardOf(old));
-    const now = cardTexts(card);
-    for (const [key, t] of now) {
-      const was = before.get(key);
-      if (was === undefined) texts.set(key, { after: ["", t.text, ""], before: null });
-      else if (was.text !== t.text) texts.set(key, splitChange(was.text, t.text));
-    }
-    removed = [...before.keys()].filter((k) => !now.has(k)).length;
+    if (c.kind !== "field" || textPaths.includes(c.path)) continue;
+    const file = FILE_FIELD.exec(c.path);
+    const posting = POSTING.exec(c.path);
+    if (file?.[1] !== undefined && file[2] !== ".alt") files.add(file[1]);
+    else if (posting?.[1] !== undefined) other ||= !repostedOn(posting[1]);
+    // A reply or an entry added or removed whole is counted by its texts and files.
+    else other ||= !textPaths.some((p) => p.startsWith(`${c.path}.`) || p.startsWith(`${c.path}[`));
   }
 
-  const unknown = changes.some((c) => c.kind === "manifest");
-  const other = changes.some((c) => c.kind === "field" && !TEXT_FIELD.test(c.path) && !FILE_FIELD.test(c.path));
-  const kinds = [...files].map((id) => fileOf(id)?.kind);
+  const shownOn = (id: string, p: EntryPlatform) => files.has(id) || reposted.get(id)?.has(p) === true;
+  const kinds = [...new Set([...files, ...reposted.keys()])].map((id) => (content.files.find((f) => f.id === id) ?? old?.files.find((f) => f.id === id))?.kind);
+  const unknown = changes.some((c) => c.kind === "manifest") || (old === null && changes.some((c) => c.kind === "field"));
   const nameOf = fileNamer(content);
   return {
     since: review.since,
     summary: unknown ? null : { pictures: kinds.filter((k) => k !== "video").length, videos: kinds.filter((k) => k === "video").length, texts: texts.size + removed, other },
-    works: new Set(content.files.filter((f) => f.role === "work" && f.work && files.has(f.id)).map((f) => f.work?.id ?? "")),
+    works: new Set(content.files.flatMap((f) => (f.role === "work" && f.work && (files.has(f.id) || reposted.has(f.id)) ? [f.work.id] : []))),
     pages: new Map(
       card.sections
-        .map((s) => [s.platform, s.pages.filter((f) => files.has(f.id) && !(f.role === "work" && f.work)).map(nameOf)] as const)
+        .map((s) => [s.platform, s.pages.filter((f) => shownOn(f.id, s.platform) && !(f.role === "work" && f.work)).map(nameOf)] as const)
         .filter(([, names]) => names.length > 0),
     ),
     texts,

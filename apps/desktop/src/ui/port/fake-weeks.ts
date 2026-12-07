@@ -55,7 +55,8 @@ type CardSpec = {
   readonly post: string;
   readonly reply: string;
   readonly caption: string;
-  readonly cover: string;
+  // The cover's alt text; null for none.
+  readonly cover: string | null;
 };
 const MAKER = "Firstname Lastname";
 const COLLAGES: CardSpec = {
@@ -96,8 +97,9 @@ const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki
 
 // `?packages=card`, `card-risk`, `card-carousel`: the Figma card frames' content in place of one pending row;
 // `card-history`: the collages approved with the history of the frame `approval/V1 · decision · history`;
-// `card-changed`, `card-changed-revision`: approved, or «Değişsin», then the X post and the second work's picture changed.
-export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history" | "card-changed" | "card-changed-revision";
+// `card-changed`, `card-changed-revision`: approved, or «Değişsin», then the X post and the second work's picture changed;
+// `card-fewer`: the collages without the cover's alt text, for a note on it that the card no longer shows.
+export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history" | "card-changed" | "card-changed-revision" | "card-fewer";
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
@@ -105,6 +107,7 @@ const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSp
   "card-history": ["2026-11-22", COLLAGES],
   "card-changed": ["2026-11-22", COLLAGES],
   "card-changed-revision": ["2026-11-22", COLLAGES],
+  "card-fewer": ["2026-11-22", { ...COLLAGES, cover: null }],
 };
 
 export const isCardScene = (s: string | null): s is CardScene => s !== null && Object.hasOwn(CARD_ROWS, s);
@@ -156,7 +159,7 @@ function cardManifest(base: object, s: CardSpec) {
     rights: s.rights,
     ...(s.risk ? { risk: s.risk } : {}),
     works,
-    files: [{ ...PAGE, id: "cover", role: "cover", path: "cover.png", alt: s.cover }, ...workFiles, ...notes],
+    files: [{ ...PAGE, id: "cover", role: "cover", path: "cover.png", ...(s.cover === null ? {} : { alt: s.cover }) }, ...workFiles, ...notes],
     entries: [
       { platform: "x", files: ids(workFiles.slice(0, s.inPost)), text: s.post, aiLabel: false, replies: [{ text: s.reply, ...(workFiles.length > s.inPost ? { files: ids(workFiles.slice(s.inPost)) } : {}) }] },
       { platform: "instagram-post", files: ["cover", ...ids(workFiles), ...ids(notes)], text: s.caption, aiLabel: false },

@@ -17,6 +17,8 @@ export type CardNotes = {
   readonly remove: (note: Note) => void;
   // The note just added: the card scrolls to it.
   readonly added: Note | null;
+  // A decision write runs and takes the notes with it: «Sil» waits.
+  readonly busy: boolean;
 };
 
 // The platforms skipped in the decision file, and the write that skips one or shares it again.
@@ -24,6 +26,10 @@ export type CardSkips = {
   readonly skipped: readonly EntryPlatform[];
   // Another write to the decision file runs.
   readonly busy: boolean;
+  // False while a decision stands: like notes, a skip waits until it is undone.
+  readonly open: boolean;
+  // The decision file as last read: a failed write's error stays only while it is unchanged.
+  readonly read: string;
   readonly run: (platform: EntryPlatform, skip: boolean) => Promise<WriteOutcome>;
 };
 
@@ -47,6 +53,9 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
   const changes = review.kind === "changed" ? cardChanges(content, card, review) : null;
   const field = (name: string, f: CardText) => <CopyField name={name} field={f} copy={copy} notes={notes} change={changes?.texts.get(targetKey(f.target))} />;
+  // Notes on a part the card no longer shows, as when the producer removed a picture: still written with the decision.
+  const onCard = new Set(noteTargets(card, []).map((o) => targetKey(o.target)));
+  const gone = notes.list.filter((n) => !onCard.has(targetKey(n.target)));
   return (
     <>
       <div className="share-head">
@@ -55,12 +64,15 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
       </div>
       {changes && <ChangedBlock changes={changes} />}
       {content.risk !== null && (
-        <div className="card-risk">
-          <p className="card-risk-label">{text.approval.risk}</p>
-          <p className="card-risk-text">{content.risk}</p>
+        <div className="card-warning">
+          <p className="card-warning-label">{text.approval.risk}</p>
+          <p className="card-warning-text">{content.risk}</p>
         </div>
       )}
       {notesOn({ kind: "content" })}
+      {gone.map((n, i) => (
+        <NoteBox key={i} note={n} notes={notes} label={text.approval.history.gone} />
+      ))}
       {card.works.length > 0 && (
         <>
           <hr className="share-divider" />
@@ -128,9 +140,9 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
 function ChangedBlock({ changes }: { changes: CardChanges }) {
   const t = text.approval.changed;
   return (
-    <div className="card-risk">
-      <p className="card-risk-label">{t.title(changes.since)}</p>
-      <p className="card-risk-text">{t.body(changes)}</p>
+    <div className="card-warning">
+      <p className="card-warning-label">{t.title(changes.since)}</p>
+      <p className="card-warning-text">{t.body(changes)}</p>
     </div>
   );
 }
@@ -174,11 +186,11 @@ function DecisionHistory({ card, file, today }: { card: Card; file: DecisionFile
   );
 }
 
-// A platform's section. While shared, its header offers «X'i atla» unless it is the last shared one; skipped, it is one
-// line with «Geri al», and the notes added on its texts before the skip. A write that failed shows under the header;
-// the same button tries again.
+// A platform's section. Before a decision, its header offers «X'i atla» while shared, unless it is the last shared one,
+// and «Geri al» while skipped; skipped, it is one line, and the notes added on its texts before the skip. A write that
+// failed shows under the header while the same button, which tries again, is there.
 function PlatformSection({ card, section, skips, notes, children }: { card: Card; section: CardSection; skips: CardSkips | null; notes: CardNotes; children: ReactNode }) {
-  const [failed, setFailed] = useState<{ readonly skip: boolean; readonly code: WriteFailure } | null>(null);
+  const [failed, setFailed] = useState<{ readonly skip: boolean; readonly code: WriteFailure; readonly read: string } | null>(null);
   const lineId = useId();
   const errorId = useId();
   const t = text.approval.skip;
@@ -188,24 +200,26 @@ function PlatformSection({ card, section, skips, notes, children }: { card: Card
     if (!skips) return;
     setFailed(null);
     const r = await skips.run(p, !skipped);
-    if (!r.ok) setFailed({ skip: !skipped, code: r.code });
+    if (!r.ok) setFailed({ skip: !skipped, code: r.code, read: skips.read });
   };
-  const described = [failed && errorId, skipped && lineId].filter(Boolean).join(" ") || undefined;
+  const open = skips?.open === true;
+  const error = open && failed?.skip === !skipped && failed.read === skips?.read ? failed : null;
+  const described = [error && errorId, skipped && lineId].filter(Boolean).join(" ") || undefined;
   return (
     <section className="card-section">
       <div className="card-section-head">
         <h3 className="card-section-title">{text.approval.card.section(p)}</h3>
-        {skips && (skipped || canSkip(card, skips.skipped, p)) && (
+        {skips && open && (skipped || canSkip(card, skips.skipped, p)) && (
           <Button variant="ghost-action" busy={skips.busy} describedBy={described} onClick={() => void press()}>
             {skipped ? t.undo : t.skip(p)}
           </Button>
         )}
       </div>
-      {failed && (
-        <div className="decision-message" id={errorId}>
-          <p className="decision-error">{t.failed(p, failed.skip)}</p>
-          <p className="decision-info">{text.approval.decision.why(failed.code)}</p>
-          <p className="decision-info">{text.codeLine(failed.code)}</p>
+      {error && (
+        <div className="decision-message" id={errorId} role="alert">
+          <p className="decision-error">{t.failed(p, error.skip)}</p>
+          <p className="decision-info">{text.approval.decision.why(error.code)}</p>
+          <p className="decision-info">{text.codeLine(error.code)}</p>
         </div>
       )}
       {skipped ? (
@@ -256,8 +270,9 @@ function TargetNotes({ notes, target }: { notes: CardNotes; target: NoteTarget }
   return notes.list.filter((n) => targetKey(n.target) === key).map((n, i) => <NoteBox key={i} note={n} notes={notes} />);
 }
 
-// «Sil» moves focus to the next note's «Sil», or the previous one's, or else the note field in the bar.
-function NoteBox({ note, notes }: { note: Note; notes: CardNotes }) {
+// «Sil» moves focus to the next note's «Sil», or the previous one's, or else the note field in the bar. `label` names a
+// note whose part left the card.
+function NoteBox({ note, notes, label }: { note: Note; notes: CardNotes; label?: string }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement | null>(null);
   const shown = useRef(false);
@@ -279,9 +294,9 @@ function NoteBox({ note, notes }: { note: Note; notes: CardNotes }) {
     <div className="card-note" ref={mount}>
       <div className="card-note-head">
         <span className="card-note-label" id={labelId}>
-          {t.label}
+          {label ?? t.label}
         </span>
-        <Button variant="danger" describedBy={labelId} onClick={remove}>
+        <Button variant="danger" describedBy={labelId} busy={notes.busy} onClick={remove}>
           {t.remove}
         </Button>
       </div>
