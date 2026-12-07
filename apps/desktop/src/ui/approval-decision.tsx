@@ -55,9 +55,14 @@ export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNot
   const act = async (verb: Verb) => {
     const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes };
     setState({ kind: "busy", verb, done: 0, total: 0 });
-    const r = await run(action, (done, total) => setState({ kind: "busy", verb, done, total }));
-    setState(r.ok ? { kind: "idle" } : { kind: "failed", verb, code: r.code });
-    focusBar();
+    let next: BarState = { kind: "idle" };
+    try {
+      const r = await run(action, (done, total) => setState({ kind: "busy", verb, done, total }));
+      if (!r.ok) next = { kind: "failed", verb, code: r.code };
+    } finally {
+      setState(next);
+      focusBar();
+    }
   };
   const cancel = () => {
     setState({ kind: "idle" });

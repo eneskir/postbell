@@ -264,7 +264,7 @@ export function decide(
 }
 
 // Replays the history as a stack: a decision pushes, an undo pops. The top is the decision in effect.
-function decisionsInEffect(history: readonly Row[]): readonly Row[] {
+export function decisionsInEffect(history: readonly Row[]): readonly Row[] {
   const stack: Row[] = [];
   for (const row of history) {
     if (row.undo) stack.pop();

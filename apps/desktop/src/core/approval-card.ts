@@ -34,8 +34,9 @@ export type CardSection = {
 };
 
 // A work's picture is named by the work's number, and by its order among that work's pictures when the work has
-// several (`part`); another role by its order among the posted pictures of that role, when there are several.
-export type AltName = { readonly role: FileRole; readonly n: number | null; readonly part: number | null };
+// several (`part`); another picture by its order among the posted pictures of that role, and a video by its order
+// among the posted videos, when there are several.
+export type AltName = { readonly role: FileRole | "video"; readonly n: number | null; readonly part: number | null };
 
 export type CardAlt = { readonly name: AltName; readonly networks: readonly Network[]; readonly field: CardText };
 
@@ -120,23 +121,25 @@ function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection
 
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
 
-// Each posted picture, in the manifest's file order, with the networks that post it.
-function postedPictures(c: Content): readonly (readonly [ContentFile, readonly Network[]])[] {
+// Each posted file, in the manifest's file order, with the networks that post it.
+function postedFiles(c: Content): readonly (readonly [ContentFile, readonly Network[]])[] {
   const postedBy = (f: ContentFile) => unique(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => entryNetwork(e.platform)));
-  return c.files.filter((f) => f.kind === "image").map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
+  return c.files.map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
 }
 
-// The name the card gives a file; a file that is not a posted picture is numbered by nothing but its work.
+// The name the card gives a file; a file that is not posted is numbered by nothing but its work.
 export function fileNamer(c: Content): (f: ContentFile) => AltName {
-  const posted = postedPictures(c).map(([f]) => f);
+  const posted = postedFiles(c).map(([f]) => f);
   const order = (f: ContentFile, same: (g: ContentFile) => boolean) => {
     const list = posted.filter(same);
     return list.length > 1 && list.includes(f) ? list.indexOf(f) + 1 : null;
   };
   return (f) => {
+    if (f.kind === "video") return { role: "video", n: order(f, (g) => g.kind === "video"), part: null };
     const work = f.role === "work" ? f.work : undefined;
-    if (work) return { role: f.role, n: c.works.findIndex((w) => w.id === work.id) + 1, part: order(f, (g) => g.role === "work" && g.work?.id === work.id) };
-    return { role: f.role, n: order(f, (g) => g.role === f.role), part: null };
+    const image = (g: ContentFile) => g.kind === "image";
+    if (work) return { role: f.role, n: c.works.findIndex((w) => w.id === work.id) + 1, part: order(f, (g) => image(g) && g.role === "work" && g.work?.id === work.id) };
+    return { role: f.role, n: order(f, (g) => image(g) && g.role === f.role), part: null };
   };
 }
 
@@ -146,10 +149,9 @@ export function cardOf(c: Content): Card {
     return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id } };
   });
   const shown = new Set(works.flatMap((w) => w.file ?? []));
-  const posted = postedPictures(c);
   const nameOf = fileNamer(c);
-  const alts = posted.flatMap(([f, networks]): CardAlt[] =>
-    f.alt === undefined ? [] : [{ name: nameOf(f), networks, field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
+  const alts = postedFiles(c).flatMap(([f, networks]): CardAlt[] =>
+    f.alt === undefined || f.kind !== "image" ? [] : [{ name: nameOf(f), networks, field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
   );
 
   return { works, sections: c.entries.map((e) => section(e, shown)), alts, networks: unique(c.entries.map((e) => entryNetwork(e.platform))) };

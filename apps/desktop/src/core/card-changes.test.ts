@@ -50,13 +50,13 @@ const fingerprint = (text: string, files: Readonly<Record<string, string>>): Fin
 });
 const FILES = Object.fromEntries(BASE.files.map((f) => [f.path, f.id]));
 
-// The package approved as `before` with `files`, then read as `after` with `nowFiles`.
-function changed(before: Manifest, after: Manifest, nowFiles: Readonly<Record<string, string>> = FILES, since: "approved" | "revision" = "approved") {
+// The package approved as `before` with `thenFiles`, then read as `after` with `nowFiles`.
+function changed(before: Manifest, after: Manifest, nowFiles: Readonly<Record<string, string>> = FILES, since: "approved" | "revision" = "approved", thenFiles = FILES) {
   const [b, a] = [textOf(before), textOf(after)];
   const kept = since === "approved" ? b : null;
   const content = contentOf(a);
   const card = cardOf(content);
-  return cardChanges(content, card, { kind: "changed", since, changes: changedSince(fingerprint(b, FILES), kept, fingerprint(a, nowFiles), a), before: kept });
+  return cardChanges(content, card, { kind: "changed", since, changes: changedSince(fingerprint(b, thenFiles), kept, fingerprint(a, nowFiles), a), before: kept });
 }
 
 test("the changed words are cut out whole on both sides", () => {
@@ -117,4 +117,49 @@ test("after «Değişsin» the manifest before is not kept: a manifest change ha
   assert.deepEqual([c.since, c.summary, [...c.works], c.texts.size], ["revision", null, ["w2"], 0]);
   const files = changed(BASE, BASE, { ...FILES, "images/work-2.png": "new" }, "revision");
   assert.deepEqual(files.summary, { pictures: 1, videos: 0, texts: 0, other: false });
+});
+
+test("a picture newly posted or no longer posted counts as a picture; its alt counts only where its text changed", () => {
+  const posted = { ...BASE, entries: [{ ...BASE.entries[0]!, files: ["work-1", "work-2", "cover"] }, { ...BASE.entries[1]!, files: ["cover", "work-1", "work-2", "note-1"] }] };
+  const c = changed(BASE, posted);
+  assert.deepEqual(c.summary, { pictures: 2, videos: 0, texts: 0, other: false });
+  // The cover is new on X only; Instagram posted it already.
+  assert.deepEqual([...c.pages], [["x", [{ role: "cover", n: null, part: null }]]]);
+  const noteAlt = { ...BASE, files: BASE.files.map((f) => (f.id === "note-2" ? { ...f, alt: "A note." } : f)), entries: [{ ...BASE.entries[0]!, files: ["work-1", "work-2", "note-2"] }, BASE.entries[1]!] };
+  const before = { ...BASE, files: BASE.files.map((f) => (f.id === "note-2" ? { ...f, alt: "A note, old." } : f)) };
+  const d = changed(before, noteAlt);
+  assert.deepEqual(d.summary, { pictures: 1, videos: 0, texts: 1, other: false });
+  assert.deepEqual(d.texts.get("alt:note-2"), { before: ["A note", ", old", "."], after: ["A note", "", "."] });
+  // Not posted before, so not on the card, yet the same alt text: no text changed.
+  const unposted = { ...noteAlt, entries: [BASE.entries[0]!, { ...BASE.entries[1]!, files: ["cover", "work-1", "work-2", "note-1"] }] };
+  const e = changed(unposted, noteAlt);
+  assert.deepEqual([e.summary, e.texts.size], [{ pictures: 1, videos: 0, texts: 0, other: false }, 0]);
+});
+
+test("a reordered post counts as other; a removed picture takes its alt text with it", () => {
+  const reordered = { ...BASE, entries: [{ ...BASE.entries[0]!, files: ["work-2", "work-1"] }, BASE.entries[1]!] };
+  assert.deepEqual(changed(BASE, reordered).summary, { pictures: 0, videos: 0, texts: 0, other: true });
+  const removed = {
+    ...BASE,
+    files: BASE.files.filter((f) => f.id !== "cover"),
+    entries: [BASE.entries[0]!, { ...BASE.entries[1]!, files: ["work-1", "work-2", "note-1", "note-2"] }],
+  };
+  const { "images/cover.png": _, ...rest } = FILES;
+  assert.deepEqual(changed(BASE, removed, rest).summary, { pictures: 1, videos: 0, texts: 0, other: false });
+});
+
+test("a changed video is named Video, numbered among the posted videos", () => {
+  const video = (id: string, extra: object = {}) => ({ id, kind: "video", role: "main", path: `videos/${id}.mp4`, width: 1080, height: 1920, durationSec: 20, ...extra });
+  const clips = {
+    ...BASE,
+    files: [...BASE.files, video("clip-1"), video("clip-2"), image("poster", "thumbnail")],
+    entries: [BASE.entries[0]!, { ...BASE.entries[1]!, files: ["clip-1", "clip-2", "poster"] }],
+  };
+  const files = { ...FILES, "videos/clip-1.mp4": "1", "videos/clip-2.mp4": "2", "images/poster.png": "p" };
+  const two = changed(clips, clips, { ...files, "videos/clip-1.mp4": "new", "videos/clip-2.mp4": "new" }, "approved", files);
+  assert.deepEqual(two.summary, { pictures: 0, videos: 2, texts: 0, other: false });
+  assert.deepEqual(two.pages.get("instagram-post"), [{ role: "video", n: 1, part: null }, { role: "video", n: 2, part: null }]);
+  const one = { ...clips, entries: [BASE.entries[0]!, { ...BASE.entries[1]!, files: ["clip-1", "poster"] }] };
+  const c = changed(one, one, { ...files, "videos/clip-1.mp4": "new", "images/poster.png": "new" }, "approved", files);
+  assert.deepEqual(c.pages.get("instagram-post"), [{ role: "video", n: null, part: null }, { role: "thumbnail", n: null, part: null }]);
 });
