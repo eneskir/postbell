@@ -47,6 +47,9 @@ export type ReviewedPackage = {
   readonly brand: BrandId;
   readonly dir: string;
   readonly content: Content;
+  // The manifest text and the files as the scan read them: a decision's fingerprint is taken from them.
+  readonly manifest: string;
+  readonly files: readonly PackageFile[];
   readonly decision: PackageDecision;
   readonly review: Review;
 };
@@ -198,7 +201,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
       }
       const decision = r.approval.by === "manifest" ? ({ kind: "manifest" } as const) : decisionOf(p, r.content.id);
       const review = await reviewOf(r.approval, decision, r.content, p, p.manifest, folder, hash);
-      reviewed.push({ brand, dir: p.dir, content: r.content, decision, review });
+      reviewed.push({ brand, dir: p.dir, content: r.content, manifest: p.manifest, files: p.files, decision, review });
       if (review.kind === "approved") contents.push(shared(r.content, decision));
     }
   }

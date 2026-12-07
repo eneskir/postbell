@@ -7,7 +7,8 @@ import { DRAG, Icon, Toast, type ToastView } from "./components.tsx";
 import type { View } from "./route.ts";
 import { text } from "./text.ts";
 
-export type PanelView = { readonly eyebrow: string; readonly content: ReactNode; readonly onClose: () => void };
+// `bar`: fixed under the scrolling content, such as the content card's decision bar.
+export type PanelView = { readonly eyebrow: string; readonly content: ReactNode; readonly bar?: ReactNode; readonly onClose: () => void };
 export type ToastSlot = { readonly view: ToastView; readonly onDismiss: (id: number) => void };
 
 type Props = {
@@ -64,6 +65,7 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
             <WindowControls port={port} />
           </header>
           <div className="panel-content">{panel.content}</div>
+          {panel.bar && <div className="panel-bar">{panel.bar}</div>}
         </aside>
       )}
     </div>

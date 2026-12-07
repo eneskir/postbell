@@ -1,4 +1,5 @@
 import type { AltName, CardText, Limited } from "../core/approval-card.ts";
+import type { WriteFailure } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../core/approval.ts";
@@ -238,6 +239,18 @@ const AI_CONTROLS = {
   question: (name: string) => `«${name}» sorusuna «Yes» de`,
   toggle: (name: string) => `«${name}» düğmesini aç`,
 } satisfies Record<AiSwitch["control"], (name: string) => string>;
+
+// When a decision was given: «bugün 14:20», «dün 21:40», else «5 Aralık 21:40»; another year adds it.
+function decidedAt(at: LocalMs, today: LocalDate): string {
+  const day = dateOf(at);
+  const diff = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY);
+  const d = new Date(at);
+  const date = diff === 0 ? "bugün" : diff === 1 ? "dün" : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`}`;
+  return `${date} ${formatTime(timeOf(at))}`;
+}
+
+const DECIDED = { approved: "Onayladın", revision: "Değişsin dedin", held: "Beklettin" } as const;
+const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve yazılabilir olmalı.";
 
 // A message with a support code; the code shows on its own muted line under the text.
 export type Coded = { readonly text: string; readonly code: string };
@@ -621,6 +634,44 @@ export const text = {
         ].join(" · ");
       },
       copy: "Kopyala",
+    },
+    decision: {
+      approve: "Onayla",
+      revise: "Değişsin",
+      hold: "Beklet",
+      undo: "Kararı geri al",
+      retry: "Yeniden dene",
+      cancel: "Vazgeç",
+      busy: { approved: "Onaylanıyor", revision: "Kaydediliyor", held: "Kaydediliyor", undo: "Geri alınıyor" },
+      // While the files' fingerprint is taken.
+      reading: (done: number, total: number) => `Dosyalar okunuyor: ${done} / ${total}`,
+      decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]}, ${decidedAt(at, today)}.`,
+      failed: { approved: "Onay kaydedilemedi.", revision: "Karar kaydedilemedi.", held: "Karar kaydedilemedi.", undo: "Karar geri alınamadı." },
+      // What is wrong and how to fix it; the code line follows.
+      why: (code: WriteFailure) => {
+        switch (code) {
+          case "decision-read-only":
+            return "Karar dosyasına yazılamıyor. Dosya başka bir programda açık olmamalı, dosya ve klasör salt okunur olmamalı.";
+          case "decision-disk-full":
+            return "Diskte yer kalmadı. Yer açıp yeniden dene.";
+          case "decision-changed":
+            return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
+          case "package-changed":
+            return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
+          case "decision-nothing-to-undo":
+            return "Geri alınacak bir karar yok.";
+          case "decision-invalid":
+            return "Karar dosyası hazırlanamadı.";
+          case "folder-read":
+            return "İçerikteki dosyalar okunamadı. Başka bir programda açıksalar kapat.";
+          case "decision-rows":
+          case "decision-size":
+            return "Bu içeriğin karar geçmişi dolu.";
+          default:
+            return WRITE_FAILED;
+        }
+      },
+      newer: "Bu içeriğin kararı Postbell'in daha yeni bir sürümüyle verilmiş. Burada değiştirilemez.",
     },
   },
   history: {

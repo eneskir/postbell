@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { EntryPlatform } from "../core/manifest.ts";
-import type { LocalDate } from "../core/time.ts";
+import { parseLocal, type LocalDate } from "../core/time.ts";
 import { text } from "./text.ts";
 
 const today = "2026-11-12" as LocalDate;
@@ -83,4 +83,25 @@ test("card credit and work lines leave out what the manifest does not give", () 
   assert.equal(c.credit({ id: "v", maker: "Firstname Lastname" }, null), "Firstname Lastname");
   assert.equal(c.meta("recent", { kind: "pending" }), "Yakın dönem · Onay bekliyor");
   assert.equal(c.meta(null, { kind: "approved" }), "Onaylı");
+});
+
+test("decided line: today and yesterday by word, another day by date, another year adds it", () => {
+  const at = (s: string) => parseLocal(s) ?? assert.fail(s);
+  const d = text.approval.decision;
+  assert.equal(d.decided("approved", at("2026-11-12T14:20"), today), "Onayladın, bugün 14:20.");
+  assert.equal(d.decided("revision", at("2026-11-11T21:40"), today), "Değişsin dedin, dün 21:40.");
+  assert.equal(d.decided("held", at("2026-11-05T09:05"), today), "Beklettin, 5 Kasım 09:05.");
+  assert.equal(d.decided("approved", at("2025-12-31T23:59"), today), "Onayladın, 31 Aralık 2025 23:59.");
+});
+
+test("a failed decision names what to fix; a code with no own line gets the write line", () => {
+  const why = text.approval.decision.why;
+  assert.match(why("decision-read-only"), /başka bir programda açık/);
+  assert.match(why("decision-read-only"), /salt okunur/);
+  assert.match(why("decision-disk-full"), /Diskte yer/);
+  assert.equal(why("decision-write"), why("folder-missing"));
+  assert.equal(why("decision-rows"), why("decision-size"));
+  // A refusal, and a package changed since the scan, are not a folder that cannot be written.
+  const own = ["package-changed", "decision-changed", "decision-nothing-to-undo", "decision-invalid", "decision-rows"] as const;
+  assert.equal(new Set([...own.map(why), why("decision-write")]).size, own.length + 1);
 });

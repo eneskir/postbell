@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
+import { momentOf, type Moment } from "../core/decision.ts";
 import { MINUTE, type LocalMs } from "../core/time.ts";
 
 export function localNow(d = new Date()): LocalMs {
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) as LocalMs;
+}
+
+// Now with this computer's UTC offset, to the millisecond: when a decision is written.
+export function momentNow(d = new Date()): Moment {
+  const offset = -d.getTimezoneOffset();
+  return momentOf((d.getTime() + offset * MINUTE) as LocalMs, offset);
 }
 
 export function instantOf(local: LocalMs): number {

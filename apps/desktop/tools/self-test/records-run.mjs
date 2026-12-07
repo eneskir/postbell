@@ -1,9 +1,10 @@
-// Marks, undoes and skips shares in the release postbell.exe, then checks the store after a reopen:
+// Marks, undoes and skips shares in the release postbell.exe, then checks the store after a reopen; approves, undoes and
+// revises a version 2 package in Onay and checks its decision file. The brand folder is a copy of the Initech fixtures:
 //   node apps/desktop/tools/self-test/records-run.mjs <evidence file> [--exe <installed postbell.exe>]
 // Clicks go through WebView2's debugging port, opened for this process only by WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,10 +24,12 @@ if (!given) {
   }
 }
 
-const FIX = join(APP, "..", "..", "contracts/fixtures/initech").replaceAll("\\", "/");
 const base = join(tmpdir(), `postbell-records-run-${Date.now()}`);
 const data = join(base, "data");
 mkdirSync(data, { recursive: true });
+// A copy, so the decision file is never written into the repository.
+const FIX = join(base, "initech").replaceAll("\\", "/");
+cpSync(join(APP, "..", "..", "contracts/fixtures/initech"), FIX, { recursive: true });
 const seed = {
   version: 1,
   brands: [{ id: "initech", name: "Initech", sticker: "camera", folder: FIX }],
@@ -158,6 +161,56 @@ try {
   check(digest() === h1, "the store file is unchanged after reopening");
   check(JSON.stringify(records()) === JSON.stringify(r1), "the same two records after reopening");
   b.close();
+  await sleep(1500);
+
+  say("3. approve, undo and revise a version 2 package in Onay");
+  const PKG = join(FIX, "2026-11-16/carousel");
+  const TITLE = "Two paintings of the same coast";
+  const decisionFile = join(PKG, "postbell-decision.json");
+  const decision = () => (existsSync(decisionFile) ? JSON.parse(readFileSync(decisionFile, "utf8")) : null);
+  const states = () => decision()?.history.map((h) => h.state + (h.undo ? "(undo)" : "")) ?? [];
+  const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const openCard = async (a) => {
+    await a.waitFor(`!!document.querySelector('.nav-row[data-brand-page="initech"]')`, "Initech's page rows");
+    await a.ev(HELPERS);
+    await a.ev(`[...document.querySelectorAll('.nav-row[data-brand-page="initech"]')].find((b) => b.innerText.trim() === "Onay").click()`);
+    await a.waitFor(`__rows().some((t) => t.includes(${JSON.stringify(TITLE)}))`, "the package's Onay row");
+    await a.ev(`[...document.querySelectorAll(".share-row-main")].find((r) => r.innerText.includes(${JSON.stringify(TITLE)})).click()`);
+  };
+  const decide = async (a, label, rows) => {
+    await a.waitFor(`!!__panel(${JSON.stringify(label)})`, `bar button «${label}»`);
+    await a.ev(`__panel(${JSON.stringify(label)}).click()`);
+    for (let t = 0; t < 10000 && states().length < rows; t += 100) await sleep(100);
+    say(`  «${label}» → ${JSON.stringify(states())}`);
+  };
+  const c = await launch(9343, join(base, "r3.json"));
+  await openCard(c);
+  check(decision() === null, "no decision file before deciding");
+  await decide(c, "Onayla", 1);
+  const approved = decision()?.history[0];
+  const manifestText = readFileSync(join(PKG, "manifest.json"), "utf8");
+  const listed = [...new Set(JSON.parse(manifestText).files.map((f) => f.path))].sort();
+  check(approved?.state === "approved" && approved.approvedManifest === manifestText && approved.fingerprint.manifest === sha(manifestText), "approve: one approved row carrying the manifest as it is on disk");
+  check(JSON.stringify(approved?.fingerprint.files.map((f) => [f.path, f.sha256])) === JSON.stringify(listed.map((f) => [f, sha(readFileSync(join(PKG, f)))])), "approve: the fingerprint holds every listed file's sha256 of its bytes on disk");
+  await c.waitFor(`document.querySelector(".panel-bar")?.innerText.includes("Onayladın")`, "the decided bar");
+  await decide(c, "Kararı geri al", 2);
+  await decide(c, "Değişsin", 3);
+  check(JSON.stringify(states()) === JSON.stringify(["approved", "pending(undo)", "revision"]), "undo and revise: three rows, the undo restoring pending");
+  check(!readdirSync(PKG).some((f) => f.endsWith(".tmp")), "no temp file left in the package folder");
+  await c.waitFor(`document.querySelector(".panel-bar")?.innerText.includes("Değişsin dedin")`, "the revised bar");
+  const h3 = sha(readFileSync(decisionFile));
+  c.close();
+  await sleep(1500);
+
+  say("4. reopen");
+  const d = await launch(9344, join(base, "r4.json"));
+  await openCard(d);
+  await d.waitFor(`document.querySelector(".panel-bar")?.innerText.includes("Değişsin dedin")`, "the revised bar after reopening");
+  const row = await d.ev(`__rows().find((t) => t.includes(${JSON.stringify(TITLE)}))`);
+  say(`  row: ${row}`);
+  check(row.endsWith("Değişsin"), "the row shows «Değişsin» after reopening");
+  check(sha(readFileSync(decisionFile)) === h3, "the decision file is unchanged after reopening");
+  d.close();
 } catch (e) {
   ok = false;
   say(`ERROR: ${e.message}`);
