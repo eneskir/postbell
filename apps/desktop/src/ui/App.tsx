@@ -15,6 +15,7 @@ import type { EntryPlatform } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
+import { resolveLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
 import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRecord, withRecord, type StoreFile } from "../core/store.ts";
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
@@ -44,7 +45,7 @@ import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { stickerOf } from "./stickers.ts";
-import { text, type Message } from "./text.ts";
+import { setLanguage, text, type Message } from "./text.ts";
 import { TodayPage } from "./today-page.tsx";
 
 type Dev = { readonly info: ParseResult<AppInfo>; readonly dump: Dump };
@@ -101,6 +102,9 @@ export function App({ port }: { port: Port }) {
   const [backupDialog, setBackupDialog] = useState<{ readonly kind: "save"; readonly back: HTMLElement | null } | { readonly kind: "restore"; readonly path: string; readonly back: HTMLElement | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const now = useNow();
+  // Set while rendering, before the tree below reads `text`; a new language rebuilds that tree through the `Shell` key.
+  const language = resolveLanguage(store?.settings.language ?? "system", navigator.languages);
+  setLanguage(language);
 
   useEffect(() => {
     let live = true;
@@ -257,7 +261,7 @@ export function App({ port }: { port: Port }) {
 
   const shares = useMemo(() => (store && packages ? sharesOf(store, packages.packages, now) : []), [store, packages, now]);
   const late = useCallback((b: BrandId) => lateCount(shares, b), [shares]);
-  const contents = useMemo(() => (route.kind === "brand" && route.page === "contents" ? contentsView(shares, route.brand, dateOf(now)) : null), [route, shares, now]);
+  const contents = useMemo(() => (route.kind === "brand" && route.page === "contents" ? contentsView(shares, route.brand, dateOf(now), text.locale) : null), [route, shares, now, language]);
   const approval = useMemo(
     () => (route.kind === "brand" && route.page === "approval" && packages ? approvalView(packages.packages.packages, route.brand, dateOf(now)) : null),
     [route, packages, now],
@@ -336,7 +340,7 @@ export function App({ port }: { port: Port }) {
   const closeToTray = store?.settings.closeToTray ?? true;
   useEffect(() => {
     void port.tray.set(text.tray, closeToTray);
-  }, [port, closeToTray]);
+  }, [port, closeToTray, language]);
   const changeSettings = useCallback((patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } })), [update]);
   // The switch flips at once; a failed write turns it back unless it was flipped again meanwhile.
   const exportData = async (): Promise<Message | null> => {
@@ -652,7 +656,7 @@ export function App({ port }: { port: Port }) {
       <ContentsPage
         brand={route.brand}
         reading={brandReading(route.brand)}
-        view={contents ?? contentsView(shares, route.brand, dateOf(now))}
+        view={contents ?? contentsView(shares, route.brand, dateOf(now), text.locale)}
         today={dateOf(now)}
         selected={panel.kind === "content" ? panel.content : null}
         thumbUrl={(r) => urlOf(placeOfFile(r.brand, r.content.id as ContentId, r.file.path))}
@@ -918,7 +922,7 @@ export function App({ port }: { port: Port }) {
   const nav = <Sidebar store={store} collapsed={collapsed} route={route} go={go} late={late} update={update} onToggleCollapsed={() => update((s) => ({ ...s, sidebar: toggleCollapsed(s.sidebar) }))} onRemoveBrand={askRemove} />;
 
   return (
-    <Shell port={port} nav={nav} sidebar={store?.sidebar ?? null} onSidebar={(next) => update((s) => ({ ...s, sidebar: next }))} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
+    <Shell key={language} port={port} nav={nav} sidebar={store?.sidebar ?? null} onSidebar={(next) => update((s) => ({ ...s, sidebar: next }))} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
       {saveError && (
         <div className="page-body">
           <Notice tone="danger">

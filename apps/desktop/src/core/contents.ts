@@ -60,7 +60,8 @@ function rowOf(key: ContentKey, shares: Share[], today: LocalDate): ContentRow {
   return { key, brand: first.brand, content: first.content, file: mainFile(first.content), group, shares: sorted, done, next, goTo, tag: tagOf(left, done) };
 }
 
-export function contentsView(shares: readonly Share[], brand: BrandId, today: LocalDate): ContentsView {
+// `locale`: the interface's, which orders the titles of contents due at the same time.
+export function contentsView(shares: readonly Share[], brand: BrandId, today: LocalDate, locale: string): ContentsView {
   const byContent = new Map<ContentKey, Share[]>();
   for (const s of shares) {
     if (s.brand !== brand) continue;
@@ -74,10 +75,10 @@ export function contentsView(shares: readonly Share[], brand: BrandId, today: Lo
     const row = rowOf(key, list, today);
     groups[row.group].push(row);
   }
-  const byNext = (a: ContentRow, b: ContentRow) => byTime(a.next!, b.next!) || a.content.title.localeCompare(b.content.title, "tr");
+  const byNext = (a: ContentRow, b: ContentRow) => byTime(a.next!, b.next!) || a.content.title.localeCompare(b.content.title, locale);
   groups.today.sort(byNext);
   groups.planned.sort(byNext);
-  groups.done.sort((a, b) => finishedAt(b) - finishedAt(a) || a.content.title.localeCompare(b.content.title, "tr"));
+  groups.done.sort((a, b) => finishedAt(b) - finishedAt(a) || a.content.title.localeCompare(b.content.title, locale));
   return { groups, total: byContent.size };
 }
 

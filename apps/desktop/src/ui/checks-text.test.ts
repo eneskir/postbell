@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ContentFile, Platform, PlatformEntry } from "../core/manifest.ts";
 import { checklistOf, PLATFORM_RULES } from "../core/platform-rules.ts";
-import { ratio, text } from "./text.ts";
+import { text } from "./text.ts";
+import { ratio } from "./text/tr.ts";
 
 const MB = 1024 * 1024;
 const video = (width: number, height: number, durationSec: number): ContentFile => ({ id: "main", kind: "video", role: "main", path: "main.mp4", width, height, durationSec });
