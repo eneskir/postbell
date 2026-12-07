@@ -27,7 +27,7 @@ const id = (c: string, p: "x" | "tiktok" | "instagram-reels" | "pinterest", bran
 const rec = (share: ReturnType<typeof id>, status: ShareRecord["status"], t = "10:00"): ShareRecord => ({ share, status, at: NOW("2026-11-11", t) });
 
 const view = (contents: readonly Content[], records: readonly ShareRecord[] = [], now: LocalMs = NOON, missingFiles: ReadonlySet<FileKey> = new Set()) =>
-  contentsView(deriveShares({ contents, accounts: [...accounts(P), ...accounts(O)], records, missingFiles, now }), P, TODAY);
+  contentsView(deriveShares({ contents, accounts: [...accounts(P), ...accounts(O)], records, missingFiles, now }), P, TODAY, "tr-TR");
 
 const titles = (v: ReturnType<typeof view>) => ({
   today: v.groups.today.map((r) => r.content.id),
@@ -84,6 +84,19 @@ test("Bugün and Planlı sort by the next share's time; a share with no time com
     content("tomorrow", "2026-11-12", ["tiktok"]),
   ]);
   assert.deepEqual(titles(v), { today: ["morning", "evening", "untimed"], planned: ["tomorrow", "tomorrow-untimed", "day-after"], done: [] });
+});
+
+test("contents due or finished at the same time sort by title in the interface language's order", () => {
+  const same = ["ilk", "ılık", "İz"].map((title, i) => testContent({ brand: P, id: `c${i}`, date: "2026-11-11", platforms: ["x"], title }));
+  const order = (locale: string, records: readonly ShareRecord[] = []) => {
+    const v = contentsView(deriveShares({ contents: same, accounts: accounts(P), records, missingFiles: new Set(), now: NOON }), P, TODAY, locale);
+    return [...v.groups.today, ...v.groups.done].map((r) => r.content.title);
+  };
+  assert.deepEqual(order("tr-TR"), ["ılık", "ilk", "İz"]);
+  assert.deepEqual(order("en-US"), ["ilk", "İz", "ılık"]);
+  const done = same.map((_, i) => rec(id(`c${i}`, "x"), "done"));
+  assert.deepEqual(order("tr-TR", done), ["ılık", "ilk", "İz"]);
+  assert.deepEqual(order("en-US", done), ["ilk", "İz", "ılık"]);
 });
 
 test("Bitenler lists the most recently finished content first", () => {

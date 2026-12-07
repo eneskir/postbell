@@ -4,7 +4,8 @@ import { deriveShares, lateCount, networkOf, shareIdOf, todayGroups, type Accoun
 import { testContent } from "../core/test-content.ts";
 import { at, formatTime, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../core/time.ts";
 import { rowTagOf, rowTimeOf } from "../core/today.ts";
-import { atSuffix, duration, fileSize, possessive, possessiveGenitive, text } from "./text.ts";
+import { text } from "./text.ts";
+import { atSuffix, duration, fileSize, possessive, possessiveGenitive } from "./text/tr.ts";
 
 const day = parseDate("2026-11-11") as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;

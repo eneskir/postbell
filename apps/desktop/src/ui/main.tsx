@@ -14,8 +14,13 @@ import "./accounts.css";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { resolveLanguage } from "../core/language.ts";
 import { App } from "./App.tsx";
 import { tauriPort } from "./port/tauri.ts";
+import { setLanguage } from "./text.ts";
+
+// Windows' language until the store is read; the setup window keeps it.
+setLanguage(resolveLanguage("system", navigator.languages));
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 const setup = inTauri ? getCurrentWindow().label === "setup" : new URLSearchParams(location.search).has("setup");
