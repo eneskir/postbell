@@ -1,4 +1,4 @@
-import { DECISION_FILE, serializeDecision, type Decision, type Moment } from "../../core/decision.ts";
+import { decide, DECISION_FILE, serializeDecision, undo, type ActionResult, type Decision, type Fingerprint, type Moment, type Note } from "../../core/decision.ts";
 import type { Rights } from "../../core/manifest.ts";
 import type { PackageDir } from "../../core/packages.ts";
 import { sha256Hex } from "../../core/sha256.ts";
@@ -94,13 +94,35 @@ const POSTERS: CardSpec = {
 };
 const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki görselin notları da o kayıtlardaki eser tanımından.";
 
-// `?packages=card`, `card-risk`, `card-carousel`: the Figma card frames' content in place of one pending row.
-export type CardScene = "card" | "card-risk" | "card-carousel";
+// `?packages=card`, `card-risk`, `card-carousel`: the Figma card frames' content in place of one pending row;
+// `card-history`: the collages approved with the history of the frame `approval/V1 · decision · history`.
+export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history";
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
   "card-carousel": ["2026-11-20", POSTERS],
+  "card-history": ["2026-11-22", COLLAGES],
 };
+
+// Approved, undone, «Değişsin» with two notes on an earlier manifest, then approved on today's at 14:20.
+function historyDecision(id: string, manifest: string, files: readonly { path: string; size: number; modifiedMs: number }[]): string {
+  const now: Fingerprint = { manifest: sha256Hex(manifest), files: files.filter((f) => f.path !== "manifest.json").map((f) => ({ ...f, sha256: sha256Hex(f.path) })).sort((a, b) => (a.path < b.path ? -1 : 1)) };
+  const earlier = `${manifest} `;
+  const before: Fingerprint = { ...now, manifest: sha256Hex(earlier) };
+  const notes: readonly Note[] = [
+    { text: "Kırpma sağ kenardaki bileti kesiyor.", target: { kind: "file", file: "work-2" } },
+    { text: "Kaynaklar ayrı satırda olsun.", target: { kind: "reply", platform: "x", reply: 0 } },
+  ];
+  const ok = (r: ActionResult) => {
+    if (!r.ok) throw new Error(`fake history: ${r.reason}`);
+    return r.file;
+  };
+  let f = ok(decide(null, id, { state: "approved", notes: [], fingerprint: before, approvedManifest: earlier }, "2026-11-05T21:30:00+03:00" as Moment));
+  f = ok(undo(f, "2026-11-05T21:38:00+03:00" as Moment, before));
+  f = ok(decide(f, id, { state: "revision", notes, fingerprint: before }, "2026-11-05T21:40:00+03:00" as Moment));
+  f = ok(decide(f, id, { state: "approved", notes: [], fingerprint: now, approvedManifest: manifest }, "2026-11-12T14:20:00+03:00" as Moment));
+  return serializeDecision(f);
+}
 
 const PAGE = { kind: "image", width: 1080, height: 1440 } as const;
 function cardManifest(base: object, s: CardSpec) {
@@ -141,6 +163,10 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
     );
     const paths = asCard ? asCard.files.map((f) => f.path) : [IMAGE];
     const files = [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...paths.map((path) => ({ path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))];
+    if (asCard && scene === "card-history") {
+      const text = historyDecision(id, manifest, files);
+      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
+    }
     if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };
     const fingerprint = { manifest: sha256Hex(manifest), files: [{ path: IMAGE, sha256: sha256Hex(id), size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }] };
     const decision: Decision = state === "approved" ? { state, notes: [], fingerprint, approvedManifest: manifest } : { state, notes: [], fingerprint };

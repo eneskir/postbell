@@ -1,9 +1,12 @@
 import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApprovalRow } from "../core/approval.ts";
-import { canSkip, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
-import { targetKey, type Note, type NoteTarget } from "../core/decision.ts";
+import { canSkip, noteTargets, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
+import { historyOf } from "../core/decision-history.ts";
+import { instantOf, targetKey, type DecisionFile, type Note, type NoteTarget } from "../core/decision.ts";
 import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform } from "../core/manifest.ts";
+import type { LocalDate } from "../core/time.ts";
+import { localNow } from "./clock.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
 import { text } from "./text.ts";
 
@@ -31,10 +34,13 @@ type Props = {
   readonly notes: CardNotes;
   // Null for a package whose decision Postbell does not write.
   readonly skips: CardSkips | null;
+  // The decision file the scan read, for «Karar geçmişi».
+  readonly decisions: DecisionFile | null;
+  readonly today: LocalDate;
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, copy, notes, skips }: Props) {
+export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, today }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -107,6 +113,37 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips }: Props) {
           </section>
         </>
       )}
+      {decisions && decisions.history.length > 0 && <DecisionHistory card={card} file={decisions} today={today} />}
+    </>
+  );
+}
+
+// Each decision with its time and the package state it was given on, and the notes it wrote, named as the target
+// menu names them.
+function DecisionHistory({ card, file, today }: { card: Card; file: DecisionFile; today: LocalDate }) {
+  const t = text.approval.history;
+  const places = new Map(noteTargets(card, []).map((o) => [targetKey(o.target), text.approval.notes.place(o.place)]));
+  return (
+    <>
+      <hr className="share-divider" />
+      <section className="card-section">
+        <h3 className="card-section-title">{t.title}</h3>
+        <ol className="card-history">
+          {historyOf(file).map((l, i) => (
+            <li key={i}>
+              <p className="card-history-line">{t.line(l.kind)}</p>
+              <p className="card-history-meta">{t.meta(localNow(new Date(instantOf(l.at))), today, l.kind === "undo" ? null : l.version)}</p>
+              {l.kind !== "undo" && l.notes.length > 0 && (
+                <div className="card-history-notes">
+                  {l.notes.map((n, j) => (
+                    <p key={j}>{t.note(places.get(targetKey(n.target)) ?? t.gone, n.text)}</p>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </section>
     </>
   );
 }

@@ -127,11 +127,12 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
   if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
   // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing),
   // over (Reels texts carry 7 hashtags, over Instagram's 5), weeks (Initech: four weeks of decided and pending packages, `fake-weeks.ts`),
-  // card, card-risk, card-carousel (weeks with one full content for the card frames).
+  // card, card-risk, card-carousel, card-history (weeks with one full content for the card frames).
   const scenario = new URLSearchParams(location.search).get("packages");
   if (scenario === "wait") return new Promise(() => undefined);
   if (scenario === "weeks" && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech") };
-  if ((scenario === "card" || scenario === "card-risk" || scenario === "card-carousel") && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech", scenario) };
+  if ((scenario === "card" || scenario === "card-risk" || scenario === "card-carousel" || scenario === "card-history") && folder === "fixtures/initech")
+    return { ok: true, value: weekPackages("initech", scenario) };
   if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
   if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
   if (scenario === "no-files") {

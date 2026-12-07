@@ -828,6 +828,8 @@ export function App({ port }: { port: Port }) {
               copy={copyText}
               notes={{ list: shownNotes, added: addedNote, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
               skips={decidablePkg && { skipped, busy: writing, run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
+              decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
+              today={dateOf(now)}
             />
           ),
           bar: decidablePkg ? (

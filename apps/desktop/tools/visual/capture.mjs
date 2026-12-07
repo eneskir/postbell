@@ -261,6 +261,14 @@ const scenes = [
   }],
   ["approval_v1--note-target-menu", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".note-target"); await away(); }],
   ["approval_v1--skip-platform", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".card-section-head .button", "X'i atla"); await away(); }],
+  // «Karar geçmişi» at the card's end: approve, undo, «Değişsin» with two notes, approve on a changed package.
+  ["approval_v1--history", "?packages=card-history", async () => {
+    await ungroup();
+    await open("Initech", "Onay");
+    await tap(".share-row-main", "Paper collages from one city");
+    await ev(`(() => { let e = document.querySelector(".card-history"); while (e && e.scrollHeight <= e.clientHeight) e = e.parentElement; e.scrollTop = e.scrollHeight; })()`);
+    await away();
+  }],
   ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],

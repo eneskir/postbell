@@ -338,3 +338,31 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+.card-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-history li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.card-history-line {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--text-body);
+}
+
+.card-history-meta,
+.card-history-notes p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
