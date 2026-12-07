@@ -1,14 +1,15 @@
 import { LANGUAGES, type Platform } from "./manifest.ts";
 import { validate, type Schema } from "./schema.ts";
+import { LANGUAGE_SETTINGS } from "./language.ts";
 import { BRAND_PAGES, DEFAULT_SETTINGS, HOME, REMINDER_INTERVALS, START_SCREENS, type BrandPage, type Place, type Settings } from "./settings.ts";
 import { FORMATS, formatsOf, NETWORKS, TWO_STEP, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type PlannedAt, type ShareId, type ShareRecord, type Times, type TwoStep } from "./shares.ts";
 import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 // Version 2 added the account details (e-mail, 2-step type, recovery e-mail, note) and the title and planned time on
 // records; version 3 the vault backup state; version 4 the app settings and the last open page; version 5 the Onay
-// page as a last page. An older file reads as version 5 with the newer fields at their defaults; the next save writes
-// version 5.
-export const STORE_VERSION = 5;
+// page as a last page; version 6 the interface language. An older file reads as version 6 with the newer fields at
+// their defaults; the next save writes version 6.
+export const STORE_VERSION = 6;
 
 export type Brand = {
   readonly id: BrandId;
@@ -85,15 +86,17 @@ const recordV1: Record<string, Schema> = {
 };
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 
+type Version = 1 | 2 | 3 | 4 | 5 | 6;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
-const settingsSchema = obj(
+const settingsSchema = (version: Version): Schema => obj(
   {
     notifyOnTime: { type: "boolean" },
     reminderInterval: { type: "integer", enum: REMINDER_INTERVALS },
     startScreen: { type: "string", enum: START_SCREENS },
     launchAtLogin: { type: "boolean" },
     closeToTray: { type: "boolean" },
+    ...(version >= 6 ? { language: { type: "string", enum: LANGUAGE_SETTINGS } } : {}),
   },
   [],
 );
@@ -101,7 +104,6 @@ const settingsSchema = obj(
 const PLACE_KINDS: readonly Place["kind"][] = ["home", "history", "settings", "brand", "brand-settings"];
 const placeSchema = obj({ kind: { type: "string", enum: PLACE_KINDS }, brand: str(40, { pattern: SLUG }), page: { type: "string", enum: BRAND_PAGES } }, ["kind"]);
 
-type Version = 1 | 2 | 3 | 4 | 5;
 const storeSchema = (version: Version): Schema => {
   const base: Record<string, Schema> = {
   version: { type: "integer", const: version },
@@ -120,7 +122,7 @@ const storeSchema = (version: Version): Schema => {
   },
   accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(accountV2, Object.keys(accountV1)) },
   records: { type: "array", items: version === 1 ? obj(recordV1) : obj(recordV2, Object.keys(recordV1)) },
-  settings: version >= 4 ? settingsSchema : obj({}, []),
+  settings: version >= 4 ? settingsSchema(version) : obj({}, []),
   sidebar: obj({
     collapsed: { type: "boolean" },
     width: { type: "integer", minimum: SIDEBAR_MIN, maximum: SIDEBAR_MAX },
@@ -150,7 +152,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 ? version : STORE_VERSION), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -213,7 +215,7 @@ export function parseStoreText(text: string | null): StoreState {
   };
 }
 
-// Versions 1 to 3 are version 5 without the newer fields; version 4 has them all.
+// Versions 1 to 5 are version 6 without the newer fields.
 type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
@@ -284,6 +286,7 @@ export function serializeStore(s: StoreFile): string {
       startScreen: s.settings.startScreen,
       launchAtLogin: s.settings.launchAtLogin,
       closeToTray: s.settings.closeToTray,
+      language: s.settings.language,
     },
     sidebar: { collapsed: s.sidebar.collapsed, width: s.sidebar.width, openBrands: s.sidebar.openBrands },
     backup: {
