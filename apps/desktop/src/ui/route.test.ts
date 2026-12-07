@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AccountId, BrandId, ContentKey, ShareId } from "../core/shares.ts";
 import { BRAND_PAGES, HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
+import { setLanguage } from "./text.ts";
+
+setLanguage("tr");
 
 const initech = "initech" as BrandId;
 const other = "globex" as BrandId;

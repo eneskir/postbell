@@ -4,7 +4,9 @@ import type { Platform } from "../core/manifest.ts";
 import { deriveShares, FORMATS, networkOf, type Account, type AccountId, type BrandId } from "../core/shares.ts";
 import { testContent } from "../core/test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../core/time.ts";
-import { text } from "./text.ts";
+import { setLanguage, text } from "./text.ts";
+
+setLanguage("tr");
 
 const day = parseDate("2026-11-11") as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;

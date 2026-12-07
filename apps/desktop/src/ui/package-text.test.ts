@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import type { RejectedPackage } from "../core/packages.ts";
 import type { BrandId } from "../core/shares.ts";
 import type { BrandProblem } from "../core/today.ts";
-import { text } from "./text.ts";
+import { setLanguage, text } from "./text.ts";
+
+setLanguage("tr");
 
 const brand = "unseeninart" as BrandId;
 const rejected: RejectedPackage[] = [
