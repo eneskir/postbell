@@ -683,7 +683,8 @@ export const text = {
       placeholder: "Not (isteğe bağlı)",
       add: "Notu ekle",
       pending: (n: number) => `${n} not kararla birlikte kaydedilir.`,
-      full: `Bir karara en çok ${NOTE_LIMITS.count} not eklenir.`,
+      // The way out: a decision takes no more notes once it is given.
+      full: `${NOTE_LIMITS.count} not sınırına geldin. Yeni not için birini sil.`,
       label: "Notun",
       remove: "Sil",
     },

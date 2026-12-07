@@ -144,3 +144,7 @@ test("skipping names the card's section with the suffix it is read with; the bar
   ]);
   assert.deepEqual([s.failed("x", true), s.failed("x", false)], ["X atlanamadı.", "Atlama geri alınamadı."]);
 });
+
+test("at the note limit the line says how to add another: delete one", () => {
+  assert.equal(text.approval.notes.full, "50 not sınırına geldin. Yeni not için birini sil.");
+});
