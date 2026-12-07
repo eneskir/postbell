@@ -1,28 +1,36 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
-import { instantOf as epochMs } from "../core/decision.ts";
+import type { TargetOption } from "../core/approval-card.ts";
+import { instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
 import type { LocalDate } from "../core/time.ts";
 import { localNow } from "./clock.ts";
 import { Button } from "./components.tsx";
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
 import { text } from "./text.ts";
 
 type Props = {
   readonly pkg: DecidablePackage;
   readonly today: LocalDate;
+  // Where a note can be tied, in the card's order; the first is the whole content.
+  readonly targets: readonly TargetOption[];
+  // Notes added since the last decision; they are written with the next one.
+  readonly notes: readonly Note[];
+  readonly addNote: (note: Note) => void;
   // Writes the decision and resolves once the package is read again.
   readonly run: (action: DecisionAction, progress: Progress) => Promise<WriteOutcome>;
 };
 
+type Verb = "approved" | "revision" | "held" | "undo";
+
 type BarState =
   | { readonly kind: "idle" }
-  | { readonly kind: "busy"; readonly action: DecisionAction; readonly done: number; readonly total: number }
-  | { readonly kind: "failed"; readonly action: DecisionAction; readonly code: WriteFailure };
+  | { readonly kind: "busy"; readonly verb: Verb; readonly done: number; readonly total: number }
+  | { readonly kind: "failed"; readonly verb: Verb; readonly code: WriteFailure };
 
-const labelOf = (a: DecisionAction) => (a.kind === "undo" ? "undo" : a.state);
-
-// The decision bar fixed under the content card: Onayla, Değişsin, Beklet; while the files are read, their count;
-// a write that failed, with its reason and code; a decision that stands, with its time and «Kararı geri al».
-export function DecisionBar({ pkg, today, run }: Props) {
+// The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
+// are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
+// «Kararı geri al».
+export function DecisionBar({ pkg, today, targets, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
@@ -30,18 +38,20 @@ export function DecisionBar({ pkg, today, run }: Props) {
   const t = text.approval.decision;
   const standing = standingDecision(pkg);
 
-  // The pressed button is gone or renamed once the bar changes, so focus goes to the bar's first button; focus the
-  // designer moved elsewhere in the meantime stays there.
+  // The pressed button is gone or renamed once the bar changes, so focus goes to the bar's first decision button; focus
+  // the designer moved elsewhere in the meantime stays there.
   const focusBar = () =>
     requestAnimationFrame(() => {
       const active = document.activeElement;
       if (active && active !== document.body && !bar.current?.contains(active)) return;
-      bar.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+      bar.current?.querySelector<HTMLButtonElement>(".decision-actions button:enabled, .decision-decided button:enabled")?.focus();
     });
-  const act = async (action: DecisionAction) => {
-    setState({ kind: "busy", action, done: 0, total: 0 });
-    const r = await run(action, (done, total) => setState({ kind: "busy", action, done, total }));
-    setState(r.ok ? { kind: "idle" } : { kind: "failed", action, code: r.code });
+  // A retry takes the notes as they are now, with any added after the failure.
+  const act = async (verb: Verb) => {
+    const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes };
+    setState({ kind: "busy", verb, done: 0, total: 0 });
+    const r = await run(action, (done, total) => setState({ kind: "busy", verb, done, total }));
+    setState(r.ok ? { kind: "idle" } : { kind: "failed", verb, code: r.code });
     focusBar();
   };
   const cancel = () => {
@@ -49,31 +59,8 @@ export function DecisionBar({ pkg, today, run }: Props) {
     focusBar();
   };
 
-  if (state.kind === "failed") {
-    const retry = canRetry(state.code);
-    return (
-      <div ref={bar} className="decision-bar">
-        <div className="decision-message" id={messageId}>
-          <p className="decision-error">{t.failed[labelOf(state.action)]}</p>
-          <p className="decision-info">{t.why(state.code)}</p>
-          <p className="decision-info">{text.codeLine(state.code)}</p>
-        </div>
-        <div className="decision-actions">
-          {retry && (
-            <Button variant="primary" describedBy={messageId} onClick={() => void act(state.action)}>
-              {t.retry}
-            </Button>
-          )}
-          <Button variant="ghost" describedBy={retry ? undefined : messageId} onClick={cancel}>
-            {t.cancel}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   const busy = state.kind === "busy" ? state : null;
-  const label = (a: DecisionAction, idle: string) => (busy && labelOf(busy.action) === labelOf(a) ? t.busy[labelOf(a)] : idle);
+  const label = (verb: Verb, idle: string) => (busy?.verb === verb ? t.busy[verb] : idle);
   const reading = busy && busy.total > 0 && (
     <div className="decision-message">
       <p className="decision-info" id={readingId}>
@@ -86,7 +73,6 @@ export function DecisionBar({ pkg, today, run }: Props) {
   );
 
   if (standing) {
-    const undo: DecisionAction = { kind: "undo" };
     return (
       <div ref={bar} className="decision-bar">
         {reading}
@@ -94,29 +80,128 @@ export function DecisionBar({ pkg, today, run }: Props) {
           <p className="decision-info" id={messageId}>
             {t.decided(standing.state, localNow(new Date(epochMs(standing.at))), today)}
           </p>
-          <Button variant="ghost-action" describedBy={messageId} busy={busy !== null} onClick={() => void act(undo)}>
-            {label(undo, t.undo)}
+          <Button variant="ghost-action" describedBy={messageId} busy={busy !== null} onClick={() => void act("undo")}>
+            {label("undo", t.undo)}
           </Button>
         </div>
       </div>
     );
   }
 
-  const decide = (s: "approved" | "revision" | "held"): DecisionAction => ({ kind: "decide", state: s, notes: [] });
+  const compose = <NoteCompose targets={targets} notes={notes} addNote={addNote} disabled={busy !== null} />;
+
+  if (state.kind === "failed") {
+    const retry = canRetry(state.code);
+    return (
+      <div ref={bar} className="decision-bar">
+        {compose}
+        <div className="decision-message" id={messageId}>
+          <p className="decision-error">{t.failed[state.verb]}</p>
+          <p className="decision-info">{t.why(state.code)}</p>
+          <p className="decision-info">{text.codeLine(state.code)}</p>
+        </div>
+        <div className="decision-actions">
+          {retry && (
+            <Button variant="primary" describedBy={messageId} onClick={() => void act(state.verb)}>
+              {t.retry}
+            </Button>
+          )}
+          <Button variant="ghost" describedBy={retry ? undefined : messageId} onClick={cancel}>
+            {t.cancel}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const counted = notes.length > 0 ? messageId : undefined;
   return (
     <div ref={bar} className="decision-bar">
-      {reading}
+      {compose}
+      {reading ||
+        (counted && (
+          <p className="decision-info" id={counted}>
+            {text.approval.notes.pending(notes.length)}
+          </p>
+        ))}
       <div className="decision-actions">
-        <Button variant="primary" busy={busy !== null} onClick={() => void act(decide("approved"))}>
-          {label(decide("approved"), t.approve)}
+        <Button variant="primary" describedBy={counted} busy={busy !== null} onClick={() => void act("approved")}>
+          {label("approved", t.approve)}
         </Button>
-        <Button variant="secondary" busy={busy !== null} onClick={() => void act(decide("revision"))}>
-          {label(decide("revision"), t.revise)}
+        <Button variant="secondary" describedBy={counted} busy={busy !== null} onClick={() => void act("revision")}>
+          {label("revision", t.revise)}
         </Button>
-        <Button variant="ghost-action" busy={busy !== null} onClick={() => void act(decide("held"))}>
-          {label(decide("held"), t.hold)}
+        <Button variant="ghost-action" describedBy={counted} busy={busy !== null} onClick={() => void act("held")}>
+          {label("held", t.hold)}
         </Button>
       </div>
     </div>
   );
 }
+
+// The target and «Notu ekle» beside it, the note field under them. The menu opens upward: the bar is the window's
+// bottom. A note is added only with text, and only while the decision file takes more notes.
+function NoteCompose({ targets, notes, addNote, disabled }: { targets: readonly TargetOption[]; notes: readonly Note[]; addNote: (note: Note) => void; disabled: boolean }) {
+  const [key, setKey] = useState(() => targetKey({ kind: "content" }));
+  const [draft, setDraft] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const fullId = useId();
+  const n = text.approval.notes;
+  const chosen = targets.find((o) => targetKey(o.target) === key) ?? targets[0];
+  const name = chosen ? n.place(chosen.place) : "";
+  const full = notes.length >= NOTE_LIMITS.count;
+  const add = () => {
+    const body = draft.trim();
+    if (!chosen || body === "" || full) return;
+    addNote({ text: body, target: chosen.target });
+    setDraft("");
+    // «Notu ekle» turns off with the empty field, so the next note is typed where the last one was.
+    field.current?.focus();
+  };
+  return (
+    <div className="note-compose">
+      <div className="note-compose-line">
+        <Menu>
+          <MenuTrigger asChild disabled={disabled}>
+            <button type="button" className="field note-target" aria-label={`${n.target}: ${name}`}>
+              <span className="note-target-value">{name}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+          </MenuTrigger>
+          <MenuContent side="top" align="start" fit sideOffset={MENU_GAP} alignOffset={0}>
+            <MenuRadioGroup value={chosen ? targetKey(chosen.target) : key}>
+              {targets.map((o) => (
+                <MenuRadioItem key={targetKey(o.target)} value={targetKey(o.target)} onSelect={() => setKey(targetKey(o.target))}>
+                  {n.place(o.place)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+        <Button variant="tertiary" disabled={disabled || full || draft.trim() === ""} describedBy={full ? fullId : undefined} onClick={add}>
+          {n.add}
+        </Button>
+      </div>
+      <textarea
+        ref={field}
+        className="field note-field"
+        rows={1}
+        value={draft}
+        maxLength={NOTE_LIMITS.text}
+        placeholder={n.placeholder}
+        aria-label={n.field}
+        aria-describedby={full ? fullId : undefined}
+        disabled={disabled}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {full && (
+        <p className="decision-info" id={fullId}>
+          {n.full}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// The menu opens 4 px from its trigger (popover rule 26).
+const MENU_GAP = 4;

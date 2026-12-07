@@ -8,8 +8,9 @@ import { dateOf } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { approvalView } from "../core/approval.ts";
-import { cardOf } from "../core/approval-card.ts";
-import { decidable, readsAgain, writeDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { cardOf, noteTargets } from "../core/approval-card.ts";
+import type { Note } from "../core/decision.ts";
+import { decidable, readsAgain, standingDecision, writeDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -77,6 +78,17 @@ export function App({ port }: { port: Port }) {
   const reading = useRef(0);
   // The newest package read; a read it overtook resolves only once this one is applied.
   const latestRead = useRef<Promise<void>>(Promise.resolve());
+  // Notes added on each package's card since its last decision, by brand and folder; kept only while Postbell runs.
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Note[]>>(new Map());
+  const [addedNote, setAddedNote] = useState<Note | null>(null);
+  const changeDrafts = (key: string, change: (notes: readonly Note[]) => readonly Note[]) =>
+    setDrafts((m) => {
+      const next = new Map(m);
+      const notes = change(m.get(key) ?? []);
+      if (notes.length > 0) next.set(key, notes);
+      else next.delete(key);
+      return next;
+    });
   const [panel, setPanel] = useState<PanelState>({ kind: "closed" });
   const [toast, setToast] = useState<ToastView | null>(null);
   const toastId = useRef(0);
@@ -153,6 +165,8 @@ export function App({ port }: { port: Port }) {
       const folder = storeRef.current?.brands.find((b) => b.id === pkg.brand)?.folder;
       if (folder === undefined) return { ok: false, code: "folder-not-registered" };
       const r = await writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, pkg, action, momentNow(), progress);
+      // The written notes leave the drafts as the decision that carries them shows.
+      if (r.ok && action.kind === "decide") changeDrafts(packageKey(pkg), (notes) => notes.filter((n) => !action.notes.includes(n)));
       if (r.ok || readsAgain(r.code)) await reloadPackages();
       return r;
     },
@@ -767,6 +781,9 @@ export function App({ port }: { port: Port }) {
   });
   const shownCard = approvalRow && cardOf(approvalRow.pkg.content);
   const decidablePkg = approvalRow && decidable(approvalRow.pkg);
+  // Notes are added only before a decision; a decided package shows none until it is undone.
+  const noteKey = decidablePkg && !standingDecision(decidablePkg) ? packageKey(decidablePkg) : null;
+  const shownNotes = (noteKey && drafts.get(noteKey)) || [];
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -792,10 +809,22 @@ export function App({ port }: { port: Port }) {
               card={shownCard}
               urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
               copy={copyText}
+              notes={{ list: shownNotes, added: addedNote, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
             />
           ),
           bar: decidablePkg ? (
-            <DecisionBar key={`${decidablePkg.brand}/${decidablePkg.dir}`} pkg={decidablePkg} today={dateOf(now)} run={(action, progress) => decide(decidablePkg, action, progress)} />
+            <DecisionBar
+              key={packageKey(decidablePkg)}
+              pkg={decidablePkg}
+              today={dateOf(now)}
+              targets={noteTargets(shownCard)}
+              notes={shownNotes}
+              addNote={(note) => {
+                changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
+                setAddedNote(note);
+              }}
+              run={(action, progress) => decide(decidablePkg, action, progress)}
+            />
           ) : approvalRow.pkg.decision.kind === "newer" ? (
             <p className="decision-newer">{text.approval.decision.newer}</p>
           ) : undefined,
@@ -949,3 +978,5 @@ function DevDump({ dev: { info, dump } }: { dev: Dev }) {
     </div>
   );
 }
+
+const packageKey = (p: { readonly brand: string; readonly dir: string }) => `${p.brand}/${p.dir}`;

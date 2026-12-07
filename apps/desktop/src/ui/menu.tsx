@@ -15,12 +15,17 @@ type ContentProps = {
   readonly alignOffset: number;
   // Set focus here: while the menu is open its focus trap pulls focus back.
   readonly onCloseAutoFocus?: (e: Event) => void;
+  // Below the trigger, right edges aligned, unless the trigger sits where there is no room below.
+  readonly side?: "top" | "bottom";
+  readonly align?: "start" | "end";
+  // As wide as its trigger, for a select field.
+  readonly fit?: boolean;
 };
 
-export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus }: ContentProps) {
+export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus, side = "bottom", align = "end", fit = false }: ContentProps) {
   return (
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className="menu" side="bottom" align="end" sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus}>
+      <DropdownMenu.Content className={fit ? "menu menu-fit" : "menu"} side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus}>
         {children}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

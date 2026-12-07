@@ -273,6 +273,10 @@
   outline: none;
 }
 
+.menu-fit {
+  width: var(--radix-dropdown-menu-trigger-width);
+}
+
 .menu-item {
   display: flex;
   align-items: center;

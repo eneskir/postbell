@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, type CardText } from "./approval-card.ts";
+import { cardOf, noteTargets, type CardText, type TargetPlace } from "./approval-card.ts";
 import { parseManifest, type Content } from "./manifest.ts";
 import { testContent } from "./test-content.ts";
 
@@ -189,4 +189,40 @@ test("X counts photos only when every file of the post is an image", () => {
     entries: [{ platform: "x", files: ["a", "film"], text: "Mixed.", aiLabel: false, replies: [] }],
   });
   assert.equal(cardOf(c).sections[0]?.text.photos, null);
+});
+
+test("note targets follow the card: the whole content, each work's picture, each platform's texts, each posted alt text", () => {
+  const place = (p: TargetPlace) => (p.kind === "alt" ? `alt ${p.name.role} ${p.name.n ?? ""}` : p.kind === "content" ? p.kind : p.kind === "work" ? `work ${p.n}` : p.kind === "reply" ? `reply ${p.platform} ${p.reply}` : `${p.kind} ${p.platform}`);
+  assert.deepEqual(
+    noteTargets(cardOf(v2())).map((o) => [place(o.place), o.target]),
+    [
+      ["content", { kind: "content" }],
+      ["work 1", { kind: "file", file: "work-1" }],
+      ["work 2", { kind: "file", file: "work-2" }],
+      ["text x", { kind: "text", platform: "x" }],
+      ["reply x 0", { kind: "reply", platform: "x", reply: 0 }],
+      ["reply x 1", { kind: "reply", platform: "x", reply: 1 }],
+      ["text instagram-post", { kind: "text", platform: "instagram-post" }],
+      ["alt cover ", { kind: "alt", file: "cover" }],
+      ["alt note ", { kind: "alt", file: "note-1" }],
+      ["alt work 1", { kind: "alt", file: "work-1" }],
+      ["alt work 2", { kind: "alt", file: "work-2" }],
+    ],
+  );
+});
+
+test("a work with no picture of its own takes notes on its credit; a YouTube title is a target of its own", () => {
+  const card = cardOf(
+    v2({
+      files: [image("work-1", "work", { work: "field" })],
+      entries: [{ platform: "instagram-post", files: ["work-1"], text: "One.", aiLabel: false }],
+    }),
+  );
+  assert.deepEqual(card.works.map((w) => w.target), [{ kind: "file", file: "work-1" }, { kind: "credit", work: "harbor" }]);
+  const yt = v2({
+    files: [{ id: "film", kind: "video", role: "main", path: "film.mp4", width: 1920, height: 1080, durationSec: 600 }],
+    works: [],
+    entries: [{ platform: "youtube", files: ["film"], title: "A title", text: "A description.", aiLabel: false }],
+  });
+  assert.deepEqual(noteTargets(cardOf(yt)).map((o) => o.target), [{ kind: "content" }, { kind: "title", platform: "youtube" }, { kind: "text", platform: "youtube" }]);
 });
