@@ -1,10 +1,14 @@
 # Checks «Bilgisayar açılınca başlat» on the release postbell.exe: python -I -X utf8 apps/desktop/tools/self-test/autostart-run.py <evidence file>
 # Test copies write under `autostart::TEST_PREFIX`; the real Run key is only read, to show it is untouched.
-import ctypes, json, pathlib, re, shutil, subprocess, sys, tempfile, time, winreg
+import os, ctypes, json, pathlib, re, shutil, subprocess, sys, tempfile, time, winreg
 from ctypes import wintypes
 
 APP = pathlib.Path(__file__).resolve().parents[2]
 EXE = APP / "src-tauri/target/release/postbell.exe"
+
+# The interface language: Turkish unless POSTBELL_TEST_LANG names another; WebView2 takes it as Windows' language list.
+LANG = os.environ.get("POSTBELL_TEST_LANG", "tr")
+os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--lang={LANG} --accept-lang={LANG}"
 SOURCES = [p for d in ("src", "src-tauri/src") for p in (APP / d).rglob("*") if p.is_file() and not p.name.endswith(".test.ts")]
 if not EXE.exists() or EXE.stat().st_mtime < max(p.stat().st_mtime for p in SOURCES):
     print("postbell.exe is missing or older than its sources: run `npm run build` and `npx tauri build --no-bundle` first (cargo must be on PATH)")

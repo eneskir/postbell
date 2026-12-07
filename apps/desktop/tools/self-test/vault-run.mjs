@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, findPage } from "../cdp.mjs";
+import { webviewArgs } from "./language.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, "../..");
@@ -93,7 +94,7 @@ function filesWith(dir) {
 
 async function launch(port, report) {
   const p = spawn(EXE, ["--self-test", report, "--self-test-stay", "--data-dir", data], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: webviewArgs(`--remote-debugging-port=${port}`) },
     stdio: "ignore",
   });
   const kill = () => execFileSync("taskkill", ["/F", "/T", "/PID", String(p.pid)], { stdio: "ignore" });

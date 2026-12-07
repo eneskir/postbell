@@ -1,5 +1,6 @@
 // Captures the fake shell's screens in headless Edge over CDP, with no window: run `npm run dev`, then
-// `node tools/visual/capture.mjs <out folder> [--only <regex>]`.
+// `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]`; `--lang` stands in for
+// Windows' language, Turkish by default.
 // File names follow the Figma frame (`today/V2 · nav-min` → `today_v2--nav-min.png`); app-only screens start with `app--`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -10,14 +11,15 @@ import { connect, findPage } from "../cdp.mjs";
 const args = process.argv.slice(2);
 const out = args[0];
 const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1]) : null;
-if (!out) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>]");
+const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "tr";
+if (!out) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]");
 mkdirSync(out, { recursive: true });
 const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 if (!EDGE) throw new Error("Edge not found");
 const PORT = 9334;
 const BASE = "http://localhost:5173/";
 const profile = join(tmpdir(), "postbell-visual-edge");
-const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = [];
 const say = (...a) => {

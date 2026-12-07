@@ -949,6 +949,7 @@ export const tr = {
   },
   dev: {
     app: "Uygulama",
+    language: "Dil",
     store: "Kayıt dosyası",
     state: "Kayıt",
     contents: "İçerik",
@@ -956,6 +957,7 @@ export const tr = {
     outside: "Klasör dışı okuma",
     preview: "Önizleme",
     previewOutside: "Klasör dışı önizleme",
+    languageLine: (language: string, windows: readonly string[]) => `${language} · Windows: ${windows.join(", ")}`,
     stateLine: (state: string, records: number) => `${state}, ${records} kayıt`,
     contentsLine: (contents: number, rejected: number, ms: number) => `${contents} paket, ${rejected} reddedildi, ${ms} ms`,
   },

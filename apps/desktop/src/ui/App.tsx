@@ -15,7 +15,7 @@ import type { EntryPlatform } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
-import { resolveLanguage } from "../core/language.ts";
+import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
 import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRecord, withRecord, type StoreFile } from "../core/store.ts";
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
@@ -933,7 +933,7 @@ export function App({ port }: { port: Port }) {
       <PageContent route={route} view={view} screen={screen} go={go} retry={() => setAttempt((a) => a + 1)} reading={brandReading} reread={() => void reloadPackages()}>
         {page}
       </PageContent>
-      {route.kind === "home" && dev && <DevDump dev={dev} />}
+      {route.kind === "home" && dev && <DevDump dev={dev} language={language} />}
       {removingBrand && (
         <ConfirmDialog
           title={text.removeBrand.title(removingBrand.name)}
@@ -975,12 +975,14 @@ function secretOf(vault: VaultView, id: AccountId): "password" | "codes" | null 
   return st?.password ? "password" : st && st.codes > 0 ? "codes" : null;
 }
 
-function DevDump({ dev: { info, dump } }: { dev: Dev }) {
+function DevDump({ dev: { info, dump }, language }: { dev: Dev; language: UiLanguage }) {
   return (
     <div className="page-body">
       <dl className="dev-dump">
         <dt>{text.dev.app}</dt>
         <dd className={info.ok ? undefined : "danger"}>{info.ok ? `${info.value.name} · ${text.version(info.value.version)}` : <MessageText m={text.appInfoError(info.code)} />}</dd>
+        <dt>{text.dev.language}</dt>
+        <dd>{text.dev.languageLine(language, navigator.languages)}</dd>
         <dt>{text.dev.store}</dt>
         <dd>{dump.storePath}</dd>
         <dt>{text.dev.state}</dt>
