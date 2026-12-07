@@ -1671,7 +1671,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 The 0.3.0 package has no LICENSE file; Cargo.toml: BSD-3-Clause. Text from upstream: github.com/dropbox/rust-alloc-no-stdlib, the LICENSE at the repository root (the package comes from the repository's `alloc-stdlib` folder), commit 0a81fd6928 (the commit the package was published from, per the package's `.cargo_vcs_info.json`), read on 2026-11-12.
 ```
 
-## anyhow 1.0.104, erased-serde 0.4.11, itoa 1.0.19, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.154, serde-untagged 0.1.9, thiserror 1.0.69, thiserror 2.0.21, typeid 1.0.3
+## anyhow 1.0.104, erased-serde 0.4.11, itoa 1.0.19, rustc-hash 2.1.3, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.157, serde-untagged 0.1.9, thiserror 1.0.69, thiserror 2.0.21, typeid 1.0.3
 
 - anyhow 1.0.104 (crates.io, MIT OR Apache-2.0)
 - erased-serde 0.4.11 (crates.io, MIT OR Apache-2.0)
@@ -1680,7 +1680,7 @@ The 0.3.0 package has no LICENSE file; Cargo.toml: BSD-3-Clause. Text from upstr
 - semver 1.0.28 (crates.io, MIT OR Apache-2.0)
 - serde 1.0.229 (crates.io, MIT OR Apache-2.0)
 - serde_core 1.0.229 (crates.io, MIT OR Apache-2.0)
-- serde_json 1.0.154 (crates.io, MIT OR Apache-2.0)
+- serde_json 1.0.157 (crates.io, MIT OR Apache-2.0)
 - serde-untagged 0.1.9 (crates.io, MIT OR Apache-2.0)
 - thiserror 1.0.69 (crates.io, MIT OR Apache-2.0)
 - thiserror 2.0.21 (crates.io, MIT OR Apache-2.0)
