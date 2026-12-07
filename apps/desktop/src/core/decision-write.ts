@@ -1,0 +1,72 @@
+import { currentOf, decide, serializeDecision, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
+import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
+import type { PackageDecision, ReviewedPackage } from "./packages.ts";
+import type { Port, PortErrorCode } from "./port.ts";
+
+export type DecisionAction =
+  | { readonly kind: "decide"; readonly state: "approved" | "revision" | "held"; readonly notes: readonly Note[] }
+  | { readonly kind: "undo" };
+
+// A package whose decision Postbell writes: not a version 1 package, whose approval is in its manifest, and not one
+// whose decision file comes from a later Postbell.
+export type DecidablePackage = ReviewedPackage & { readonly decision: Extract<PackageDecision, { readonly kind: "none" | "read" | "broken" }> };
+
+export const decidable = (p: ReviewedPackage): DecidablePackage | null =>
+  p.decision.kind === "none" || p.decision.kind === "read" || p.decision.kind === "broken" ? (p as DecidablePackage) : null;
+
+// The decision that stands until undone. A package changed since its approval or revision waits for a new decision.
+export type StandingRow = Exclude<Row, { readonly state: "pending" }>;
+export function standingDecision(pkg: DecidablePackage): StandingRow | null {
+  const row = pkg.decision.kind === "read" ? pkg.decision.file.history.at(-1) : undefined;
+  return row && row.state !== "pending" && pkg.review.kind !== "changed" ? row : null;
+}
+
+// `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer
+// did not see. The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
+const REFUSALS = ["package-changed", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
+export type WriteFailure = PortErrorCode | (typeof REFUSALS)[number];
+export type WriteOutcome = { readonly ok: true } | { readonly ok: false; readonly code: WriteFailure };
+
+// The same action fails again after a refusal, or after a change on disk since the scan; the package is read again instead.
+export const canRetry = (code: WriteFailure): boolean => code !== "decision-changed" && !(REFUSALS as readonly string[]).includes(code);
+export const readsAgain = (code: WriteFailure): boolean => code === "decision-changed" || code === "package-changed";
+
+export type DecisionIo = { readonly hash: Port["packages"]["hash"]; readonly write: Port["decisions"]["write"] };
+
+// Files hashed so far of those to hash; called with 0 before the first.
+export type Progress = (done: number, total: number) => void;
+
+const REASON = { rows: "decision-rows", size: "decision-size", invalid: "decision-invalid", "nothing-to-undo": "decision-nothing-to-undo" } as const;
+
+// Fingerprints the package as the card shows it: the scanned manifest, and the files whose size or time differ from the
+// current row's hashed one at a time; then writes the decision file over the one the scan listed, setting a broken one aside.
+export async function writeDecision(io: DecisionIo, folder: string, pkg: DecidablePackage, action: DecisionAction, at: Moment, progress: Progress): Promise<WriteOutcome> {
+  const file = pkg.decision.kind === "read" ? pkg.decision.file : null;
+  const listed = listedPaths(pkg.content);
+  const previous = currentOf(file)?.fingerprint ?? null;
+  const paths = filesToHash(listed, pkg.files, previous);
+  const scanned = new Map(pkg.files.map((f) => [f.path, f]));
+  const hashed: HashedFile[] = [];
+  progress(0, paths.length);
+  for (const path of paths) {
+    const r = await io.hash(folder, pkg.dir, [path]);
+    if (!r.ok) return { ok: false, code: r.error.code };
+    for (const h of r.value) {
+      const s = scanned.get(h.path);
+      if ("failure" in h || h.size !== s?.size || h.modifiedMs !== s.modifiedMs) return { ok: false, code: "package-changed" };
+      hashed.push(h);
+    }
+    progress(hashed.length, paths.length);
+  }
+  const fingerprint = fingerprintOf(pkg.manifest, listed, pkg.files, previous, hashed);
+
+  let result: ActionResult;
+  if (action.kind === "undo") result = file ? undo(file, at, fingerprint) : { ok: false, reason: "nothing-to-undo" };
+  else if (action.state === "approved") result = decide(file, pkg.content.id, { state: "approved", notes: action.notes, fingerprint, approvedManifest: pkg.manifest }, at);
+  else result = decide(file, pkg.content.id, { state: action.state, notes: action.notes, fingerprint }, at);
+  if (!result.ok) return { ok: false, code: REASON[result.reason] };
+
+  const stamp = pkg.decision.kind === "none" ? null : pkg.decision.stamp;
+  const written = await io.write(folder, pkg.dir, { text: serializeDecision(result.file), previous: stamp, setAside: pkg.decision.kind === "broken" });
+  return written.ok ? { ok: true } : { ok: false, code: written.error.code };
+}

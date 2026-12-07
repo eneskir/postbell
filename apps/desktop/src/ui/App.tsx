@@ -9,6 +9,7 @@ import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "..
 import { markShare } from "../core/panel-steps.ts";
 import { approvalView } from "../core/approval.ts";
 import { cardOf } from "../core/approval-card.ts";
+import { decidable, readsAgain, writeDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -22,12 +23,13 @@ import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type V
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
 import { ApprovalCard } from "./approval-card.tsx";
+import { DecisionBar } from "./approval-decision.tsx";
 import { ApprovalPage } from "./approval-page.tsx";
 import { ContentPanel, ContentsPage, type ContentActions } from "./contents-page.tsx";
 import { brandStatesOf, loadBrandPackages, readingOf, sharesOf, type BrandPackages } from "./brand-data.ts";
 import { BrandNewPage } from "./brand-new.tsx";
 import { BrandSettingsPage } from "./brand-settings.tsx";
-import { instantOf, localNow, useNow } from "./clock.ts";
+import { instantOf, localNow, momentNow, useNow } from "./clock.ts";
 import { focusBack, MessageText, Notice, SkeletonList, type Action, type ToastView } from "./components.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { loadDump, type Dump, type ImageProbe } from "./dev-dump.ts";
@@ -73,6 +75,8 @@ export function App({ port }: { port: Port }) {
   const [route, setRoute] = useState<Route>(HOME);
   const before = useRef<Route>(HOME);
   const reading = useRef(0);
+  // The newest package read; a read it overtook resolves only once this one is applied.
+  const latestRead = useRef<Promise<void>>(Promise.resolve());
   const [panel, setPanel] = useState<PanelState>({ kind: "closed" });
   const [toast, setToast] = useState<ToastView | null>(null);
   const toastId = useRef(0);
@@ -107,8 +111,9 @@ export function App({ port }: { port: Port }) {
       }
       if (r.store) {
         const n = ++reading.current;
-        const p = await loadBrandPackages(port, r.store);
-        if (live && n === reading.current) setPackages(p);
+        const read = loadBrandPackages(port, r.store).then((p) => (live && n === reading.current ? setPackages(p) : latestRead.current));
+        latestRead.current = read;
+        await read;
       }
       if (!early && import.meta.env.DEV) {
         const late = await dump();
@@ -133,13 +138,26 @@ export function App({ port }: { port: Port }) {
     );
   }, [screen, port]);
 
-  const reloadPackages = useCallback(async () => {
+  const reloadPackages = useCallback((): Promise<void> => {
     const s = storeRef.current;
-    if (!s) return;
+    if (!s) return Promise.resolve();
     const n = ++reading.current;
-    const p = await loadBrandPackages(port, s);
-    if (n === reading.current) setPackages(p);
+    const read = loadBrandPackages(port, s).then((p) => (n === reading.current ? setPackages(p) : latestRead.current));
+    latestRead.current = read;
+    return read;
   }, [port]);
+
+  // Resolves once the packages are read again, so the bar never shows the decision before the card does.
+  const decide = useCallback(
+    async (pkg: DecidablePackage, action: DecisionAction, progress: Progress): Promise<WriteOutcome> => {
+      const folder = storeRef.current?.brands.find((b) => b.id === pkg.brand)?.folder;
+      if (folder === undefined) return { ok: false, code: "folder-not-registered" };
+      const r = await writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, pkg, action, momentNow(), progress);
+      if (r.ok || readsAgain(r.code)) await reloadPackages();
+      return r;
+    },
+    [port, reloadPackages],
+  );
 
   useEffect(() => {
     const onFocus = () => void reloadPackages();
@@ -748,6 +766,7 @@ export function App({ port }: { port: Port }) {
     },
   });
   const shownCard = approvalRow && cardOf(approvalRow.pkg.content);
+  const decidablePkg = approvalRow && decidable(approvalRow.pkg);
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -775,6 +794,11 @@ export function App({ port }: { port: Port }) {
               copy={copyText}
             />
           ),
+          bar: decidablePkg ? (
+            <DecisionBar key={`${decidablePkg.brand}/${decidablePkg.dir}`} pkg={decidablePkg} today={dateOf(now)} run={(action, progress) => decide(decidablePkg, action, progress)} />
+          ) : approvalRow.pkg.decision.kind === "newer" ? (
+            <p className="decision-newer">{text.approval.decision.newer}</p>
+          ) : undefined,
           onClose: closePanel,
         }
     : selectedContent

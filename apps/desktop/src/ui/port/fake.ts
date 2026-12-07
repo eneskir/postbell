@@ -3,7 +3,7 @@ import { passphraseLongEnough } from "../../core/backup.ts";
 import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
-import { parseAlarmTarget, type AlarmPlan, type Port, type TrayTexts } from "../../core/port.ts";
+import { parseAlarmTarget, type AlarmPlan, type Port, type PortResult, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import { emptyStore, serializeStore, withRecord, type StoreFile } from "../../core/store.ts";
@@ -33,11 +33,28 @@ function packagesOf(brandFolder: string): PackageDir[] {
       const dir = path.slice(prefix.length, -"/manifest.json".length);
       const own = `${prefix}${dir}/`;
       const listed = files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0, modifiedMs: FIXTURE_MODIFIED_MS }));
-      const written = decisions.get(own);
-      if (!written) return { dir, manifest: text, files: listed, decision: { kind: "none" } };
-      return { dir, manifest: text, files: [...listed, { path: DECISION_FILE, ...written.stamp }], decision: { kind: "text", text: written.text } };
+      return { dir, manifest: text, files: listed, decision: { kind: "none" } };
     });
 }
+
+// The decision file the scan lists for each package folder it returned, before this session wrote any.
+const scannedStamps = new Map<string, FileStamp | null>();
+// The files the last scan listed for each package folder; a week package's files have no fixture text.
+const scannedFiles = new Map<string, ReadonlyMap<string, FileStamp>>();
+
+// A package as the scan would list it after this session's decision writes.
+function withWritten(folder: string, p: PackageDir): PackageDir {
+  const own = `${fixturePath(folder)}${p.dir}/`;
+  if (!scannedStamps.has(own)) scannedStamps.set(own, p.files.find((f) => f.path === DECISION_FILE) ?? null);
+  scannedFiles.set(own, new Map(p.files.map((f) => [f.path, { size: f.size, modifiedMs: f.modifiedMs }])));
+  const written = decisions.get(own);
+  if (!written) return p;
+  return { ...p, files: [...p.files.filter((f) => f.path !== DECISION_FILE), { path: DECISION_FILE, ...written.stamp }], decision: { kind: "text", text: written.text } };
+}
+
+// `?decision=`: busy (the fourth file hashed for a decision never answers), write-error (every decision write fails).
+const decisionScenario = () => new URLSearchParams(location.search).get("decision");
+let decisionHashes = 0;
 
 const fixtureFolders = [...new Set(Object.keys(manifests).map((p) => `fixtures/${p.slice(ROOT.length).split("/")[0]}`))];
 
@@ -105,6 +122,29 @@ function withSevenTags(manifest: string): string {
   return JSON.stringify(m);
 }
 
+// The package folders of a registered brand folder as the fixtures give them.
+async function scanFixtures(folder: string): Promise<PortResult<readonly PackageDir[]>> {
+  if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
+  // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing),
+  // over (Reels texts carry 7 hashtags, over Instagram's 5), weeks (Initech: four weeks of decided and pending packages, `fake-weeks.ts`),
+  // card, card-risk, card-carousel (weeks with one full content for the card frames).
+  const scenario = new URLSearchParams(location.search).get("packages");
+  if (scenario === "wait") return new Promise(() => undefined);
+  if (scenario === "weeks" && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech") };
+  if ((scenario === "card" || scenario === "card-risk" || scenario === "card-carousel") && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech", scenario) };
+  if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
+  if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
+  if (scenario === "no-files") {
+    const own = (p: PackageDir, f: string) => `${fixturePath(folder)}${p.dir}/${f}`;
+    return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, files: p.files.filter((f) => f.path === "manifest.json" || restored.has(own(p, f.path))) })) };
+  }
+  if (scenario === "missing") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
+  if (scenario === "unreadable") return { ok: false, error: { code: "folder-read", detail: "Access is denied. (os error 5)" } };
+  if (scenario === "empty") return { ok: true, value: [] };
+  if (scenario === "future") return { ok: true, value: packagesOf(folder).filter((p) => p.dir.slice(0, 10) > dateOf(localNow())) };
+  return { ok: true, value: packagesOf(folder) };
+}
+
 export const fakePort: Port = {
   async appInfo() {
     return parseAppInfo({ name: "Postbell", version: "0.0.0-fake" });
@@ -115,35 +155,22 @@ export const fakePort: Port = {
   },
   packages: {
     async read(folder) {
-      if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
-      // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing),
-      // over (Reels texts carry 7 hashtags, over Instagram's 5), weeks (Initech: four weeks of decided and pending packages, `fake-weeks.ts`),
-      // card, card-risk, card-carousel (weeks with one full content for the card frames).
-      const scenario = new URLSearchParams(location.search).get("packages");
-      if (scenario === "wait") return new Promise(() => undefined);
-      if (scenario === "weeks" && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech") };
-      if ((scenario === "card" || scenario === "card-risk" || scenario === "card-carousel") && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech", scenario) };
-      if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
-      if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
-      if (scenario === "no-files") {
-        const own = (p: PackageDir, f: string) => `${fixturePath(folder)}${p.dir}/${f}`;
-        return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, files: p.files.filter((f) => f.path === "manifest.json" || restored.has(own(p, f.path))) })) };
-      }
-      if (scenario === "missing") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
-      if (scenario === "unreadable") return { ok: false, error: { code: "folder-read", detail: "Access is denied. (os error 5)" } };
-      if (scenario === "empty") return { ok: true, value: [] };
-      if (scenario === "future") return { ok: true, value: packagesOf(folder).filter((p) => p.dir.slice(0, 10) > dateOf(localNow())) };
-      return { ok: true, value: packagesOf(folder) };
+      const r = await scanFixtures(folder);
+      return r.ok ? { ok: true, value: r.value.map((p) => withWritten(folder, p)) } : r;
     },
-    // The sha256 of the text Vite gives for the file, which for an image is not its bytes.
+    // The sha256 of the text Vite gives for the file, which for an image is not its bytes; a file with no fixture text
+    // that the scan listed hashes its path, with the scanned size and time.
     async hash(folder, dir, paths) {
       if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
+      if (decisionScenario() === "busy" && paths.length === 1 && ++decisionHashes > 3) return new Promise(() => undefined);
       const base = `${fixturePath(folder)}${dir ? `${dir}/` : ""}`;
       return {
         ok: true,
         value: paths.map((path) => {
           const text = fileTexts[`${base}${path}`];
-          return text === undefined ? { path, failure: "missing" } : { path, sha256: sha256Hex(text), size: text.length, modifiedMs: FIXTURE_MODIFIED_MS };
+          if (text !== undefined) return { path, sha256: sha256Hex(text), size: text.length, modifiedMs: FIXTURE_MODIFIED_MS };
+          const listed = scannedFiles.get(base)?.get(path);
+          return listed ? { path, sha256: sha256Hex(`${base}${path}`), ...listed } : { path, failure: "missing" };
         }),
       };
     },
@@ -151,8 +178,9 @@ export const fakePort: Port = {
   decisions: {
     async write(folder, dir, { text, previous }) {
       const own = `${fixturePath(folder)}${dir}/`;
-      if (!store.brands.some((b) => b.folder === folder) || !(`${own}manifest.json` in manifests)) return { ok: false, error: { code: "folder-not-registered", detail: `${folder} ${dir}` } };
-      const onDisk = decisions.get(own)?.stamp ?? null;
+      if (!store.brands.some((b) => b.folder === folder) || !scannedStamps.has(own)) return { ok: false, error: { code: "folder-not-registered", detail: `${folder} ${dir}` } };
+      if (decisionScenario() === "write-error") return { ok: false, error: { code: "decision-write", detail: "fake shell: ?decision=write-error" } };
+      const onDisk = decisions.get(own)?.stamp ?? scannedStamps.get(own) ?? null;
       if (onDisk?.size !== previous?.size || onDisk?.modifiedMs !== previous?.modifiedMs) return { ok: false, error: { code: "decision-changed", detail: dir } };
       const stamp = { size: new TextEncoder().encode(text).byteLength, modifiedMs: Date.now() };
       decisions.set(own, { text, stamp });

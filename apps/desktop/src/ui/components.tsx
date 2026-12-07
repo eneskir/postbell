@@ -25,14 +25,17 @@ export function Icon({ name }: { name: IconName }) {
   return <span className="icon" aria-hidden="true" style={{ maskImage: `url("${navIcons[name]}")` }} />;
 }
 
-export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost" | "danger";
+// "ghost" backs off (Vazgeç, Sonra); "ghost-action" does something without being the main action (Beklet, Kararı geri al).
+export type ButtonVariant = "primary" | "secondary" | "tertiary" | "ghost" | "ghost-action" | "danger";
 
 // `label`: the accessible name when the visible content is only a sign («‹»).
 // `controls`: the id of the region this button shows and hides; `expanded` says whether it is shown.
 // `describedBy`: the id of what the button acts on, when its name alone repeats («Kopyala»).
+// `busy`: inactive while its action runs, yet focusable, so focus stays where it was.
 type ButtonProps = {
   variant: ButtonVariant;
   disabled?: boolean;
+  busy?: boolean;
   label?: string;
   ref?: Ref<HTMLButtonElement>;
   expanded?: boolean;
@@ -44,7 +47,7 @@ type ButtonProps = {
   | { submit?: false; onClick: () => void }
 );
 
-export function Button({ variant, onClick, submit = false, disabled = false, label, ref, expanded, controls, describedBy, children }: ButtonProps) {
+export function Button({ variant, onClick, submit = false, disabled = false, busy = false, label, ref, expanded, controls, describedBy, children }: ButtonProps) {
   return (
     <button
       ref={ref}
@@ -53,8 +56,9 @@ export function Button({ variant, onClick, submit = false, disabled = false, lab
       aria-expanded={expanded}
       aria-controls={controls}
       aria-describedby={describedBy}
+      aria-disabled={busy || undefined}
       className={`button button-${variant}`}
-      onClick={onClick}
+      onClick={busy ? undefined : onClick}
       disabled={disabled}
     >
       {children}

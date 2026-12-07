@@ -237,6 +237,11 @@ const scenes = [
   ["approval_v1--card", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],
+  // The decision bar under the card: undecided, reading the files (the fake shell's fourth hash never answers), a failed write, a decision given.
+  ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", "Onayla"); await away(); }],
+  ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
+  ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],
   ["calendar_v1--selected", "", async () => {

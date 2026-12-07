@@ -56,6 +56,15 @@
   background: var(--color-surface-raised);
 }
 
+.button-ghost-action {
+  background: transparent;
+  color: var(--color-text);
+}
+
+.button-ghost-action:hover {
+  background: var(--color-surface-raised);
+}
+
 .button-danger {
   border: 1px solid var(--color-danger);
   background: transparent;
@@ -73,7 +82,8 @@
   font: var(--text-caption);
 }
 
-.button:disabled {
+.button:disabled,
+.button[aria-disabled="true"] {
   opacity: var(--opacity-disabled);
   pointer-events: none;
 }
