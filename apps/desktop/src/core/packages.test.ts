@@ -202,6 +202,8 @@ test("version 2: a file saved again with the same bytes is hashed and stays appr
 
   const retitled = await loadPackages([scan([v2pkg("a", v2("a", { title: "new" }), file)])], noHash);
   assert.deepEqual(reviews(retitled), [["a", "changed", "read"]]);
+  assert.deepEqual(retitled.packages[0]?.review, { kind: "changed", since: "approved", changes: [{ kind: "field", path: "title", before: "a", after: "new" }], before: text });
+  assert.deepEqual(changed.packages[0]?.review, { kind: "changed", since: "approved", changes: [{ kind: "file-changed", path: "images/page.png" }], before: text });
 
   const removed: Disk = { "images/cover.png": DISK["images/cover.png"]! };
   const gone = await loadPackages([scan([v2pkg("a", text, file, removed)])], noHash);
@@ -214,6 +216,8 @@ test("version 2: approved again after a change, the package is shared; a revisio
   const again = approve("a", after, DISK, approve("a", before));
   const r = await loadPackages([scan([v2pkg("1/a", after, again), v2pkg("2/r", v2("r"), verdict("r", "revision", v2("r"))), v2pkg("3/c", v2("c", { title: "new" }), verdict("c", "revision", v2("c")))])], noHash);
   assert.deepEqual(reviews(r), [["a", "approved", "read"], ["r", "revision", "read"], ["c", "changed", "read"]]);
+  // A revision keeps no manifest, so its change has no fields.
+  assert.deepEqual(r.packages[2]?.review, { kind: "changed", since: "revision", changes: [{ kind: "manifest" }], before: null });
   assert.deepEqual(r.contents.map((c) => c.id), ["a"]);
 });
 

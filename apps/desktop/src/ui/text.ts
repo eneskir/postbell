@@ -1,6 +1,7 @@
 import type { AltName, CardText, Limited, TargetPlace } from "../core/approval-card.ts";
 import { NOTE_LIMITS } from "../core/decision.ts";
 import type { HistoryLine } from "../core/decision-history.ts";
+import type { CardChanges } from "../core/card-changes.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
@@ -184,6 +185,9 @@ const ALT_ROLES = {
   card: "Kart",
   thumbnail: "Video kapağı",
 } satisfies Record<FileRole, string>;
+
+// «Kapak», «Not sayfası 2», a work's second picture «Görsel 1b».
+const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n][0]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n][0]);
 
@@ -636,8 +640,7 @@ export const text = {
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       alts: "Alt metinler",
       // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
-      alt: (name: AltName, networks: readonly Network[]) =>
-        `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`,
+      alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`,
       // «3 / 4 görsel · 113 / 280», «5 / 5 etiket · 590 / 2.200», «96 karakter».
       count: (f: CardText) => {
         const num = (n: number) => n.toLocaleString("tr-TR");
@@ -658,6 +661,27 @@ export const text = {
       // «Onaylarsan yalnız X ve Instagram'da paylaşılır.»
       only: (shared: readonly EntryPlatform[]) => `Onaylarsan yalnız ${andList([...shared.slice(0, -1).map(sectionName), ...shared.slice(-1).map(sectionAt)])} paylaşılır.`,
       failed: (p: EntryPlatform, skip: boolean) => (skip ? `${sectionName(p)} atlanamadı.` : "Atlama geri alınamadı."),
+    },
+    // A package changed since its approval or «Değişsin»: the block on top, the marks on the works, the files and the texts.
+    changed: {
+      title: (since: CardChanges["since"]) => (since === "approved" ? "Onaydan sonra değişti" : "Değişsin dedikten sonra değişti"),
+      // «Üretici 1 görseli, 2 metni ve başka bilgileri değiştirdi.»; without the manifest before, only that it changed.
+      body: ({ since, summary }: CardChanges) => {
+        const parts = summary
+          ? [
+              ...(summary.pictures ? [`${summary.pictures} görseli`] : []),
+              ...(summary.videos ? [`${summary.videos} videoyu`] : []),
+              ...(summary.texts ? [`${summary.texts} metni`] : []),
+              ...(summary.other ? ["başka bilgileri"] : []),
+            ]
+          : [];
+        const what = parts.length > 0 ? `Üretici ${andList(parts)} değiştirdi.` : "Üretici içeriği değiştirdi.";
+        return since === "approved" ? `${what} Yeniden onaylayana kadar paylaşılmaz.` : what;
+      },
+      file: "Dosya değişti",
+      // «Kapak, Not sayfası 2 değişti.»
+      pages: (names: readonly AltName[]) => `${names.map(fileName).join(", ")} değişti.`,
+      before: "Onaydan önceki hâli",
     },
     // «Karar geçmişi» at the card's end, newest first.
     history: {
@@ -701,6 +725,8 @@ export const text = {
     },
     decision: {
       approve: "Onayla",
+      // A package changed since its approval.
+      reapprove: "Yeniden onayla",
       revise: "Değişsin",
       hold: "Beklet",
       undo: "Kararı geri al",

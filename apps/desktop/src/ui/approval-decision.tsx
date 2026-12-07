@@ -138,7 +138,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNot
         ))}
       <div className="decision-actions">
         <Button variant="primary" describedBy={counted} busy={waiting} onClick={() => void act("approved")}>
-          {label("approved", t.approve)}
+          {label("approved", pkg.review.kind === "changed" && pkg.review.since === "approved" ? t.reapprove : t.approve)}
         </Button>
         <Button variant="secondary" describedBy={counted} busy={waiting} onClick={() => void act("revision")}>
           {label("revision", t.revise)}

@@ -95,14 +95,34 @@ const POSTERS: CardSpec = {
 const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki görselin notları da o kayıtlardaki eser tanımından.";
 
 // `?packages=card`, `card-risk`, `card-carousel`: the Figma card frames' content in place of one pending row;
-// `card-history`: the collages approved with the history of the frame `approval/V1 · decision · history`.
-export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history";
+// `card-history`: the collages approved with the history of the frame `approval/V1 · decision · history`;
+// `card-changed`, `card-changed-revision`: approved, or «Değişsin», then the X post and the second work's picture changed.
+export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history" | "card-changed" | "card-changed-revision";
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
   "card-carousel": ["2026-11-20", POSTERS],
   "card-history": ["2026-11-22", COLLAGES],
+  "card-changed": ["2026-11-22", COLLAGES],
+  "card-changed-revision": ["2026-11-22", COLLAGES],
 };
+
+export const isCardScene = (s: string | null): s is CardScene => s !== null && Object.hasOwn(CARD_ROWS, s);
+
+// The collages as decided on: the X post said «saved», and the second work's picture had other bytes, so the fake
+// shell hashes it again.
+function changedDecision(id: string, base: object, files: readonly { path: string; size: number; modifiedMs: number }[], state: "approved" | "revision"): string {
+  const earlier = JSON.stringify(cardManifest(base, { ...COLLAGES, post: COLLAGES.post.replace("kept", "saved") }));
+  const fingerprint: Fingerprint = {
+    manifest: sha256Hex(earlier),
+    files: files
+      .filter((f) => f.path !== "manifest.json")
+      .map((f) => (f.path === "work-2.png" ? { ...f, modifiedMs: f.modifiedMs - 1, sha256: sha256Hex("earlier picture") } : { ...f, sha256: sha256Hex(f.path) }))
+      .sort((a, b) => (a.path < b.path ? -1 : 1)),
+  };
+  const decision: Decision = state === "approved" ? { state, notes: [], fingerprint, approvedManifest: earlier } : { state, notes: [], fingerprint };
+  return serializeDecision({ packageId: id, history: [{ ...decision, at: "2026-11-10T21:30:00+03:00" as Moment, undo: false }], skipped: [], day: null });
+}
 
 // Approved, undone, «Değişsin» with two notes on an earlier manifest, then approved on today's at 14:20.
 function historyDecision(id: string, manifest: string, files: readonly { path: string; size: number; modifiedMs: number }[]): string {
@@ -163,8 +183,8 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
     );
     const paths = asCard ? asCard.files.map((f) => f.path) : [IMAGE];
     const files = [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...paths.map((path) => ({ path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))];
-    if (asCard && scene === "card-history") {
-      const text = historyDecision(id, manifest, files);
+    if (asCard && (scene === "card-history" || scene === "card-changed" || scene === "card-changed-revision")) {
+      const text = scene === "card-history" ? historyDecision(id, manifest, files) : changedDecision(id, base, files, scene === "card-changed" ? "approved" : "revision");
       return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
     }
     if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };
