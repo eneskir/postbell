@@ -1,3 +1,4 @@
+import type { LanguageSetting } from "./language.ts";
 import type { BrandId } from "./shares.ts";
 
 export type ReminderInterval = 15 | 30 | 60 | 120;
@@ -16,9 +17,10 @@ export type Settings = {
   readonly launchAtLogin: boolean;
   // On: closing the window leaves the app running in the tray, so notifications keep coming.
   readonly closeToTray: boolean;
+  readonly language: LanguageSetting;
 };
 
-export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true };
+export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true, language: "system" };
 
 export type BrandPage = "today" | "contents" | "calendar" | "approval" | "accounts";
 export const BRAND_PAGES: readonly BrandPage[] = ["today", "contents", "calendar", "approval", "accounts"];
