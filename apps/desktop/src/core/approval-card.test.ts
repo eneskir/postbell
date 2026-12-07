@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, noteTargets, type CardText, type TargetPlace } from "./approval-card.ts";
+import { canSkip, cardOf, noteTargets, sharedSections, sharingOnly, type CardText, type TargetPlace } from "./approval-card.ts";
 import { parseManifest, type Content } from "./manifest.ts";
 import { testContent } from "./test-content.ts";
 
@@ -194,7 +194,7 @@ test("X counts photos only when every file of the post is an image", () => {
 test("note targets follow the card: the whole content, each work's picture, each platform's texts, each posted alt text", () => {
   const place = (p: TargetPlace) => (p.kind === "alt" ? `alt ${p.name.role} ${p.name.n ?? ""}` : p.kind === "content" ? p.kind : p.kind === "work" ? `work ${p.n}` : p.kind === "reply" ? `reply ${p.platform} ${p.reply}` : `${p.kind} ${p.platform}`);
   assert.deepEqual(
-    noteTargets(cardOf(v2())).map((o) => [place(o.place), o.target]),
+    noteTargets(cardOf(v2()), []).map((o) => [place(o.place), o.target]),
     [
       ["content", { kind: "content" }],
       ["work 1", { kind: "file", file: "work-1" }],
@@ -224,5 +224,27 @@ test("a work with no picture of its own takes notes on its credit; a YouTube tit
     works: [],
     entries: [{ platform: "youtube", files: ["film"], title: "A title", text: "A description.", aiLabel: false }],
   });
-  assert.deepEqual(noteTargets(cardOf(yt)).map((o) => o.target), [{ kind: "content" }, { kind: "title", platform: "youtube" }, { kind: "text", platform: "youtube" }]);
+  assert.deepEqual(noteTargets(cardOf(yt), []).map((o) => o.target), [{ kind: "content" }, { kind: "title", platform: "youtube" }, { kind: "text", platform: "youtube" }]);
+});
+
+test("a skipped platform's texts take no new notes, and the last shared platform cannot be skipped", () => {
+  const card = cardOf(v2());
+  const platforms = (skipped: readonly ("x" | "instagram-post")[]) => [sharedSections(card, skipped).map((s) => s.platform), card.sections.map((s) => canSkip(card, skipped, s.platform))];
+  assert.deepEqual(platforms([]), [["x", "instagram-post"], [true, true]]);
+  assert.deepEqual(platforms(["x"]), [["instagram-post"], [false, false]]);
+  assert.deepEqual(platforms(["instagram-post"]), [["x"], [false, false]]);
+  assert.deepEqual(
+    noteTargets(card, ["x"]).map((o) => o.target.kind + ("platform" in o.target ? ` ${o.target.platform}` : "")),
+    ["content", "file", "file", "text instagram-post", "alt", "alt", "alt", "alt"],
+  );
+  const one = cardOf(v2({ entries: [{ platform: "instagram-post", files: ["work-1"], text: "One.", aiLabel: false }] }));
+  assert.equal(canSkip(one, [], "instagram-post"), false);
+});
+
+test("the bar names where an approval shares only while some, not all, of the card's platforms are skipped", () => {
+  const card = cardOf(v2());
+  assert.deepEqual(
+    [sharingOnly(card, []), sharingOnly(card, ["x"]), sharingOnly(card, ["tiktok"]), sharingOnly(card, ["x", "instagram-post"])],
+    [null, ["instagram-post"], null, null],
+  );
 });

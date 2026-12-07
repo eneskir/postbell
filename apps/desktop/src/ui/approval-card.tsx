@@ -1,8 +1,9 @@
-import { Fragment, useId, useRef, type CSSProperties } from "react";
+import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApprovalRow } from "../core/approval.ts";
-import type { Card, CardText } from "../core/approval-card.ts";
+import { canSkip, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
 import { targetKey, type Note, type NoteTarget } from "../core/decision.ts";
-import type { ContentFile } from "../core/manifest.ts";
+import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
+import type { ContentFile, EntryPlatform } from "../core/manifest.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
 import { text } from "./text.ts";
 
@@ -14,16 +15,26 @@ export type CardNotes = {
   readonly added: Note | null;
 };
 
+// The platforms skipped in the decision file, and the write that skips one or shares it again.
+export type CardSkips = {
+  readonly skipped: readonly EntryPlatform[];
+  // Another write to the decision file runs.
+  readonly busy: boolean;
+  readonly run: (platform: EntryPlatform, skip: boolean) => Promise<WriteOutcome>;
+};
+
 type Props = {
   readonly row: ApprovalRow;
   readonly card: Card;
   readonly urlOf: (f: ContentFile) => string | null;
   readonly copy: (text: string) => Promise<boolean>;
   readonly notes: CardNotes;
+  // Null for a package whose decision Postbell does not write.
+  readonly skips: CardSkips | null;
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, copy, notes }: Props) {
+export function ApprovalCard({ row, card, urlOf, copy, notes, skips }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -63,8 +74,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes }: Props) {
       {card.sections.map((s) => (
         <Fragment key={s.platform}>
           <hr className="share-divider" />
-          <section className="card-section">
-            <h3 className="card-section-title">{t.section(s.platform)}</h3>
+          <PlatformSection card={card} section={s} skips={skips} notes={notes}>
             {s.pages.length > 0 && (
               <div className="card-field">
                 <div className="card-field-head">
@@ -83,7 +93,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes }: Props) {
             {s.replies.map((r, i) => (
               <CopyField key={i} name={t.reply(i)} field={r} copy={copy} notes={notes} />
             ))}
-          </section>
+          </PlatformSection>
         </Fragment>
       ))}
       {card.alts.length > 0 && (
@@ -98,6 +108,54 @@ export function ApprovalCard({ row, card, urlOf, copy, notes }: Props) {
         </>
       )}
     </>
+  );
+}
+
+// A platform's section. While shared, its header offers «X'i atla» unless it is the last shared one; skipped, it is one
+// line with «Geri al», and the notes added on its texts before the skip. A write that failed shows under the header;
+// the same button tries again.
+function PlatformSection({ card, section, skips, notes, children }: { card: Card; section: CardSection; skips: CardSkips | null; notes: CardNotes; children: ReactNode }) {
+  const [failed, setFailed] = useState<{ readonly skip: boolean; readonly code: WriteFailure } | null>(null);
+  const lineId = useId();
+  const errorId = useId();
+  const t = text.approval.skip;
+  const p = section.platform;
+  const skipped = skips?.skipped.includes(p) ?? false;
+  const press = async () => {
+    if (!skips) return;
+    setFailed(null);
+    const r = await skips.run(p, !skipped);
+    if (!r.ok) setFailed({ skip: !skipped, code: r.code });
+  };
+  const described = [failed && errorId, skipped && lineId].filter(Boolean).join(" ") || undefined;
+  return (
+    <section className="card-section">
+      <div className="card-section-head">
+        <h3 className="card-section-title">{text.approval.card.section(p)}</h3>
+        {skips && (skipped || canSkip(card, skips.skipped, p)) && (
+          <Button variant="ghost-action" busy={skips.busy} describedBy={described} onClick={() => void press()}>
+            {skipped ? t.undo : t.skip(p)}
+          </Button>
+        )}
+      </div>
+      {failed && (
+        <div className="decision-message" id={errorId}>
+          <p className="decision-error">{t.failed(p, failed.skip)}</p>
+          <p className="decision-info">{text.approval.decision.why(failed.code)}</p>
+          <p className="decision-info">{text.codeLine(failed.code)}</p>
+        </div>
+      )}
+      {skipped ? (
+        <>
+          <p className="card-skipped" id={lineId}>
+            {t.line(p)}
+          </p>
+          {[section.title, section.text, ...section.replies].map((f) => f && <TargetNotes key={targetKey(f.target)} notes={notes} target={f.target} />)}
+        </>
+      ) : (
+        children
+      )}
+    </section>
   );
 }
 

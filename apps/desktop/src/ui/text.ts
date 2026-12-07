@@ -145,6 +145,19 @@ const NETWORK_NAMES = {
   pinterest: ["Pinterest", "te"],
 } satisfies Record<Network, readonly [string, string]>;
 const networkName = (p: Platform) => NETWORK_NAMES[networkOf(p)][0];
+
+// A card section's name, and its locative and accusative suffixes by pronunciation: Reels is read «rils», Shorts «şorts».
+const sectionName = (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]);
+const SECTION_SUFFIXES = {
+  x: ["te", "i"],
+  "instagram-reels": ["te", "i"],
+  "instagram-post": ["da", "ı"],
+  tiktok: ["ta", "u"],
+  "youtube-shorts": ["ta", "u"],
+  youtube: ["da", "u"],
+  pinterest: ["te", "i"],
+} satisfies Record<EntryPlatform, readonly [string, string]>;
+const sectionAt = (p: EntryPlatform) => `${sectionName(p)}'${SECTION_SUFFIXES[p][0]}`;
 const networkAtOf = (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_NAMES[n][1]}`;
 // The accusative suffix, as in «Instagram'ı aç».
 const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
@@ -613,7 +626,7 @@ export const text = {
       // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
       work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
       credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && text.approval.rights[rights]].filter(Boolean).join(" · "),
-      section: (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]),
+      section: sectionName,
       post: (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama"),
       reply: (i: number) => `Yanıt ${i + 1}`,
       title: "Başlık",
@@ -635,6 +648,15 @@ export const text = {
         ].join(" · ");
       },
       copy: "Kopyala",
+    },
+    // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
+    skip: {
+      skip: (p: EntryPlatform) => `${sectionName(p)}'${SECTION_SUFFIXES[p][1]} atla`,
+      undo: "Geri al",
+      line: (p: EntryPlatform) => `Bu içerik ${sectionAt(p)} paylaşılmayacak.`,
+      // «Onaylarsan yalnız X ve Instagram'da paylaşılır.»
+      only: (shared: readonly EntryPlatform[]) => `Onaylarsan yalnız ${andList([...shared.slice(0, -1).map(sectionName), ...shared.slice(-1).map(sectionAt)])} paylaşılır.`,
+      failed: (p: EntryPlatform, skip: boolean) => (skip ? `${sectionName(p)} atlanamadı.` : "Atlama geri alınamadı."),
     },
     // A note tied to a part of the card, written with the next decision.
     notes: {

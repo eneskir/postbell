@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECISION_FILE, parseDecisionText, parseMoment, type Moment } from "./decision.ts";
-import { canRetry, decidable, readsAgain, standingDecision, writeDecision, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
+import { canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
 import { loadPackages, type FileStamp, type LoadedPackages, type PackageDir, type ScannedDecision } from "./packages.ts";
 import type { DecisionWrite } from "./port.ts";
 import { sha256Hex } from "./sha256.ts";
@@ -75,9 +75,10 @@ function folder(decision: ScannedDecision = { kind: "none" }, decisionStamp: Fil
   const pkg = async (): Promise<DecidablePackage> => decidable((await load()).packages[0] ?? assert.fail("no package")) ?? assert.fail("not decidable");
   const steps: [number, number][] = [];
   const act = async (action: DecisionAction, at = AT) => writeDecision(io, FOLDER, await pkg(), action, at, (done, total) => steps.push([done, total]));
+  const skip = async (skipIt: boolean) => writeSkip(io, FOLDER, await pkg(), "instagram-post", skipIt);
   const file = () => (onDisk.decision.kind === "text" ? parseDecisionText(onDisk.decision.text, "a") : assert.fail("no decision file"));
   return {
-    io, disk, asked, writes, steps, load, act, file,
+    io, disk, asked, writes, steps, load, act, skip, pkg, file,
     setManifest: (t: string) => (text = t),
     failHash: () => (hashFails = true),
     failWrite: () => (writeFails = true),
@@ -227,3 +228,38 @@ test("a failure the same action would meet again is not offered a retry; a chang
   );
 });
 
+test("a skip writes the skipped platform and leaves the history; the package's shares drop it; undoing it brings them back", async () => {
+  const f = folder();
+  assert.deepEqual(await f.skip(true), { ok: true });
+  assert.deepEqual([f.asked, f.writes.map((w) => [w.previous, w.setAside])], [[], [[null, false]]]);
+  let read = f.file();
+  assert.ok(read.ok);
+  assert.deepEqual([read.file.history, read.file.skipped], [[], ["instagram-post"]]);
+  assert.deepEqual(skippedOf(await f.pkg()), ["instagram-post"]);
+
+  assert.deepEqual(await f.act(approve), { ok: true });
+  const loaded = await f.load();
+  assert.deepEqual([loaded.packages[0]?.review, loaded.contents.map((c) => c.entries.length)], [{ kind: "approved" }, [0]]);
+
+  assert.deepEqual(await f.skip(false), { ok: true });
+  read = f.file();
+  assert.ok(read.ok);
+  assert.deepEqual([read.file.history.map((r) => r.state), read.file.skipped], [["approved"], []]);
+  assert.deepEqual((await f.load()).contents.map((c) => c.entries.length), [1]);
+});
+
+test("a skip over a broken decision file sets it aside; a stale scan or a write error comes back as its code", async () => {
+  const stamp = { size: 1, modifiedMs: T0 + 9 };
+  const f = folder({ kind: "text", text: "{" }, stamp);
+  assert.deepEqual(await f.skip(true), { ok: true });
+  assert.deepEqual(f.writes.map((w) => [w.previous, w.setAside]), [[stamp, true]]);
+
+  const g = folder();
+  const stale = await g.pkg();
+  await g.act(approve);
+  assert.deepEqual(await writeSkip(g.io, FOLDER, stale, "instagram-post", true), { ok: false, code: "decision-changed" });
+
+  const h = folder();
+  h.failWrite();
+  assert.deepEqual(await h.skip(true), { ok: false, code: "decision-read-only" });
+});
