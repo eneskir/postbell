@@ -108,6 +108,15 @@ const ungroup = async () => {
 };
 const collapse = () => tap(".nav-row", "Daralt");
 const away = () => mouse("mouseMoved", 1300, 600);
+// Picks a note target in the bar's menu, types the note and adds it.
+const addNote = async (target, note) => {
+  await tap(".note-target");
+  await tap(".menu-item", target);
+  await tap(".note-field");
+  await send("Input.insertText", { text: note });
+  await sleep(200);
+  await tap(".note-compose .button", "Notu ekle");
+};
 const brandSettings = async (brand = "Initech") => {
   await hover(".nav-brand", brand);
   await tap(`[aria-label="${brand} menüsü"]`);
@@ -241,6 +250,16 @@ const scenes = [
   ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", "Onayla"); await away(); }],
   ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
+  // Notes: one on a work's picture and one on X's post, written with the next decision; the target menu open upward.
+  ["approval_v1--note-anchored", "?packages=card", async () => {
+    await ungroup();
+    await open("Initech", "Onay");
+    await tap(".share-row-main", "Paper collages from one city");
+    await addNote("Görsel 2", "Kırpma sağ kenardaki bileti kesiyor.");
+    await addNote("X · Gönderi", "Son yarım cümle kalksın.");
+    await away();
+  }],
+  ["approval_v1--note-target-menu", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".note-target"); await away(); }],
   ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],

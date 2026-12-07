@@ -20,8 +20,9 @@ export type CardText = {
   readonly hashtags: Limited | null;
 };
 
-// `n` follows the manifest's order of works; `file` is the work's first own image, null when it has none.
-export type CardWork = { readonly n: number; readonly work: Work; readonly file: ContentFile | null };
+// `n` follows the manifest's order of works; `file` is the work's first own image, null when it has none. A note on the
+// work is tied to that image, or to the work's credit when it has none.
+export type CardWork = { readonly n: number; readonly work: Work; readonly file: ContentFile | null; readonly target: NoteTarget };
 
 export type CardSection = {
   readonly platform: EntryPlatform;
@@ -47,6 +48,30 @@ export type Card = {
 };
 
 export const entryNetwork = (p: EntryPlatform): Network => (p === "youtube" ? "youtube" : networkOf(p));
+
+// Where a note can be tied, named as the card names it.
+export type TargetPlace =
+  | { readonly kind: "content" }
+  | { readonly kind: "work"; readonly n: number }
+  | { readonly kind: "title" | "text"; readonly platform: EntryPlatform }
+  | { readonly kind: "reply"; readonly platform: EntryPlatform; readonly reply: number }
+  | { readonly kind: "alt"; readonly name: AltName; readonly networks: readonly Network[] };
+
+export type TargetOption = { readonly target: NoteTarget; readonly place: TargetPlace };
+
+// The note targets in the card's order: the whole content, each work, each platform's texts, each alt text.
+export function noteTargets(card: Card): readonly TargetOption[] {
+  return [
+    { target: { kind: "content" }, place: { kind: "content" } },
+    ...card.works.map((w): TargetOption => ({ target: w.target, place: { kind: "work", n: w.n } })),
+    ...card.sections.flatMap((s): TargetOption[] => [
+      ...(s.title ? [{ target: s.title.target, place: { kind: "title", platform: s.platform } } as const] : []),
+      { target: s.text.target, place: { kind: "text", platform: s.platform } },
+      ...s.replies.map((r, i): TargetOption => ({ target: r.target, place: { kind: "reply", platform: s.platform, reply: i } })),
+    ]),
+    ...card.alts.map((a): TargetOption => ({ target: a.field.target, place: { kind: "alt", name: a.name, networks: a.networks } })),
+  ];
+}
 
 // A long video's description and hashtags fall under the same pages as a Short's.
 const rulesOf = (p: EntryPlatform) => PLATFORM_RULES[p === "youtube" ? "youtube-shorts" : p];
@@ -83,7 +108,10 @@ function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
 
 export function cardOf(c: Content): Card {
-  const works = c.works.map((work, i) => ({ n: i + 1, work, file: c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null }));
+  const works = c.works.map((work, i): CardWork => {
+    const file = c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null;
+    return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id } };
+  });
   const shown = new Set(works.flatMap((w) => w.file ?? []));
 
   // Each posted picture, in the manifest's file order, with the networks that post it.

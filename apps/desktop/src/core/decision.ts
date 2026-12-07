@@ -17,6 +17,28 @@ export type NoteTarget =
 
 export type Note = { readonly text: string; readonly target: NoteTarget };
 
+// A row's notes as `contracts/decision.schema.json` bounds them.
+export const NOTE_LIMITS = { count: 50, text: 2000 } as const;
+
+// The same string for equal targets.
+export function targetKey(t: NoteTarget): string {
+  switch (t.kind) {
+    case "content":
+      return t.kind;
+    case "file":
+    case "alt":
+      return `${t.kind}:${t.file}`;
+    case "credit":
+      return `${t.kind}:${t.work}`;
+    case "entry":
+    case "text":
+    case "title":
+      return `${t.kind}:${t.platform}`;
+    case "reply":
+      return `${t.kind}:${t.platform}:${t.reply}`;
+  }
+}
+
 export type FileSignature = { readonly path: string; readonly sha256: Sha256; readonly size: number; readonly modifiedMs: number };
 export type Fingerprint = { readonly manifest: Sha256; readonly files: readonly FileSignature[] };
 

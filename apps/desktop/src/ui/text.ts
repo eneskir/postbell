@@ -1,4 +1,5 @@
-import type { AltName, CardText, Limited } from "../core/approval-card.ts";
+import type { AltName, CardText, Limited, TargetPlace } from "../core/approval-card.ts";
+import { NOTE_LIMITS } from "../core/decision.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, FileRole, Language, Platform, Rights, Work } from "../core/manifest.ts";
 import type { SetupStep } from "../core/accounts.ts";
@@ -634,6 +635,35 @@ export const text = {
         ].join(" · ");
       },
       copy: "Kopyala",
+    },
+    // A note tied to a part of the card, written with the next decision.
+    notes: {
+      target: "Notun yeri",
+      // The card's own names, the platform first: «Görsel 2», «X · Yanıt 1», «Alt metin · Kapak · Instagram».
+      place: (p: TargetPlace): string => {
+        const c = text.approval.card;
+        switch (p.kind) {
+          case "content":
+            return "Bütün içerik";
+          case "work":
+            return `${ALT_ROLES.work} ${p.n}`;
+          case "title":
+            return `${c.section(p.platform)} · ${c.title}`;
+          case "text":
+            return `${c.section(p.platform)} · ${c.post(p.platform)}`;
+          case "reply":
+            return `${c.section(p.platform)} · ${c.reply(p.reply)}`;
+          case "alt":
+            return `Alt metin · ${c.alt(p.name, p.networks)}`;
+        }
+      },
+      field: "Not",
+      placeholder: "Not (isteğe bağlı)",
+      add: "Notu ekle",
+      pending: (n: number) => `${n} not kararla birlikte kaydedilir.`,
+      full: `Bir karara en çok ${NOTE_LIMITS.count} not eklenir.`,
+      label: "Notun",
+      remove: "Sil",
     },
     decision: {
       approve: "Onayla",

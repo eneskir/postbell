@@ -105,3 +105,22 @@ test("a failed decision names what to fix; a code with no own line gets the writ
   const own = ["package-changed", "decision-changed", "decision-nothing-to-undo", "decision-invalid", "decision-rows"] as const;
   assert.equal(new Set([...own.map(why), why("decision-write")]).size, own.length + 1);
 });
+
+test("a note target is named as the card names it, the platform first; the count says how many notes the decision writes", () => {
+  const n = text.approval.notes;
+  assert.deepEqual(
+    [
+      n.place({ kind: "content" }),
+      n.place({ kind: "work", n: 2 }),
+      n.place({ kind: "title", platform: "youtube" }),
+      n.place({ kind: "text", platform: "x" }),
+      n.place({ kind: "text", platform: "instagram-post" }),
+      n.place({ kind: "reply", platform: "x", reply: 0 }),
+      n.place({ kind: "alt", name: { role: "work", n: 1, part: 2 }, networks: ["x", "instagram"] }),
+    ],
+    ["Bütün içerik", "Görsel 2", "YouTube · Başlık", "X · Gönderi", "Instagram · Açıklama", "X · Yanıt 1", "Alt metin · Görsel 1b · X ve Instagram"],
+  );
+  assert.equal(n.pending(1), "1 not kararla birlikte kaydedilir.");
+  assert.match(n.full, /50 not/);
+});
+

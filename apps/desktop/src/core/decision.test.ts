@@ -7,10 +7,12 @@ import {
   isNewerDecision,
   momentOf,
   moveDay,
+  NOTE_LIMITS,
   parseDecisionText,
   parseMoment,
   serializeDecision,
   skipPlatform,
+  targetKey,
   undo,
   type ActionResult,
   type DecisionError,
@@ -20,6 +22,7 @@ import {
   type Note,
   type Row,
 } from "./decision.ts";
+import { decisionSchemaV1 } from "./decision.gen.ts";
 import { sha256Hex } from "./sha256.ts";
 import { parseDate, type LocalDate, type LocalMs } from "./time.ts";
 
@@ -626,4 +629,34 @@ test("momentOf writes local wall-clock time with its offset, seconds always pres
   assert.equal(instantOf(momentOf(local, -840)), local + 840 * 60_000);
   assert.throws(() => momentOf(local, 870), RangeError);
   assert.throws(() => momentOf(local, -841), RangeError);
+});
+
+test("the note limits are the schema's: a row takes 50 notes of 2,000 characters, not one more", () => {
+  const notes = decisionSchemaV1.properties?.history?.items?.properties?.notes;
+  assert.deepEqual([notes?.maxItems, notes?.items?.properties?.text?.maxLength], [NOTE_LIMITS.count, NOTE_LIMITS.text]);
+  const note = (text: string): Note => ({ text, target: { kind: "content" } });
+  const full = Array.from({ length: NOTE_LIMITS.count }, () => note("x".repeat(NOTE_LIMITS.text)));
+  assert.equal(decide(null, ID, approved(full), T1).ok, true);
+  for (const over of [[...full, note("x")], [note("x".repeat(NOTE_LIMITS.text + 1))]]) {
+    const r = decide(null, ID, approved(over), T1);
+    assert.equal(r.ok ? "written" : r.reason, "invalid");
+  }
+});
+
+test("a target's key is the same for equal targets and differs for any other", () => {
+  const targets = [
+    { kind: "content" },
+    { kind: "file", file: "work-1" },
+    { kind: "alt", file: "work-1" },
+    { kind: "file", file: "work-2" },
+    { kind: "credit", work: "work-1" },
+    { kind: "entry", platform: "x" },
+    { kind: "text", platform: "x" },
+    { kind: "text", platform: "instagram-post" },
+    { kind: "title", platform: "youtube" },
+    { kind: "reply", platform: "x", reply: 0 },
+    { kind: "reply", platform: "x", reply: 1 },
+  ] as const;
+  assert.equal(new Set(targets.map(targetKey)).size, targets.length);
+  assert.equal(targetKey({ kind: "reply", platform: "x", reply: 1 }), targetKey(targets[10]));
 });
