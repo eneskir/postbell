@@ -103,7 +103,8 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
   ]);
 
 // «an X account», «a TikTok account»: the article follows the name's first sound.
-const anAccount = (n: Network) => `${n === "x" || n === "instagram" ? "an" : "a"} ${NETWORK_NAMES[n]} account`;
+const ARTICLES = { x: "an", instagram: "an", threads: "a", tiktok: "a", youtube: "a", pinterest: "a" } satisfies Record<Network, "a" | "an">;
+const anAccount = (n: Network) => `${ARTICLES[n]} ${NETWORK_NAMES[n]} account`;
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n]);
 
 // A card section's name: the format's short name, and YouTube for a long video.
