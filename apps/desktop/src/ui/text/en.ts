@@ -102,6 +102,8 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
     ...(secret ? [secret === "password" ? "its password in the vault" : "its backup codes in the vault"] : []),
   ]);
 
+// «an X account», «a TikTok account»: the article follows the name's first sound.
+const anAccount = (n: Network) => `${n === "x" || n === "instagram" ? "an" : "a"} ${NETWORK_NAMES[n]} account`;
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n]);
 
 // A card section's name: the format's short name, and YouTube for a long video.
@@ -124,10 +126,10 @@ const ALT_ROLES = {
 // «Cover», «Note page 2», «Video 2», a work's second picture «Image 1b».
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
-const RIGHTS_NAMES = { "public-domain": "Public domain", own: "Your own work", recent: "Recent work" } satisfies Record<Rights, string>;
-const MIX_WORDS = { "public-domain": "public domain", own: "your own", recent: "recent" } satisfies Record<Rights, string>;
-// «needs» after 1, «need» after other counts.
-const TALLY_WORDS = { approved: () => "approved", pending: () => "pending", revision: (n: number) => (n === 1 ? "needs changes" : "need changes"), held: () => "on hold" } satisfies Record<Standing, (n: number) => string>;
+const RIGHTS_NAMES = { "public-domain": "Public domain", own: "Own work", recent: "Recent work" } satisfies Record<Rights, string>;
+// «1 own work», «2 recent works»; public domain takes no plural.
+const MIX_WORDS = { "public-domain": () => "public domain", own: (n: number) => (n === 1 ? "own work" : "own works"), recent: (n: number) => (n === 1 ? "recent work" : "recent works") } satisfies Record<Rights, (n: number) => string>;
+const TALLY_WORDS = { approved: "approved", pending: "awaiting approval", revision: "with changes requested", held: "on hold" } satisfies Record<Standing, string>;
 const STATUS = {
   approved: "Approved",
   pending: "Awaiting approval",
@@ -138,7 +140,7 @@ const STATUS = {
 } satisfies Record<Review["kind"], string>;
 
 const DECIDED = { approved: "You approved it", revision: "You requested changes", held: "You put it on hold" } as const;
-const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is connected and can be written to.";
+const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is connected and the folder isn't read-only.";
 
 // When a decision was given: «today at 14:20», «yesterday at 21:40», else «December 5 at 21:40»; another year adds it.
 function decidedAt(at: LocalMs, today: LocalDate): string {
@@ -184,34 +186,30 @@ function ratio(value: number): string {
 const MEASURES = { text: "text", hashtags: "hashtags", duration: "length", ratio: "aspect ratio", "short-side": "resolution", size: "size" } satisfies Record<Measure, string>;
 const EFFECTS = {
   cut: "the rest is cut off",
-  "extra-hidden": "the rest isn't shown",
+  "extra-hidden": "the rest aren't shown",
   "all-ignored": "none of them count",
   "not-short": "it won't count as a Short",
   refused: "it won't upload",
   "may-refuse": "it may not upload",
 } satisfies Record<Effect, string>;
-const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : count.format(v));
+const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : m === "short-side" ? `${v}p` : count.format(v));
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// «Hashtags 7 / 5: the rest isn't shown.» The bound is the end the value is past; a ratio shows its whole range.
+// «Hashtags 7 / 5: the rest aren't shown.» The bound is the end the value is past; a ratio shows its whole range, «3:1 (allowed 1:2 to 1.91:1)».
 function failedCheck(f: Failed): string {
   const label = capital(MEASURES[f.measure]);
   if (f.measure === "ratio" && f.effect === "not-short") return `${label} ${ratio(f.value)}: a landscape video won't count as a Short.`;
   const fmt = (v: number) => measureValue(f.measure, v);
-  const bound =
-    f.measure === "ratio" && f.min !== undefined && f.max !== undefined
-      ? `${ratio(f.min)}-${ratio(f.max)}`
-      : f.min !== undefined && f.value < f.min
-        ? `at least ${fmt(f.min)}`
-        : fmt(f.max ?? 0);
+  if (f.measure === "ratio" && f.min !== undefined && f.max !== undefined) return `${label} ${fmt(f.value)} (allowed ${ratio(f.min)} to ${ratio(f.max)}): ${EFFECTS[f.effect]}.`;
+  const bound = f.min !== undefined && f.value < f.min ? `at least ${fmt(f.min)}` : fmt(f.max ?? 0);
   return `${label} ${fmt(f.value)} / ${bound}: ${EFFECTS[f.effect]}.`;
 }
 
 // The creator's AI control, by its English name on the platform.
 const AI_CONTROLS = {
-  setting: (name: string) => `Turn on the “${name}” setting`,
-  question: (name: string) => `Answer “Yes” to “${name}”`,
-  toggle: (name: string) => `Turn on “${name}”`,
+  setting: (name: string) => `Turn on the "${name}" setting`,
+  question: (name: string) => `Answer "Yes" to "${name}"`,
+  toggle: (name: string) => `Turn on "${name}"`,
 } satisfies Record<AiSwitch["control"], (name: string) => string>;
 
 const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string]>> = {
@@ -486,7 +484,7 @@ export const en = {
     settings: "Open brand settings",
     emptyTitle: "Waiting for content",
     emptyBody: "Content you approve shows up here.",
-    rejected: (n: number) => (n === 1 ? "1 package wasn't loaded." : `${count.format(n)} packages weren't loaded.`),
+    rejected: (n: number) => `Couldn't load ${plural(n, "package")}.`,
     rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
   },
   today: {
@@ -548,8 +546,8 @@ export const en = {
   approval: {
     summary: (total: number, pending: number, revision: number) => {
       const parts = [plural(total, "item")];
-      if (pending) parts.push(`${count.format(pending)} awaiting approval`);
-      if (revision) parts.push(`${count.format(revision)} waiting for changes`);
+      if (pending) parts.push(`${count.format(pending)} ${TALLY_WORDS.pending}`);
+      if (revision) parts.push(`${count.format(revision)} ${TALLY_WORDS.revision}`);
       return `${parts.join(", ")}.`;
     },
     loading: "Loading weeks…",
@@ -559,8 +557,8 @@ export const en = {
       return offset === 0 ? `This week · ${range}` : offset === 1 ? `Next week · ${range}` : range;
     },
     // Zeros are left out.
-    tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k](t[k])}`).join(", "),
-    mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k]}`).join(", "),
+    tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k]}`).join(", "),
+    mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
     rights: RIGHTS_NAMES,
     risk: "Risk note",
     status: STATUS,
@@ -603,20 +601,20 @@ export const en = {
       skip: (p: EntryPlatform) => `Skip ${sectionName(p)}`,
       undo: "Undo",
       line: (p: EntryPlatform) => `This item won't be shared on ${sectionName(p)}.`,
-      // «If you approve, it's shared only on X and Instagram.»
-      only: (shared: readonly EntryPlatform[]) => `If you approve, it's shared only on ${andList(shared.map(sectionName))}.`,
+      // «If you approve, it'll only be shared on X and Instagram.»
+      only: (shared: readonly EntryPlatform[]) => `If you approve, it'll only be shared on ${andList(shared.map(sectionName))}.`,
       failed: (p: EntryPlatform, skip: boolean) => (skip ? `Couldn't skip ${sectionName(p)}.` : "Couldn't undo the skip."),
     },
     // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
     changed: {
       title: (since: CardChanges["since"]) => (since === "approved" ? "Changed after you approved it" : "Changed after you requested changes"),
-      // «The producer changed 1 image, 2 texts and other details.»; without the manifest before, only that it changed.
+      // «The producer changed 1 image, 2 pieces of text and other details.»; without the manifest before, only that it changed.
       body: ({ since, summary }: CardChanges) => {
         const parts = summary
           ? [
               ...(summary.pictures ? [plural(summary.pictures, "image")] : []),
               ...(summary.videos ? [plural(summary.videos, "video")] : []),
-              ...(summary.texts ? [plural(summary.texts, "text")] : []),
+              ...(summary.texts ? [plural(summary.texts, "piece of text", "pieces of text")] : []),
               ...(summary.other ? ["other details"] : []),
             ]
           : [];
@@ -624,9 +622,9 @@ export const en = {
         return since === "approved" ? `${what} It won't be shared until you approve it again.` : what;
       },
       file: "File changed",
-      // «Changed: Cover, Note page 2.»
-      pages: (names: readonly AltName[]) => `Changed: ${names.map(fileName).join(", ")}.`,
-      before: "As you approved it",
+      // «Changed: Cover and Note page 2.»
+      pages: (names: readonly AltName[]) => `Changed: ${andList(names.map(fileName))}.`,
+      before: "The version you approved",
     },
     // «Decision history» at the card's end, newest first.
     history: {
@@ -672,7 +670,7 @@ export const en = {
       // A package changed since its approval.
       reapprove: "Approve again",
       revise: "Request changes",
-      hold: "Hold",
+      hold: "Put on hold",
       undo: "Undo decision",
       retry: "Try again",
       cancel: "Cancel",
@@ -685,27 +683,27 @@ export const en = {
       why: (code: WriteFailure) => {
         switch (code) {
           case "decision-read-only":
-            return "Can't write to the decision file. Make sure no other program has it open, and that the file and its folder aren't read-only.";
+            return "Can't write to the decision file in the item's folder. Make sure no other program has it open, and that the file and the folder aren't read-only.";
           case "decision-disk-full":
             return "The disk is full. Free up some space and try again.";
           case "decision-changed":
-            return "The decision file changed somewhere else while you were looking. The card has been reloaded.";
+            return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
           case "package-changed":
-            return "The content changed while you were looking. The card has been reloaded, so take another look.";
+            return "The content changed while you had it open. The card is up to date now, so check it again.";
           case "decision-nothing-to-undo":
             return "There's no decision to undo.";
           case "decision-invalid":
-            return "Couldn't prepare the decision file.";
+            return "Couldn't prepare your decision for saving.";
           case "folder-read":
             return "Couldn't read the item's files. If another program has them open, close it.";
           case "decision-rows":
           case "decision-size":
-            return "This item's decision history is full.";
+            return "The decision history for this item is full, so no more decisions can be saved for it.";
           default:
             return WRITE_FAILED;
         }
       },
-      newer: "A newer version of Postbell made the decision on this item, so it can't be changed here.",
+      newer: "This item's decision was made in a newer version of Postbell, so it can't be changed here.",
     },
   },
   history: {
@@ -753,7 +751,7 @@ export const en = {
     quit: "Quit",
     tooltip: "Postbell",
     hiddenTitle: "Postbell is running in the background",
-    hiddenBody: "You'll still get notifications. To quit, choose Quit from the icon's menu.",
+    hiddenBody: "You'll still get notifications. To quit, right-click the Postbell icon in the system tray and choose Quit.",
   },
   share: {
     eyebrow: (s: Share) =>
@@ -783,9 +781,9 @@ export const en = {
       passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "is" : "are"} within limits.`,
       aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (phone app only)" : ""),
     },
-    addAccount: (platform: Platform) => `Add a ${NETWORK_NAMES[networkOf(platform)]} account`,
+    addAccount: (platform: Platform) => `Add ${anAccount(networkOf(platform))}`,
     noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
-    fileWait: "Available once the file is found.",
+    fileWait: "Choose the file first.",
     missingNotice: "The file was moved or deleted.",
     restore: "Choose file",
     mark: "Mark as shared",
@@ -844,19 +842,19 @@ export const en = {
   setup: {
     welcome: "Install Postbell",
     version: (v: string) => `Version ${v}`,
-    desktop: "Desktop shortcut",
+    desktop: "Create a desktop shortcut",
     install: "Install",
     installing: "Installing…",
     updateTitle: (from: string) => (from ? `Postbell ${from} is installed` : "An older version of Postbell is installed"),
-    updateLine: (to: string) => `It will be updated to ${to}. Your brands and records stay as they are.`,
+    updateLine: (to: string) => `It will be updated to ${to}. Your brands, accounts and records stay as they are.`,
     update: "Update",
     updating: "Updating…",
     sameTitle: (v: string) => `Postbell ${v} is already installed`,
     reinstall: "Reinstall",
     newerTitle: "A newer Postbell is installed",
-    newerLine: (installed: string, file: string) => `The installed version is ${installed}. This file is ${file}.`,
+    newerLine: (installed: string, file: string) => `The installed version is ${installed}. This installer is version ${file}.`,
     installed: "Postbell is installed",
-    updated: "Postbell is updated",
+    updated: "Postbell has been updated",
     open: "Open Postbell",
     close: "Close",
     confirmTitle: "Uninstall Postbell?",
@@ -865,21 +863,21 @@ export const en = {
     remove: "Uninstall",
     removing: "Uninstalling…",
     cancel: "Cancel",
-    removed: "Postbell is uninstalled",
+    removed: "Postbell has been uninstalled",
     removedLine: (dataRemoved: boolean) =>
-      dataRemoved ? "Your brands, accounts and records were deleted too." : "Your brands and records were kept. They'll come back if you install Postbell again.",
+      dataRemoved ? "Your brands, accounts and records were deleted too." : "Your brands, accounts and records were kept. They'll come back if you install Postbell again.",
     retry: "Try again",
-    forceClose: "Close Postbell",
+    forceClose: "Close it for me",
     progress: "Progress",
     tag: { install: "Couldn't install", update: "Couldn't update", uninstall: "Couldn't uninstall", open: "Couldn't open" },
     stateCode: "SETUP_STATE_INVALID",
     stateTitle: "Setup didn't start",
     error: (uninstall: boolean, code: string) => {
       const [title, fix] =
-        SETUP_ERRORS[code] ?? (uninstall ? ["Uninstall didn't finish", "Try again."] : ["Setup didn't finish", "Try again. If it keeps happening, download the installer again."]);
+        SETUP_ERRORS[code] ?? (uninstall ? ["Uninstall didn't finish", "Try again."] : ["Setup didn't finish", "Try again. If it keeps happening, download a fresh copy of the installer."]);
       return { title, line: coded(fix, code) };
     },
-    stateLine: (code: string) => coded("Download the installer again.", code),
+    stateLine: (code: string) => coded("Download a fresh copy of the installer.", code),
   },
   placeholder: {
     body: "This page isn't ready yet.",
