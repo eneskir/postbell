@@ -473,6 +473,8 @@ export const tr = {
     reminderNote: "Bu kadar geciken paylaşımı yeniden hatırlatır.",
     reminderOption: (min: ReminderInterval) => (min < 60 ? `${min} dakika sonra` : `${min / 60} saat sonra`),
     appGroup: "Uygulama",
+    language: "Dil",
+    languageSystem: "Windows ile aynı",
     startScreen: "Açılış ekranı",
     startScreenOption: { home: "Ana sayfa", last: "Son açık sayfa" } satisfies Record<StartScreen, string>,
     closeToTray: "Kapatınca simgeye küçül",

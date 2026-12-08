@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { LANGUAGE_SETTINGS } from "../core/language.ts";
 import type { PortErrorCode, PortResult } from "../core/port.ts";
 import { REMINDER_INTERVALS, START_SCREENS, type Settings } from "../core/settings.ts";
 import type { BackupState } from "../core/store.ts";
 import type { LocalDate } from "../core/time.ts";
 import { Button } from "./components.tsx";
 import { SettingRow, SettingSelect, SettingsGroup, Switch } from "./settings.tsx";
-import { text, type Message } from "./text.ts";
+import { LANGUAGE_NAMES, text, type Message } from "./text.ts";
 
 type Props = {
   readonly settings: Settings;
@@ -46,6 +47,19 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
           </SettingRow>
         </SettingsGroup>
         <SettingsGroup label={t.appGroup}>
+          <SettingRow title={t.language} fieldId="setting-language">
+            <SettingSelect
+              id="setting-language"
+              label={t.language}
+              value={settings.language}
+              options={LANGUAGE_SETTINGS.map((value) => ({ value, label: value === "system" ? t.languageSystem : LANGUAGE_NAMES[value] }))}
+              onChange={(language) => {
+                change({ language });
+                // A new language rebuilds the window; the keyboard stays on this row.
+                requestAnimationFrame(() => document.getElementById("setting-language")?.focus());
+              }}
+            />
+          </SettingRow>
           <SettingRow title={t.startScreen} fieldId="setting-start">
             <SettingSelect
               id="setting-start"

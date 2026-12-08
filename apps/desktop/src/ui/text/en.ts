@@ -431,6 +431,8 @@ function english(locale: "en-US" | "en-GB") {
       reminderNote: "Postbell reminds you when a post is this late.",
       reminderOption: (min: ReminderInterval) => (min < 60 ? `After ${min} minutes` : `After ${plural(min / 60, "hour")}`),
       appGroup: "App",
+      language: "Language",
+      languageSystem: "Same as Windows",
       startScreen: "Start page",
       startScreenOption: { home: "Home", last: "Where you left off" } satisfies Record<StartScreen, string>,
       closeToTray: "Minimize to tray when closed",
