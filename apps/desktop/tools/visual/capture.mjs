@@ -16,9 +16,9 @@ const args = process.argv.slice(2);
 const out = args[0];
 const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1]) : null;
 const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "tr";
-// The Figma frames are 1440 px wide; the window can be as narrow as 1200 px (`tauri.conf.json`).
+// The Figma frames are 1440 px wide; the window can be as narrow as 1248 px (`tauri.conf.json`).
 const WIDTH = args.includes("--width") ? Number(args[args.indexOf("--width") + 1]) : 1440;
-if (!out || !(WIDTH >= 1200)) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px, 1200 or more>]");
+if (!out || !(WIDTH >= 1248)) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px, 1248 or more>]");
 // The scenes click the labels the app shows in that language.
 const ui = await import("../../src/ui/text.ts");
 ui.setLanguage(lang);
@@ -149,7 +149,7 @@ const noDump = () => ev(`document.querySelectorAll(".dev-dump").forEach((e) => (
 const row = (t) => tap(".share-row-main", t);
 // The 09:00 row, as the language writes that time.
 const NINE = t.time(9 * 60);
-const NARROW = { width: 1200, height: 900 };
+const NARROW = { width: 1248, height: 900 };
 const pick = async (label, value) => {
   await ev(`(() => { const l = [...document.querySelectorAll("aside.panel label")].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); const s = document.getElementById(l.htmlFor); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await sleep(200);

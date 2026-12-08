@@ -110,12 +110,8 @@ function check(names, label, content) {
 // Findings that are decisions, not faults; each names the language it is expected in.
 // The panel of a content lists its posts in 400 px: in English (US) the 12-hour time takes 12 px more, so the longest
 // account line, «@initech · Instagram Reels», ends in an ellipsis.
-// In the narrowest window the menu yields to the panel; a user who opens the menu again takes the 560 px page with it,
-// where the longest title of the day ends in an ellipsis (`app--narrow-panel-kept`).
-const KEPT_MENU = "cut: span.share-title «The dog hiding in the corner» by span.share-title";
 export const ALLOWED = [
   { lang: "en-US", finding: "cut: span.share-mini-name «@initech · Instagram Reels» by span.share-mini-name" },
-  ...["tr", "en-US", "en-GB"].map((lang) => ({ lang, finding: KEPT_MENU })),
 ];
 
 export const layoutCheck = () => `(${check})(${JSON.stringify(NAMES)}, ${LABEL}, ${JSON.stringify(CONTENT)})`;
