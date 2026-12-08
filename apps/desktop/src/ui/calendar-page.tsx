@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { weekStart, weekView } from "../core/calendar.ts";
 import type { BrandId, Share, ShareId } from "../core/shares.ts";
-import { formatTime, timeOf, type LocalDate } from "../core/time.ts";
+import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState } from "./components.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
@@ -83,7 +83,7 @@ type ChipProps = { share: Share; day: number; index: number; compact: boolean; s
 function Chip({ share: s, day, index, compact, selected, openPanel }: ChipProps) {
   const st = s.status.kind;
   const status = st === "upcoming" ? null : text.calendar.status[st];
-  const time = s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : text.calendar.noTime;
+  const time = s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.calendar.noTime;
   const tone = st === "late" || st === "due" ? ` chip-${st}` : st === "done" || st === "skipped" ? " chip-finished" : "";
   // The short card swaps the title for the status word when the share needs action.
   const urgent = compact && (st === "late" || st === "due");

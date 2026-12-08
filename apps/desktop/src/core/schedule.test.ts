@@ -57,12 +57,27 @@ test("a time is set and cleared and survives the store round trip; no change or 
 });
 
 test("typed time: colon or dot, one-digit hour; no error while typing; a finished invalid time is invalid", () => {
-  const kind = (t: string) => readTimeInput(t).kind;
-  assert.deepEqual(readTimeInput("9:00"), { kind: "time", time: T("09:00") });
-  assert.deepEqual(readTimeInput(" 09.30 "), { kind: "time", time: T("09:30") });
-  assert.deepEqual(readTimeInput("23:59"), { kind: "time", time: T("23:59") });
-  assert.deepEqual(readTimeInput("0:00"), { kind: "time", time: T("00:00") });
+  const kind = (t: string) => readTimeInput(t, false).kind;
+  assert.deepEqual(readTimeInput("9:00", false), { kind: "time", time: T("09:00") });
+  assert.deepEqual(readTimeInput(" 09.30 ", false), { kind: "time", time: T("09:30") });
+  assert.deepEqual(readTimeInput("23:59", false), { kind: "time", time: T("23:59") });
+  assert.deepEqual(readTimeInput("0:00", false), { kind: "time", time: T("00:00") });
   assert.deepEqual(["", "  "].map(kind), ["empty", "empty"]);
   assert.deepEqual(["9", "09", "09:", "09:3", "9:5", "25", "9."].map(kind), Array(7).fill("partial"));
-  assert.deepEqual(["25:00", "12:60", "123", "0900", "ab", "9:000", "-1:00"].map(kind), Array(7).fill("invalid"));
+  assert.deepEqual(["25:00", "12:60", "123", "0900", "ab", "9:000", "-1:00", "2:20 PM", "2:20 P"].map(kind), Array(9).fill("invalid"));
+});
+
+test("typed time where the language writes AM and PM: both clocks are read, midnight and noon are 12", () => {
+  const read = (t: string) => readTimeInput(t, true);
+  const kind = (t: string) => read(t).kind;
+  assert.deepEqual(read("2:20 PM"), { kind: "time", time: T("14:20") });
+  assert.deepEqual(read("2:20pm"), { kind: "time", time: T("14:20") });
+  assert.deepEqual(read(" 09.05 am "), { kind: "time", time: T("09:05") });
+  assert.deepEqual(read("12:00 AM"), { kind: "time", time: T("00:00") });
+  assert.deepEqual(read("12:00 PM"), { kind: "time", time: T("12:00") });
+  assert.deepEqual(read("11:59 PM"), { kind: "time", time: T("23:59") });
+  assert.deepEqual(read("14:20"), { kind: "time", time: T("14:20") });
+  assert.deepEqual(read("0:00"), { kind: "time", time: T("00:00") });
+  assert.deepEqual(["2", "2:", "2:2", "2:20 P", "2:20a", "12:00 p"].map(kind), Array(6).fill("partial"));
+  assert.deepEqual(["14:20 PM", "0:20 AM", "13:00 am", "2:60 PM", "2:20 XM", "2:20  PM", "2 PM", "PM"].map(kind), Array(8).fill("invalid"));
 });

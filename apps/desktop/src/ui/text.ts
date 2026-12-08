@@ -1,5 +1,5 @@
 import type { UiLanguage } from "../core/language.ts";
-import { en } from "./text/en.ts";
+import { en, enGB } from "./text/en.ts";
 import { tr } from "./text/tr.ts";
 
 export type { Coded, Message } from "./text/coded.ts";
@@ -16,7 +16,7 @@ type Widen<T> = T extends string
         : { readonly [K in keyof T]: Widen<T[K]> };
 export type Text = Widen<typeof en>;
 
-const TEXTS: Readonly<Record<UiLanguage, Text>> = { "en-US": en, "en-GB": en, tr };
+const TEXTS: Readonly<Record<UiLanguage, Text>> = { "en-US": en, "en-GB": enGB, tr };
 
 // Read it inside a function, never at import: `setLanguage` swaps it (`tools/check-text-reads.mjs`).
 export let text: Text = tr;
