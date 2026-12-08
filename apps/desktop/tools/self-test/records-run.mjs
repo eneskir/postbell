@@ -1,6 +1,7 @@
 // Marks, undoes and skips shares in the release postbell.exe, then checks the store after a reopen; approves, undoes and
 // revises a version 2 package in Onay and checks its decision file; skips a platform and approves with a note, then
-// changes a picture and a text on disk and approves again. The brand folder is a copy of the Initech fixtures:
+// changes a picture and a text on disk and approves again; last, turns the language in Settings and reopens. The brand
+// folder is a copy of the Initech fixtures:
 //   node apps/desktop/tools/self-test/records-run.mjs <evidence file> [--exe <installed postbell.exe>]
 // Clicks go through WebView2's debugging port, opened for this process only by WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
 import { execFileSync, spawn } from "node:child_process";
@@ -274,6 +275,40 @@ try {
   await f.waitFor(`!document.querySelector(".card-warning p")?.innerText.includes(${L(t.approval.changed.title("approved"))}) && __rows().find((r) => r.includes(${JSON.stringify(TITLE)}))?.endsWith(${L(t.approval.status.approved)})`, "the row approved again");
   check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "X stays skipped");
   f.close();
+
+  say("7. Settings: the other language, at once and after a reopen");
+  const other = TEST_LANGUAGE === "tr" ? "en-GB" : "tr";
+  ui.setLanguage(other);
+  const o = ui.text;
+  ui.setLanguage(TEST_LANGUAGE);
+  const navHas = (label) => `[...document.querySelectorAll(".nav-row")].some((b) => b.innerText.trim() === ${L(label)})`;
+  const g = await launch(9347, join(base, "r7.json"));
+  await g.waitFor(navHas(t.page.settings), "the Settings row");
+  await g.ev(`[...document.querySelectorAll(".nav-row")].find((b) => b.innerText.trim() === ${L(t.page.settings)}).click()`);
+  await g.waitFor(`!!document.getElementById("setting-language")`, "the Language row");
+  // The list opens from the keyboard: a script's click() is not the pointer press it listens for.
+  await g.ev(`(() => { const b = document.getElementById("setting-language"); b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); return true; })()`);
+  await g.waitFor(`document.querySelectorAll('[role="menuitemradio"]').length === 4`, "the four languages");
+  const options = await g.ev(`[...document.querySelectorAll('[role="menuitemradio"]')].map((e) => e.innerText.replace("✓", "").trim())`);
+  check(JSON.stringify(options) === JSON.stringify([t.settings.languageSystem, ...Object.values(ui.LANGUAGE_NAMES)]), `the list: ${options.join(", ")}`);
+  await g.ev(`[...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.innerText.trim() === ${L(ui.LANGUAGE_NAMES[other])}).click()`);
+  await g.waitFor(`document.documentElement.lang === ${L(o.locale)}`, `the page in ${other}`);
+  await g.waitFor(`document.activeElement?.id === "setting-language"`, "the keyboard back on the row").catch(() => {});
+  const turned = await g.ev(`[${navHas(o.page.settings)}, document.activeElement?.id ?? ""]`);
+  // In self-test the shell builds no tray icon and logs the menu's first text instead.
+  const trayLine = () => readFileSync(join(data, "logs", "postbell.log"), "utf8").trim().split(/\r?\n/).findLast((l) => l.includes(" tray: ")) ?? "";
+  for (let ms = 0; ms < 5000 && !trayLine().endsWith(o.tray.open); ms += 100) await sleep(100);
+  say(`  after «${ui.LANGUAGE_NAMES[other]}»: Settings row ${turned[0]}, focus ${turned[1]}, log «${trayLine()}»`);
+  check(turned[0] === true, `the window turns to ${other} without a restart («${o.page.settings}»)`);
+  check(turned[1] === "setting-language", "the keyboard stays on the Language row");
+  check(trayLine().endsWith(`tray: off (self-test), ${o.tray.open}`), `the tray menu gets its ${other} text («${o.tray.open}»)`);
+  for (let ms = 0; ms < 5000 && JSON.parse(readFileSync(storePath, "utf8")).settings.language !== other; ms += 100) await sleep(100);
+  check(JSON.parse(readFileSync(storePath, "utf8")).settings.language === other, `the store keeps ${other}`);
+  g.close();
+  const h = await launch(9348, join(base, "r8.json"));
+  await h.waitFor(navHas(o.page.settings), `the reopened window in ${other}`);
+  check((await h.ev(`document.documentElement.lang`)) === o.locale, `it opens in ${other} again`);
+  h.close();
 } catch (e) {
   ok = false;
   say(`ERROR: ${e.message}`);
