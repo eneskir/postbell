@@ -266,20 +266,42 @@ pub fn delete_after_exit(dirs: &[PathBuf], files: &[PathBuf]) {
     }
 }
 
+/// WebView2's own processes outlive this one and write into their folder until they end, now and then for longer than
+/// the first wait, so the line waits two seconds and deletes this many times over.
+const SWEEPS: usize = 4;
+
 /// Runs from the System folder: `cmd` looks for `ping` in its working folder before PATH, and this process's working
 /// folder is usually the download folder the setup exe was started from.
 pub fn delete_command(dirs: &[PathBuf], files: &[PathBuf]) -> Option<std::process::Command> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let cmd = system_exe("cmd.exe")?;
-    let mut line = String::from("/d /c ping -n 3 127.0.0.1 >nul");
+    let mut sweep = String::from("ping -n 3 127.0.0.1 >nul");
     for d in dirs {
-        line.push_str(&format!(" & rmdir /s /q \"{}\"", d.display()));
+        sweep.push_str(&format!(" & rmdir /s /q \"{}\"", d.display()));
     }
     for f in files {
-        line.push_str(&format!(" & del /f /q \"{}\"", f.display()));
+        sweep.push_str(&format!(" & del /f /q \"{}\"", f.display()));
     }
+    let line = format!("/d /c {}", vec![sweep; SWEEPS].join(" & "));
     let mut command = std::process::Command::new(&cmd);
     command.raw_arg(line).creation_flags(CREATE_NO_WINDOW).current_dir(cmd.parent()?);
     Some(command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cleanup_line_waits_and_deletes_several_times() {
+        let dir = PathBuf::from(r"C:\Temp\Postbell-setup-1");
+        let file = PathBuf::from(r"C:\Temp\Postbell-uninstall-1.exe");
+        let command = delete_command(&[dir], &[file]).unwrap();
+        let line = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+        assert!(line.starts_with("/d /c ping -n 3 127.0.0.1 >nul & rmdir /s /q "), "{line}");
+        assert_eq!(line.matches("ping -n 3 127.0.0.1 >nul").count(), SWEEPS);
+        assert_eq!(line.matches(r#"rmdir /s /q "C:\Temp\Postbell-setup-1""#).count(), SWEEPS);
+        assert_eq!(line.matches(r#"del /f /q "C:\Temp\Postbell-uninstall-1.exe""#).count(), SWEEPS);
+    }
 }
