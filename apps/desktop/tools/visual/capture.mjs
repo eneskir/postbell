@@ -412,7 +412,7 @@ const scenes = [
       return ev(`${field}.value`);
     };
     const want = [t.time(8 * 60), t.time(14 * 60 + 20)];
-    for (const typed of t.meridiem ? ["2:20pm", "2:20 PM", "14:20"] : ["14:20", "14.20"]) {
+    for (const typed of t.meridiem ? ["2:20pm", "2:20 PM", "2:20 p", "14:20"] : ["14:20", "14.20"]) {
       const shown = [await type("8:00"), await type(typed)];
       say(`  typed «${typed}»:`, shown.join(" then "));
       if (shown.join() !== want.join()) throw new Error(`the field shows ${shown.join(" then ")}, not ${want.join(" then ")}`);

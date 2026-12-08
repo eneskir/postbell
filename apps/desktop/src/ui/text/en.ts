@@ -29,9 +29,10 @@ const daysFrom = (today: LocalDate, day: LocalDate) => Math.round((Date.parse(`$
 // The two Englishes differ only here, in the order of a date and in the clock: US «Thursday, November 12 · 2:20 PM», UK
 // «Thursday 12 November · 14:20».
 function dates(uk: boolean) {
+  const meridiem = !uk;
   // «2:20 PM», «12:05 AM»; the UK keeps the 24-hour clock.
   const clock = (t: TimeOfDay) => {
-    if (uk) return formatTime(t);
+    if (!meridiem) return formatTime(t);
     const h = Math.floor(t / 60);
     return `${h % 12 === 0 ? 12 : h % 12}:${String(t % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
   };
@@ -84,7 +85,7 @@ function dates(uk: boolean) {
     return when.startsWith("today") || when.startsWith("yesterday") ? when : `on ${when}`;
   };
 
-  return { clock, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn };
+  return { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn };
 }
 
 const count = new Intl.NumberFormat("en-US");
@@ -246,12 +247,12 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 
 // English (US) and English (UK): one text, two ways to write a date and a time.
 function english(locale: "en-US" | "en-GB") {
-  const { clock, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates(locale === "en-GB");
+  const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates(locale === "en-GB");
   return {
     locale,
     // A time of day as this language writes it, and whether its time field reads AM and PM.
     time: clock,
-    meridiem: locale === "en-US",
+    meridiem,
     codeLine: (code: string) => `Error code: ${code.toLowerCase().replaceAll("_", "-")}`,
     loading: "Loading",
     sharesLoading: "Loading posts…",
@@ -331,7 +332,7 @@ function english(locale: "en-US" | "en-GB") {
       groupTimes: "Posting times",
       timeRow: (handle: string, format: string) => `${handle} · ${format}`,
       timeEmpty: NO_TIME,
-      timeInvalid: locale === "en-US" ? "Enter a time between 12:00 AM and 11:59 PM." : "Enter a time between 00:00 and 23:59.",
+      timeInvalid: meridiem ? "Enter a time between 12:00 AM and 11:59 PM." : "Enter a time between 00:00 and 23:59.",
       timesNoAccounts: "Add an account to set its posting times here.",
       groupRemove: "Remove",
       remove: "Remove brand",

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deriveShares, lateCount, networkOf, shareIdOf, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share } from "../core/shares.ts";
 import { testContent } from "../core/test-content.ts";
-import { at, formatTime, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../core/time.ts";
+import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../core/time.ts";
 import { rowTagOf, rowTimeOf } from "../core/today.ts";
 import { setLanguage, text } from "./text.ts";
 import { atSuffix, duration, fileSize, possessive, possessiveGenitive } from "./text/tr.ts";
@@ -33,7 +33,7 @@ function row(s: Share): string {
   const time = rowTimeOf(s);
   const t = rowTagOf(s);
   const tag = t === null ? (s.status.kind === "done" ? text.today.undo : "") : t.kind === "late" ? text.delay(t.lateByMin) : TAG_TEXT[t.kind];
-  return [time === null ? text.today.noTime : formatTime(time), text.formats[s.platform], s.content.title, tag].join(" | ");
+  return [time === null ? text.today.noTime : text.time(time), text.formats[s.platform], s.content.title, tag].join(" | ");
 }
 
 test("sample day: same groups, same order, same texts as the design", () => {

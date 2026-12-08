@@ -28,11 +28,12 @@ export type TimeInput =
   | { readonly kind: "partial" }
   | { readonly kind: "invalid" };
 
-// `meridiem`: the language writes «2:20 PM», so the field reads that and «2:20pm» too; «14:20» is read everywhere.
+// `meridiem`: the language writes «2:20 PM», so the field reads that, «2:20pm» and «2:20p» too; «14:20» is read
+// everywhere.
 export function readTimeInput(text: string, meridiem: boolean): TimeInput {
   const t = text.trim();
   if (t === "") return { kind: "empty" };
-  const m = /^([0-9]{1,2})[:.]([0-9]{2})(?: ?([ap])m)?$/i.exec(t);
+  const m = /^([0-9]{1,2})[:.]([0-9]{2})(?: ?([ap])m?)?$/i.exec(t);
   if (m) {
     const [h, min, half] = [Number(m[1]), Number(m[2]), m[3]?.toLowerCase()];
     if (min >= 60) return { kind: "invalid" };
@@ -40,6 +41,5 @@ export function readTimeInput(text: string, meridiem: boolean): TimeInput {
     if (!meridiem || h < 1 || h > 12) return { kind: "invalid" };
     return { kind: "time", time: (((h % 12) + (half === "p" ? 12 : 0)) * 60 + min) as TimeOfDay };
   }
-  if (meridiem && /^[0-9]{1,2}[:.][0-9]{2} ?[ap]$/i.test(t)) return { kind: "partial" };
   return /^[0-9]{1,2}([:.][0-9]?)?$/.test(t) ? { kind: "partial" } : { kind: "invalid" };
 }
