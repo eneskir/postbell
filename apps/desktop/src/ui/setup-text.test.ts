@@ -15,8 +15,8 @@ test("dative suffix on a number follows the last word of how it is read", () => 
 });
 
 test("setup texts: version suffix, known and unknown error code", () => {
-  assert.equal(text.setup.updateLine("0.1.1"), "0.1.1'e güncellenir. Markaların ve kayıtların yerinde kalır.");
-  assert.equal(text.setup.updateLine("0.2.0"), "0.2.0'a güncellenir. Markaların ve kayıtların yerinde kalır.");
+  assert.equal(text.setup.updateLine("0.1.1"), "0.1.1'e güncellenir. Markaların, hesapların ve kayıtların yerinde kalır.");
+  assert.equal(text.setup.updateLine("0.2.0"), "0.2.0'a güncellenir. Markaların, hesapların ve kayıtların yerinde kalır.");
   assert.equal(text.setup.updateTitle(""), "Postbell'in eski bir sürümü kurulu");
   assert.deepEqual(text.setup.error(false, "SETUP_APP_RUNNING"), { title: "Postbell kapanmadı", line: { text: "Postbell'i kapatıp yeniden dene.", code: "SETUP_APP_RUNNING" } });
   assert.equal(text.setup.error(true, "SETUP_FAILED").title, "Kaldırma tamamlanmadı");
