@@ -18,6 +18,9 @@ export type Text = Widen<typeof en>;
 
 const TEXTS: Readonly<Record<UiLanguage, Text>> = { "en-US": en, "en-GB": enGB, tr };
 
+// Each language under its own name, whatever language is shown: a reader finds theirs on a screen they cannot read.
+export const LANGUAGE_NAMES: Readonly<Record<UiLanguage, string>> = { "en-US": "English (US)", "en-GB": "English (UK)", tr: "Türkçe" };
+
 // Read it inside a function, never at import: `setLanguage` swaps it (`tools/check-text-reads.mjs`).
 export let text: Text = tr;
 

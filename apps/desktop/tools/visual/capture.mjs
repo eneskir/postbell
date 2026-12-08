@@ -193,6 +193,26 @@ const scenes = [
   ["settings_v1--nav-collapsed", "", async () => { await open(); await ungroup(); await tap(".nav-row", t.page.settings); await collapse(); await away(); }],
   ["settings_v1--default", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await away(); }],
   ["settings_v1--change-open", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.reminderOption(30)); }],
+  ["settings_v1--language-open", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-language"); }],
+  // Each choice turns the whole window at once and leaves the keyboard on the row; «Same as Windows» returns to the run's
+  // language.
+  ["app--language-switch", "", async () => {
+    await tap(".nav-row", t.page.settings);
+    const seen = () => ev(`[document.documentElement.lang, [...document.querySelectorAll(".nav-row")].map((e) => e.innerText.trim()).at(-2), document.activeElement?.id ?? ""].join(" | ")`);
+    let system = t.settings.languageSystem;
+    for (const target of ["tr", "en-GB", "en-US", "system"]) {
+      await tap("#setting-language");
+      await tap('[role="menuitemradio"]', target === "system" ? system : ui.LANGUAGE_NAMES[target]);
+      await sleep(300);
+      ui.setLanguage(target === "system" ? lang : target);
+      const want = [ui.text.locale, ui.text.page.settings, "setting-language"].join(" | ");
+      system = ui.text.settings.languageSystem;
+      const got = await seen();
+      say(`  ${target}:`, got);
+      if (got !== want) throw new Error(`after choosing ${target} the window shows ${got}, not ${want}`);
+    }
+    await away();
+  }],
   ["settings_v1--launch-failed", "?store=backup&autostart=fail", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-launch"); await away(); }],
   ["settings_v1--import-confirm", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); }],
   ["settings_v1--import-error", "?store=backup&data=bad", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); await away(); }],
