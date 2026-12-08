@@ -17,7 +17,7 @@
         "title": "Postbell",
         "width": 1280,
         "height": 800,
-        "minWidth": 1200,
+        "minWidth": 1248,
         "minHeight": 640,
         "center": true,
         "decorations": false,
