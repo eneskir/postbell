@@ -15,6 +15,7 @@ import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
+import type { Text } from "../text.ts";
 import { coded, type Coded, type Message } from "./coded.ts";
 
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
@@ -269,6 +270,19 @@ function decidedAt(at: LocalMs, today: LocalDate): string {
   const date = diff === 0 ? "bugün" : diff === 1 ? "dün" : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}${day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`}`;
   return `${date} ${formatTime(timeOf(at))}`;
 }
+
+const TAGS = { due: "Saati geldi", skipped: "Atlandı", fileMissing: "Dosya yok" } as const;
+const RIGHTS_NAMES = { "public-domain": "Kamu malı", own: "Kendi işin", recent: "Yakın dönem" } satisfies Record<Rights, string>;
+const STATUS = {
+  approved: "Onaylı",
+  pending: "Onay bekliyor",
+  changed: "Değişti",
+  unchecked: "Okunamadı",
+  revision: "Değişsin",
+  held: "Bekletiliyor",
+} satisfies Record<Review["kind"], string>;
+const POST = (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama");
+const altLabel = (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
 
 const DECIDED = { approved: "Onayladın", revision: "Değişsin dedin", held: "Beklettin" } as const;
 const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve yazılabilir olmalı.";
@@ -539,9 +553,9 @@ export const tr = {
   today: {
     groups: { late: "Gecikti", upcoming: "Sırada", unscheduled: "Saat yok", finished: "Bitenler" } satisfies Record<keyof TodayGroups, string>,
     noTime: NO_TIME,
-    due: "Saati geldi",
-    skipped: "Atlandı",
-    fileMissing: "Dosya yok",
+    due: TAGS.due,
+    skipped: TAGS.skipped,
+    fileMissing: TAGS.fileMissing,
     undo: "Geri al",
     undoLabel: (title: string, format: string) => `Geri al: ${title}, ${format}`,
     emptyTitle: "Bugün boş",
@@ -562,7 +576,7 @@ export const tr = {
       return `${dayWord(plannedDate(s), today)} ${time}`;
     },
     none: "–",
-    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} gecikti` : t.kind === "file-missing" ? tr.today.fileMissing : t.kind === "due" ? tr.today.due : tr.today.skipped),
+    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} gecikti` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
     eyebrow: (file: ContentFile) =>
       file.kind === "video" ? ["İçerik", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "İçerik · Görsel",
     sharesTitle: (done: number, total: number) => `Paylaşımlar · ${done} / ${total}`,
@@ -607,16 +621,9 @@ export const tr = {
     // Zeros are left out.
     tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${t[k]} ${TALLY_WORDS[k]}`).join(", "),
     mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${m[k]} ${MIX_WORDS[k]}`).join(", "),
-    rights: { "public-domain": "Kamu malı", own: "Kendi işin", recent: "Yakın dönem" } satisfies Record<Rights, string>,
+    rights: RIGHTS_NAMES,
     risk: "Risk notu",
-    status: {
-      approved: "Onaylı",
-      pending: "Onay bekliyor",
-      changed: "Değişti",
-      unchecked: "Okunamadı",
-      revision: "Değişsin",
-      held: "Bekletiliyor",
-    } satisfies Record<Review["kind"], string>,
+    status: STATUS,
     emptyTitle: "Önümüzdeki haftalar boş",
     emptyBody: "Klasöre gelen yeni içerikler onayın için burada sıralanır.",
     card: {
@@ -625,13 +632,13 @@ export const tr = {
         const d = new Date(Date.parse(`${day}T00:00:00Z`));
         return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
       },
-      meta: (rights: Rights | null, review: Review) => [...(rights ? [tr.approval.rights[rights]] : []), tr.approval.status[review.kind]].join(" · "),
+      meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
       works: "Görseller",
       // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
       work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
-      credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && tr.approval.rights[rights]].filter(Boolean).join(" · "),
+      credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
       section: sectionName,
-      post: (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama"),
+      post: POST,
       reply: (i: number) => `Yanıt ${i + 1}`,
       title: "Başlık",
       // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
@@ -639,7 +646,7 @@ export const tr = {
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       alts: "Alt metinler",
       // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
-      alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`,
+      alt: altLabel,
       // «3 / 4 görsel · 113 / 280», «5 / 5 etiket · 590 / 2.200», «96 karakter».
       count: (f: CardText) => {
         const num = (n: number) => n.toLocaleString("tr-TR");
@@ -697,20 +704,19 @@ export const tr = {
       target: "Notun yeri",
       // The card's own names, the platform first: «Görsel 2», «X · Yanıt 1», «Alt metin · Kapak · Instagram».
       place: (p: TargetPlace): string => {
-        const c = tr.approval.card;
         switch (p.kind) {
           case "content":
             return "Bütün içerik";
           case "work":
             return `${ALT_ROLES.work} ${p.n}`;
           case "title":
-            return `${c.section(p.platform)} · ${c.title}`;
+            return `${sectionName(p.platform)} · Başlık`;
           case "text":
-            return `${c.section(p.platform)} · ${c.post(p.platform)}`;
+            return `${sectionName(p.platform)} · ${POST(p.platform)}`;
           case "reply":
-            return `${c.section(p.platform)} · ${c.reply(p.reply)}`;
+            return `${sectionName(p.platform)} · Yanıt ${p.reply + 1}`;
           case "alt":
-            return `Alt metin · ${c.alt(p.name, p.networks)}`;
+            return `Alt metin · ${altLabel(p.name, p.networks)}`;
         }
       },
       field: "Not",
@@ -961,7 +967,7 @@ export const tr = {
     stateLine: (state: string, records: number) => `${state}, ${records} kayıt`,
     contentsLine: (contents: number, rejected: number, ms: number) => `${contents} paket, ${rejected} reddedildi, ${ms} ms`,
   },
-} as const;
+} as const satisfies Text;
 
 type NamedProblem = readonly [name: string, problem: BrandProblem];
 

@@ -1,16 +1,22 @@
-import type { ContentFile, Language, Platform } from "../../core/manifest.ts";
+import type { AltName, CardText, Limited, TargetPlace } from "../../core/approval-card.ts";
+import { NOTE_LIMITS } from "../../core/decision.ts";
+import type { HistoryLine } from "../../core/decision-history.ts";
+import type { CardChanges } from "../../core/card-changes.ts";
+import type { WriteFailure } from "../../core/decision-write.ts";
+import type { ContentFile, EntryPlatform, Language, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
 import type { HistoryFilter } from "../../core/history.ts";
-import type { PackageRejection } from "../../core/packages.ts";
+import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
+import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
+import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
-import { plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
-import { DAY, dateOf, formatTime, timeOf, type LocalDate, type LocalMs } from "../../core/time.ts";
+import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
-import type { Text } from "../text.ts";
 import { coded } from "./coded.ts";
-import { duration, tr } from "./tr.ts";
+import { duration } from "./tr.ts";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -97,6 +103,130 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
   ]);
 
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n]);
+
+// A card section's name: the format's short name, and YouTube for a long video.
+const sectionName = (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]);
+
+const carousel = (p: EntryPlatform, files: readonly ContentFile[]) => p !== "x" && files.every((f) => f.kind === "image");
+
+// A file's name on the content card, by its role in the package.
+const ALT_ROLES = {
+  work: "Image",
+  cover: "Cover",
+  note: "Note page",
+  main: "Main image",
+  detail: "Detail",
+  card: "Card",
+  thumbnail: "Video cover",
+  video: "Video",
+} satisfies Record<AltName["role"], string>;
+
+// «Cover», «Note page 2», «Video 2», a work's second picture «Image 1b».
+const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
+
+const RIGHTS_NAMES = { "public-domain": "Public domain", own: "Your own work", recent: "Recent work" } satisfies Record<Rights, string>;
+const MIX_WORDS = { "public-domain": "public domain", own: "your own", recent: "recent" } satisfies Record<Rights, string>;
+// «needs» after 1, «need» after other counts.
+const TALLY_WORDS = { approved: () => "approved", pending: () => "pending", revision: (n: number) => (n === 1 ? "needs changes" : "need changes"), held: () => "on hold" } satisfies Record<Standing, (n: number) => string>;
+const STATUS = {
+  approved: "Approved",
+  pending: "Awaiting approval",
+  changed: "Changed",
+  unchecked: "Couldn't read",
+  revision: "Changes requested",
+  held: "On hold",
+} satisfies Record<Review["kind"], string>;
+
+const DECIDED = { approved: "You approved it", revision: "You requested changes", held: "You put it on hold" } as const;
+const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is connected and can be written to.";
+
+// When a decision was given: «today at 14:20», «yesterday at 21:40», else «December 5 at 21:40»; another year adds it.
+function decidedAt(at: LocalMs, today: LocalDate): string {
+  const day = dateOf(at);
+  const diff = daysFrom(day, today);
+  const d = new Date(at);
+  const date = diff === 0 ? "today" : diff === 1 ? "yesterday" : `${monthDay(d)}${day.slice(0, 4) === today.slice(0, 4) ? "" : `, ${day.slice(0, 4)}`}`;
+  return `${date} at ${formatTime(timeOf(at))}`;
+}
+// The same in a sentence: a date takes «on».
+const decidedOn = (at: LocalMs, today: LocalDate) => {
+  const when = decidedAt(at, today);
+  return when.startsWith("today") || when.startsWith("yesterday") ? when : `on ${when}`;
+};
+
+const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute"));
+
+// File size in base 1024 like Windows Explorer; one decimal below 10.
+const SIZE_UNITS = [
+  ["GB", 1024 ** 3],
+  ["MB", 1024 ** 2],
+  ["KB", 1024],
+] as const;
+function fileSize(bytes: number): string {
+  for (const [unit, factor] of SIZE_UNITS) {
+    if (bytes < factor) continue;
+    const v = bytes / factor;
+    return `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} ${unit}`;
+  }
+  return plural(bytes, "byte");
+}
+
+// Width / height as the platforms write it: «9:16» when it is a ratio of small whole numbers, else «1.91:1» or «1:2.35».
+function ratio(value: number): string {
+  for (let d = 1; d <= 32; d++) {
+    const n = Math.round(value * d);
+    if (n >= 1 && n <= 32 && Math.abs(value * d - n) < 1e-9) return `${n}:${d}`;
+  }
+  const two = (v: number) => String(Math.round(v * 100) / 100);
+  return value >= 1 ? `${two(value)}:1` : `1:${two(1 / value)}`;
+}
+
+const MEASURES = { text: "text", hashtags: "hashtags", duration: "length", ratio: "aspect ratio", "short-side": "resolution", size: "size" } satisfies Record<Measure, string>;
+const EFFECTS = {
+  cut: "the rest is cut off",
+  "extra-hidden": "the rest isn't shown",
+  "all-ignored": "none of them count",
+  "not-short": "it won't count as a Short",
+  refused: "it won't upload",
+  "may-refuse": "it may not upload",
+} satisfies Record<Effect, string>;
+const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : count.format(v));
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// «Hashtags 7 / 5: the rest isn't shown.» The bound is the end the value is past; a ratio shows its whole range.
+function failedCheck(f: Failed): string {
+  const label = capital(MEASURES[f.measure]);
+  if (f.measure === "ratio" && f.effect === "not-short") return `${label} ${ratio(f.value)}: a landscape video won't count as a Short.`;
+  const fmt = (v: number) => measureValue(f.measure, v);
+  const bound =
+    f.measure === "ratio" && f.min !== undefined && f.max !== undefined
+      ? `${ratio(f.min)}-${ratio(f.max)}`
+      : f.min !== undefined && f.value < f.min
+        ? `at least ${fmt(f.min)}`
+        : fmt(f.max ?? 0);
+  return `${label} ${fmt(f.value)} / ${bound}: ${EFFECTS[f.effect]}.`;
+}
+
+// The creator's AI control, by its English name on the platform.
+const AI_CONTROLS = {
+  setting: (name: string) => `Turn on the “${name}” setting`,
+  question: (name: string) => `Answer “Yes” to “${name}”`,
+  toggle: (name: string) => `Turn on “${name}”`,
+} satisfies Record<AiSwitch["control"], (name: string) => string>;
+
+const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string]>> = {
+  SETUP_APP_RUNNING: ["Postbell is still open", "Close Postbell and try again."],
+  SETUP_WRITE_FAILED: ["Couldn't write the files", "Make sure the disk has free space, then try again."],
+  SETUP_DATA_MOVE_FAILED: ["Couldn't move Postbell's data", "Close any window that has the folder open, then try again."],
+  SETUP_SHORTCUT_FAILED: ["Couldn't create the shortcut", "Try again. If it keeps happening, restart your computer."],
+  SETUP_REGISTRY_FAILED: ["Couldn't write to the Windows registry", "Try again. If it keeps happening, restart your computer."],
+  SETUP_OPEN_FAILED: ["Postbell didn't open", "Open Postbell from the Start menu."],
+  UNINSTALL_DIR_LOCKED: ["Couldn't delete the install folder", "Close any window that has the folder open, then try again."],
+  UNINSTALL_DATA_LOCKED: ["Couldn't delete Postbell's data", "Close any window that has the folder open, then try again."],
+  UNINSTALL_VAULT_FAILED: ["Couldn't delete the saved passwords", "Try again."],
+  UNINSTALL_SHORTCUT_FAILED: ["Couldn't delete the shortcut", "Try again."],
+  UNINSTALL_REGISTRY_FAILED: ["Couldn't remove Postbell from the Windows registry", "Try again."],
+};
 
 export const en = {
   locale: "en-US",
@@ -415,7 +545,169 @@ export const en = {
     noTime: "No time",
     status: { late: "late", due: "due now", done: "shared", skipped: "skipped" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
   },
-  approval: tr.approval,
+  approval: {
+    summary: (total: number, pending: number, revision: number) => {
+      const parts = [plural(total, "item")];
+      if (pending) parts.push(`${count.format(pending)} awaiting approval`);
+      if (revision) parts.push(`${count.format(revision)} waiting for changes`);
+      return `${parts.join(", ")}.`;
+    },
+    loading: "Loading weeks…",
+    // «This week · November 9-15», «Next week · November 16-22», then «November 23-29»; another year adds it.
+    week: (start: LocalDate, offset: number, today: LocalDate) => {
+      const range = dateRange(start, weekOf(start)[6]!, start.slice(0, 4) !== today.slice(0, 4));
+      return offset === 0 ? `This week · ${range}` : offset === 1 ? `Next week · ${range}` : range;
+    },
+    // Zeros are left out.
+    tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k](t[k])}`).join(", "),
+    mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k]}`).join(", "),
+    rights: RIGHTS_NAMES,
+    risk: "Risk note",
+    status: STATUS,
+    emptyTitle: "Nothing in the coming weeks",
+    emptyBody: "New content that arrives in the folder lines up here for your approval.",
+    card: {
+      // «Sun, Nov 22 · X and Instagram».
+      eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+        const d = utc(day);
+        return `${SHORT_DAYS[d.getUTCDay()]}, ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+      },
+      meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
+      works: "Images",
+      // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
+      work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+      credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
+      section: sectionName,
+      post: (p: EntryPlatform) => (p === "x" ? "Post" : "Caption"),
+      reply: (i: number) => `Reply ${i + 1}`,
+      title: "Title",
+      // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
+      pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
+      pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
+      alts: "Alt text",
+      // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
+      alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`,
+      // «3 / 4 images · 113 / 280», «5 / 5 hashtags · 590 / 2,200», «96 characters».
+      count: (f: CardText) => {
+        const of = (c: Limited, unit: string) => `${count.format(c.n)} / ${count.format(c.max)} ${unit}`;
+        return [
+          ...(f.photos ? [of(f.photos, "images")] : []),
+          ...(f.hashtags ? [of(f.hashtags, "hashtags")] : []),
+          f.length.max === null ? plural(f.length.n, "character") : `${count.format(f.length.n)} / ${count.format(f.length.max)}`,
+        ].join(" · ");
+      },
+      copy: "Copy",
+    },
+    // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
+    skip: {
+      skip: (p: EntryPlatform) => `Skip ${sectionName(p)}`,
+      undo: "Undo",
+      line: (p: EntryPlatform) => `This item won't be shared on ${sectionName(p)}.`,
+      // «If you approve, it's shared only on X and Instagram.»
+      only: (shared: readonly EntryPlatform[]) => `If you approve, it's shared only on ${andList(shared.map(sectionName))}.`,
+      failed: (p: EntryPlatform, skip: boolean) => (skip ? `Couldn't skip ${sectionName(p)}.` : "Couldn't undo the skip."),
+    },
+    // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
+    changed: {
+      title: (since: CardChanges["since"]) => (since === "approved" ? "Changed after you approved it" : "Changed after you requested changes"),
+      // «The producer changed 1 image, 2 texts and other details.»; without the manifest before, only that it changed.
+      body: ({ since, summary }: CardChanges) => {
+        const parts = summary
+          ? [
+              ...(summary.pictures ? [plural(summary.pictures, "image")] : []),
+              ...(summary.videos ? [plural(summary.videos, "video")] : []),
+              ...(summary.texts ? [plural(summary.texts, "text")] : []),
+              ...(summary.other ? ["other details"] : []),
+            ]
+          : [];
+        const what = parts.length > 0 ? `The producer changed ${andList(parts)}.` : "The producer changed the content.";
+        return since === "approved" ? `${what} It won't be shared until you approve it again.` : what;
+      },
+      file: "File changed",
+      // «Changed: Cover, Note page 2.»
+      pages: (names: readonly AltName[]) => `Changed: ${names.map(fileName).join(", ")}.`,
+      before: "As you approved it",
+    },
+    // «Decision history» at the card's end, newest first.
+    history: {
+      title: "Decision history",
+      line: (kind: HistoryLine["kind"]) => (kind === "undo" ? "You undid the decision" : DECIDED[kind]),
+      // «today at 14:20 · version 2»; an undo has only its time.
+      meta: (at: LocalMs, today: LocalDate, version: number | null) => (version === null ? decidedAt(at, today) : `${decidedAt(at, today)} · version ${version}`),
+      // A note whose part is no longer on the card, as when the producer removed a picture.
+      gone: "A part no longer on the card",
+      note: (place: string, body: string) => `${place}: ${body}`,
+    },
+    // A note tied to a part of the card, written with the next decision.
+    notes: {
+      target: "Note on",
+      // The card's own names, the platform first: «Image 2», «X · Reply 1», «Alt text · Cover · Instagram».
+      place: (p: TargetPlace): string => {
+        switch (p.kind) {
+          case "content":
+            return "The whole item";
+          case "work":
+            return `${ALT_ROLES.work} ${p.n}`;
+          case "title":
+            return `${sectionName(p.platform)} · Title`;
+          case "text":
+            return `${sectionName(p.platform)} · ${p.platform === "x" ? "Post" : "Caption"}`;
+          case "reply":
+            return `${sectionName(p.platform)} · Reply ${p.reply + 1}`;
+          case "alt":
+            return `Alt text · ${fileName(p.name)} · ${andList(p.networks.map((n) => NETWORK_NAMES[n]))}`;
+        }
+      },
+      field: "Note",
+      placeholder: "Note (optional)",
+      add: "Add note",
+      pending: (n: number) => `${plural(n, "note")} will be saved with your decision.`,
+      // The way out: a decision takes no more notes once it is given.
+      full: `You've reached the limit of ${NOTE_LIMITS.count} notes. Delete one to add another.`,
+      label: "Your note",
+      remove: "Delete",
+    },
+    decision: {
+      approve: "Approve",
+      // A package changed since its approval.
+      reapprove: "Approve again",
+      revise: "Request changes",
+      hold: "Hold",
+      undo: "Undo decision",
+      retry: "Try again",
+      cancel: "Cancel",
+      busy: { approved: "Approving", revision: "Saving", held: "Saving", undo: "Undoing" },
+      // While the files' fingerprint is taken.
+      reading: (done: number, total: number) => `Reading files: ${count.format(done)} / ${count.format(total)}`,
+      decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]} ${decidedOn(at, today)}.`,
+      failed: { approved: "Couldn't save the approval.", revision: "Couldn't save the decision.", held: "Couldn't save the decision.", undo: "Couldn't undo the decision." },
+      // What is wrong and how to fix it; the code line follows.
+      why: (code: WriteFailure) => {
+        switch (code) {
+          case "decision-read-only":
+            return "Can't write to the decision file. Make sure no other program has it open, and that the file and its folder aren't read-only.";
+          case "decision-disk-full":
+            return "The disk is full. Free up some space and try again.";
+          case "decision-changed":
+            return "The decision file changed somewhere else while you were looking. The card has been reloaded.";
+          case "package-changed":
+            return "The content changed while you were looking. The card has been reloaded, so take another look.";
+          case "decision-nothing-to-undo":
+            return "There's no decision to undo.";
+          case "decision-invalid":
+            return "Couldn't prepare the decision file.";
+          case "folder-read":
+            return "Couldn't read the item's files. If another program has them open, close it.";
+          case "decision-rows":
+          case "decision-size":
+            return "This item's decision history is full.";
+          default:
+            return WRITE_FAILED;
+        }
+      },
+      newer: "A newer version of Postbell made the decision on this item, so it can't be changed here.",
+    },
+  },
   history: {
     summary: (total: number, skipped: number) => (skipped ? `${plural(total, "post")}, ${count.format(skipped)} skipped.` : `${plural(total, "post")}.`),
     loading: "Loading history…",
@@ -448,9 +740,62 @@ export const en = {
       return items.length === 1 && items[0]?.[1].kind !== "rejected" ? [] : lines;
     },
   },
-  notify: tr.notify,
-  tray: tr.tray,
-  share: tr.share,
+  notify: {
+    due: (handle: string, platform: Platform) => `Time to post: ${handle} · ${FORMATS[platform]}`,
+    late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} late: ${handle} · ${FORMATS[platform]}`,
+    format: (platform: Platform) => FORMATS[platform],
+    open: "Open",
+    openHome: "Open Home",
+    many: "It's time for {n} posts",
+  },
+  tray: {
+    open: "Open Postbell",
+    quit: "Quit",
+    tooltip: "Postbell",
+    hiddenTitle: "Postbell is running in the background",
+    hiddenBody: "You'll still get notifications. To quit, choose Quit from the icon's menu.",
+  },
+  share: {
+    eyebrow: (s: Share) =>
+      [
+        ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "no account added"]),
+        s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : "no time",
+      ].join(" · "),
+    late: (minutes: number) => `${delay(minutes)} late`,
+    noTime: "No time",
+    done: (t: TimeOfDay) => `Shared · ${formatTime(t)}`,
+    skipped: (t: TimeOfDay) => `Skipped · ${formatTime(t)}`,
+    noTimeNotice: (platform: Platform) => `No posting time set for ${FORMATS[platform]}.`,
+    addTime: "Set a time",
+    fileLine: (file: ContentFile, size: number | null) => {
+      const name = file.path.slice(file.path.lastIndexOf("/") + 1);
+      if (size === null) return `${name} · not found`;
+      const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
+      return [name, shape, fileSize(size)].join(" · ");
+    },
+    steps: { prepare: "1 · Prepare", share: "2 · Share", mark: "3 · Mark" },
+    copy: "Copy caption",
+    reveal: "Show in folder",
+    open: (handle: string, platform: Platform) => `Open ${NETWORK_NAMES[networkOf(platform)]} as ${handle}`,
+    accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in to ${NETWORK_NAMES[networkOf(platform)]} as ${handle}.`,
+    checks: {
+      failed: failedCheck,
+      passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "is" : "are"} within limits.`,
+      aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (phone app only)" : ""),
+    },
+    addAccount: (platform: Platform) => `Add a ${NETWORK_NAMES[networkOf(platform)]} account`,
+    noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
+    fileWait: "Available once the file is found.",
+    missingNotice: "The file was moved or deleted.",
+    restore: "Choose file",
+    mark: "Mark as shared",
+    returned: (platform: Platform) => `You're back from ${NETWORK_NAMES[networkOf(platform)]}. Did you share it?`,
+    shared: "Yes, shared",
+    notYet: "Not yet",
+    undo: "Undo",
+    skip: "Skip this post",
+    skipNote: "You can undo this in History.",
+  },
   toast: {
     copied: "Caption copied.",
     copyFailed: "Couldn't copy the caption.",
@@ -496,7 +841,46 @@ export const en = {
     snowflake: "Snowflake",
     thunderstorm: "Storm",
   } satisfies Record<StickerName, string>,
-  setup: tr.setup,
+  setup: {
+    welcome: "Install Postbell",
+    version: (v: string) => `Version ${v}`,
+    desktop: "Desktop shortcut",
+    install: "Install",
+    installing: "Installing…",
+    updateTitle: (from: string) => (from ? `Postbell ${from} is installed` : "An older version of Postbell is installed"),
+    updateLine: (to: string) => `It will be updated to ${to}. Your brands and records stay as they are.`,
+    update: "Update",
+    updating: "Updating…",
+    sameTitle: (v: string) => `Postbell ${v} is already installed`,
+    reinstall: "Reinstall",
+    newerTitle: "A newer Postbell is installed",
+    newerLine: (installed: string, file: string) => `The installed version is ${installed}. This file is ${file}.`,
+    installed: "Postbell is installed",
+    updated: "Postbell is updated",
+    open: "Open Postbell",
+    close: "Close",
+    confirmTitle: "Uninstall Postbell?",
+    confirmLine: "Files in your brand folders won't be deleted.",
+    removeData: "Also delete brands, accounts and records",
+    remove: "Uninstall",
+    removing: "Uninstalling…",
+    cancel: "Cancel",
+    removed: "Postbell is uninstalled",
+    removedLine: (dataRemoved: boolean) =>
+      dataRemoved ? "Your brands, accounts and records were deleted too." : "Your brands and records were kept. They'll come back if you install Postbell again.",
+    retry: "Try again",
+    forceClose: "Close Postbell",
+    progress: "Progress",
+    tag: { install: "Couldn't install", update: "Couldn't update", uninstall: "Couldn't uninstall", open: "Couldn't open" },
+    stateCode: "SETUP_STATE_INVALID",
+    stateTitle: "Setup didn't start",
+    error: (uninstall: boolean, code: string) => {
+      const [title, fix] =
+        SETUP_ERRORS[code] ?? (uninstall ? ["Uninstall didn't finish", "Try again."] : ["Setup didn't finish", "Try again. If it keeps happening, download the installer again."]);
+      return { title, line: coded(fix, code) };
+    },
+    stateLine: (code: string) => coded("Download the installer again.", code),
+  },
   placeholder: {
     body: "This page isn't ready yet.",
   },
@@ -514,7 +898,7 @@ export const en = {
     stateLine: (state: string, records: number) => `${state}, ${plural(records, "record")}`,
     contentsLine: (contents: number, rejected: number, ms: number) => `${plural(contents, "package")}, ${count.format(rejected)} rejected, ${ms} ms`,
   },
-} as const satisfies Text;
+} as const;
 
 type NamedProblem = readonly [name: string, problem: BrandProblem];
 
