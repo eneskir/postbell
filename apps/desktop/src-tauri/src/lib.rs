@@ -239,7 +239,7 @@ fn tray_set(app: AppHandle, texts: String, hide_on_close: bool, tray: State<tray
     })?;
     tray.set_hide_on_close(hide_on_close);
     if options.self_test.is_some() {
-        log.line("tray: off (self-test)");
+        log.line(&format!("tray: off (self-test), {}", texts.open));
         return Ok(());
     }
     tray::set(&app, &tray, texts).map_err(|e| {
