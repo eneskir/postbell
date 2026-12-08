@@ -360,7 +360,7 @@ function english(locale: "en-US" | "en-GB") {
       twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
       twoStepUnset: "Not set",
       passwordHidden: "••••••••",
-      withInstagram: "Instagram login",
+      withInstagram: "Via Instagram",
       unreadable: "Couldn't read",
       codesStored: (n: number) => `${plural(n, "code")} in the vault`,
       vaultError: (code: string) => coded("Can't open the password vault. You can still see your accounts, but not their passwords.", code),

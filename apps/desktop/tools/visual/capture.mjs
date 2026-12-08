@@ -518,6 +518,7 @@ const scenes = [
   ["app--home-partial-error", "?packages=mixed", async () => { await ungroup(); await noDump(); await away(); }],
   ["app--home-partial-error-panel", "?packages=mixed", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await sleep(300); await away(); }],
   ["accounts_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
+  ["app--accounts-threads", "?store=threads", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
   ["accounts_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
   ["accounts_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
   ["accounts_v1--add-form", "", async () => { await ungroup(); await open("Globex", t.page.accounts); await tap(".account-row", "Instagram"); await away(); }],
