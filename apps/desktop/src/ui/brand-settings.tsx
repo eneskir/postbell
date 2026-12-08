@@ -4,7 +4,6 @@ import { NAME_MAX } from "../core/names.ts";
 import type { PortResult } from "../core/port.ts";
 import { readTimeInput, scheduleRows, setTime, type ScheduleRow } from "../core/schedule.ts";
 import type { Brand, StoreFile } from "../core/store.ts";
-import { formatTime } from "../core/time.ts";
 import { Button } from "./components.tsx";
 import { SettingRow, SettingsGroup, TextField } from "./settings.tsx";
 import { StickerPicker } from "./sticker-picker.tsx";
@@ -100,14 +99,14 @@ function TimeRow({ row, update }: { row: ScheduleRow; update: Update }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [entered, setEntered] = useState(false);
-  const value = draft ?? (row.time === null ? "" : formatTime(row.time));
-  const input = readTimeInput(value);
+  const value = draft ?? (row.time === null ? "" : text.time(row.time));
+  const input = readTimeInput(value, text.meridiem);
   const invalid = draft !== null && (input.kind === "invalid" || (entered && input.kind === "partial"));
   const write = (time: ScheduleRow["time"]) => update((s) => setTime(s, row.account.id, row.format, time));
   const change = (t: string) => {
     setDraft(t);
     setEntered(false);
-    const r = readTimeInput(t);
+    const r = readTimeInput(t, text.meridiem);
     if (r.kind === "time") write(r.time);
   };
   const settle = (keep: boolean) => {
@@ -118,7 +117,7 @@ function TimeRow({ row, update }: { row: ScheduleRow; update: Update }) {
   };
   return (
     <SettingRow title={text.brandForm.timeRow(row.account.handle, text.formats[row.format])} fieldId={id} error={invalid ? text.brandForm.timeInvalid : null}>
-      <TextField id={id} size="time" value={value} onChange={change} invalid={invalid} maxLength={5} placeholder={text.brandForm.timeEmpty} onBlur={() => settle(false)} onEnter={() => settle(true)} />
+      <TextField id={id} size="time" value={value} onChange={change} invalid={invalid} maxLength={text.meridiem ? 8 : 5} placeholder={text.brandForm.timeEmpty} onBlur={() => settle(false)} onEnter={() => settle(true)} />
     </SettingRow>
   );
 }

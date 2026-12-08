@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { BrandId, Share, ShareId, TodayGroups } from "../core/shares.ts";
-import { formatTime } from "../core/time.ts";
 import { rowTagOf, rowTimeOf, type RowTag } from "../core/today.ts";
 import { stickers, type StickerName } from "./assets.gen.ts";
 import { Tag } from "./components.tsx";
@@ -53,7 +52,7 @@ export function ShareGroups({ groups, selected, openPanel, undo, brandOf }: Prop
 
 function rowTime(s: Share): string {
   const t = rowTimeOf(s);
-  return t === null ? text.today.noTime : formatTime(t);
+  return t === null ? text.today.noTime : text.time(t);
 }
 
 function statusTag(t: RowTag | null): ReactNode {

@@ -25,25 +25,66 @@ const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "S
 
 const utc = (day: LocalDate) => new Date(`${day}T00:00:00Z`);
 const daysFrom = (today: LocalDate, day: LocalDate) => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
-// «November 12»
-const monthDay = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
-// «Thursday, November 12»
-const fullDay = (d: Date) => `${DAYS[d.getUTCDay()]}, ${monthDay(d)}`;
 
-// «tomorrow», else «on Thursday, November 12».
-function dayAfter(day: LocalDate, today: LocalDate): string {
-  return daysFrom(today, day) === 1 ? "tomorrow" : `on ${fullDay(utc(day))}`;
-}
+// The two Englishes differ only here, in the order of a date and in the clock: US «Thursday, November 12 · 2:20 PM», UK
+// «Thursday 12 November · 14:20».
+function dates(uk: boolean) {
+  // «2:20 PM», «12:05 AM»; the UK keeps the 24-hour clock.
+  const clock = (t: TimeOfDay) => {
+    if (uk) return formatTime(t);
+    const h = Math.floor(t / 60);
+    return `${h % 12 === 0 ? 12 : h % 12}:${String(t % 60).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  };
+  // «November 12», «12 November».
+  const monthDay = (d: Date) => (uk ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}` : `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`);
+  // «Nov 24», «24 Nov».
+  const shortMonthDay = (d: Date) => (uk ? `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}` : `${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`);
+  // «Thursday, November 12», «Thursday 12 November».
+  const fullDay = (d: Date) => `${DAYS[d.getUTCDay()]}${uk ? "" : ","} ${monthDay(d)}`;
+  // «Sun, Nov 22», «Sun 22 Nov».
+  const shortDay = (d: Date) => `${SHORT_DAYS[d.getUTCDay()]}${uk ? "" : ","} ${shortMonthDay(d)}`;
+  // «November 3, 2025», «3 November 2025».
+  const withYear = (date: string, year: number | string) => `${date}${uk ? "" : ","} ${year}`;
 
-// The day of a content's next post, short for its narrow cell: «Next» for today, «Yesterday», «Tomorrow», the weekday within
-// the next week, else «Nov 24».
-function dayWord(day: LocalDate, today: LocalDate): string {
-  const diff = daysFrom(today, day);
-  const d = utc(day);
-  if (diff === 0) return "Next";
-  if (diff === -1) return "Yesterday";
-  if (diff === 1) return "Tomorrow";
-  return diff > 1 && diff < 7 ? (DAYS[d.getUTCDay()] ?? "") : `${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  // «tomorrow», else «on Thursday, November 12».
+  const dayAfter = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "tomorrow" : `on ${fullDay(utc(day))}`);
+
+  // The day of a content's next post, short for its narrow cell: «Next» for today, «Yesterday», «Tomorrow», the weekday
+  // within the next week, else «Nov 24».
+  function dayWord(day: LocalDate, today: LocalDate): string {
+    const diff = daysFrom(today, day);
+    const d = utc(day);
+    if (diff === 0) return "Next";
+    if (diff === -1) return "Yesterday";
+    if (diff === 1) return "Tomorrow";
+    return diff > 1 && diff < 7 ? (DAYS[d.getUTCDay()] ?? "") : shortMonthDay(d);
+  }
+
+  // «November 9-15, 2026», «November 30-December 6, 2026», in the UK «9-15 November 2026»; `year` false leaves the year
+  // out, but a range across two years names both.
+  function dateRange(first: LocalDate, last: LocalDate, year: boolean): string {
+    const [a, b] = [utc(first), utc(last)];
+    const [ay, by] = [a.getUTCFullYear(), b.getUTCFullYear()];
+    if (ay !== by) return `${withYear(monthDay(a), ay)}-${withYear(monthDay(b), by)}`;
+    const range = a.getUTCMonth() !== b.getUTCMonth() ? `${monthDay(a)}-${monthDay(b)}` : uk ? `${a.getUTCDate()}-${monthDay(b)}` : `${monthDay(a)}-${b.getUTCDate()}`;
+    return year ? withYear(range, by) : range;
+  }
+
+  // When a decision was given: «today at 2:20 PM», «yesterday at 9:40 PM», else «December 5 at 9:40 PM»; another year
+  // adds it.
+  function decidedAt(at: LocalMs, today: LocalDate): string {
+    const day = dateOf(at);
+    const diff = daysFrom(day, today);
+    const date = diff === 0 ? "today" : diff === 1 ? "yesterday" : day.slice(0, 4) === today.slice(0, 4) ? monthDay(new Date(at)) : withYear(monthDay(new Date(at)), day.slice(0, 4));
+    return `${date} at ${clock(timeOf(at))}`;
+  }
+  // The same in a sentence: a date takes «on».
+  const decidedOn = (at: LocalMs, today: LocalDate) => {
+    const when = decidedAt(at, today);
+    return when.startsWith("today") || when.startsWith("yesterday") ? when : `on ${when}`;
+  };
+
+  return { clock, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn };
 }
 
 const count = new Intl.NumberFormat("en-US");
@@ -58,16 +99,6 @@ function delay(minutes: number): string {
   const m = minutes % 60;
   if (!h) return `${m} min`;
   return m ? `${h} hr ${m} min` : `${h} hr`;
-}
-
-// «November 9-15, 2026», «November 30-December 6, 2026»; `year` false leaves the year out, but a range across two years names
-// both.
-function dateRange(first: LocalDate, last: LocalDate, year: boolean): string {
-  const [a, b] = [utc(first), utc(last)];
-  const [ay, by] = [a.getUTCFullYear(), b.getUTCFullYear()];
-  if (ay !== by) return `${monthDay(a)}, ${ay}-${monthDay(b)}, ${by}`;
-  const y = year ? `, ${by}` : "";
-  return a.getUTCMonth() === b.getUTCMonth() ? `${monthDay(a)}-${b.getUTCDate()}${y}` : `${monthDay(a)}-${monthDay(b)}${y}`;
 }
 
 const FORMATS = {
@@ -143,20 +174,6 @@ const STATUS = {
 const DECIDED = { approved: "You approved it", revision: "You requested changes", held: "You put it on hold" } as const;
 const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is connected and the folder isn't read-only.";
 
-// When a decision was given: «today at 14:20», «yesterday at 21:40», else «December 5 at 21:40»; another year adds it.
-function decidedAt(at: LocalMs, today: LocalDate): string {
-  const day = dateOf(at);
-  const diff = daysFrom(day, today);
-  const d = new Date(at);
-  const date = diff === 0 ? "today" : diff === 1 ? "yesterday" : `${monthDay(d)}${day.slice(0, 4) === today.slice(0, 4) ? "" : `, ${day.slice(0, 4)}`}`;
-  return `${date} at ${formatTime(timeOf(at))}`;
-}
-// The same in a sentence: a date takes «on».
-const decidedOn = (at: LocalMs, today: LocalDate) => {
-  const when = decidedAt(at, today);
-  return when.startsWith("today") || when.startsWith("yesterday") ? when : `on ${when}`;
-};
-
 const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
@@ -227,677 +244,687 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
   UNINSTALL_REGISTRY_FAILED: ["Couldn't remove Postbell from the Windows registry", "Try again."],
 };
 
-export const en = {
-  locale: "en-US",
-  codeLine: (code: string) => `Error code: ${code.toLowerCase().replaceAll("_", "-")}`,
-  loading: "Loading",
-  sharesLoading: "Loading posts…",
-  version: (v: string) => `Version ${v}`,
-  appInfoError: (code: string) => coded("Couldn't read the version. Close the app and open it again.", code),
-  delay,
-  lateBadge: (n: number) => `${n} late`,
-  todaySummary: (total: number, late: number, unscheduled = 0) => {
-    const parts = [plural(total, "post")];
-    if (late) parts.push(`${count.format(late)} late`);
-    if (unscheduled) parts.push(`${count.format(unscheduled)} with no time set`);
-    return `${parts.join(", ")}.`;
-  },
-  page: {
-    home: "Home",
-    today: "Today",
-    contents: "Content",
-    calendar: "Calendar",
-    approval: "Approval",
-    accounts: "Accounts",
-    history: "History",
-    settings: "Settings",
-    brandNew: "Add brand",
-    brandSettings: "Brand settings",
-  },
-  nav: {
-    label: "Navigation",
-    collapse: "Collapse",
-    expand: "Expand",
-    resize: "Menu width",
-    groupAdd: (group: string) => `Add a brand to ${group}`,
-    groupMenu: (group: string) => `${group} group menu`,
-    brandMenu: (brand: string) => `${brand} menu`,
-    groupName: "Group name",
-    rename: "Rename",
-    newGroup: "New group",
-    removeGroup: "Delete group",
-    moveToGroup: "Move to group",
-    ungroup: "Remove from group",
-    removeBrand: "Remove brand…",
-    saveError: (code: string) => coded("Couldn't save the change. It will be lost when Postbell closes.", code),
-  },
-  crumbs: "Breadcrumb",
-  window: { minimize: "Minimize", maximize: "Maximize", close: "Close" },
-  panel: { label: "Details", close: "Close panel" },
-  nowLine: (ms: LocalMs) => `${fullDay(new Date(ms))} · ${formatTime(timeOf(ms))}`,
-  store: {
-    errorTag: "Couldn't load",
-    errorTitle: "Can't open your post records",
-    errorBody: (code: string) => coded("Postbell couldn't read the file it keeps them in. Try again, or restart the app if it keeps happening.", code),
-    newerBody: coded("A newer version of Postbell wrote these records. Update the app and restart it.", "store-newer-version"),
-    retry: "Try again",
-    openSettings: "Open Settings",
-    emptyTitle: "No brands yet",
-    emptyBody: "Add a brand and choose its content folder. Its posts will show up here.",
-  },
-  brandForm: {
-    groupBrand: "Brand",
-    name: "Name",
-    sticker: "Sticker",
-    stickerCurrent: (name: string) => `Current sticker: ${name}`,
-    stickerPick: "Choose another",
-    stickerMenu: "Stickers",
-    folder: "Content folder",
-    folderHelp: "The folder that holds content ready to post. You can't create the brand without it.",
-    folderNone: "None chosen",
-    folderPick: "Choose folder",
-    folderChange: "Change",
-    groupAccounts: "Accounts",
-    accountsLater: "You can add accounts later.",
-    create: "Create brand",
-    cancel: "Cancel",
-    nameTaken: "A brand with this name already exists.",
-    folderTaken: (brand: string) => `${brand} already uses this folder.`,
-    dialogError: (code: string) => coded("Couldn't open the folder picker. Try again.", code),
-    folderHelpSettings: "The folder that holds content ready to post.",
-    groupTimes: "Posting times",
-    timeRow: (handle: string, format: string) => `${handle} · ${format}`,
-    timeEmpty: NO_TIME,
-    timeInvalid: "Enter a time between 00:00 and 23:59.",
-    timesNoAccounts: "Add an account to set its posting times here.",
-    groupRemove: "Remove",
-    remove: "Remove brand",
-    removeHelp: "Removes the brand and its records from Postbell. Its content folder and files aren't touched.",
-    removeOpen: "Remove…",
-  },
-  removeBrand: {
-    title: (brand: string) => `Remove ${brand}?`,
-    body: (accounts: number) =>
-      `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} and its post records` : "The brand and its post records"} will be permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
-    confirm: "Remove brand",
-    cancel: "Cancel",
-  },
-  accounts: {
-    summary: (total: number, missing: number) =>
-      missing === 0 ? `${plural(total, "account")}.` : missing === total ? `${plural(total, "account")} to add.` : `${plural(total, "account")}, ${count.format(missing)} still to add.`,
-    loading: "Loading accounts…",
-    head: { network: "Platform", handle: "Username", email: "Email", passwordLabel: "Password", twoStep: "2-step" },
-    network: (n: Network) => NETWORK_NAMES[n],
-    language: (l: Language) => LANGUAGE_NAMES[l],
-    label: accountLabel,
-    none: "–",
-    // Table cell: whether the account has 2-step verification; empty when the user has not said.
-    twoStepShort: (t: TwoStep | undefined) => (t === undefined ? "–" : t === "none" ? "Off" : "On"),
-    twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
-    twoStepUnset: "Not set",
-    passwordHidden: "••••••••",
-    withInstagram: "Instagram login",
-    unreadable: "Couldn't read",
-    codesStored: (n: number) => `${plural(n, "code")} in the vault`,
-    vaultError: (code: string) => coded("Can't open the password vault. You can still see your accounts, but not their passwords.", code),
-    retry: "Try again",
-    stepPassword: "1 · Get the password",
-    stepOpen: "2 · Open the platform",
-    open: "Open platform",
-    copy: "Copy password",
-    show: "Show password",
-    hide: "Hide password",
-    openNetwork: (n: Network) => `Open ${NETWORK_NAMES[n]}`,
-    revealNote: "The password is hidden again after 30 seconds. A copied password is also cleared from the clipboard.",
-    vaultErrorNote: "Copying the password needs the vault. You can still open the platform without it.",
-    copied: "Password copied. It will be cleared from the clipboard in 30 seconds.",
-    copyFailed: (code: string) => coded("Couldn't copy the password.", code),
-    revealFailed: (code: string) => coded("Couldn't read the password.", code),
-    openFailed: (code: string) => coded("Couldn't open the platform.", code),
-    add: "Add account",
-    emptyTitle: "Add your first account",
-    emptyBody: "Each post shows up under the account it's for.",
-    eyebrowNew: "Add account",
-    eyebrowEdit: "Edit account",
-    eyebrowView: "Account",
-    detail: { language: "Language", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
-    editDetails: "Edit details",
-    openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
-    newTitle: (n: Network, language: Language | null) => `Add ${accountLabel(n, language)} account`,
-    editTitle: (handle: string, n: Network) => `${handle} · ${NETWORK_NAMES[n]}`,
-    fieldNetwork: "Platform",
-    fieldHandle: "Username",
-    fieldLanguage: "Content language",
-    fieldEmail: "Email",
-    fieldPassword: "Password",
-    fieldCodes: "Backup codes",
-    passwordKeep: "Type a new one to change it",
-    codesKeep: (n: number) => `${plural(n, "code")} in the vault. Type new ones to replace them.`,
-    codesPlaceholder: "One code per line",
-    vaultNote: "The password and codes stay in this computer's vault.",
-    vaultWriteFailed: (code: string) => coded("Couldn't write the password to the vault, so the account wasn't saved.", code),
-    vaultTooLarge: "The password and codes don't fit in the vault. Remove some codes.",
-    vaultRemoveFailed: (code: string) => coded("The account was removed, but its password couldn't be deleted from the vault.", code),
-    fieldTwoStep: "2-step verification",
-    fieldRecoveryEmail: "Recovery email",
-    fieldNote: "Note",
-    optional: "Optional",
-    handleEmpty: "Enter the username. It's the name you'll see this account under.",
-    handleTaken: "This account is already added.",
-    languageTaken: (n: Network, by: string) => `${by} is already your ${NETWORK_NAMES[n]} account for this language. You can add one ${NETWORK_NAMES[n]} account per language.`,
-    save: "Save account",
-    saveEdit: "Save",
-    cancel: "Cancel",
-    removeOpen: "Remove account…",
-    added: (handle: string) => `${handle} added.`,
-    removed: (handle: string) => `${handle} removed.`,
-  },
-  removeAccount: {
-    title: (handle: string, n: Network) => `Remove ${handle} · ${NETWORK_NAMES[n]}?`,
-    body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
-      `${removedParts(hasTimes, secret)} will be permanently deleted from Postbell. Nothing changes on ${NETWORK_NAMES[n]} itself.`,
-    confirm: "Remove account",
-    cancel: "Cancel",
-  },
-  // Settings › Notifications and App (`settings/V1 · default`, `· change-open`).
-  settings: {
-    notifyGroup: "Notifications",
-    notifyOnTime: "Notify me when it's time to post",
-    reminder: "Remind me of late posts",
-    reminderNote: "Postbell reminds you when a post is this late.",
-    reminderOption: (min: ReminderInterval) => (min < 60 ? `After ${min} minutes` : `After ${plural(min / 60, "hour")}`),
-    appGroup: "App",
-    startScreen: "Start page",
-    startScreenOption: { home: "Home", last: "Where you left off" } satisfies Record<StartScreen, string>,
-    closeToTray: "Minimize to tray when closed",
-    closeToTrayNote: "Notifications keep coming.",
-    launchAtLogin: "Open when Windows starts",
-    launchAtLoginNote: "Opens in the background.",
-    launchAtLoginFailed: (code: string) => coded("Couldn't save the startup setting.", code),
-    recovery: "Couldn't read your records, so the rest of Settings is off. If you exported your records before, import that file to turn it back on.",
-    dataGroup: "Data",
-    data: "Brands, accounts, posting times and History",
-    dataNote: "Passwords aren't included. The file is saved unencrypted.",
-    export: "Export",
-    import: "Import",
-    exported: (name: string) => `Data saved: ${name}`,
-    exportFailed: (code: string) => coded("Couldn't save the file.", code),
-    importFailed: (code: string) => coded("Couldn't open the file.", code),
-    importNotData: "This file isn't Postbell data.",
-    importNewer: "This file is from a newer version of Postbell. Update Postbell first.",
-    importTitle: "Import data?",
-    importBody: "Your brands, accounts, posting times, History and settings will be replaced with the ones in the file. Passwords and the vault backup won't change.",
-    importConfirm: "Import",
-    importCancel: "Cancel",
-    imported: "Data imported.",
-    on: "On",
-    off: "Off",
-  },
-  // Settings › Password vault and its two dialogs (`settings/V1 · backup-dialog`, `· restore-dialog`, `· restore-error`).
-  backup: {
-    group: "Password vault",
-    row: "Vault",
-    rowNote: "Passwords stay on this computer only.",
-    // «Last backup: November 3»; another year adds it.
-    last: (at: LocalMs, today: LocalDate) => {
-      const day = dateOf(at);
-      const year = day.slice(0, 4) === today.slice(0, 4) ? "" : `, ${day.slice(0, 4)}`;
-      return `Last backup: ${monthDay(utc(day))}${year}`;
-    },
-    never: "No backup yet",
-    save: "Back up",
-    restore: "Restore from backup",
-    saveTitle: "Back up the vault",
-    saveBody: "If you forget the passphrase, you can't open the backup. Postbell doesn't store the passphrase.",
-    passphrase: "Backup passphrase",
-    passphraseHint: "At least 12 characters.",
-    passphraseAgain: "Type the passphrase again",
-    mismatch: "The passphrases don't match.",
-    empty: "The vault has no passwords to back up.",
-    saveButton: "Save backup…",
-    saved: (n: number) => `Passwords for ${plural(n, "account")} backed up.`,
-    saveFailed: (code: string) => coded("Couldn't save the backup.", code),
-    restoreTitle: "Restore from backup",
-    restoreBody: "For accounts in both places, the passwords in the backup will replace the ones on this computer.",
-    file: "Backup file",
-    restoreButton: "Restore",
-    unreadable: "Couldn't open the backup. The passphrase is wrong or the file is damaged. Nothing in the vault changed.",
-    restored: (n: number, skipped: number) =>
-      `Passwords for ${plural(n, "account")} restored.${skipped > 0 ? ` ${plural(skipped, "account")} in the backup ${skipped === 1 ? "isn't" : "aren't"} on this computer.` : ""}`,
-    restoreFailed: (code: string) => coded("Couldn't restore the backup. Nothing in the vault changed.", code),
-    pickFailed: (code: string) => coded("Couldn't open the file picker.", code),
-    cancel: "Cancel",
-    // `accounts/V1 · backup-reminder`
-    reminder: (kind: "new-account" | "changed-password") =>
-      kind === "new-account"
-        ? "The new account's password isn't backed up. It will be lost if you change computers."
-        : "This password has changed since your last backup, so the backup doesn't have it. It will be lost if you change computers.",
-    later: "Later",
-  },
-  notice: { details: "Details", hideDetails: "Hide details" },
-  folder: {
-    tag: "Couldn't load",
-    missingTitle: "Can't reach the content folder",
-    missingBody: "The folder may have moved, or its drive may not be connected.",
-    unreadableTitle: "Can't read the content folder",
-    unreadableBody: (code: string) => coded("Check the folder's Windows permissions, or choose another folder.", code),
-    retry: "Try again",
-    settings: "Open brand settings",
-    emptyTitle: "Waiting for content",
-    emptyBody: "Content you approve shows up here.",
-    rejected: (n: number) => `Couldn't load ${plural(n, "package")}.`,
-    rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
-  },
-  today: {
-    groups: { late: "Late", upcoming: "Up next", unscheduled: "No time", finished: "Done" } satisfies Record<keyof TodayGroups, string>,
-    noTime: NO_TIME,
-    due: TAGS.due,
-    skipped: TAGS.skipped,
-    fileMissing: TAGS.fileMissing,
-    undo: "Undo",
-    undoLabel: (title: string, format: string) => `Undo "${title}" (${format})`,
-    emptyTitle: "Nothing today",
-    next: (at: LocalMs, today: LocalDate) => `The next post is ${dayAfter(dateOf(at), today)} at ${formatTime(timeOf(at))}.`,
-    later: (contents: number, first: LocalDate, today: LocalDate) =>
-      contents === 1 ? `The folder has 1 item, planned for ${dayAfter(first, today)}.` : `The folder has ${plural(contents, "item")}, starting ${dayAfter(first, today)}.`,
-    noNext: "No other posts are planned.",
-    openCalendar: "Open calendar",
-    setupNotice: "Notifications need an account and a posting time.",
-    setupAction: { "add-account": "Add account", "enter-times": "Set posting times" } satisfies Record<SetupStep, string>,
-  },
-  contents: {
-    summary: (total: number, today: number) => (today ? `${plural(total, "item")}, ${count.format(today)} today.` : `${plural(total, "item")}.`),
-    loading: "Loading content…",
-    groups: { today: "Today", planned: "Planned", done: "Done" } satisfies Record<ContentGroup, string>,
-    shared: (done: number, total: number) => `${done} / ${total} shared`,
-    next: (s: Share, today: LocalDate) => {
-      const time = s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : NO_TIME;
-      return `${dayWord(plannedDate(s), today)} ${time}`;
-    },
-    none: "–",
-    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} late` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-    eyebrow: (file: ContentFile) =>
-      file.kind === "video" ? ["Content", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Content · Image",
-    sharesTitle: (done: number, total: number) => `Posts · ${done} / ${total}`,
-    shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · no account added`),
-    late: "Late",
-    done: "Shared",
-    goLate: (p: Platform) => `Go to the late post (${FORMATS[p]})`,
-    goNext: (p: Platform) => `Go to the next post (${FORMATS[p]})`,
-    skipLeft: "Skip the remaining posts",
-    skipLeftNote: "You can undo this in History.",
-  },
-  calendar: {
-    summary: (total: number, finished: number) => `${plural(total, "post")} this week, ${finished ? `${count.format(finished)} done` : "none done yet"}.`,
-    loading: "Loading calendar…",
-    range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
-    day: (date: LocalDate) => {
-      const d = utc(date);
-      return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
-    },
-    today: "today",
-    previous: "Previous week",
-    next: "Next week",
-    thisWeek: "Today",
-    emptyTitle: "Nothing this week",
-    emptyBody: "Use the arrows to go to another week.",
-    noTime: "No time",
-    status: { late: "late", due: "due now", done: "shared", skipped: "skipped" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
-  },
-  approval: {
-    summary: (total: number, pending: number, revision: number) => {
-      const parts = [plural(total, "item")];
-      if (pending) parts.push(`${count.format(pending)} ${TALLY_WORDS.pending}`);
-      if (revision) parts.push(`${count.format(revision)} ${TALLY_WORDS.revision}`);
+// English (US) and English (UK): one text, two ways to write a date and a time.
+function english(locale: "en-US" | "en-GB") {
+  const { clock, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates(locale === "en-GB");
+  return {
+    locale,
+    // A time of day as this language writes it, and whether its time field reads AM and PM.
+    time: clock,
+    meridiem: locale === "en-US",
+    codeLine: (code: string) => `Error code: ${code.toLowerCase().replaceAll("_", "-")}`,
+    loading: "Loading",
+    sharesLoading: "Loading posts…",
+    version: (v: string) => `Version ${v}`,
+    appInfoError: (code: string) => coded("Couldn't read the version. Close the app and open it again.", code),
+    delay,
+    lateBadge: (n: number) => `${n} late`,
+    todaySummary: (total: number, late: number, unscheduled = 0) => {
+      const parts = [plural(total, "post")];
+      if (late) parts.push(`${count.format(late)} late`);
+      if (unscheduled) parts.push(`${count.format(unscheduled)} with no time set`);
       return `${parts.join(", ")}.`;
     },
-    loading: "Loading weeks…",
-    // «This week · November 9-15», «Next week · November 16-22», then «November 23-29»; another year adds it.
-    week: (start: LocalDate, offset: number, today: LocalDate) => {
-      const range = dateRange(start, weekOf(start)[6]!, start.slice(0, 4) !== today.slice(0, 4));
-      return offset === 0 ? `This week · ${range}` : offset === 1 ? `Next week · ${range}` : range;
+    page: {
+      home: "Home",
+      today: "Today",
+      contents: "Content",
+      calendar: "Calendar",
+      approval: "Approval",
+      accounts: "Accounts",
+      history: "History",
+      settings: "Settings",
+      brandNew: "Add brand",
+      brandSettings: "Brand settings",
     },
-    // Zeros are left out.
-    tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k]}`).join(", "),
-    mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
-    rights: RIGHTS_NAMES,
-    risk: "Risk note",
-    status: STATUS,
-    emptyTitle: "Nothing in the coming weeks",
-    emptyBody: "New content that arrives in the folder lines up here for your approval.",
-    card: {
-      // «Sun, Nov 22 · X and Instagram».
-      eyebrow: (day: LocalDate, networks: readonly Network[]) => {
-        const d = utc(day);
-        return `${SHORT_DAYS[d.getUTCDay()]}, ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
-      },
-      meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
-      works: "Images",
-      // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
-      work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
-      credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
-      section: sectionName,
-      post: (p: EntryPlatform) => (p === "x" ? "Post" : "Caption"),
-      reply: (i: number) => `Reply ${i + 1}`,
-      title: "Title",
-      // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
-      pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
-      pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
-      alts: "Alt text",
-      // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
-      alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`,
-      // «3 / 4 images · 113 / 280», «5 / 5 hashtags · 590 / 2,200», «96 characters».
-      count: (f: CardText) => {
-        const of = (c: Limited, unit: string) => `${count.format(c.n)} / ${count.format(c.max)} ${unit}`;
-        return [
-          ...(f.photos ? [of(f.photos, "images")] : []),
-          ...(f.hashtags ? [of(f.hashtags, "hashtags")] : []),
-          f.length.max === null ? plural(f.length.n, "character") : `${count.format(f.length.n)} / ${count.format(f.length.max)}`,
-        ].join(" · ");
-      },
-      copy: "Copy",
+    nav: {
+      label: "Navigation",
+      collapse: "Collapse",
+      expand: "Expand",
+      resize: "Menu width",
+      groupAdd: (group: string) => `Add a brand to ${group}`,
+      groupMenu: (group: string) => `${group} group menu`,
+      brandMenu: (brand: string) => `${brand} menu`,
+      groupName: "Group name",
+      rename: "Rename",
+      newGroup: "New group",
+      removeGroup: "Delete group",
+      moveToGroup: "Move to group",
+      ungroup: "Remove from group",
+      removeBrand: "Remove brand…",
+      saveError: (code: string) => coded("Couldn't save the change. It will be lost when Postbell closes.", code),
     },
-    // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
-    skip: {
-      skip: (p: EntryPlatform) => `Skip ${sectionName(p)}`,
-      undo: "Undo",
-      line: (p: EntryPlatform) => `This item won't be shared on ${sectionName(p)}.`,
-      // «If you approve, it'll only be shared on X and Instagram.»
-      only: (shared: readonly EntryPlatform[]) => `If you approve, it'll only be shared on ${andList(shared.map(sectionName))}.`,
-      failed: (p: EntryPlatform, skip: boolean) => (skip ? `Couldn't skip ${sectionName(p)}.` : "Couldn't undo the skip."),
-    },
-    // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
-    changed: {
-      title: (since: CardChanges["since"]) => (since === "approved" ? "Changed after you approved it" : "Changed after you requested changes"),
-      // «The producer changed 1 image, 2 pieces of text and other details.»; without the manifest before, only that it changed.
-      body: ({ since, summary }: CardChanges) => {
-        const parts = summary
-          ? [
-              ...(summary.pictures ? [plural(summary.pictures, "image")] : []),
-              ...(summary.videos ? [plural(summary.videos, "video")] : []),
-              ...(summary.texts ? [plural(summary.texts, "piece of text", "pieces of text")] : []),
-              ...(summary.other ? ["other details"] : []),
-            ]
-          : [];
-        const what = parts.length > 0 ? `The producer changed ${andList(parts)}.` : "The producer changed the content.";
-        return since === "approved" ? `${what} It won't be shared until you approve it again.` : what;
-      },
-      file: "File changed",
-      // «Changed: Cover and Note page 2.»
-      pages: (names: readonly AltName[]) => `Changed: ${andList(names.map(fileName))}.`,
-      before: "The version you approved",
-    },
-    // «Decision history» at the card's end, newest first.
-    history: {
-      title: "Decision history",
-      line: (kind: HistoryLine["kind"]) => (kind === "undo" ? "You undid the decision" : DECIDED[kind]),
-      // «today at 14:20 · version 2»; an undo has only its time.
-      meta: (at: LocalMs, today: LocalDate, version: number | null) => (version === null ? decidedAt(at, today) : `${decidedAt(at, today)} · version ${version}`),
-      // A note whose part is no longer on the card, as when the producer removed a picture.
-      gone: "A part no longer on the card",
-      note: (place: string, body: string) => `${place}: ${body}`,
-    },
-    // A note tied to a part of the card, written with the next decision.
-    notes: {
-      target: "Note on",
-      // The card's own names, the platform first: «Image 2», «X · Reply 1», «Alt text · Cover · Instagram».
-      place: (p: TargetPlace): string => {
-        switch (p.kind) {
-          case "content":
-            return "The whole item";
-          case "work":
-            return `${ALT_ROLES.work} ${p.n}`;
-          case "title":
-            return `${sectionName(p.platform)} · Title`;
-          case "text":
-            return `${sectionName(p.platform)} · ${p.platform === "x" ? "Post" : "Caption"}`;
-          case "reply":
-            return `${sectionName(p.platform)} · Reply ${p.reply + 1}`;
-          case "alt":
-            return `Alt text · ${fileName(p.name)} · ${andList(p.networks.map((n) => NETWORK_NAMES[n]))}`;
-        }
-      },
-      field: "Note",
-      placeholder: "Note (optional)",
-      add: "Add note",
-      pending: (n: number) => `${plural(n, "note")} will be saved with your decision.`,
-      // The way out: a decision takes no more notes once it is given.
-      full: `You've reached the limit of ${NOTE_LIMITS.count} notes. Delete one to add another.`,
-      label: "Your note",
-      remove: "Delete",
-    },
-    decision: {
-      approve: "Approve",
-      // A package changed since its approval.
-      reapprove: "Approve again",
-      revise: "Request changes",
-      hold: "Put on hold",
-      undo: "Undo decision",
+    crumbs: "Breadcrumb",
+    window: { minimize: "Minimize", maximize: "Maximize", close: "Close" },
+    panel: { label: "Details", close: "Close panel" },
+    nowLine: (ms: LocalMs) => `${fullDay(new Date(ms))} · ${clock(timeOf(ms))}`,
+    store: {
+      errorTag: "Couldn't load",
+      errorTitle: "Can't open your post records",
+      errorBody: (code: string) => coded("Postbell couldn't read the file it keeps them in. Try again, or restart the app if it keeps happening.", code),
+      newerBody: coded("A newer version of Postbell wrote these records. Update the app and restart it.", "store-newer-version"),
       retry: "Try again",
+      openSettings: "Open Settings",
+      emptyTitle: "No brands yet",
+      emptyBody: "Add a brand and choose its content folder. Its posts will show up here.",
+    },
+    brandForm: {
+      groupBrand: "Brand",
+      name: "Name",
+      sticker: "Sticker",
+      stickerCurrent: (name: string) => `Current sticker: ${name}`,
+      stickerPick: "Choose another",
+      stickerMenu: "Stickers",
+      folder: "Content folder",
+      folderHelp: "The folder that holds content ready to post. You can't create the brand without it.",
+      folderNone: "None chosen",
+      folderPick: "Choose folder",
+      folderChange: "Change",
+      groupAccounts: "Accounts",
+      accountsLater: "You can add accounts later.",
+      create: "Create brand",
       cancel: "Cancel",
-      busy: { approved: "Approving", revision: "Saving", held: "Saving", undo: "Undoing" },
-      // While the files' fingerprint is taken.
-      reading: (done: number, total: number) => `Reading files: ${count.format(done)} / ${count.format(total)}`,
-      decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]} ${decidedOn(at, today)}.`,
-      failed: { approved: "Couldn't save the approval.", revision: "Couldn't save the decision.", held: "Couldn't save the decision.", undo: "Couldn't undo the decision." },
-      // What is wrong and how to fix it; the code line follows.
-      why: (code: WriteFailure) => {
-        switch (code) {
-          case "decision-read-only":
-            return "Can't write to the decision file in the item's folder. Make sure no other program has it open, and that the file and the folder aren't read-only.";
-          case "decision-disk-full":
-            return "The disk is full. Free up some space and try again.";
-          case "decision-changed":
-            return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
-          case "package-changed":
-            return "The content changed while you had it open. The card is up to date now, so check it again.";
-          case "decision-nothing-to-undo":
-            return "There's no decision to undo.";
-          case "decision-invalid":
-            return "Couldn't prepare your decision for saving.";
-          case "folder-read":
-            return "Couldn't read the item's files. If another program has them open, close it.";
-          case "decision-rows":
-          case "decision-size":
-            return "The decision history for this item is full, so no more decisions can be saved for it.";
-          default:
-            return WRITE_FAILED;
-        }
+      nameTaken: "A brand with this name already exists.",
+      folderTaken: (brand: string) => `${brand} already uses this folder.`,
+      dialogError: (code: string) => coded("Couldn't open the folder picker. Try again.", code),
+      folderHelpSettings: "The folder that holds content ready to post.",
+      groupTimes: "Posting times",
+      timeRow: (handle: string, format: string) => `${handle} · ${format}`,
+      timeEmpty: NO_TIME,
+      timeInvalid: locale === "en-US" ? "Enter a time between 12:00 AM and 11:59 PM." : "Enter a time between 00:00 and 23:59.",
+      timesNoAccounts: "Add an account to set its posting times here.",
+      groupRemove: "Remove",
+      remove: "Remove brand",
+      removeHelp: "Removes the brand and its records from Postbell. Its content folder and files aren't touched.",
+      removeOpen: "Remove…",
+    },
+    removeBrand: {
+      title: (brand: string) => `Remove ${brand}?`,
+      body: (accounts: number) =>
+        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} and its post records` : "The brand and its post records"} will be permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
+      confirm: "Remove brand",
+      cancel: "Cancel",
+    },
+    accounts: {
+      summary: (total: number, missing: number) =>
+        missing === 0 ? `${plural(total, "account")}.` : missing === total ? `${plural(total, "account")} to add.` : `${plural(total, "account")}, ${count.format(missing)} still to add.`,
+      loading: "Loading accounts…",
+      head: { network: "Platform", handle: "Username", email: "Email", passwordLabel: "Password", twoStep: "2-step" },
+      network: (n: Network) => NETWORK_NAMES[n],
+      language: (l: Language) => LANGUAGE_NAMES[l],
+      label: accountLabel,
+      none: "–",
+      // Table cell: whether the account has 2-step verification; empty when the user has not said.
+      twoStepShort: (t: TwoStep | undefined) => (t === undefined ? "–" : t === "none" ? "Off" : "On"),
+      twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
+      twoStepUnset: "Not set",
+      passwordHidden: "••••••••",
+      withInstagram: "Instagram login",
+      unreadable: "Couldn't read",
+      codesStored: (n: number) => `${plural(n, "code")} in the vault`,
+      vaultError: (code: string) => coded("Can't open the password vault. You can still see your accounts, but not their passwords.", code),
+      retry: "Try again",
+      stepPassword: "1 · Get the password",
+      stepOpen: "2 · Open the platform",
+      open: "Open platform",
+      copy: "Copy password",
+      show: "Show password",
+      hide: "Hide password",
+      openNetwork: (n: Network) => `Open ${NETWORK_NAMES[n]}`,
+      revealNote: "The password is hidden again after 30 seconds. A copied password is also cleared from the clipboard.",
+      vaultErrorNote: "Copying the password needs the vault. You can still open the platform without it.",
+      copied: "Password copied. It will be cleared from the clipboard in 30 seconds.",
+      copyFailed: (code: string) => coded("Couldn't copy the password.", code),
+      revealFailed: (code: string) => coded("Couldn't read the password.", code),
+      openFailed: (code: string) => coded("Couldn't open the platform.", code),
+      add: "Add account",
+      emptyTitle: "Add your first account",
+      emptyBody: "Each post shows up under the account it's for.",
+      eyebrowNew: "Add account",
+      eyebrowEdit: "Edit account",
+      eyebrowView: "Account",
+      detail: { language: "Language", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
+      editDetails: "Edit details",
+      openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
+      newTitle: (n: Network, language: Language | null) => `Add ${accountLabel(n, language)} account`,
+      editTitle: (handle: string, n: Network) => `${handle} · ${NETWORK_NAMES[n]}`,
+      fieldNetwork: "Platform",
+      fieldHandle: "Username",
+      fieldLanguage: "Content language",
+      fieldEmail: "Email",
+      fieldPassword: "Password",
+      fieldCodes: "Backup codes",
+      passwordKeep: "Type a new one to change it",
+      codesKeep: (n: number) => `${plural(n, "code")} in the vault. Type new ones to replace them.`,
+      codesPlaceholder: "One code per line",
+      vaultNote: "The password and codes stay in this computer's vault.",
+      vaultWriteFailed: (code: string) => coded("Couldn't write the password to the vault, so the account wasn't saved.", code),
+      vaultTooLarge: "The password and codes don't fit in the vault. Remove some codes.",
+      vaultRemoveFailed: (code: string) => coded("The account was removed, but its password couldn't be deleted from the vault.", code),
+      fieldTwoStep: "2-step verification",
+      fieldRecoveryEmail: "Recovery email",
+      fieldNote: "Note",
+      optional: "Optional",
+      handleEmpty: "Enter the username. It's the name you'll see this account under.",
+      handleTaken: "This account is already added.",
+      languageTaken: (n: Network, by: string) => `${by} is already your ${NETWORK_NAMES[n]} account for this language. You can add one ${NETWORK_NAMES[n]} account per language.`,
+      save: "Save account",
+      saveEdit: "Save",
+      cancel: "Cancel",
+      removeOpen: "Remove account…",
+      added: (handle: string) => `${handle} added.`,
+      removed: (handle: string) => `${handle} removed.`,
+    },
+    removeAccount: {
+      title: (handle: string, n: Network) => `Remove ${handle} · ${NETWORK_NAMES[n]}?`,
+      body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
+        `${removedParts(hasTimes, secret)} will be permanently deleted from Postbell. Nothing changes on ${NETWORK_NAMES[n]} itself.`,
+      confirm: "Remove account",
+      cancel: "Cancel",
+    },
+    // Settings › Notifications and App (`settings/V1 · default`, `· change-open`).
+    settings: {
+      notifyGroup: "Notifications",
+      notifyOnTime: "Notify me when it's time to post",
+      reminder: "Remind me of late posts",
+      reminderNote: "Postbell reminds you when a post is this late.",
+      reminderOption: (min: ReminderInterval) => (min < 60 ? `After ${min} minutes` : `After ${plural(min / 60, "hour")}`),
+      appGroup: "App",
+      startScreen: "Start page",
+      startScreenOption: { home: "Home", last: "Where you left off" } satisfies Record<StartScreen, string>,
+      closeToTray: "Minimize to tray when closed",
+      closeToTrayNote: "Notifications keep coming.",
+      launchAtLogin: "Open when Windows starts",
+      launchAtLoginNote: "Opens in the background.",
+      launchAtLoginFailed: (code: string) => coded("Couldn't save the startup setting.", code),
+      recovery: "Couldn't read your records, so the rest of Settings is off. If you exported your records before, import that file to turn it back on.",
+      dataGroup: "Data",
+      data: "Brands, accounts, posting times and History",
+      dataNote: "Passwords aren't included. The file is saved unencrypted.",
+      export: "Export",
+      import: "Import",
+      exported: (name: string) => `Data saved: ${name}`,
+      exportFailed: (code: string) => coded("Couldn't save the file.", code),
+      importFailed: (code: string) => coded("Couldn't open the file.", code),
+      importNotData: "This file isn't Postbell data.",
+      importNewer: "This file is from a newer version of Postbell. Update Postbell first.",
+      importTitle: "Import data?",
+      importBody: "Your brands, accounts, posting times, History and settings will be replaced with the ones in the file. Passwords and the vault backup won't change.",
+      importConfirm: "Import",
+      importCancel: "Cancel",
+      imported: "Data imported.",
+      on: "On",
+      off: "Off",
+    },
+    // Settings › Password vault and its two dialogs (`settings/V1 · backup-dialog`, `· restore-dialog`, `· restore-error`).
+    backup: {
+      group: "Password vault",
+      row: "Vault",
+      rowNote: "Passwords stay on this computer only.",
+      // «Last backup: November 3»; another year adds it.
+      last: (at: LocalMs, today: LocalDate) => {
+        const day = dateOf(at);
+        const date = monthDay(utc(day));
+        return `Last backup: ${day.slice(0, 4) === today.slice(0, 4) ? date : withYear(date, day.slice(0, 4))}`;
       },
-      newer: "This item's decision was made in a newer version of Postbell, so it can't be changed here.",
+      never: "No backup yet",
+      save: "Back up",
+      restore: "Restore from backup",
+      saveTitle: "Back up the vault",
+      saveBody: "If you forget the passphrase, you can't open the backup. Postbell doesn't store the passphrase.",
+      passphrase: "Backup passphrase",
+      passphraseHint: "At least 12 characters.",
+      passphraseAgain: "Type the passphrase again",
+      mismatch: "The passphrases don't match.",
+      empty: "The vault has no passwords to back up.",
+      saveButton: "Save backup…",
+      saved: (n: number) => `Passwords for ${plural(n, "account")} backed up.`,
+      saveFailed: (code: string) => coded("Couldn't save the backup.", code),
+      restoreTitle: "Restore from backup",
+      restoreBody: "For accounts in both places, the passwords in the backup will replace the ones on this computer.",
+      file: "Backup file",
+      restoreButton: "Restore",
+      unreadable: "Couldn't open the backup. The passphrase is wrong or the file is damaged. Nothing in the vault changed.",
+      restored: (n: number, skipped: number) =>
+        `Passwords for ${plural(n, "account")} restored.${skipped > 0 ? ` ${plural(skipped, "account")} in the backup ${skipped === 1 ? "isn't" : "aren't"} on this computer.` : ""}`,
+      restoreFailed: (code: string) => coded("Couldn't restore the backup. Nothing in the vault changed.", code),
+      pickFailed: (code: string) => coded("Couldn't open the file picker.", code),
+      cancel: "Cancel",
+      // `accounts/V1 · backup-reminder`
+      reminder: (kind: "new-account" | "changed-password") =>
+        kind === "new-account"
+          ? "The new account's password isn't backed up. It will be lost if you change computers."
+          : "This password has changed since your last backup, so the backup doesn't have it. It will be lost if you change computers.",
+      later: "Later",
     },
-  },
-  history: {
-    summary: (total: number, skipped: number) => (skipped ? `${plural(total, "post")}, ${count.format(skipped)} skipped.` : `${plural(total, "post")}.`),
-    loading: "Loading history…",
-    emptyTitle: "No history yet",
-    emptyBody: "Posts you share or skip show up here.",
-    filterLabel: "Status",
-    filters: { all: "All statuses", done: "Shared", skipped: "Skipped" } satisfies Record<HistoryFilter, string>,
-    noMatch: { all: "", done: "Nothing shared yet.", skipped: "Nothing skipped yet." } satisfies Record<HistoryFilter, string>,
-    // «Today», «Yesterday · Tuesday, November 10», else «Monday, November 9».
-    day: (day: LocalDate, today: LocalDate) => {
-      const diff = daysFrom(today, day);
-      const full = fullDay(utc(day));
-      return diff === 0 ? "Today" : diff === -1 ? `Yesterday · ${full}` : full;
+    notice: { details: "Details", hideDetails: "Hide details" },
+    folder: {
+      tag: "Couldn't load",
+      missingTitle: "Can't reach the content folder",
+      missingBody: "The folder may have moved, or its drive may not be connected.",
+      unreadableTitle: "Can't read the content folder",
+      unreadableBody: (code: string) => coded("Check the folder's Windows permissions, or choose another folder.", code),
+      retry: "Try again",
+      settings: "Open brand settings",
+      emptyTitle: "Waiting for content",
+      emptyBody: "Content you approve shows up here.",
+      rejected: (n: number) => `Couldn't load ${plural(n, "package")}.`,
+      rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
     },
-    marked: (status: ShareRecord["status"], at: LocalMs) => `Marked as ${status === "done" ? "shared" : "skipped"} on ${monthDay(new Date(at))} at ${formatTime(timeOf(at))}`,
-    gone: "The content is no longer in the folder, so this can't be undone.",
-    undone: "Undone.",
-    more: (hidden: number) => `Show older (${plural(hidden, "entry", "entries")})`,
-  },
-  home: {
-    emptyTitle: "No posts today",
-    emptyBody: "Open a brand's calendar to see the week.",
-    problems: (items: readonly NamedProblem[]) => {
-      const [only] = items;
-      return items.length === 1 && only ? `${only[0]}: ${problemText(only[1])}.` : `Postbell can't show ${plural(items.length, "brand")}: ${items.map(([n]) => n).join(", ")}.`;
+    today: {
+      groups: { late: "Late", upcoming: "Up next", unscheduled: "No time", finished: "Done" } satisfies Record<keyof TodayGroups, string>,
+      noTime: NO_TIME,
+      due: TAGS.due,
+      skipped: TAGS.skipped,
+      fileMissing: TAGS.fileMissing,
+      undo: "Undo",
+      undoLabel: (title: string, format: string) => `Undo "${title}" (${format})`,
+      emptyTitle: "Nothing today",
+      next: (at: LocalMs, today: LocalDate) => `The next post is ${dayAfter(dateOf(at), today)} at ${clock(timeOf(at))}.`,
+      later: (contents: number, first: LocalDate, today: LocalDate) =>
+        contents === 1 ? `The folder has 1 item, planned for ${dayAfter(first, today)}.` : `The folder has ${plural(contents, "item")}, starting ${dayAfter(first, today)}.`,
+      noNext: "No other posts are planned.",
+      openCalendar: "Open calendar",
+      setupNotice: "Notifications need an account and a posting time.",
+      setupAction: { "add-account": "Add account", "enter-times": "Set posting times" } satisfies Record<SetupStep, string>,
     },
-    // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
-    problemsDetail: (items: readonly NamedProblem[]): string[] => {
-      const lines = items.flatMap(([n, p]) => (p.kind === "rejected" ? p.packages.map((x) => `${n} · ${x.dir}: ${rejectionText(x.why)}`) : [`${n}: ${problemText(p)}`]));
-      return items.length === 1 && items[0]?.[1].kind !== "rejected" ? [] : lines;
+    contents: {
+      summary: (total: number, today: number) => (today ? `${plural(total, "item")}, ${count.format(today)} today.` : `${plural(total, "item")}.`),
+      loading: "Loading content…",
+      groups: { today: "Today", planned: "Planned", done: "Done" } satisfies Record<ContentGroup, string>,
+      shared: (done: number, total: number) => `${done} / ${total} shared`,
+      next: (s: Share, today: LocalDate) => {
+        const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        return `${dayWord(plannedDate(s), today)} ${time}`;
+      },
+      none: "–",
+      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} late` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+      eyebrow: (file: ContentFile) =>
+        file.kind === "video" ? ["Content", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Content · Image",
+      sharesTitle: (done: number, total: number) => `Posts · ${done} / ${total}`,
+      shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · no account added`),
+      late: "Late",
+      done: "Shared",
+      goLate: (p: Platform) => `Go to the late post (${FORMATS[p]})`,
+      goNext: (p: Platform) => `Go to the next post (${FORMATS[p]})`,
+      skipLeft: "Skip the remaining posts",
+      skipLeftNote: "You can undo this in History.",
     },
-  },
-  notify: {
-    due: (handle: string, platform: Platform) => `Time to post: ${handle} · ${FORMATS[platform]}`,
-    late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} late: ${handle} · ${FORMATS[platform]}`,
-    format: (platform: Platform) => FORMATS[platform],
-    open: "Open",
-    openHome: "Open Home",
-    many: "It's time for {n} posts",
-  },
-  tray: {
-    open: "Open Postbell",
-    quit: "Quit",
-    tooltip: "Postbell",
-    hiddenTitle: "Postbell is running in the background",
-    hiddenBody: "You'll still get notifications. To quit, right-click the Postbell icon in the system tray and choose Quit.",
-  },
-  share: {
-    eyebrow: (s: Share) =>
-      [
-        ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "no account added"]),
-        s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : "no time",
-      ].join(" · "),
-    late: (minutes: number) => `${delay(minutes)} late`,
-    noTime: "No time",
-    done: (t: TimeOfDay) => `Shared · ${formatTime(t)}`,
-    skipped: (t: TimeOfDay) => `Skipped · ${formatTime(t)}`,
-    noTimeNotice: (platform: Platform) => `No posting time set for ${FORMATS[platform]}.`,
-    addTime: "Set a time",
-    fileLine: (file: ContentFile, size: number | null) => {
-      const name = file.path.slice(file.path.lastIndexOf("/") + 1);
-      if (size === null) return `${name} · not found`;
-      const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
-      return [name, shape, fileSize(size)].join(" · ");
+    calendar: {
+      summary: (total: number, finished: number) => `${plural(total, "post")} this week, ${finished ? `${count.format(finished)} done` : "none done yet"}.`,
+      loading: "Loading calendar…",
+      range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
+      day: (date: LocalDate) => {
+        const d = utc(date);
+        return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
+      },
+      today: "today",
+      previous: "Previous week",
+      next: "Next week",
+      thisWeek: "Today",
+      emptyTitle: "Nothing this week",
+      emptyBody: "Use the arrows to go to another week.",
+      noTime: "No time",
+      status: { late: "late", due: "due now", done: "shared", skipped: "skipped" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
     },
-    steps: { prepare: "1 · Prepare", share: "2 · Share", mark: "3 · Mark" },
-    copy: "Copy caption",
-    reveal: "Show in folder",
-    open: (handle: string, platform: Platform) => `Open ${NETWORK_NAMES[networkOf(platform)]} as ${handle}`,
-    accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in to ${NETWORK_NAMES[networkOf(platform)]} as ${handle}.`,
-    checks: {
-      failed: failedCheck,
-      passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "is" : "are"} within limits.`,
-      aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (phone app only)" : ""),
+    approval: {
+      summary: (total: number, pending: number, revision: number) => {
+        const parts = [plural(total, "item")];
+        if (pending) parts.push(`${count.format(pending)} ${TALLY_WORDS.pending}`);
+        if (revision) parts.push(`${count.format(revision)} ${TALLY_WORDS.revision}`);
+        return `${parts.join(", ")}.`;
+      },
+      loading: "Loading weeks…",
+      // «This week · November 9-15», «Next week · November 16-22», then «November 23-29»; another year adds it.
+      week: (start: LocalDate, offset: number, today: LocalDate) => {
+        const range = dateRange(start, weekOf(start)[6]!, start.slice(0, 4) !== today.slice(0, 4));
+        return offset === 0 ? `This week · ${range}` : offset === 1 ? `Next week · ${range}` : range;
+      },
+      // Zeros are left out.
+      tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k]}`).join(", "),
+      mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
+      rights: RIGHTS_NAMES,
+      risk: "Risk note",
+      status: STATUS,
+      emptyTitle: "Nothing in the coming weeks",
+      emptyBody: "New content that arrives in the folder lines up here for your approval.",
+      card: {
+        // «Sun, Nov 22 · X and Instagram».
+        eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+          const d = utc(day);
+          return `${shortDay(d)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+        },
+        meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
+        works: "Images",
+        // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
+        work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+        credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
+        section: sectionName,
+        post: (p: EntryPlatform) => (p === "x" ? "Post" : "Caption"),
+        reply: (i: number) => `Reply ${i + 1}`,
+        title: "Title",
+        // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
+        pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
+        pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
+        alts: "Alt text",
+        // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
+        alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`,
+        // «3 / 4 images · 113 / 280», «5 / 5 hashtags · 590 / 2,200», «96 characters».
+        count: (f: CardText) => {
+          const of = (c: Limited, unit: string) => `${count.format(c.n)} / ${count.format(c.max)} ${unit}`;
+          return [
+            ...(f.photos ? [of(f.photos, "images")] : []),
+            ...(f.hashtags ? [of(f.hashtags, "hashtags")] : []),
+            f.length.max === null ? plural(f.length.n, "character") : `${count.format(f.length.n)} / ${count.format(f.length.max)}`,
+          ].join(" · ");
+        },
+        copy: "Copy",
+      },
+      // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
+      skip: {
+        skip: (p: EntryPlatform) => `Skip ${sectionName(p)}`,
+        undo: "Undo",
+        line: (p: EntryPlatform) => `This item won't be shared on ${sectionName(p)}.`,
+        // «If you approve, it'll only be shared on X and Instagram.»
+        only: (shared: readonly EntryPlatform[]) => `If you approve, it'll only be shared on ${andList(shared.map(sectionName))}.`,
+        failed: (p: EntryPlatform, skip: boolean) => (skip ? `Couldn't skip ${sectionName(p)}.` : "Couldn't undo the skip."),
+      },
+      // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
+      changed: {
+        title: (since: CardChanges["since"]) => (since === "approved" ? "Changed after you approved it" : "Changed after you requested changes"),
+        // «The producer changed 1 image, 2 pieces of text and other details.»; without the manifest before, only that it changed.
+        body: ({ since, summary }: CardChanges) => {
+          const parts = summary
+            ? [
+                ...(summary.pictures ? [plural(summary.pictures, "image")] : []),
+                ...(summary.videos ? [plural(summary.videos, "video")] : []),
+                ...(summary.texts ? [plural(summary.texts, "piece of text", "pieces of text")] : []),
+                ...(summary.other ? ["other details"] : []),
+              ]
+            : [];
+          const what = parts.length > 0 ? `The producer changed ${andList(parts)}.` : "The producer changed the content.";
+          return since === "approved" ? `${what} It won't be shared until you approve it again.` : what;
+        },
+        file: "File changed",
+        // «Changed: Cover and Note page 2.»
+        pages: (names: readonly AltName[]) => `Changed: ${andList(names.map(fileName))}.`,
+        before: "The version you approved",
+      },
+      // «Decision history» at the card's end, newest first.
+      history: {
+        title: "Decision history",
+        line: (kind: HistoryLine["kind"]) => (kind === "undo" ? "You undid the decision" : DECIDED[kind]),
+        // «today at 14:20 · version 2»; an undo has only its time.
+        meta: (at: LocalMs, today: LocalDate, version: number | null) => (version === null ? decidedAt(at, today) : `${decidedAt(at, today)} · version ${version}`),
+        // A note whose part is no longer on the card, as when the producer removed a picture.
+        gone: "A part no longer on the card",
+        note: (place: string, body: string) => `${place}: ${body}`,
+      },
+      // A note tied to a part of the card, written with the next decision.
+      notes: {
+        target: "Note on",
+        // The card's own names, the platform first: «Image 2», «X · Reply 1», «Alt text · Cover · Instagram».
+        place: (p: TargetPlace): string => {
+          switch (p.kind) {
+            case "content":
+              return "The whole item";
+            case "work":
+              return `${ALT_ROLES.work} ${p.n}`;
+            case "title":
+              return `${sectionName(p.platform)} · Title`;
+            case "text":
+              return `${sectionName(p.platform)} · ${p.platform === "x" ? "Post" : "Caption"}`;
+            case "reply":
+              return `${sectionName(p.platform)} · Reply ${p.reply + 1}`;
+            case "alt":
+              return `Alt text · ${fileName(p.name)} · ${andList(p.networks.map((n) => NETWORK_NAMES[n]))}`;
+          }
+        },
+        field: "Note",
+        placeholder: "Note (optional)",
+        add: "Add note",
+        pending: (n: number) => `${plural(n, "note")} will be saved with your decision.`,
+        // The way out: a decision takes no more notes once it is given.
+        full: `You've reached the limit of ${NOTE_LIMITS.count} notes. Delete one to add another.`,
+        label: "Your note",
+        remove: "Delete",
+      },
+      decision: {
+        approve: "Approve",
+        // A package changed since its approval.
+        reapprove: "Approve again",
+        revise: "Request changes",
+        hold: "Put on hold",
+        undo: "Undo decision",
+        retry: "Try again",
+        cancel: "Cancel",
+        busy: { approved: "Approving", revision: "Saving", held: "Saving", undo: "Undoing" },
+        // While the files' fingerprint is taken.
+        reading: (done: number, total: number) => `Reading files: ${count.format(done)} / ${count.format(total)}`,
+        decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]} ${decidedOn(at, today)}.`,
+        failed: { approved: "Couldn't save the approval.", revision: "Couldn't save the decision.", held: "Couldn't save the decision.", undo: "Couldn't undo the decision." },
+        // What is wrong and how to fix it; the code line follows.
+        why: (code: WriteFailure) => {
+          switch (code) {
+            case "decision-read-only":
+              return "Can't write to the decision file in the item's folder. Make sure no other program has it open, and that the file and the folder aren't read-only.";
+            case "decision-disk-full":
+              return "The disk is full. Free up some space and try again.";
+            case "decision-changed":
+              return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
+            case "package-changed":
+              return "The content changed while you had it open. The card is up to date now, so check it again.";
+            case "decision-nothing-to-undo":
+              return "There's no decision to undo.";
+            case "decision-invalid":
+              return "Couldn't prepare your decision for saving.";
+            case "folder-read":
+              return "Couldn't read the item's files. If another program has them open, close it.";
+            case "decision-rows":
+            case "decision-size":
+              return "The decision history for this item is full, so no more decisions can be saved for it.";
+            default:
+              return WRITE_FAILED;
+          }
+        },
+        newer: "This item's decision was made in a newer version of Postbell, so it can't be changed here.",
+      },
     },
-    addAccount: (platform: Platform) => `Add ${anAccount(networkOf(platform))}`,
-    noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
-    fileWait: "Choose the file first.",
-    missingNotice: "The file was moved or deleted.",
-    restore: "Choose file",
-    mark: "Mark as shared",
-    returned: (platform: Platform) => `You're back from ${NETWORK_NAMES[networkOf(platform)]}. Did you share it?`,
-    shared: "Yes, shared",
-    notYet: "Not yet",
-    undo: "Undo",
-    skip: "Skip this post",
-    skipNote: "You can undo this in History.",
-  },
-  toast: {
-    copied: "Caption copied.",
-    copyFailed: "Couldn't copy the caption.",
-    done: "Marked as shared.",
-    skipped: "Post skipped.",
-    skippedMany: (n: number) => `${plural(n, "post")} skipped.`,
-    fileMissing: "File not found.",
-    revealFailed: "Couldn't open File Explorer.",
-    openFailed: "Couldn't open the browser.",
-    textDropped: "The caption is too long to fill in on X automatically. Copy it and paste it there yourself.",
-    restored: "File copied to the package's folder.",
-    present: "The file is already in place.",
-    fileType: (ext: string) => `Wrong file type. Choose a file ending in ${ext}.`,
-    restoreFailed: "Couldn't copy the file.",
-    undo: "Undo",
-  },
-  formats: FORMATS,
-  shortFormats: SHORT_FORMATS,
-  // Sticker names: not shown; used by screen readers and the picker tooltip.
-  stickerNames: {
-    camera: "Camera",
-    night: "Moon",
-    crown: "Crown",
-    guitar: "Guitar",
-    "movie-clapper": "Clapperboard",
-    "paint-brush": "Paintbrush",
-    balloon: "Balloon",
-    anchor: "Anchor",
-    tv: "TV",
-    flashlight: "Flashlight",
-    frame: "Frame",
-    rocket: "Rocket",
-    fire: "Fire",
-    trophy: "Trophy",
-    bot: "Robot",
-    plane: "Plane",
-    "coffee-cup-1": "Coffee",
-    "hot-air-balloon": "Hot air balloon",
-    pizza: "Pizza",
-    "ice-cream": "Ice cream",
-    cake: "Cake",
-    sunny: "Sun",
-    snowflake: "Snowflake",
-    thunderstorm: "Storm",
-  } satisfies Record<StickerName, string>,
-  setup: {
-    welcome: "Install Postbell",
-    version: (v: string) => `Version ${v}`,
-    desktop: "Create a desktop shortcut",
-    install: "Install",
-    installing: "Installing…",
-    updateTitle: (from: string) => (from ? `Postbell ${from} is installed` : "An older version of Postbell is installed"),
-    updateLine: (to: string) => `It will be updated to ${to}. Your brands, accounts and records stay as they are.`,
-    update: "Update",
-    updating: "Updating…",
-    sameTitle: (v: string) => `Postbell ${v} is already installed`,
-    reinstall: "Reinstall",
-    newerTitle: "A newer Postbell is installed",
-    newerLine: (installed: string, file: string) => `The installed version is ${installed}. This installer is version ${file}.`,
-    installed: "Postbell is installed",
-    updated: "Postbell has been updated",
-    open: "Open Postbell",
-    close: "Close",
-    confirmTitle: "Uninstall Postbell?",
-    confirmLine: "Files in your brand folders won't be deleted.",
-    removeData: "Also delete brands, accounts and records",
-    remove: "Uninstall",
-    removing: "Uninstalling…",
-    cancel: "Cancel",
-    removed: "Postbell has been uninstalled",
-    removedLine: (dataRemoved: boolean) =>
-      dataRemoved ? "Your brands, accounts and records were deleted too." : "Your brands, accounts and records were kept. They'll come back if you install Postbell again.",
-    retry: "Try again",
-    forceClose: "Close it for me",
-    progress: "Progress",
-    tag: { install: "Couldn't install", update: "Couldn't update", uninstall: "Couldn't uninstall", open: "Couldn't open" },
-    stateCode: "SETUP_STATE_INVALID",
-    stateTitle: "Setup didn't start",
-    error: (uninstall: boolean, code: string) => {
-      const [title, fix] =
-        SETUP_ERRORS[code] ?? (uninstall ? ["Uninstall didn't finish", "Try again."] : ["Setup didn't finish", "Try again. If it keeps happening, download a fresh copy of the installer."]);
-      return { title, line: coded(fix, code) };
+    history: {
+      summary: (total: number, skipped: number) => (skipped ? `${plural(total, "post")}, ${count.format(skipped)} skipped.` : `${plural(total, "post")}.`),
+      loading: "Loading history…",
+      emptyTitle: "No history yet",
+      emptyBody: "Posts you share or skip show up here.",
+      filterLabel: "Status",
+      filters: { all: "All statuses", done: "Shared", skipped: "Skipped" } satisfies Record<HistoryFilter, string>,
+      noMatch: { all: "", done: "Nothing shared yet.", skipped: "Nothing skipped yet." } satisfies Record<HistoryFilter, string>,
+      // «Today», «Yesterday · Tuesday, November 10», else «Monday, November 9».
+      day: (day: LocalDate, today: LocalDate) => {
+        const diff = daysFrom(today, day);
+        const full = fullDay(utc(day));
+        return diff === 0 ? "Today" : diff === -1 ? `Yesterday · ${full}` : full;
+      },
+      marked: (status: ShareRecord["status"], at: LocalMs) => `Marked as ${status === "done" ? "shared" : "skipped"} on ${monthDay(new Date(at))} at ${clock(timeOf(at))}`,
+      gone: "The content is no longer in the folder, so this can't be undone.",
+      undone: "Undone.",
+      more: (hidden: number) => `Show older (${plural(hidden, "entry", "entries")})`,
     },
-    stateLine: (code: string) => coded("Download a fresh copy of the installer.", code),
-  },
-  placeholder: {
-    body: "This page isn't ready yet.",
-  },
-  dev: {
-    app: "App",
-    language: "Language",
-    store: "Records file",
-    state: "Records",
-    contents: "Content",
-    backup: "Copy of the unreadable records",
-    outside: "Reads outside the folder",
-    preview: "Preview",
-    previewOutside: "Previews outside the folder",
-    languageLine: (language: string, windows: readonly string[]) => `${language} · Windows: ${windows.join(", ")}`,
-    stateLine: (state: string, records: number) => `${state}, ${plural(records, "record")}`,
-    contentsLine: (contents: number, rejected: number, ms: number) => `${plural(contents, "package")}, ${count.format(rejected)} rejected, ${ms} ms`,
-  },
-} as const;
+    home: {
+      emptyTitle: "No posts today",
+      emptyBody: "Open a brand's calendar to see the week.",
+      problems: (items: readonly NamedProblem[]) => {
+        const [only] = items;
+        return items.length === 1 && only ? `${only[0]}: ${problemText(only[1])}.` : `Postbell can't show ${plural(items.length, "brand")}: ${items.map(([n]) => n).join(", ")}.`;
+      },
+      // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
+      problemsDetail: (items: readonly NamedProblem[]): string[] => {
+        const lines = items.flatMap(([n, p]) => (p.kind === "rejected" ? p.packages.map((x) => `${n} · ${x.dir}: ${rejectionText(x.why)}`) : [`${n}: ${problemText(p)}`]));
+        return items.length === 1 && items[0]?.[1].kind !== "rejected" ? [] : lines;
+      },
+    },
+    notify: {
+      due: (handle: string, platform: Platform) => `Time to post: ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} late: ${handle} · ${FORMATS[platform]}`,
+      format: (platform: Platform) => FORMATS[platform],
+      open: "Open",
+      openHome: "Open Home",
+      many: "It's time for {n} posts",
+    },
+    tray: {
+      open: "Open Postbell",
+      quit: "Quit",
+      tooltip: "Postbell",
+      hiddenTitle: "Postbell is running in the background",
+      hiddenBody: "You'll still get notifications. To quit, right-click the Postbell icon in the system tray and choose Quit.",
+    },
+    share: {
+      eyebrow: (s: Share) =>
+        [
+          ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "no account added"]),
+          s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : "no time",
+        ].join(" · "),
+      late: (minutes: number) => `${delay(minutes)} late`,
+      noTime: "No time",
+      done: (t: TimeOfDay) => `Shared · ${clock(t)}`,
+      skipped: (t: TimeOfDay) => `Skipped · ${clock(t)}`,
+      noTimeNotice: (platform: Platform) => `No posting time set for ${FORMATS[platform]}.`,
+      addTime: "Set a time",
+      fileLine: (file: ContentFile, size: number | null) => {
+        const name = file.path.slice(file.path.lastIndexOf("/") + 1);
+        if (size === null) return `${name} · not found`;
+        const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
+        return [name, shape, fileSize(size)].join(" · ");
+      },
+      steps: { prepare: "1 · Prepare", share: "2 · Share", mark: "3 · Mark" },
+      copy: "Copy caption",
+      reveal: "Show in folder",
+      open: (handle: string, platform: Platform) => `Open ${NETWORK_NAMES[networkOf(platform)]} as ${handle}`,
+      accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in to ${NETWORK_NAMES[networkOf(platform)]} as ${handle}.`,
+      checks: {
+        failed: failedCheck,
+        passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "is" : "are"} within limits.`,
+        aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (phone app only)" : ""),
+      },
+      addAccount: (platform: Platform) => `Add ${anAccount(networkOf(platform))}`,
+      noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
+      fileWait: "Choose the file first.",
+      missingNotice: "The file was moved or deleted.",
+      restore: "Choose file",
+      mark: "Mark as shared",
+      returned: (platform: Platform) => `You're back from ${NETWORK_NAMES[networkOf(platform)]}. Did you share it?`,
+      shared: "Yes, shared",
+      notYet: "Not yet",
+      undo: "Undo",
+      skip: "Skip this post",
+      skipNote: "You can undo this in History.",
+    },
+    toast: {
+      copied: "Caption copied.",
+      copyFailed: "Couldn't copy the caption.",
+      done: "Marked as shared.",
+      skipped: "Post skipped.",
+      skippedMany: (n: number) => `${plural(n, "post")} skipped.`,
+      fileMissing: "File not found.",
+      revealFailed: "Couldn't open File Explorer.",
+      openFailed: "Couldn't open the browser.",
+      textDropped: "The caption is too long to fill in on X automatically. Copy it and paste it there yourself.",
+      restored: "File copied to the package's folder.",
+      present: "The file is already in place.",
+      fileType: (ext: string) => `Wrong file type. Choose a file ending in ${ext}.`,
+      restoreFailed: "Couldn't copy the file.",
+      undo: "Undo",
+    },
+    formats: FORMATS,
+    shortFormats: SHORT_FORMATS,
+    // Sticker names: not shown; used by screen readers and the picker tooltip.
+    stickerNames: {
+      camera: "Camera",
+      night: "Moon",
+      crown: "Crown",
+      guitar: "Guitar",
+      "movie-clapper": "Clapperboard",
+      "paint-brush": "Paintbrush",
+      balloon: "Balloon",
+      anchor: "Anchor",
+      tv: "TV",
+      flashlight: "Flashlight",
+      frame: "Frame",
+      rocket: "Rocket",
+      fire: "Fire",
+      trophy: "Trophy",
+      bot: "Robot",
+      plane: "Plane",
+      "coffee-cup-1": "Coffee",
+      "hot-air-balloon": "Hot air balloon",
+      pizza: "Pizza",
+      "ice-cream": "Ice cream",
+      cake: "Cake",
+      sunny: "Sun",
+      snowflake: "Snowflake",
+      thunderstorm: "Storm",
+    } satisfies Record<StickerName, string>,
+    setup: {
+      welcome: "Install Postbell",
+      version: (v: string) => `Version ${v}`,
+      desktop: "Create a desktop shortcut",
+      install: "Install",
+      installing: "Installing…",
+      updateTitle: (from: string) => (from ? `Postbell ${from} is installed` : "An older version of Postbell is installed"),
+      updateLine: (to: string) => `It will be updated to ${to}. Your brands, accounts and records stay as they are.`,
+      update: "Update",
+      updating: "Updating…",
+      sameTitle: (v: string) => `Postbell ${v} is already installed`,
+      reinstall: "Reinstall",
+      newerTitle: "A newer Postbell is installed",
+      newerLine: (installed: string, file: string) => `The installed version is ${installed}. This installer is version ${file}.`,
+      installed: "Postbell is installed",
+      updated: "Postbell has been updated",
+      open: "Open Postbell",
+      close: "Close",
+      confirmTitle: "Uninstall Postbell?",
+      confirmLine: "Files in your brand folders won't be deleted.",
+      removeData: "Also delete brands, accounts and records",
+      remove: "Uninstall",
+      removing: "Uninstalling…",
+      cancel: "Cancel",
+      removed: "Postbell has been uninstalled",
+      removedLine: (dataRemoved: boolean) =>
+        dataRemoved ? "Your brands, accounts and records were deleted too." : "Your brands, accounts and records were kept. They'll come back if you install Postbell again.",
+      retry: "Try again",
+      forceClose: "Close it for me",
+      progress: "Progress",
+      tag: { install: "Couldn't install", update: "Couldn't update", uninstall: "Couldn't uninstall", open: "Couldn't open" },
+      stateCode: "SETUP_STATE_INVALID",
+      stateTitle: "Setup didn't start",
+      error: (uninstall: boolean, code: string) => {
+        const [title, fix] =
+          SETUP_ERRORS[code] ?? (uninstall ? ["Uninstall didn't finish", "Try again."] : ["Setup didn't finish", "Try again. If it keeps happening, download a fresh copy of the installer."]);
+        return { title, line: coded(fix, code) };
+      },
+      stateLine: (code: string) => coded("Download a fresh copy of the installer.", code),
+    },
+    placeholder: {
+      body: "This page isn't ready yet.",
+    },
+    dev: {
+      app: "App",
+      language: "Language",
+      store: "Records file",
+      state: "Records",
+      contents: "Content",
+      backup: "Copy of the unreadable records",
+      outside: "Reads outside the folder",
+      preview: "Preview",
+      previewOutside: "Previews outside the folder",
+      languageLine: (language: string, windows: readonly string[]) => `${language} · Windows: ${windows.join(", ")}`,
+      stateLine: (state: string, records: number) => `${state}, ${plural(records, "record")}`,
+      contentsLine: (contents: number, rejected: number, ms: number) => `${plural(contents, "package")}, ${count.format(rejected)} rejected, ${ms} ms`,
+    },
+  } as const;
+}
+
+export const en = english("en-US");
+export const enGB = english("en-GB");
 
 type NamedProblem = readonly [name: string, problem: BrandProblem];
 

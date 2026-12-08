@@ -290,6 +290,8 @@ const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takı
 
 export const tr = {
   locale: "tr-TR",
+  time: formatTime,
+  meridiem: false,
   codeLine: (code: string) => `Hata kodu: ${code.toLowerCase().replaceAll("_", "-")}`,
   loading: "Yükleniyor",
   sharesLoading: "Paylaşımlar yükleniyor…",

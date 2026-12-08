@@ -84,3 +84,13 @@
   --motion-nav: 200ms ease-out;
   --motion-fade: 120ms ease-out;
 }
+
+/* Measured in the label style: «Wednesday 04:44» is 115px and «Wednesday 10:44 AM» 136px, «10:44 AM» 59px. */
+:root:lang(en) {
+  --size-cell-next: 120px;
+}
+
+:root:lang(en-US) {
+  --size-cell-time: 60px;
+  --size-cell-next: 140px;
+}

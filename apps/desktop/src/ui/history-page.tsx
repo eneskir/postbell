@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 import { firstDays, HISTORY_FILTERS, historyView, type HistoryFilter, type HistoryRow } from "../core/history.ts";
 import type { BrandId, Share, ShareId, ShareRecord } from "../core/shares.ts";
-import { formatTime, type LocalDate } from "../core/time.ts";
+import type { LocalDate } from "../core/time.ts";
 import { stickers } from "./assets.gen.ts";
 import { Button, EmptyState, SkeletonList, Tag } from "./components.tsx";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
@@ -147,7 +147,7 @@ function Row({ row: r, brand, undo }: { row: HistoryRow; brand: BrandLabel; undo
   return (
     <li className="share-row share-row-finished" data-tip={note}>
       <div className="share-row-main">
-        <span className="share-time">{r.time === null ? text.today.noTime : formatTime(r.time)}</span>
+        <span className="share-time">{r.time === null ? text.today.noTime : text.time(r.time)}</span>
         <span className="share-platform">{format}</span>
         <span className="share-brand">
           <img className="share-brand-sticker" src={stickers[brand.sticker]} alt="" />

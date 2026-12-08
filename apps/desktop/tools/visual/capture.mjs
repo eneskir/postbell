@@ -140,6 +140,8 @@ const expand = async (brand = "Initech") => {
 };
 const noDump = () => ev(`document.querySelectorAll(".dev-dump").forEach((e) => (e.closest(".page-body").style.display = "none"))`);
 const row = (t) => tap(".share-row-main", t);
+// The 09:00 row, as the language writes that time.
+const NINE = t.time(9 * 60);
 const pick = async (label, value) => {
   await ev(`(() => { const l = [...document.querySelectorAll("aside.panel label")].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); const s = document.getElementById(l.htmlFor); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await sleep(200);
@@ -399,25 +401,43 @@ const scenes = [
     await ev(`document.activeElement.blur()`);
     await away();
   }],
+  // The field reads a time the way the language writes it, and «14:20» in every language.
+  ["app--brand-time-typed", "", async () => {
+    await settings();
+    const field = `[...document.querySelectorAll(".setting-row")].find((e) => e.innerText.includes("Pinterest")).querySelector("input")`;
+    const type = async (v) => {
+      await ev(`${field}.focus()`);
+      await retype(v);
+      await enter();
+      return ev(`${field}.value`);
+    };
+    const want = [t.time(8 * 60), t.time(14 * 60 + 20)];
+    for (const typed of t.meridiem ? ["2:20pm", "2:20 PM", "14:20"] : ["14:20", "14.20"]) {
+      const shown = [await type("8:00"), await type(typed)];
+      say(`  typed «${typed}»:`, shown.join(" then "));
+      if (shown.join() !== want.join()) throw new Error(`the field shows ${shown.join(" then ")}, not ${want.join(" then ")}`);
+    }
+    await away();
+  }],
   ["app--brand-times-no-accounts", "", async () => { await settings("Globex"); await away(); }],
-  ["today_v2--default", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
+  ["today_v2--default", "", async () => { await open(); await ungroup(); await row(NINE); await away(); }],
   ["today_v2--checks", "?packages=over", async () => { await open(); await ungroup(); await row("Instagram Reels"); await away(); }],
-  ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
+  ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
   // Back from the platform: the window's focus event, which the browser taking focus away and giving it back would send.
-  ["today_v2--returned", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", t.share.open("@initech", "x")); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
+  ["today_v2--returned", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel button", t.share.open("@initech", "x")); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
   ["today_v2--no-selection", "", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--empty", "?packages=future", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--brand-created", "?packages=future", async () => { await ungroup(); await open("Globex"); await away(); }],
   ["today_v2--loading", "?packages=wait", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--error", "?store=corrupt", async () => { await away(); }],
-  ["today_v2--file-missing", "?packages=no-files", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
+  ["today_v2--file-missing", "?packages=no-files", async () => { await open(); await ungroup(); await row(NINE); await away(); }],
   ["today_v2--account-missing", "", async () => { await ungroup(); await open("Globex"); await row("X"); await away(); }],
-  ["today_v2--packages-error", "", async () => { await open(); await ungroup(); await row("09:00"); await tap(".notice button", t.notice.details); await away(); }],
-  ["app--packages-error-closed", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
+  ["today_v2--packages-error", "", async () => { await open(); await ungroup(); await row(NINE); await tap(".notice button", t.notice.details); await away(); }],
+  ["app--packages-error-closed", "", async () => { await open(); await ungroup(); await row(NINE); await away(); }],
   ["app--packages-error-focus", "", async () => {
     await open();
     await ungroup();
-    await row("09:00");
+    await row(NINE);
     await keyboard();
     await ev(`[...document.querySelectorAll(".notice button")].find((b) => b.innerText.trim() === ${JSON.stringify(t.notice.details)}).focus()`);
     await key(" ", "Space", 32);
@@ -427,22 +447,22 @@ const scenes = [
   ["today_v2--hover-focus", "", async () => {
     await open();
     await ungroup();
-    await row("09:00");
+    await row(NINE);
     await keyboard();
     await ev(`[...document.querySelectorAll("aside.panel button")].find((b) => b.innerText.trim() === ${JSON.stringify(t.share.mark)}).focus()`);
     await hover(".share-row-main", "Instagram Reels");
   }],
-  ["today_v2--unscheduled", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("09:00"); await away(); }],
+  ["today_v2--unscheduled", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row(NINE); await away(); }],
   ["today_v2--unscheduled-selected", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("TikTok"); await away(); }],
-  ["today_v2--toast", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", t.share.copy); await sleep(200); await away(); }],
-  ["today-all_v1--default", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
-  ["today-all_v1--problems", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
-  ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await tap(".notice button", t.notice.details); await away(); }],
+  ["today_v2--toast", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel button", t.share.copy); await sleep(200); await away(); }],
+  ["today-all_v1--default", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await away(); }],
+  ["today-all_v1--problems", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await away(); }],
+  ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await tap(".notice button", t.notice.details); await away(); }],
   ["today-all_v1--empty", "?packages=future", async () => { await ungroup(); await expand(); await noDump(); await away(); }],
   ["today-all_v1--loading", "?packages=wait", async () => { await ungroup(); await expand(); await away(); }],
   ["today-all_v1--first-run", "?store=missing", async () => { await noDump(); await away(); }],
   ["app--home-partial-error", "?packages=mixed", async () => { await ungroup(); await noDump(); await away(); }],
-  ["app--home-partial-error-panel", "?packages=mixed", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await sleep(300); await away(); }],
+  ["app--home-partial-error-panel", "?packages=mixed", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await sleep(300); await away(); }],
   ["accounts_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
   ["accounts_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
   ["accounts_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
@@ -474,7 +494,7 @@ const scenes = [
     await pick(t.accounts.fieldLanguage, "tr");
     await away();
   }],
-  ["app--close-hover", "", async () => { await open(); await ungroup(); await row("09:00"); await hover(".window-button-close"); }],
+  ["app--close-hover", "", async () => { await open(); await ungroup(); await row(NINE); await hover(".window-button-close"); }],
   ["setup_v1--welcome", "?setup=setup", async () => {}, SETUP],
   ["setup_v1--installing", "?setup=setup&wait", async () => { await press(t.setup.install, ".setup-busy"); await sleep(400); }, SETUP],
   ["setup_v1--done", "?setup=setup", async () => { await press(t.setup.install, ".setup-done"); }, SETUP],

@@ -1,6 +1,6 @@
 import { CONTENT_GROUPS, type ContentRow, type ContentsView, type ContentTag } from "../core/contents.ts";
 import type { ContentKey, Share } from "../core/shares.ts";
-import { formatTime, timeOf, type LocalDate } from "../core/time.ts";
+import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState, SkeletonList, Tag, Thumb, type Tone } from "./components.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
@@ -113,7 +113,7 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
           {r.shares.map((s) => (
             <li key={s.id} className={`share-mini${s.status.kind === "done" || s.status.kind === "skipped" ? " share-mini-finished" : ""}`}>
               <span className="share-mini-name">{text.contents.shareLine(s)}</span>
-              <span className="share-mini-time">{s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : text.today.noTime}</span>
+              <span className="share-mini-time">{s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.today.noTime}</span>
               <span className="share-mini-status">{miniTag(s)}</span>
             </li>
           ))}

@@ -6,7 +6,7 @@ import { testContent } from "../../core/test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
 import { setLanguage, text } from "../text.ts";
-import { en } from "./en.ts";
+import { en, enGB } from "./en.ts";
 
 const D = (s: string) => parseDate(s) as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;
@@ -52,6 +52,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   delay: [[5], [60], [125]],
   lateBadge: [[1], [12]],
   todaySummary: [[1, 0], [6, 1], [6, 1, 2], [1204, 0, 0]],
+  time: [[T("00:05")], [T("14:20")]],
   nowLine: [[mid]],
   "nav.groupAdd": [["Clients"]],
   "nav.groupMenu": [["Clients"]],
@@ -226,8 +227,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
 const TURKISH = /[çğıİöşüÇĞÖŞÜ]|'(?!(?:t|s|re|ll|ve|d|m)\b)/;
 
 type Fn = (...args: readonly unknown[]) => unknown;
-// Every English text, each function called with its samples.
-function outputs(): { path: string; text: string }[] {
+// Every text of one English, each function called with its samples.
+function outputs(language: typeof en | typeof enGB): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];
   const visit = (path: string, v: unknown) => {
     if (typeof v === "string") out.push({ path, text: v });
@@ -238,13 +239,13 @@ function outputs(): { path: string; text: string }[] {
       samples.forEach((args) => visit(`${path}(${args.length})`, (v as Fn)(...args)));
     } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) visit(path ? `${path}.${k}` : k, x);
   };
-  visit("", en);
+  visit("", language);
   return out;
 }
 
 test("English texts carry no Turkish letters or suffixes", () => {
-  const all = outputs();
-  assert.ok(all.length > 300, `only ${all.length} texts`);
+  const all = [...outputs(en), ...outputs(enGB)];
+  assert.ok(all.length > 600, `only ${all.length} texts`);
   assert.deepEqual(
     all.filter((o) => TURKISH.test(o.text)),
     [],
@@ -292,7 +293,7 @@ test("lists end with «and», without a comma before it", () => {
 });
 
 test("dates in the United States order", () => {
-  assert.equal(en.nowLine(mid), "Tuesday, November 10 · 14:20");
+  assert.equal(en.nowLine(mid), "Tuesday, November 10 · 2:20 PM");
   assert.equal(en.calendar.range(D("2026-11-09"), D("2026-11-15")), "November 9-15, 2026");
   assert.equal(en.calendar.range(D("2026-11-30"), D("2026-12-06")), "November 30-December 6, 2026");
   assert.equal(en.calendar.range(D("2026-12-28"), D("2027-01-03")), "December 28, 2026-January 3, 2027");
@@ -300,22 +301,82 @@ test("dates in the United States order", () => {
   assert.equal(en.history.day(today, today), "Today");
   assert.equal(en.history.day(D("2026-11-11"), today), "Yesterday · Wednesday, November 11");
   assert.equal(en.history.day(D("2026-11-09"), today), "Monday, November 9");
-  assert.equal(en.history.marked("done", mid), "Marked as shared on November 10 at 14:20");
+  assert.equal(en.history.marked("done", mid), "Marked as shared on November 10 at 2:20 PM");
   assert.equal(en.backup.last(mid, today), "Last backup: November 10");
   assert.equal(en.backup.last(lastYear, today), "Last backup: November 3, 2025");
-  assert.equal(en.today.next(at(D("2026-11-13"), T("09:00")), today), "The next post is tomorrow at 09:00.");
-  assert.equal(en.today.next(at(D("2026-11-16"), T("18:30")), today), "The next post is on Monday, November 16 at 18:30.");
+  assert.equal(en.today.next(at(D("2026-11-13"), T("09:00")), today), "The next post is tomorrow at 9:00 AM.");
+  assert.equal(en.today.next(at(D("2026-11-16"), T("18:30")), today), "The next post is on Monday, November 16 at 6:30 PM.");
   assert.equal(en.today.later(5, D("2026-11-20"), today), "The folder has 5 items, starting on Friday, November 20.");
+});
+
+test("times in the United States: AM and PM, midnight and noon are 12", () => {
+  assert.deepEqual(
+    ["00:00", "00:05", "09:00", "11:59", "12:00", "12:30", "13:00", "23:59"].map((t) => en.time(T(t))),
+    ["12:00 AM", "12:05 AM", "9:00 AM", "11:59 AM", "12:00 PM", "12:30 PM", "1:00 PM", "11:59 PM"],
+  );
+  assert.equal(en.meridiem, true);
+  assert.equal(en.brandForm.timeInvalid, "Enter a time between 12:00 AM and 11:59 PM.");
+  assert.equal(en.share.done(T("00:00")), "Shared · 12:00 AM");
+  assert.equal(en.nowLine(at(today, T("12:00"))), "Thursday, November 12 · 12:00 PM");
+});
+
+test("dates and times in the United Kingdom order: day before month, no comma, 24 hours", () => {
+  const uk = enGB;
+  assert.equal(uk.locale, "en-GB");
+  assert.deepEqual(
+    ["00:00", "09:05", "12:00", "14:20"].map((t) => uk.time(T(t))),
+    ["00:00", "09:05", "12:00", "14:20"],
+  );
+  assert.equal(uk.meridiem, false);
+  assert.equal(uk.brandForm.timeInvalid, "Enter a time between 00:00 and 23:59.");
+  assert.equal(uk.nowLine(mid), "Tuesday 10 November · 14:20");
+  assert.equal(uk.calendar.range(D("2026-11-09"), D("2026-11-15")), "9-15 November 2026");
+  assert.equal(uk.calendar.range(D("2026-11-30"), D("2026-12-06")), "30 November-6 December 2026");
+  assert.equal(uk.calendar.range(D("2026-12-28"), D("2027-01-03")), "28 December 2026-3 January 2027");
+  assert.equal(uk.calendar.day(today), "Thu 12");
+  assert.equal(uk.history.day(today, today), "Today");
+  assert.equal(uk.history.day(D("2026-11-11"), today), "Yesterday · Wednesday 11 November");
+  assert.equal(uk.history.day(D("2026-11-09"), today), "Monday 9 November");
+  assert.equal(uk.history.marked("done", mid), "Marked as shared on 10 November at 14:20");
+  assert.equal(uk.backup.last(mid, today), "Last backup: 10 November");
+  assert.equal(uk.backup.last(lastYear, today), "Last backup: 3 November 2025");
+  assert.equal(uk.today.next(at(D("2026-11-13"), T("09:00")), today), "The next post is tomorrow at 09:00.");
+  assert.equal(uk.today.next(at(D("2026-11-16"), T("18:30")), today), "The next post is on Monday 16 November at 18:30.");
+  assert.equal(uk.today.later(5, D("2026-11-20"), today), "The folder has 5 items, starting on Friday 20 November.");
+  assert.equal(uk.contents.next(timed, today), "Next 09:00");
+  assert.equal(uk.contents.next(byPlatform(shares(D("2026-11-24")), "x"), today), "24 Nov 09:00");
+  assert.equal(uk.approval.week(D("2026-11-09"), 0, today), "This week · 9-15 November");
+  assert.equal(uk.approval.week(D("2026-11-30"), 2, today), "30 November-6 December");
+  assert.equal(uk.approval.week(D("2026-12-28"), 6, today), "28 December 2026-3 January 2027");
+  assert.equal(uk.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun 22 Nov · X, Instagram and TikTok");
+  assert.equal(uk.approval.decision.decided("approved", atToday, today), "You approved it today at 14:20.");
+  assert.equal(uk.approval.decision.decided("held", yesterday, today), "You put it on hold yesterday at 21:40.");
+  assert.equal(uk.approval.decision.decided("held", mid, today), "You put it on hold on 10 November at 14:20.");
+  assert.equal(uk.approval.decision.decided("revision", lastYear, today), "You requested changes on 3 November 2025 at 09:05.");
+  assert.equal(uk.approval.history.meta(mid, today, 2), "10 November at 14:20 · version 2");
+});
+
+test("the two Englishes differ only where a date or a time is written", () => {
+  const [us, uk] = [outputs(en), outputs(enGB)];
+  assert.deepEqual(
+    us.map((o) => o.path),
+    uk.map((o) => o.path),
+  );
+  const DATED = /[0-9]{1,2}:[0-9]{2}|(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]|^en-/;
+  assert.deepEqual(
+    us.filter((o, i) => o.text !== uk[i]?.text && !DATED.test(o.text)).map((o) => `${o.path}: ${o.text}`),
+    [],
+  );
 });
 
 test("a content's next post fits its cell: today, near days by name, later by short date", () => {
   const next = (d: string) => en.contents.next(byPlatform(shares(D(d)), "x"), today);
-  assert.equal(en.contents.next(timed, today), "Next 09:00");
+  assert.equal(en.contents.next(timed, today), "Next 9:00 AM");
   assert.equal(en.contents.next(untimed, today), "Next --:--");
-  assert.equal(next("2026-11-11"), "Yesterday 09:00");
-  assert.equal(next("2026-11-13"), "Tomorrow 09:00");
-  assert.equal(next("2026-11-15"), "Sunday 09:00");
-  assert.equal(next("2026-11-24"), "Nov 24 09:00");
+  assert.equal(next("2026-11-11"), "Yesterday 9:00 AM");
+  assert.equal(next("2026-11-13"), "Tomorrow 9:00 AM");
+  assert.equal(next("2026-11-15"), "Sunday 9:00 AM");
+  assert.equal(next("2026-11-24"), "Nov 24 9:00 AM");
   assert.equal(en.contents.shareLine(noAccount), "TikTok · no account added");
   assert.ok(video);
   assert.equal(en.contents.eyebrow(video), "Content · Video · 0:38");
@@ -344,10 +405,11 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.summary(12, 3, 1), "12 items, 3 awaiting approval, 1 with changes requested.");
   assert.equal(en.approval.tally({ approved: 2, pending: 0, revision: 1, held: 1 }), "2 approved, 1 with changes requested, 1 on hold");
   assert.equal(en.approval.mix({ "public-domain": 5, own: 1, recent: 2 }), "5 public domain, 1 own work, 2 recent works");
-  assert.equal(en.approval.decision.decided("approved", atToday, today), "You approved it today at 14:20.");
-  assert.equal(en.approval.decision.decided("held", mid, today), "You put it on hold on November 10 at 14:20.");
-  assert.equal(en.approval.decision.decided("revision", lastYear, today), "You requested changes on November 3, 2025 at 09:05.");
-  assert.equal(en.approval.history.meta(mid, today, 2), "November 10 at 14:20 · version 2");
+  assert.equal(en.approval.decision.decided("approved", atToday, today), "You approved it today at 2:20 PM.");
+  assert.equal(en.approval.decision.decided("held", yesterday, today), "You put it on hold yesterday at 9:40 PM.");
+  assert.equal(en.approval.decision.decided("held", mid, today), "You put it on hold on November 10 at 2:20 PM.");
+  assert.equal(en.approval.decision.decided("revision", lastYear, today), "You requested changes on November 3, 2025 at 9:05 AM.");
+  assert.equal(en.approval.history.meta(mid, today, 2), "November 10 at 2:20 PM · version 2");
   assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it'll only be shared on X, Instagram and YouTube.");
   assert.equal(
     en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
@@ -372,10 +434,11 @@ test("share panel checks name the measure, the value and what happens", () => {
 });
 
 test("both English styles show the English text, Turkish the Turkish one", () => {
+  const shown = () => [text.page.home, text.locale, text.time(T("14:20")), text.meridiem, text.nowLine(mid)];
   setLanguage("en-US");
-  assert.equal(text.page.home, "Home");
+  assert.deepEqual(shown(), ["Home", "en-US", "2:20 PM", true, "Tuesday, November 10 · 2:20 PM"]);
   setLanguage("en-GB");
-  assert.equal(text.page.home, "Home");
+  assert.deepEqual(shown(), ["Home", "en-GB", "14:20", false, "Tuesday 10 November · 14:20"]);
   setLanguage("tr");
-  assert.equal(text.page.home, "Ana sayfa");
+  assert.deepEqual(shown(), ["Ana sayfa", "tr-TR", "14:20", false, "10 Kasım Salı · 14:20"]);
 });
