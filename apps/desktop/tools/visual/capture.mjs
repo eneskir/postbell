@@ -1,6 +1,7 @@
 // Captures the fake shell's screens in headless Edge over CDP, with no window: run `npm run dev`, then
 // `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]`; `--lang` stands in for
 // Windows' language, Turkish by default.
+// Each scene's log line lists the texts cut off by their box, to compare across languages.
 // File names follow the Figma frame (`today/V2 · nav-min` → `today_v2--nav-min.png`); app-only screens start with `app--`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -13,6 +14,10 @@ const out = args[0];
 const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1]) : null;
 const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "tr";
 if (!out) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]");
+// The scenes click the labels the app shows in that language.
+const ui = await import("../../src/ui/text.ts");
+ui.setLanguage(lang);
+const t = ui.text;
 mkdirSync(out, { recursive: true });
 const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 if (!EDGE) throw new Error("Edge not found");
@@ -96,19 +101,19 @@ const cancelDrag = async () => {
   await mouse("mouseReleased", 1300, 600);
 };
 
-const open = async (brand = "Initech", page = "Bugün") => {
+const open = async (brand = "Initech", page = t.page.today) => {
   await tap(".nav-brand", brand);
   await tap(".nav-row", page);
 };
 const groupMenu = async (g = "Müşteri A") => {
   await hover(".nav-group", g);
-  await tap(`[aria-label="${g} grubunun menüsü"]`);
+  await tap(`[aria-label="${t.nav.groupMenu(g)}"]`);
 };
 const ungroup = async () => {
   await groupMenu();
-  await tap('[role="menuitem"]', "Grubu sil");
+  await tap('[role="menuitem"]', t.nav.removeGroup);
 };
-const collapse = () => tap(".nav-row", "Daralt");
+const collapse = () => tap(".nav-row", t.nav.collapse);
 const away = () => mouse("mouseMoved", 1300, 600);
 // Picks a note target in the bar's menu, types the note and adds it.
 const addNote = async (target, note) => {
@@ -117,12 +122,12 @@ const addNote = async (target, note) => {
   await tap(".note-field");
   await send("Input.insertText", { text: note });
   await sleep(200);
-  await tap(".note-compose .button", "Notu ekle");
+  await tap(".note-compose .button", t.approval.notes.add);
 };
 const brandSettings = async (brand = "Initech") => {
   await hover(".nav-brand", brand);
-  await tap(`[aria-label="${brand} menüsü"]`);
-  await tap('[role="menuitem"]', "Marka ayarları");
+  await tap(`[aria-label="${t.nav.brandMenu(brand)}"]`);
+  await tap('[role="menuitem"]', t.page.brandSettings);
 };
 const settings = async (brand = "Initech") => {
   await open(brand);
@@ -145,7 +150,7 @@ const clearTime = async (format) => {
   await ev(`(() => { const f = [...document.querySelectorAll(".setting-row")].find((e) => e.innerText.includes(${JSON.stringify(format)})).querySelector(".field-time"); f.focus(); f.select(); })()`);
   await key("Backspace", "Backspace", 8);
   await ev(`document.activeElement.blur()`);
-  await tap(".nav-row", "Bugün");
+  await tap(".nav-row", t.page.today);
 };
 
 const SETUP = { width: 560, height: 360 };
@@ -163,18 +168,18 @@ const scenes = [
   ["today_v2--nav-max-drag", "", async () => { await open(); await ungroup(); const h = await at(".nav-handle"); await dragTo(h, 330, h.y); return () => mouse("mouseReleased", 330, h.y); }],
   ["today_v2--nav-group-closed", "", async () => { await open(); await tap(".nav-group-toggle", "Müşteri A"); await away(); }],
   ["today_v2--nav-group-menu", "", async () => { await open(); await groupMenu(); }],
-  ["today_v2--nav-group-rename", "", async () => { await open(); await groupMenu(); await tap('[role="menuitem"]', "Yeniden adlandır"); await away(); }],
+  ["today_v2--nav-group-rename", "", async () => { await open(); await groupMenu(); await tap('[role="menuitem"]', t.nav.rename); await away(); }],
   ["today_v2--nav-brand-drag", "", async () => { await open(); const p = await at(".nav-brand", "Initech"); await dragTo(p, p.x + 96, 308); return cancelDrag; }],
-  ["today_v2--nav-toggle-hover", "", async () => { await open(); await ungroup(); await away(); await hover(".nav-row", "Daralt"); }],
+  ["today_v2--nav-toggle-hover", "", async () => { await open(); await ungroup(); await away(); await hover(".nav-row", t.nav.collapse); }],
   ["today_v2--nav-collapsed-tooltip", "", async () => { await open(); await collapse(); await away(); await hover(".nav-group"); await sleep(900); }],
   ["today_v2--nav-collapsed-clash", "", async () => {
     await open();
     await groupMenu();
-    await tap('[role="menuitem"]', "Yeniden adlandır");
+    await tap('[role="menuitem"]', t.nav.rename);
     await retype("Müşteri Ayva");
     await enter();
     await groupMenu("Müşteri Ayva");
-    await tap('[role="menuitem"]', "Yeni grup");
+    await tap('[role="menuitem"]', t.nav.newGroup);
     await retype("Müşteri Ağaç");
     await enter();
     await collapse();
@@ -182,36 +187,36 @@ const scenes = [
   }],
   ["today_v2--nav-resize-hover", "", async () => { await open(); await ungroup(); await away(); await hover(".nav-handle"); }],
   ["today_v2--nav-group-drag", "?store=groups", async () => { await open(); const p = await at(".nav-group-toggle", "Müşteri B"); await dragTo(p, p.x + 96, 235); return cancelDrag; }],
-  ["contents_v1--nav-collapsed", "", async () => { await open("Initech", "İçerikler"); await ungroup(); await collapse(); await away(); }],
-  ["settings_v1--nav-collapsed", "", async () => { await open(); await ungroup(); await tap(".nav-row", "Ayarlar"); await collapse(); await away(); }],
-  ["settings_v1--default", "?store=backup", async () => { await tap(".nav-row", "Ayarlar"); await away(); }],
-  ["settings_v1--change-open", "?store=backup", async () => { await tap(".nav-row", "Ayarlar"); await tap("button", "30 dakika sonra"); }],
-  ["settings_v1--launch-failed", "?store=backup&autostart=fail", async () => { await tap(".nav-row", "Ayarlar"); await tap("#setting-launch"); await away(); }],
-  ["settings_v1--import-confirm", "?store=backup", async () => { await tap(".nav-row", "Ayarlar"); await tap("button", "İçe aktar"); }],
-  ["settings_v1--import-error", "?store=backup&data=bad", async () => { await tap(".nav-row", "Ayarlar"); await tap("button", "İçe aktar"); await away(); }],
-  ["settings_v1--recovery", "?store=corrupt", async () => { await tap("button", "Ayarlar'ı aç"); await away(); }],
+  ["contents_v1--nav-collapsed", "", async () => { await open("Initech", t.page.contents); await ungroup(); await collapse(); await away(); }],
+  ["settings_v1--nav-collapsed", "", async () => { await open(); await ungroup(); await tap(".nav-row", t.page.settings); await collapse(); await away(); }],
+  ["settings_v1--default", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await away(); }],
+  ["settings_v1--change-open", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.reminderOption(30)); }],
+  ["settings_v1--launch-failed", "?store=backup&autostart=fail", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-launch"); await away(); }],
+  ["settings_v1--import-confirm", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); }],
+  ["settings_v1--import-error", "?store=backup&data=bad", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); await away(); }],
+  ["settings_v1--recovery", "?store=corrupt", async () => { await tap("button", t.store.openSettings); await away(); }],
   ["settings_v1--backup-dialog", "?store=backup", async () => {
-    await tap(".nav-row", "Ayarlar");
-    await tap(".setting-control .button", "Yedek al");
+    await tap(".nav-row", t.page.settings);
+    await tap(".setting-control .button", t.backup.save);
     await retype("ornek-parola-uzun");
     await ev(`document.querySelectorAll("dialog input")[1].focus()`);
     await retype("ornek-parola-uzun");
     await away();
   }],
   ["settings_v1--restore-dialog", "?store=backup", async () => {
-    await tap(".nav-row", "Ayarlar");
-    await tap(".setting-control .button", "Yedekten yükle");
+    await tap(".nav-row", t.page.settings);
+    await tap(".setting-control .button", t.backup.restore);
     await retype("ornek-parola-uzun");
     await away();
   }],
   ["settings_v1--restore-error", "?store=backup", async () => {
-    await tap(".nav-row", "Ayarlar");
-    await tap(".setting-control .button", "Yedekten yükle");
+    await tap(".nav-row", t.page.settings);
+    await tap(".setting-control .button", t.backup.restore);
     await retype("yanlis-parola-123");
-    await tap("dialog .button", "Yükle");
+    await tap("dialog .button", t.backup.restoreButton);
     await away();
   }],
-  ["accounts_v1--backup-reminder", "?store=backup", async () => { await ungroup(); await open("Initech", "Hesaplar"); await away(); }],
+  ["accounts_v1--backup-reminder", "?store=backup", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
   ["app--drag-over-badge", "", async () => {
     await open();
     const p = await at(".nav-brand", "Globex");
@@ -220,85 +225,85 @@ const scenes = [
     say("  check:", await ev(`(() => { const r = document.querySelector('.nav-brand[data-brand="initech"]'); const row = r.closest(".nav-brand-row"); const b = r.querySelector(".nav-badge").getBoundingClientRect(); return "badge right " + Math.round(b.right) + ", ⋯ opacity " + getComputedStyle(row.querySelector(".nav-actions")).opacity + ", row background " + getComputedStyle(r).backgroundColor; })()`));
     return cancelDrag;
   }],
-  ["contents_v1--empty", "?packages=empty", async () => { await open("Initech", "İçerikler"); await away(); }],
-  ["contents_v1--error", "?packages=missing", async () => { await open("Initech", "İçerikler"); await away(); }],
-  ["app--contents-unreadable", "?packages=unreadable", async () => { await open("Initech", "İçerikler"); await away(); }],
-  ["app--contents-rejected", "", async () => { await open("Initech", "İçerikler"); await away(); }],
-  ["contents_v1--default", "", async () => { await ungroup(); await open("Initech", "İçerikler"); await tap(".share-row-main", "The dog hiding in the corner"); await away(); }],
-  ["contents_v1--no-selection", "", async () => { await ungroup(); await open("Initech", "İçerikler"); await away(); }],
-  ["contents_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", "İçerikler"); await away(); }],
+  ["contents_v1--empty", "?packages=empty", async () => { await open("Initech", t.page.contents); await away(); }],
+  ["contents_v1--error", "?packages=missing", async () => { await open("Initech", t.page.contents); await away(); }],
+  ["app--contents-unreadable", "?packages=unreadable", async () => { await open("Initech", t.page.contents); await away(); }],
+  ["app--contents-rejected", "", async () => { await open("Initech", t.page.contents); await away(); }],
+  ["contents_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.contents); await tap(".share-row-main", "The dog hiding in the corner"); await away(); }],
+  ["contents_v1--no-selection", "", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
+  ["contents_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["app--contents-go-late", "", async () => {
     await ungroup();
-    await open("Initech", "İçerikler");
+    await open("Initech", t.page.contents);
     await tap(".share-row-main", "The dog hiding in the corner");
-    await tap("aside.panel button", "Geciken paylaşıma git");
+    await tap("aside.panel button", t.contents.goLate("x"));
     await away();
   }],
   ["app--contents-skip-left", "", async () => {
     await ungroup();
-    await open("Initech", "İçerikler");
+    await open("Initech", t.page.contents);
     await tap(".share-row-main", "The dog hiding in the corner");
-    await tap("aside.panel button", "Kalan paylaşımları atla");
+    await tap("aside.panel button", t.contents.skipLeft);
     await away();
   }],
-  ["approval_v1--week", "?packages=weeks", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
-  ["approval_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
-  ["approval_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
-  ["approval_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", "Onay"); await away(); }],
-  ["approval_v1--card", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
-  ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
-  ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],
+  ["approval_v1--week", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  ["approval_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  ["approval_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  ["approval_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  ["approval_v1--card", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],
   // The decision bar under the card: undecided, reading the files (the fake shell's fourth hash never answers), a failed write, a decision given.
-  ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
-  ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", "Onayla"); await away(); }],
-  ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
+  ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
+  ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
   // Notes: one on a work's picture and one on X's post, written with the next decision; the target menu open upward.
   ["approval_v1--note-anchored", "?packages=card", async () => {
     await ungroup();
-    await open("Initech", "Onay");
+    await open("Initech", t.page.approval);
     await tap(".share-row-main", "Paper collages from one city");
-    await addNote("Görsel 2", "Kırpma sağ kenardaki bileti kesiyor.");
-    await addNote("X · Gönderi", "Son yarım cümle kalksın.");
+    await addNote(t.approval.notes.place({ kind: "work", n: 2 }), "Kırpma sağ kenardaki bileti kesiyor.");
+    await addNote(t.approval.notes.place({ kind: "text", platform: "x" }), "Son yarım cümle kalksın.");
     await away();
   }],
-  ["approval_v1--note-target-menu", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".note-target"); await away(); }],
-  ["approval_v1--skip-platform", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".card-section-head .button", "X'i atla"); await away(); }],
+  ["approval_v1--note-target-menu", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".note-target"); await away(); }],
+  ["approval_v1--skip-platform", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".card-section-head .button", t.approval.skip.skip("x")); await away(); }],
   // «Karar geçmişi» at the card's end: approve, undo, «Değişsin» with two notes, approve on a changed package.
   ["approval_v1--history", "?packages=card-history", async () => {
     await ungroup();
-    await open("Initech", "Onay");
+    await open("Initech", t.page.approval);
     await tap(".share-row-main", "Paper collages from one city");
     await ev(`(() => { let e = document.querySelector(".card-history"); while (e && e.scrollHeight <= e.clientHeight) e = e.parentElement; e.scrollTop = e.scrollHeight; })()`);
     await away();
   }],
   // Changed since the approval: the yellow block, «Dosya değişti», the changed words and the approved text, «Yeniden onayla».
-  ["approval_v1--changed", "?packages=card-changed", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
-  ["approval_v1--changed-revision", "?packages=card-changed-revision", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
-  ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", "Onay"); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", "Onayla"); await away(); }],
-  ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
-  ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", "Takvim"); await tap(".calendar-nav .button", "›"); await away(); }],
+  ["approval_v1--changed", "?packages=card-changed", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--changed-revision", "?packages=card-changed-revision", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
+  ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
+  ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await tap(".calendar-nav .button", "›"); await away(); }],
   ["calendar_v1--selected", "", async () => {
     await ungroup();
-    await open("Initech", "Takvim");
+    await open("Initech", t.page.calendar);
     await tap(".chip-late");
     await away();
     say("  check:", await ev(`(() => { const w = [...document.querySelectorAll(".calendar-column")].map((c) => c.getBoundingClientRect().width.toFixed(1)); const over = [...document.querySelectorAll(".chip, .chip *, .calendar-day")].filter((e) => e.scrollWidth > e.clientWidth + 1).length; return "columns " + [...new Set(w)].join("/") + " x" + w.length + ", overflowing " + over; })()`));
   }],
-  ["calendar_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
-  ["calendar_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", "Takvim"); await away(); }],
-  ["calendar_v1--unscheduled", "", async () => { await ungroup(); await open(); await clearTime("Pinterest"); await tap(".nav-row", "Takvim"); await away(); }],
+  ["calendar_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
+  ["calendar_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
+  ["calendar_v1--unscheduled", "", async () => { await ungroup(); await open(); await clearTime("Pinterest"); await tap(".nav-row", t.page.calendar); await away(); }],
   ["app--calendar-finished", "", async () => {
     await ungroup();
-    await open("Initech", "Takvim");
+    await open("Initech", t.page.calendar);
     await tap(".chip-late");
-    await tap("aside.panel button", "Paylaşıldı olarak işaretle");
+    await tap("aside.panel button", t.share.mark);
     await esc();
     await away();
     say("  check:", await ev(`document.querySelector(".page-summary").innerText + " | finished cards " + document.querySelectorAll(".chip-finished").length`));
   }],
   ["app--calendar-keys", "", async () => {
     await ungroup();
-    await open("Initech", "Takvim");
+    await open("Initech", t.page.calendar);
     await ev(`document.querySelector(".chip-late").focus()`);
     await keyboard();
     const order = [];
@@ -313,26 +318,26 @@ const scenes = [
     await sleep(300);
     say("  enter:", await ev(`document.querySelector("aside.panel h2")?.innerText ?? "no panel"`));
   }],
-  ["history_v1--default", "?store=history", async () => { await tap(".nav-row", "Geçmiş"); await away(); }],
-  ["history_v1--empty", "", async () => { await tap(".nav-row", "Geçmiş"); await away(); }],
-  ["history_v1--loading", "?store=history&packages=wait", async () => { await tap(".nav-row", "Geçmiş"); await away(); }],
-  ["history_v1--error", "?store=corrupt", async () => { await tap(".nav-row", "Geçmiş"); await away(); }],
-  ["history_v1--filter-open", "?store=history", async () => { await tap(".nav-row", "Geçmiş"); await tap(".history-filter"); }],
+  ["history_v1--default", "?store=history", async () => { await tap(".nav-row", t.page.history); await away(); }],
+  ["history_v1--empty", "", async () => { await tap(".nav-row", t.page.history); await away(); }],
+  ["history_v1--loading", "?store=history&packages=wait", async () => { await tap(".nav-row", t.page.history); await away(); }],
+  ["history_v1--error", "?store=corrupt", async () => { await tap(".nav-row", t.page.history); await away(); }],
+  ["history_v1--filter-open", "?store=history", async () => { await tap(".nav-row", t.page.history); await tap(".history-filter"); }],
   ["app--history-skipped", "?store=history", async () => {
-    await tap(".nav-row", "Geçmiş");
+    await tap(".nav-row", t.page.history);
     await tap(".history-filter");
-    await tap('[role="menuitemradio"]', "Atlananlar");
+    await tap('[role="menuitemradio"]', t.history.filters.skipped);
     await away();
   }],
   ["app--history-tip", "?store=history", async () => {
-    await tap(".nav-row", "Geçmiş");
+    await tap(".nav-row", t.page.history);
     await away();
     await hover(".share-row-main", "The dog hiding in the corner");
     await sleep(900);
     say("  tip:", await ev(`document.querySelector(".tip")?.innerText ?? "no tip"`));
   }],
   ["app--history-gone", "?store=history", async () => {
-    await tap(".nav-row", "Geçmiş");
+    await tap(".nav-row", t.page.history);
     await away();
     await hover(".share-row-main", "initech-2026-11-11-old-letter");
     await sleep(900);
@@ -340,22 +345,22 @@ const scenes = [
   }],
   // Five opens of Geçmiş with 5,000 records: click to the first painted frame with the first page in place (budget 200 ms).
   ["app--history-5000", "?store=many", async () => {
-    await tap(".nav-row", "Ana sayfa");
+    await tap(".nav-row", t.page.home);
     const runs = [];
     for (let i = 0; i < 5; i++) {
       runs.push(
         await ev(`new Promise((done) => {
-          const go = [...document.querySelectorAll(".nav-row")].find((e) => e.innerText.trim() === "Geçmiş");
+          const go = [...document.querySelectorAll(".nav-row")].find((e) => e.innerText.trim() === ${JSON.stringify(t.page.history)});
           const t0 = performance.now();
           go.click();
           const wait = () => (document.querySelector(".history-more") ? requestAnimationFrame(() => setTimeout(() => done(Math.round(performance.now() - t0)))) : requestAnimationFrame(wait));
           wait();
         })`),
       );
-      await tap(".nav-row", "Ana sayfa");
+      await tap(".nav-row", t.page.home);
       await sleep(300);
     }
-    await tap(".nav-row", "Geçmiş");
+    await tap(".nav-row", t.page.history);
     await away();
     await ev(`document.querySelector(".history-more").scrollIntoView({ block: "center" })`);
     await tap(".history-more .button");
@@ -363,21 +368,21 @@ const scenes = [
     say("  open ms:", runs.join(", "), "| rows", await ev(`document.querySelectorAll("[data-undo]").length`), "|", await ev(`document.querySelector(".history-more").innerText`));
   }],
   ["app--history-undo", "?store=history", async () => {
-    await tap(".nav-row", "Geçmiş");
+    await tap(".nav-row", t.page.history);
     await ev(`document.querySelector('[data-undo="initech/initech-2026-11-12-hidden-dog/instagram-reels"]').focus()`);
     await keyboard();
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await sleep(300);
     say("  after undo:", await ev(`document.querySelector(".page-summary").innerText + " | focus " + (document.activeElement.dataset.undo ?? document.activeElement.tagName)`));
-    await open("Initech", "Bugün");
+    await open();
     await away();
     say("  today:", await ev(`[...document.querySelectorAll(".share-group")].map((g) => g.querySelector(".share-group-label").innerText.replace(/\\s+/g, " ") + ": " + [...g.querySelectorAll(".share-platform")].map((p) => p.innerText).join(", ")).join(" | ")`));
   }],
-  ["brand-new_v1--default", "", async () => { await tap(".nav-row", "Marka ekle"); await away(); }],
+  ["brand-new_v1--default", "", async () => { await tap(".nav-row", t.page.brandNew); await away(); }],
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
-  ["brand-settings_v1--remove-confirm", "", async () => { await settings(); await tap("button", "Kaldır…"); await away(); }],
-  ["brand-settings_v1--sticker-picker", "", async () => { await settings(); await tap("button", "Başka seç"); await away(); }],
+  ["brand-settings_v1--remove-confirm", "", async () => { await settings(); await tap("button", t.brandForm.removeOpen); await away(); }],
+  ["brand-settings_v1--sticker-picker", "", async () => { await settings(); await tap("button", t.brandForm.stickerPick); await away(); }],
   ["brand-settings_v1--schedule-error", "", async () => {
     await settings();
     await ev(`[...document.querySelectorAll(".setting-row")].find((e) => e.innerText.includes("Pinterest")).querySelector("input").focus()`);
@@ -397,9 +402,9 @@ const scenes = [
   ["app--brand-times-no-accounts", "", async () => { await settings("Globex"); await away(); }],
   ["today_v2--default", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
   ["today_v2--checks", "?packages=over", async () => { await open(); await ungroup(); await row("Instagram Reels"); await away(); }],
-  ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel .check", "açık hesap"); await away(); }],
+  ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
   // Back from the platform: the window's focus event, which the browser taking focus away and giving it back would send.
-  ["today_v2--returned", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", "X'te aç"); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
+  ["today_v2--returned", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", t.share.open("@initech", "x")); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
   ["today_v2--no-selection", "", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--empty", "?packages=future", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--brand-created", "?packages=future", async () => { await ungroup(); await open("Globex"); await away(); }],
@@ -407,14 +412,14 @@ const scenes = [
   ["today_v2--error", "?store=corrupt", async () => { await away(); }],
   ["today_v2--file-missing", "?packages=no-files", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
   ["today_v2--account-missing", "", async () => { await ungroup(); await open("Globex"); await row("X"); await away(); }],
-  ["today_v2--packages-error", "", async () => { await open(); await ungroup(); await row("09:00"); await tap(".notice button", "Ayrıntı"); await away(); }],
+  ["today_v2--packages-error", "", async () => { await open(); await ungroup(); await row("09:00"); await tap(".notice button", t.notice.details); await away(); }],
   ["app--packages-error-closed", "", async () => { await open(); await ungroup(); await row("09:00"); await away(); }],
   ["app--packages-error-focus", "", async () => {
     await open();
     await ungroup();
     await row("09:00");
     await keyboard();
-    await ev(`[...document.querySelectorAll(".notice button")].find((b) => b.innerText.trim() === "Ayrıntı").focus()`);
+    await ev(`[...document.querySelectorAll(".notice button")].find((b) => b.innerText.trim() === ${JSON.stringify(t.notice.details)}).focus()`);
     await key(" ", "Space", 32);
     say("  check:", await ev(`(() => { const b = document.activeElement; const l = document.getElementById(b.getAttribute("aria-controls")); return b.innerText.trim() + ", aria-expanded " + b.getAttribute("aria-expanded") + ", list hidden " + l.hidden + ", outline " + getComputedStyle(b).outlineWidth; })()`));
     await away();
@@ -424,62 +429,62 @@ const scenes = [
     await ungroup();
     await row("09:00");
     await keyboard();
-    await ev(`[...document.querySelectorAll("aside.panel button")].find((b) => b.innerText.trim() === "Paylaşıldı olarak işaretle").focus()`);
+    await ev(`[...document.querySelectorAll("aside.panel button")].find((b) => b.innerText.trim() === ${JSON.stringify(t.share.mark)}).focus()`);
     await hover(".share-row-main", "Instagram Reels");
   }],
   ["today_v2--unscheduled", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("09:00"); await away(); }],
   ["today_v2--unscheduled-selected", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("TikTok"); await away(); }],
-  ["today_v2--toast", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", "Metni kopyala"); await sleep(200); await away(); }],
+  ["today_v2--toast", "", async () => { await open(); await ungroup(); await row("09:00"); await tap("aside.panel button", t.share.copy); await sleep(200); await away(); }],
   ["today-all_v1--default", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
   ["today-all_v1--problems", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await away(); }],
-  ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await tap(".notice button", "Ayrıntı"); await away(); }],
+  ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await tap(".notice button", t.notice.details); await away(); }],
   ["today-all_v1--empty", "?packages=future", async () => { await ungroup(); await expand(); await noDump(); await away(); }],
   ["today-all_v1--loading", "?packages=wait", async () => { await ungroup(); await expand(); await away(); }],
   ["today-all_v1--first-run", "?store=missing", async () => { await noDump(); await away(); }],
   ["app--home-partial-error", "?packages=mixed", async () => { await ungroup(); await noDump(); await away(); }],
   ["app--home-partial-error-panel", "?packages=mixed", async () => { await ungroup(); await expand(); await row("09:00"); await noDump(); await sleep(300); await away(); }],
-  ["accounts_v1--default", "", async () => { await ungroup(); await open("Initech", "Hesaplar"); await away(); }],
-  ["accounts_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Globex", "Hesaplar"); await away(); }],
-  ["accounts_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Globex", "Hesaplar"); await away(); }],
-  ["accounts_v1--add-form", "", async () => { await ungroup(); await open("Globex", "Hesaplar"); await tap(".account-row", "Instagram"); await away(); }],
+  ["accounts_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
+  ["accounts_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
+  ["accounts_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
+  ["accounts_v1--add-form", "", async () => { await ungroup(); await open("Globex", t.page.accounts); await tap(".account-row", "Instagram"); await away(); }],
   ["accounts_v1--add-form-error", "", async () => {
     await ungroup();
-    await open("Globex", "Hesaplar");
+    await open("Globex", t.page.accounts);
     await tap(".account-row", "Instagram");
-    await tap("aside.panel button", "Hesabı kaydet");
+    await tap("aside.panel button", t.accounts.save);
     await away();
   }],
-  ["app--account-detail", "", async () => { await ungroup(); await open("Initech", "Hesaplar"); await tap(".account-row-main", "Instagram @initech"); await away(); }],
-  ["accounts_v1--password-shown", "", async () => { await ungroup(); await open("Initech", "Hesaplar"); await tap(".account-row-main", "Instagram @initech"); await tap("aside.panel button", "Şifreyi göster"); await away(); }],
-  ["accounts_v1--error", "?vault=error", async () => { await ungroup(); await open("Initech", "Hesaplar"); await tap(".account-row-main", "Instagram @initech"); await away(); }],
-  ["accounts_v1--edit-form", "", async () => { await ungroup(); await open("Initech", "Hesaplar"); await tap(".account-row-main", "Instagram @initech"); await tap("aside.panel button", "Bilgileri düzenle"); await away(); }],
+  ["app--account-detail", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "Instagram @initech"); await away(); }],
+  ["accounts_v1--password-shown", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "Instagram @initech"); await tap("aside.panel button", t.accounts.show); await away(); }],
+  ["accounts_v1--error", "?vault=error", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "Instagram @initech"); await away(); }],
+  ["accounts_v1--edit-form", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "Instagram @initech"); await tap("aside.panel button", t.accounts.editDetails); await away(); }],
   ["accounts_v1--remove-confirm", "", async () => {
     await ungroup();
-    await open("Initech", "Hesaplar");
+    await open("Initech", t.page.accounts);
     await tap(".account-row-main", "Instagram @initech");
-    await tap("aside.panel button", "Bilgileri düzenle");
-    await tap("aside.panel button", "Hesabı kaldır…");
+    await tap("aside.panel button", t.accounts.editDetails);
+    await tap("aside.panel button", t.accounts.removeOpen);
     await away();
   }],
   ["app--account-add-general", "", async () => {
     await ungroup();
-    await open("Initech", "Hesaplar");
-    await tap(".accounts > .button", "Hesap ekle");
-    await pick("Platform", "instagram");
-    await pick("İçerik dili", "tr");
+    await open("Initech", t.page.accounts);
+    await tap(".accounts > .button", t.accounts.add);
+    await pick(t.accounts.fieldNetwork, "instagram");
+    await pick(t.accounts.fieldLanguage, "tr");
     await away();
   }],
   ["app--close-hover", "", async () => { await open(); await ungroup(); await row("09:00"); await hover(".window-button-close"); }],
   ["setup_v1--welcome", "?setup=setup", async () => {}, SETUP],
-  ["setup_v1--installing", "?setup=setup&wait", async () => { await press("Kur", ".setup-busy"); await sleep(400); }, SETUP],
-  ["setup_v1--done", "?setup=setup", async () => { await press("Kur", ".setup-done"); }, SETUP],
+  ["setup_v1--installing", "?setup=setup&wait", async () => { await press(t.setup.install, ".setup-busy"); await sleep(400); }, SETUP],
+  ["setup_v1--done", "?setup=setup", async () => { await press(t.setup.install, ".setup-done"); }, SETUP],
   ["setup_v1--update", "?setup=setup&installed=older", async () => {}, SETUP],
   ["setup_v1--same", "?setup=setup&installed=same", async () => {}, SETUP],
   ["setup_v1--newer", "?setup=setup&installed=newer", async () => {}, SETUP],
-  ["setup_v1--error", "?setup=setup&error=SETUP_APP_RUNNING", async () => { await press("Kur", ".setup-error"); }, SETUP],
+  ["setup_v1--error", "?setup=setup&error=SETUP_APP_RUNNING", async () => { await press(t.setup.install, ".setup-error"); }, SETUP],
   ["uninstall_v1--confirm", "?setup=uninstall", async () => {}, SETUP],
-  ["uninstall_v1--done", "?setup=uninstall", async () => { await press("Kaldır", ".setup-done"); }, SETUP],
-  ["uninstall_v1--error", "?setup=uninstall&error=UNINSTALL_DIR_LOCKED", async () => { await press("Kaldır", ".setup-error"); }, SETUP],
+  ["uninstall_v1--done", "?setup=uninstall", async () => { await press(t.setup.remove, ".setup-done"); }, SETUP],
+  ["uninstall_v1--error", "?setup=uninstall&error=UNINSTALL_DIR_LOCKED", async () => { await press(t.setup.remove, ".setup-error"); }, SETUP],
   // «Saati geldi» must appear from the timer alone: shoot before 18:30, then wait past it with no input events.
   ["app--time-due", "?clock=18:29:35", async () => {
     await open();
@@ -516,7 +521,7 @@ for (const [name, query, setup, size] of scenes) {
     await sleep(100);
     const shot = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(out, `${name}.png`), Buffer.from(shot.data, "base64"));
-    const state = await ev(`(() => { const a = document.activeElement; const crumbs = document.querySelector(".crumbs")?.innerText.replace(/\\s+/g, " ") ?? ""; return "path: " + crumbs + " | focus: " + (a ? a.tagName + (a.className ? "." + String(a.className).split(" ")[0] : "") : "-") + " | menu width: " + Math.round(document.querySelector(".nav")?.getBoundingClientRect().width ?? 0); })()`);
+    const state = await ev(`(() => { const a = document.activeElement; const crumbs = document.querySelector(".crumbs")?.innerText.replace(/\\s+/g, " ") ?? ""; const clipped = [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && !e.closest(".visually-hidden") && e.innerText?.trim() && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible").map((e) => String(e.className).split(" ")[0] + " «" + e.innerText.trim().slice(0, 40) + "»"); return "path: " + crumbs + " | focus: " + (a ? a.tagName + (a.className ? "." + String(a.className).split(" ")[0] : "") : "-") + " | menu width: " + Math.round(document.querySelector(".nav")?.getBoundingClientRect().width ?? 0) + " | clipped: " + (clipped.join(", ") || "none"); })()`);
     say("ok", name, "|", state);
     if (after) await after();
   } catch (e) {
