@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Port } from "../core/port.ts";
-import { resetWidth, resize, SIDEBAR_STRIP, toggleCollapsed } from "../core/sidebar.ts";
+import { resetWidth, resize, SIDEBAR_STRIP, toggleCollapsed, yieldsToPanel } from "../core/sidebar.ts";
 import { SIDEBAR_MAX, SIDEBAR_MIN, type Sidebar } from "../core/store.ts";
 import { stickers } from "./assets.gen.ts";
 import { DRAG, Icon, Toast, type ToastView } from "./components.tsx";
@@ -71,6 +71,15 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
     </div>
   );
 }
+
+const onWindowResize = (changed: () => void) => {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+};
+const roomBesidePanel = () => window.innerWidth - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--layout-panel-width"));
+
+// Whether this window is too narrow for the open menu, the page and a panel side by side; follows the window's size.
+export const useMenuYields = (sidebar: Sidebar | null): boolean => useSyncExternalStore(onWindowResize, () => sidebar !== null && yieldsToPanel(sidebar, roomBesidePanel()));
 
 const KEY_STEP = 8;
 

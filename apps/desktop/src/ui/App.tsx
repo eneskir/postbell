@@ -17,7 +17,7 @@ import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account,
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
-import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRecord, withRecord, type StoreFile } from "../core/store.ts";
+import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRecord, withRecord, type Sidebar as SidebarState, type StoreFile } from "../core/store.ts";
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
 import { backupAccountsOf, reminderOf, withBackupSaved, withReminderLater, withVaultChange } from "../core/backup.ts";
 import { RestoreDialog, SaveDialog, type DialogResult } from "./backup.tsx";
@@ -42,7 +42,7 @@ import { PageContent } from "./pages.tsx";
 import { isRefreshKey } from "./refresh-keys.ts";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
-import { Shell, type PanelView } from "./shell.tsx";
+import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { stickerOf } from "./stickers.ts";
 import { setLanguage, text, type Message } from "./text.ts";
@@ -92,6 +92,9 @@ export function App({ port }: { port: Port }) {
       return next;
     });
   const [panel, setPanel] = useState<PanelState>({ kind: "closed" });
+  // The user opened the menu again beside a panel in a narrow window; it stays open until that panel closes.
+  const [menuKept, setMenuKept] = useState(false);
+  const narrow = useMenuYields(store?.sidebar ?? null);
   const [toast, setToast] = useState<ToastView | null>(null);
   const toastId = useRef(0);
   const say = useCallback((message: Message, action?: Action) => setToast({ id: ++toastId.current, text: message, action }), []);
@@ -918,11 +921,18 @@ export function App({ port }: { port: Port }) {
             onClose: closePanel,
           }
         : null;
-  const collapsed = store?.sidebar.collapsed ?? false;
-  const nav = <Sidebar store={store} collapsed={collapsed} route={route} go={go} late={late} update={update} onToggleCollapsed={() => update((s) => ({ ...s, sidebar: toggleCollapsed(s.sidebar) }))} onRemoveBrand={askRemove} />;
+  if (menuKept && panelView === null) setMenuKept(false);
+  const yielding = narrow && panelView !== null && !menuKept;
+  const sidebar = store && (yielding ? { ...store.sidebar, collapsed: true } : store.sidebar);
+  const toggleMenu = () => (yielding ? setMenuKept(true) : update((s) => ({ ...s, sidebar: toggleCollapsed(s.sidebar) })));
+  const changeSidebar = (next: SidebarState) => {
+    if (yielding) setMenuKept(true);
+    update((s) => ({ ...s, sidebar: next }));
+  };
+  const nav = <Sidebar store={store} collapsed={sidebar?.collapsed ?? false} route={route} go={go} late={late} update={update} onToggleCollapsed={toggleMenu} onRemoveBrand={askRemove} />;
 
   return (
-    <Shell key={language} port={port} nav={nav} sidebar={store?.sidebar ?? null} onSidebar={(next) => update((s) => ({ ...s, sidebar: next }))} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
+    <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
       {saveError && (
         <div className="page-body">
           <Notice tone="danger">

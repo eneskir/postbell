@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BrandId } from "./shares.ts";
-import { abbreviations, addGroup, COLLAPSE_BELOW, dropIndex, moveBrand, moveGroup, removeGroup, renameGroup, resetWidth, resize, sidebarOrder, toggleBrand, toggleGroup, ungrouped } from "./sidebar.ts";
+import { abbreviations, addGroup, COLLAPSE_BELOW, dropIndex, moveBrand, moveGroup, removeGroup, renameGroup, resetWidth, resize, sidebarOrder, toggleBrand, toggleGroup, ungrouped, yieldsToPanel } from "./sidebar.ts";
 import { emptyStore, parseStoreText, serializeStore, type StoreFile } from "./store.ts";
 
 const b = (id: string) => id as BrandId;
@@ -17,6 +17,14 @@ test("sidebar order: ungrouped brands in store order, then groups in order", () 
   const { store: withGroup, id } = addGroup(base, "Müşteri A");
   const s = moveBrand(moveBrand(withGroup, b("globex"), { group: id, index: 0 }), b("initech"), { group: id, index: 1 });
   assert.deepEqual(sidebarOrder(s).map((x) => x.id), ["gece-dosyasi", "globex", "initech"]);
+});
+
+test("narrow window: the open menu yields when the page would get less than 800 px beside the panel", () => {
+  const s = emptyStore().sidebar;
+  // 1440 px window, 400 px panel: room 1040; the default menu leaves exactly 800.
+  assert.deepEqual([1040, 1039, 800].map((room) => yieldsToPanel(s, room)), [false, true, true]);
+  assert.deepEqual([1080, 1079].map((room) => yieldsToPanel(resize(s, 280), room)), [false, true]);
+  assert.equal(yieldsToPanel({ ...s, collapsed: true }, 800), false);
 });
 
 test("width: clamps to 224-280, collapses below 136 keeping the last width, double click gives 240", () => {

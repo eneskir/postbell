@@ -14,6 +14,13 @@ export const resetWidth = (s: Sidebar): Sidebar => ({ ...s, collapsed: false, wi
 
 export const toggleCollapsed = (s: Sidebar): Sidebar => ({ ...s, collapsed: !s.collapsed });
 
+// The width a page keeps beside an open panel: what it has in the 1440 px design with the default menu.
+export const PAGE_MIN = 800;
+
+// `room` is the width the menu and the page share beside an open panel. When the page would get less than
+// `PAGE_MIN`, the open menu yields and is shown as the strip until the panel closes.
+export const yieldsToPanel = (s: Sidebar, room: number): boolean => !s.collapsed && room - s.width < PAGE_MIN;
+
 export const toggleBrand = (s: StoreFile, brand: BrandId): StoreFile => {
   const open = s.sidebar.openBrands;
   return { ...s, sidebar: { ...s.sidebar, openBrands: open.includes(brand) ? open.filter((b) => b !== brand) : [...open, brand] } };
