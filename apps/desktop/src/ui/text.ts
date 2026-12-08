@@ -14,20 +14,17 @@ type Widen<T> = T extends string
       : T extends (...args: infer A) => infer R
         ? (...args: A) => Widen<R>
         : { readonly [K in keyof T]: Widen<T[K]> };
-export type Text = Widen<typeof tr>;
+export type Text = Widen<typeof en>;
 
 const TEXTS: Readonly<Record<UiLanguage, Text>> = { "en-US": en, "en-GB": en, tr };
 
 // Read it inside a function, never at import: `setLanguage` swaps it (`tools/check-text-reads.mjs`).
 export let text: Text = tr;
 
-// Also sets the page's language, which picks the hyphenation and the case rules of CSS. Returns the language set: a
-// release build stays Turkish until the approval, share and setup sections have their English.
-export function setLanguage(asked: UiLanguage): UiLanguage {
-  const l = import.meta.env?.PROD ? "tr" : asked;
+// Also sets the page's language, which picks the hyphenation and the case rules of CSS.
+export function setLanguage(l: UiLanguage): void {
   text = TEXTS[l];
   // Tests run without a page.
   const html = globalThis.document?.documentElement;
   if (html && html.lang !== text.locale) html.lang = text.locale;
-  return l;
 }

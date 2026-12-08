@@ -7,7 +7,6 @@ import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../
 import type { BrandProblem } from "../../core/today.ts";
 import { setLanguage, text } from "../text.ts";
 import { en } from "./en.ts";
-import { tr } from "./tr.ts";
 
 const D = (s: string) => parseDate(s) as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;
@@ -41,8 +40,11 @@ const problems: BrandProblem[] = [
 const named = problems.map((p, i) => [`Brand ${i + 1}`, p] as const);
 const mid = at(D("2026-11-10"), T("14:20"));
 const lastYear = at(D("2025-11-03"), T("09:05"));
+const atToday = at(today, T("14:20"));
+const yesterday = at(D("2026-11-11"), T("21:40"));
+const [still] = image.files;
 
-// Sample inputs for every function of the sections English has; each list covers the function's branches.
+// Sample inputs for every English function; each list covers the function's branches.
 const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   codeLine: [["SETUP_APP_RUNNING"]],
   version: [["0.2.0"]],
@@ -130,13 +132,101 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "dev.languageLine": [["en-US", ["en-US", "tr"]]],
   "dev.stateLine": [["ok", 1], ["ok", 31]],
   "dev.contentsLine": [[1, 0, 12], [24, 2, 140]],
+  "approval.summary": [[1, 0, 0], [12, 3, 1]],
+  "approval.week": [[D("2026-11-09"), 0, today], [D("2026-11-16"), 1, today], [D("2026-11-23"), 2, today], [D("2026-12-28"), 7, today]],
+  "approval.tally": [[{ approved: 2, pending: 1, revision: 1, held: 1 }], [{ approved: 0, pending: 3, revision: 2, held: 0 }]],
+  "approval.mix": [[{ "public-domain": 3, own: 1, recent: 0 }], [{ "public-domain": 0, own: 0, recent: 2 }]],
+  "approval.card.eyebrow": [[D("2026-11-22"), ["x", "instagram"]], [D("2026-11-22"), ["x", "instagram", "tiktok"]]],
+  "approval.card.meta": [["public-domain", { kind: "approved" }], [null, { kind: "revision" }], ["recent", { kind: "unchecked", code: "folder-read" }]],
+  "approval.card.work": [[1, { title: "Entrance Ticket (Mz 456)", year: 1922 }], [2, { title: "Untitled" }]],
+  "approval.card.credit": [[{ maker: "Firstname Lastname", source: "A museum" }, "public-domain"], [{ maker: "Firstname Lastname" }, null]],
+  "approval.card.section": [["x"], ["youtube"], ["instagram-post"]],
+  "approval.card.post": [["x"], ["instagram-reels"]],
+  "approval.card.reply": [[0], [2]],
+  "approval.card.pages": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]], ["instagram-reels", [video, still]]],
+  "approval.card.pageCount": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]]],
+  "approval.card.alt": [[{ role: "cover", n: null, part: null }, ["instagram"]], [{ role: "work", n: 1, part: 2 }, ["x", "instagram"]]],
+  "approval.card.count": [
+    [{ photos: { n: 3, max: 4 }, hashtags: null, length: { n: 113, max: 280 } }],
+    [{ photos: null, hashtags: { n: 5, max: 5 }, length: { n: 590, max: 2200 } }],
+    [{ photos: null, hashtags: null, length: { n: 96, max: null } }],
+    [{ photos: null, hashtags: null, length: { n: 1, max: null } }],
+  ],
+  "approval.skip.skip": [["x"], ["youtube"]],
+  "approval.skip.line": [["instagram-post"]],
+  "approval.skip.only": [[["x"]], [["x", "instagram-post"]], [["x", "tiktok", "youtube"]]],
+  "approval.skip.failed": [["x", true], ["x", false]],
+  "approval.changed.title": [["approved"], ["revision"]],
+  "approval.changed.body": [
+    [{ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true } }],
+    [{ since: "revision", summary: { pictures: 0, videos: 1, texts: 0, other: false } }],
+    [{ since: "approved", summary: null }],
+  ],
+  "approval.changed.pages": [[[{ role: "cover", n: null, part: null }, { role: "note", n: 2, part: null }]]],
+  "approval.history.line": [["approved"], ["revision"], ["held"], ["undo"]],
+  "approval.history.meta": [[atToday, today, 2], [mid, today, null], [lastYear, today, 1]],
+  "approval.history.note": [["Image 2", "Too dark"]],
+  "approval.notes.place": [
+    [{ kind: "content" }],
+    [{ kind: "work", n: 2 }],
+    [{ kind: "title", platform: "youtube" }],
+    [{ kind: "text", platform: "x" }],
+    [{ kind: "text", platform: "instagram-post" }],
+    [{ kind: "reply", platform: "x", reply: 0 }],
+    [{ kind: "alt", name: { role: "cover", n: null, part: null }, networks: ["instagram"] }],
+  ],
+  "approval.notes.pending": [[1], [3]],
+  "approval.decision.reading": [[2, 1204]],
+  "approval.decision.decided": [["approved", atToday, today], ["revision", yesterday, today], ["held", mid, today], ["approved", lastYear, today]],
+  "approval.decision.why": [
+    ...["decision-read-only", "decision-disk-full", "decision-changed", "package-changed", "decision-nothing-to-undo", "decision-invalid", "folder-read", "decision-rows"].map((c) => [c]),
+    ["folder-write"],
+  ],
+  "notify.due": [["@initech", "x"]],
+  "notify.late": [[30, "@initech", "instagram-reels"], [60, "@initech", "x"], [120, "@initech", "tiktok"]],
+  "notify.format": [["instagram-post"]],
+  "share.eyebrow": [[timed], [untimed], [noAccount]],
+  "share.late": [[5], [125]],
+  "share.done": [[T("09:00")]],
+  "share.skipped": [[T("09:00")]],
+  "share.noTimeNotice": [["instagram-reels"]],
+  "share.fileLine": [[video, 4_200_000], [still, 812_000], [still, 512], [video, null]],
+  "share.open": [["@initech", "instagram-post"]],
+  "share.accountCheck": [["@initech", "youtube-shorts"]],
+  "share.checks.failed": [
+    [{ measure: "hashtags", value: 7, max: 5, effect: "extra-hidden" }],
+    [{ measure: "ratio", value: 16 / 9, effect: "not-short" }],
+    [{ measure: "ratio", value: 3, min: 0.5, max: 1.91, effect: "refused" }],
+    [{ measure: "duration", value: 2, min: 3, max: 60, effect: "refused" }],
+    [{ measure: "size", value: 300 * 1024 ** 2, max: 250 * 1024 ** 2, effect: "may-refuse" }],
+    [{ measure: "text", value: 3000, max: 2200, effect: "cut" }],
+    [{ measure: "short-side", value: 480, min: 720, effect: "may-refuse" }],
+    [{ measure: "hashtags", value: 40, max: 30, effect: "all-ignored" }],
+  ],
+  "share.checks.passed": [[["text"]], [["text", "hashtags", "size"]]],
+  "share.checks.aiLabel": [
+    [{ name: "AI-generated content", control: "setting", phoneOnly: false, source: "" }],
+    [{ name: "Made with AI", control: "question", phoneOnly: true, source: "" }],
+    [{ name: "AI label", control: "toggle", phoneOnly: false, source: "" }],
+  ],
+  "share.addAccount": [["youtube-shorts"]],
+  "share.noAccount": [["instagram-reels"]],
+  "share.returned": [["instagram-reels"]],
+  "setup.version": [["0.2.0"]],
+  "setup.updateTitle": [["0.1.3"], [""]],
+  "setup.updateLine": [["0.2.0"]],
+  "setup.sameTitle": [["0.2.0"]],
+  "setup.newerLine": [["0.3.0", "0.2.0"]],
+  "setup.removedLine": [[true], [false]],
+  "setup.error": [[false, "SETUP_APP_RUNNING"], [true, "UNINSTALL_DIR_LOCKED"], [false, "SETUP_UNKNOWN"], [true, "UNINSTALL_UNKNOWN"]],
+  "setup.stateLine": [["SETUP_STATE_INVALID"]],
 };
 
 // Turkish letters, and an apostrophe that is not an English contraction («X'te», «3'ü»).
 const TURKISH = /[çğıİöşüÇĞÖŞÜ]|'(?!(?:t|s|re|ll|ve|d|m)\b)/;
 
 type Fn = (...args: readonly unknown[]) => unknown;
-// Every text of English's own sections, each function called with its samples; sections still lent by Turkish are left out.
+// Every English text, each function called with its samples.
 function outputs(): { path: string; text: string }[] {
   const out: { path: string; text: string }[] = [];
   const visit = (path: string, v: unknown) => {
@@ -148,7 +238,7 @@ function outputs(): { path: string; text: string }[] {
       samples.forEach((args) => visit(`${path}(${args.length})`, (v as Fn)(...args)));
     } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) visit(path ? `${path}.${k}` : k, x);
   };
-  for (const [k, v] of Object.entries(en)) if (v !== tr[k as keyof typeof tr]) visit(k, v);
+  visit("", en);
   return out;
 }
 
@@ -167,7 +257,7 @@ test("every sample names a function English has", () => {
     if (typeof v === "function") fns.add(path);
     else if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) visit(path ? `${path}.${k}` : k, x);
   };
-  for (const [k, v] of Object.entries(en)) if (v !== tr[k as keyof typeof tr]) visit(k, v);
+  visit("", en);
   assert.deepEqual(
     Object.keys(SAMPLES).filter((k) => !fns.has(k)),
     [],
@@ -246,11 +336,43 @@ test("a package's rejection reads as a reason after its folder", () => {
   assert.equal(en.home.problems(named), "Postbell can't show 3 brands: Brand 1, Brand 2, Brand 3.");
 });
 
+test("approval reads in English order: weeks, days, decisions", () => {
+  assert.equal(en.approval.week(D("2026-11-09"), 0, today), "This week · November 9-15");
+  assert.equal(en.approval.week(D("2026-11-30"), 2, today), "November 30-December 6");
+  assert.equal(en.approval.week(D("2026-12-28"), 6, today), "December 28, 2026-January 3, 2027");
+  assert.equal(en.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun, Nov 22 · X, Instagram and TikTok");
+  assert.equal(en.approval.summary(12, 3, 1), "12 items, 3 awaiting approval, 1 waiting for changes.");
+  assert.equal(en.approval.tally({ approved: 2, pending: 0, revision: 1, held: 1 }), "2 approved, 1 needs changes, 1 on hold");
+  assert.equal(en.approval.decision.decided("approved", atToday, today), "You approved it today at 14:20.");
+  assert.equal(en.approval.decision.decided("held", mid, today), "You put it on hold on November 10 at 14:20.");
+  assert.equal(en.approval.decision.decided("revision", lastYear, today), "You requested changes on November 3, 2025 at 09:05.");
+  assert.equal(en.approval.history.meta(mid, today, 2), "November 10 at 14:20 · version 2");
+  assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it's shared only on X, Instagram and YouTube.");
+  assert.equal(
+    en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
+    "The producer changed 1 image, 2 texts and other details. It won't be shared until you approve it again.",
+  );
+  assert.equal(en.approval.card.count({ target: { kind: "content" }, text: "", length: { n: 590, max: 2200 }, photos: null, hashtags: { n: 5, max: 5 } } as never), "5 / 5 hashtags · 590 / 2,200");
+});
+
+test("share panel checks name the measure, the value and what happens", () => {
+  assert.equal(en.share.checks.failed({ measure: "hashtags", value: 7, max: 5, effect: "extra-hidden" }), "Hashtags 7 / 5: the rest isn't shown.");
+  assert.equal(en.share.checks.failed({ measure: "ratio", value: 3, min: 0.5, max: 1.91, effect: "refused" }), "Aspect ratio 3:1 / 1:2-1.91:1: it won't upload.");
+  assert.equal(en.share.checks.failed({ measure: "duration", value: 2, min: 3, max: 60, effect: "refused" }), "Length 0:02 / at least 0:03: it won't upload.");
+  assert.equal(en.share.checks.passed(["text"]), "Text is within limits.");
+  assert.equal(en.share.checks.passed(["text", "hashtags", "size"]), "Text, hashtags and size are within limits.");
+  assert.ok(video);
+  assert.equal(en.share.fileLine(still as never, 812_000), `${still?.path.split("/").at(-1)} · ${still?.width} x ${still?.height} · 793 KB`);
+  assert.equal(en.share.fileLine(video, 4_200_000).split(" · ").at(-1), "4 MB");
+  assert.equal(en.notify.late(120, "@initech", "tiktok"), "2 hours late: @initech · TikTok");
+  assert.equal(en.notify.late(30, "@initech", "x"), "30 minutes late: @initech · X");
+});
+
 test("both English styles show the English text, Turkish the Turkish one", () => {
-  assert.equal(setLanguage("en-US"), "en-US");
+  setLanguage("en-US");
   assert.equal(text.page.home, "Home");
-  assert.equal(setLanguage("en-GB"), "en-GB");
+  setLanguage("en-GB");
   assert.equal(text.page.home, "Home");
-  assert.equal(setLanguage("tr"), "tr");
+  setLanguage("tr");
   assert.equal(text.page.home, "Ana sayfa");
 });

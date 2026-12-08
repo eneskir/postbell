@@ -103,7 +103,8 @@ export function App({ port }: { port: Port }) {
   const opener = useRef<HTMLElement | null>(null);
   const now = useNow();
   // Set while rendering, before the tree below reads `text`; a new language rebuilds that tree through the `Shell` key.
-  const language = setLanguage(resolveLanguage(store?.settings.language ?? "system", navigator.languages));
+  const language = resolveLanguage(store?.settings.language ?? "system", navigator.languages);
+  setLanguage(language);
 
   useEffect(() => {
     let live = true;
