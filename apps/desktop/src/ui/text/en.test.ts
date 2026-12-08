@@ -276,7 +276,7 @@ test("counts: one is singular, thousands get a comma", () => {
   assert.equal(en.settings.reminderOption(120), "After 2 hours");
   assert.equal(en.backup.restored(4, 1), "Passwords for 4 accounts restored. 1 account in the backup isn't on this computer.");
   assert.equal(en.backup.restored(4, 2), "Passwords for 4 accounts restored. 2 accounts in the backup aren't on this computer.");
-  assert.equal(en.folder.rejected(1), "1 package wasn't loaded.");
+  assert.equal(en.folder.rejected(1), "Couldn't load 1 package.");
 });
 
 test("lists end with «and», without a comma before it", () => {
@@ -341,24 +341,27 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.week(D("2026-11-30"), 2, today), "November 30-December 6");
   assert.equal(en.approval.week(D("2026-12-28"), 6, today), "December 28, 2026-January 3, 2027");
   assert.equal(en.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun, Nov 22 · X, Instagram and TikTok");
-  assert.equal(en.approval.summary(12, 3, 1), "12 items, 3 awaiting approval, 1 waiting for changes.");
-  assert.equal(en.approval.tally({ approved: 2, pending: 0, revision: 1, held: 1 }), "2 approved, 1 needs changes, 1 on hold");
+  assert.equal(en.approval.summary(12, 3, 1), "12 items, 3 awaiting approval, 1 with changes requested.");
+  assert.equal(en.approval.tally({ approved: 2, pending: 0, revision: 1, held: 1 }), "2 approved, 1 with changes requested, 1 on hold");
+  assert.equal(en.approval.mix({ "public-domain": 5, own: 1, recent: 2 }), "5 public domain, 1 own work, 2 recent works");
   assert.equal(en.approval.decision.decided("approved", atToday, today), "You approved it today at 14:20.");
   assert.equal(en.approval.decision.decided("held", mid, today), "You put it on hold on November 10 at 14:20.");
   assert.equal(en.approval.decision.decided("revision", lastYear, today), "You requested changes on November 3, 2025 at 09:05.");
   assert.equal(en.approval.history.meta(mid, today, 2), "November 10 at 14:20 · version 2");
-  assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it's shared only on X, Instagram and YouTube.");
+  assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it'll only be shared on X, Instagram and YouTube.");
   assert.equal(
     en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
-    "The producer changed 1 image, 2 texts and other details. It won't be shared until you approve it again.",
+    "The producer changed 1 image, 2 pieces of text and other details. It won't be shared until you approve it again.",
   );
   assert.equal(en.approval.card.count({ target: { kind: "content" }, text: "", length: { n: 590, max: 2200 }, photos: null, hashtags: { n: 5, max: 5 } } as never), "5 / 5 hashtags · 590 / 2,200");
 });
 
 test("share panel checks name the measure, the value and what happens", () => {
-  assert.equal(en.share.checks.failed({ measure: "hashtags", value: 7, max: 5, effect: "extra-hidden" }), "Hashtags 7 / 5: the rest isn't shown.");
-  assert.equal(en.share.checks.failed({ measure: "ratio", value: 3, min: 0.5, max: 1.91, effect: "refused" }), "Aspect ratio 3:1 / 1:2-1.91:1: it won't upload.");
+  assert.equal(en.share.checks.failed({ measure: "hashtags", value: 7, max: 5, effect: "extra-hidden" }), "Hashtags 7 / 5: the rest aren't shown.");
+  assert.equal(en.share.checks.failed({ measure: "ratio", value: 3, min: 0.5, max: 1.91, effect: "refused" }), "Aspect ratio 3:1 (allowed 1:2 to 1.91:1): it won't upload.");
   assert.equal(en.share.checks.failed({ measure: "duration", value: 2, min: 3, max: 60, effect: "refused" }), "Length 0:02 / at least 0:03: it won't upload.");
+  assert.equal(en.share.checks.failed({ measure: "short-side", value: 480, min: 720, effect: "may-refuse" }), "Resolution 480p / at least 720p: it may not upload.");
+  assert.deepEqual([en.share.addAccount("x"), en.share.addAccount("instagram-reels"), en.share.addAccount("tiktok")], ["Add an X account", "Add an Instagram account", "Add a TikTok account"]);
   assert.equal(en.share.checks.passed(["text"]), "Text is within limits.");
   assert.equal(en.share.checks.passed(["text", "hashtags", "size"]), "Text, hashtags and size are within limits.");
   assert.ok(video);
