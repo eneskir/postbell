@@ -173,7 +173,7 @@ const STATUS = {
 } satisfies Record<Review["kind"], string>;
 
 const DECIDED = { approved: "You approved it", revision: "You requested changes", held: "You put it on hold" } as const;
-const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is connected and the folder isn't read-only.";
+const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is\u00a0connected and the folder isn't read-only.";
 
 const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute"));
 
@@ -342,7 +342,7 @@ function english(locale: "en-US" | "en-GB") {
     removeBrand: {
       title: (brand: string) => `Remove ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} and its post records` : "The brand and its post records"} will be permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
+        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} and its post records` : "The brand and its post records"} will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
       confirm: "Remove brand",
       cancel: "Cancel",
     },
@@ -419,7 +419,7 @@ function english(locale: "en-US" | "en-GB") {
     removeAccount: {
       title: (handle: string, n: Network) => `Remove ${handle} · ${NETWORK_NAMES[n]}?`,
       body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
-        `${removedParts(hasTimes, secret)} will be permanently deleted from Postbell. Nothing changes on ${NETWORK_NAMES[n]} itself.`,
+        `${removedParts(hasTimes, secret)} will be permanently deleted from Postbell. Nothing\u00a0changes on ${NETWORK_NAMES[n]} itself.`,
       confirm: "Remove account",
       cancel: "Cancel",
     },
@@ -487,7 +487,7 @@ function english(locale: "en-US" | "en-GB") {
       restoreBody: "For accounts in both places, the passwords in the backup will replace the ones on this computer.",
       file: "Backup file",
       restoreButton: "Restore",
-      unreadable: "Couldn't open the backup. The passphrase is wrong or the file is damaged. Nothing in the vault changed.",
+      unreadable: "Couldn't open the backup. The passphrase is\u00a0wrong or the file is\u00a0damaged. Nothing in the vault changed.",
       restored: (n: number, skipped: number) =>
         `Passwords for ${plural(n, "account")} restored.${skipped > 0 ? ` ${plural(skipped, "account")} in the backup ${skipped === 1 ? "isn't" : "aren't"} on this computer.` : ""}`,
       restoreFailed: (code: string) => coded("Couldn't restore the backup. Nothing in the vault changed.", code),
@@ -646,7 +646,7 @@ function english(locale: "en-US" | "en-GB") {
               ]
             : [];
           const what = parts.length > 0 ? `The producer changed ${andList(parts)}.` : "The producer changed the content.";
-          return since === "approved" ? `${what} It won't be shared until you approve it again.` : what;
+          return since === "approved" ? `${what} It\u00a0won't be shared until you approve it again.` : what;
         },
         file: "File changed",
         // «Changed: Cover and Note page 2.»
@@ -873,7 +873,7 @@ function english(locale: "en-US" | "en-GB") {
       install: "Install",
       installing: "Installing…",
       updateTitle: (from: string) => (from ? `Postbell ${from} is installed` : "An older version of Postbell is installed"),
-      updateLine: (to: string) => `It will be updated to ${to}. Your brands, accounts and records stay as they are.`,
+      updateLine: (to: string) => `It will be updated to ${to}. Your brands, accounts and records stay as\u00a0they are.`,
       update: "Update",
       updating: "Updating…",
       sameTitle: (v: string) => `Postbell ${v} is already installed`,

@@ -153,7 +153,7 @@ test("at the note limit the line says how to add another: delete one", () => {
 
 test("the changed block counts what changed and names changed files, a video as Video", () => {
   const c = text.approval.changed;
-  assert.equal(c.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 1, other: false }, works: new Set(), pages: new Map(), texts: new Map() }), "Üretici 1 görseli ve 1 metni değiştirdi. Yeniden onaylayana kadar paylaşılmaz.");
+  assert.equal(c.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 1, other: false }, works: new Set(), pages: new Map(), texts: new Map() }), "Üretici 1 görseli ve 1 metni değiştirdi. Yeniden\u00a0onaylayana kadar paylaşılmaz.");
   assert.equal(c.pages([{ role: "video", n: 1, part: null }, { role: "video", n: 2, part: null }]), "Video 1, Video 2 değişti.");
   assert.equal(c.pages([{ role: "video", n: null, part: null }, { role: "thumbnail", n: null, part: null }]), "Video, Video kapağı değişti.");
   assert.equal(c.before, "Onayladığın hâli");

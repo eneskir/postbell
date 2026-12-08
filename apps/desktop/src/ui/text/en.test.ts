@@ -281,14 +281,14 @@ test("counts: one is singular, thousands get a comma", () => {
 });
 
 test("lists end with «and», without a comma before it", () => {
-  assert.equal(en.removeAccount.body("x", false, null), "This account will be permanently deleted from Postbell. Nothing changes on X itself.");
+  assert.equal(en.removeAccount.body("x", false, null), "This account will be permanently deleted from Postbell. Nothing\u00a0changes on X itself.");
   assert.equal(
     en.removeAccount.body("pinterest", true, "password"),
-    "This account, its posting times and its password in the vault will be permanently deleted from Postbell. Nothing changes on Pinterest itself.",
+    "This account, its posting times and its password in the vault will be permanently deleted from Postbell. Nothing\u00a0changes on Pinterest itself.",
   );
   assert.equal(
     en.removeBrand.body(1),
-    "The brand, its account and its post records will be permanently deleted from Postbell. The brand's content folder and files won't be touched.",
+    "The brand, its account and its post records will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.",
   );
 });
 
@@ -413,7 +413,7 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it'll only be shared on X, Instagram and YouTube.");
   assert.equal(
     en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
-    "The producer changed 1 image, 2 pieces of text and other details. It won't be shared until you approve it again.",
+    "The producer changed 1 image, 2 pieces of text and other details. It\u00a0won't be shared until you approve it again.",
   );
   assert.equal(en.approval.card.count({ target: { kind: "content" }, text: "", length: { n: 590, max: 2200 }, photos: null, hashtags: { n: 5, max: 5 } } as never), "5 / 5 hashtags · 590 / 2,200");
 });
