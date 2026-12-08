@@ -285,7 +285,7 @@ const POST = (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama");
 const altLabel = (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
 
 const DECIDED = { approved: "Onayladın", revision: "Değişsin dedin", held: "Beklettin" } as const;
-const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve yazılabilir olmalı.";
+const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve\u00a0yazılabilir olmalı.";
 
 
 export const tr = {
@@ -415,7 +415,7 @@ export const tr = {
     hide: "Şifreyi gizle",
     openNetwork: (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_ACCUSATIVE[n]} aç`,
     revealNote: "30 sn sonra gizlenir; kopya da panodan silinir.",
-    vaultErrorNote: "Kasa açılınca şifre yeniden kopyalanabilir. Platformu şifresiz açabilirsin.",
+    vaultErrorNote: "Kasa açılınca şifre yeniden kopyalanabilir. Platformu\u00a0şifresiz açabilirsin.",
     copied: "Şifre kopyalandı; 30 sn sonra panodan silinir.",
     copyFailed: (code: string) => coded("Şifre kopyalanamadı.", code),
     revealFailed: (code: string) => coded("Şifre okunamadı.", code),
@@ -686,7 +686,7 @@ export const tr = {
             ]
           : [];
         const what = parts.length > 0 ? `Üretici ${andList(parts)} değiştirdi.` : "Üretici içeriği değiştirdi.";
-        return since === "approved" ? `${what} Yeniden onaylayana kadar paylaşılmaz.` : what;
+        return since === "approved" ? `${what} Yeniden\u00a0onaylayana kadar paylaşılmaz.` : what;
       },
       file: "Dosya değişti",
       // «Kapak, Not sayfası 2 değişti.»
