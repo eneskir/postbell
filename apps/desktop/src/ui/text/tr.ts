@@ -440,7 +440,7 @@ export const tr = {
     codesPlaceholder: "Her satıra bir kod",
     vaultNote: "Şifre ve kodlar bu bilgisayarın kasasında durur.",
     vaultWriteFailed: (code: string) => coded("Şifre kasaya yazılamadı; hesap kaydedilmedi.", code),
-    vaultTooLarge: "Şifre ve kodlar kasaya sığmıyor; kodları kısalt.",
+    vaultTooLarge: "Şifre ve kodlar kasaya sığmıyor; bazı kodları sil.",
     vaultRemoveFailed: (code: string) => coded("Hesap kaldırıldı ama kasadaki şifresi silinemedi.", code),
     fieldTwoStep: "2 adımlı doğrulama",
     fieldRecoveryEmail: "Kurtarma e-postası",
