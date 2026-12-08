@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { askOf, errorButtons, isUpdate, type Job, type Phase, type SetupError, type SetupInfo, type SetupPort } from "../core/setup.ts";
 import { logos } from "./assets.gen.ts";
 import { Button, Check, DRAG, MessageText, Tag, type ButtonVariant } from "./components.tsx";
-import { text, type Message } from "./text.ts";
+import { setLanguage, text, type Message } from "./text.ts";
 
 type ViewButton = { readonly label: string; readonly variant: ButtonVariant; readonly act: (() => void) | null };
 type View = {
@@ -28,7 +28,12 @@ export function SetupApp({ port }: { port: SetupPort }) {
 
   useEffect(() => {
     let live = true;
-    void port.state().then((i) => live && setInfo(i));
+    void port.state().then((i) => {
+      if (!live) return;
+      // The shell read the store; the window started in Windows' language.
+      if (i) setLanguage(i.language);
+      setInfo(i);
+    });
     return () => {
       live = false;
     };

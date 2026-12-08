@@ -4,6 +4,8 @@ mod backup;
 mod data;
 mod decision;
 mod dialog;
+#[cfg(windows)]
+mod language;
 mod log;
 mod media;
 mod open;
@@ -526,7 +528,8 @@ fn open_main(app: &tauri::App, log: &log::Log) -> Result<(), Box<dyn std::error:
         // A self-test runs unattended, so it ends without a dialog.
         #[cfg(windows)]
         if app.state::<Options>().self_test.is_none() {
-            setup::webview_missing(&e.to_string());
+            let store = store::path(&app.state::<DataDir>().0);
+            setup::webview_missing(&e.to_string(), language::current(Some(&store)));
         }
         return Err(e.into());
     }
@@ -555,7 +558,7 @@ pub fn run() {
         let release = !cfg!(debug_assertions);
         let at_install = args.len() > 1 || !release || setup::at_install_path(&context.config().identifier);
         match setup::mode_of(&args, at_install, release) {
-            setup::Mode::UninstallRelaunch => setup::relaunch_from_temp(&args),
+            setup::Mode::UninstallRelaunch => setup::relaunch_from_temp(&args, &context.config().identifier),
             mode @ (setup::Mode::Setup | setup::Mode::Uninstall) => return run_setup(&args, options, context, mode),
             setup::Mode::Quit => return run_app(options, context, true),
             setup::Mode::App => {}
@@ -583,7 +586,8 @@ fn run_setup(args: &[String], options: Options, context: tauri::Context<tauri::W
             if let (Some(asset), Ok(mut slot)) = (app.asset_resolver().get(setup::NOTICES.into()), ctx.notices.lock()) {
                 *slot = Some(asset.bytes);
             }
-            let title = if ctx.mode == setup::Mode::Uninstall { "Postbell'i kaldır" } else { "Postbell kurulumu" };
+            let texts = language::messages(ctx.language);
+            let title = if ctx.mode == setup::Mode::Uninstall { texts.uninstall_title } else { texts.setup_title };
             let built = tauri::WebviewWindowBuilder::new(app, "setup", tauri::WebviewUrl::App("index.html".into()))
                 .title(title)
                 .inner_size(560.0, 360.0)
@@ -597,7 +601,7 @@ fn run_setup(args: &[String], options: Options, context: tauri::Context<tauri::W
                 .data_directory(ctx.webview_dir.clone())
                 .build();
             if let Err(e) = built {
-                setup::webview_missing(&e.to_string());
+                setup::webview_missing(&e.to_string(), ctx.language);
             }
             Ok(())
         })

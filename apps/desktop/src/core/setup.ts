@@ -1,3 +1,4 @@
+import { UI_LANGUAGES, type UiLanguage } from "./language.ts";
 import type { ReadyPort } from "./port.ts";
 
 // Mirrors Rust `Installed` (test `installed_serializes_to_contract`). An installed exe with an unreadable version arrives as `older`, maybe with an empty version.
@@ -7,7 +8,8 @@ export type Installed =
 
 export type SetupMode = "setup" | "uninstall";
 
-export type SetupInfo = { readonly mode: SetupMode; readonly version: string; readonly installed: Installed };
+// `language` is the shell's choice (Rust `language::current`): the store's setting, or Windows' language on a first install.
+export type SetupInfo = { readonly mode: SetupMode; readonly language: UiLanguage; readonly version: string; readonly installed: Installed };
 
 export type SetupError = { readonly code: string; readonly detail: string };
 
@@ -33,10 +35,11 @@ const record = (raw: unknown): Record<string, unknown> => (typeof raw === "objec
 export function parseSetupInfo(raw: unknown): SetupInfo | null {
   const r = record(raw);
   const i = record(r.installed);
-  if ((r.mode !== "setup" && r.mode !== "uninstall") || typeof r.version !== "string" || !VERSION.test(r.version)) return null;
-  if (i.kind === "none") return { mode: r.mode, version: r.version, installed: { kind: "none" } };
+  const language = UI_LANGUAGES.find((l) => l === r.language);
+  if ((r.mode !== "setup" && r.mode !== "uninstall") || !language || typeof r.version !== "string" || !VERSION.test(r.version)) return null;
+  if (i.kind === "none") return { mode: r.mode, language, version: r.version, installed: { kind: "none" } };
   if ((i.kind === "older" || i.kind === "same" || i.kind === "newer") && typeof i.version === "string") {
-    return { mode: r.mode, version: r.version, installed: { kind: i.kind, version: i.version } };
+    return { mode: r.mode, language, version: r.version, installed: { kind: i.kind, version: i.version } };
   }
   return null;
 }

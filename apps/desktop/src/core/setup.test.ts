@@ -4,16 +4,20 @@ import { askOf, errorButtons, parseProgress, parseSetupError, parseSetupInfo, ty
 
 test("setup state is parsed at the boundary in the Rust `Installed` shape", () => {
   // Same values as the Rust test `installed_serializes_to_contract`.
-  assert.deepEqual(parseSetupInfo({ mode: "setup", version: "0.1.1", installed: { kind: "older", version: "0.1.0" } }), {
+  assert.deepEqual(parseSetupInfo({ mode: "setup", language: "en-GB", version: "0.1.1", installed: { kind: "older", version: "0.1.0" } }), {
     mode: "setup",
+    language: "en-GB",
     version: "0.1.1",
     installed: { kind: "older", version: "0.1.0" },
   });
-  assert.deepEqual(parseSetupInfo({ mode: "uninstall", version: "0.1.1", installed: { kind: "none" } }), { mode: "uninstall", version: "0.1.1", installed: { kind: "none" } });
-  assert.deepEqual(parseSetupInfo({ mode: "setup", version: "0.1.1", installed: { kind: "older", version: "" } })?.installed, { kind: "older", version: "" });
-  assert.equal(parseSetupInfo({ mode: "app", version: "0.1.1", installed: { kind: "none" } }), null);
-  assert.equal(parseSetupInfo({ mode: "setup", version: "0.1", installed: { kind: "none" } }), null);
-  assert.equal(parseSetupInfo({ mode: "setup", version: "0.1.1", installed: { kind: "same" } }), null);
+  assert.deepEqual(parseSetupInfo({ mode: "uninstall", language: "tr", version: "0.1.1", installed: { kind: "none" } }), { mode: "uninstall", language: "tr", version: "0.1.1", installed: { kind: "none" } });
+  assert.deepEqual(parseSetupInfo({ mode: "setup", language: "en-US", version: "0.1.1", installed: { kind: "older", version: "" } })?.installed, { kind: "older", version: "" });
+  assert.equal(parseSetupInfo({ mode: "app", language: "tr", version: "0.1.1", installed: { kind: "none" } }), null);
+  assert.equal(parseSetupInfo({ mode: "setup", language: "tr", version: "0.1", installed: { kind: "none" } }), null);
+  assert.equal(parseSetupInfo({ mode: "setup", language: "tr", version: "0.1.1", installed: { kind: "same" } }), null);
+  // The shell names one of the interface's languages, never the `system` setting.
+  assert.equal(parseSetupInfo({ mode: "setup", language: "system", version: "0.1.1", installed: { kind: "none" } }), null);
+  assert.equal(parseSetupInfo({ mode: "setup", version: "0.1.1", installed: { kind: "none" } }), null);
   assert.equal(parseSetupInfo(null), null);
 });
 
@@ -32,7 +36,7 @@ test("progress only with a valid step count", () => {
 });
 
 test("the first screen follows the mode and the installed version", () => {
-  const info = (installed: SetupInfo["installed"], mode: SetupInfo["mode"] = "setup"): SetupInfo => ({ mode, version: "0.1.1", installed });
+  const info = (installed: SetupInfo["installed"], mode: SetupInfo["mode"] = "setup"): SetupInfo => ({ mode, language: "tr", version: "0.1.1", installed });
   assert.equal(askOf(info({ kind: "none" })), "welcome");
   assert.equal(askOf(info({ kind: "older", version: "0.1.0" })), "update");
   assert.equal(askOf(info({ kind: "same", version: "0.1.1" })), "same");

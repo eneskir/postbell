@@ -249,6 +249,33 @@ pub fn terminate(pid: u32) -> bool {
     }
 }
 
+/// Windows' languages in the user's order (Settings, "Preferred languages"): the list WebView2 gives the interface as
+/// `navigator.languages`. Empty when it cannot be read.
+pub fn user_languages() -> Vec<String> {
+    use windows::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_MULTI_SZ};
+    let key = HSTRING::from(r"Control Panel\International\User Profile");
+    let name = HSTRING::from("Languages");
+    let mut size = 0u32;
+    // SAFETY: the first call only asks for the size; the second writes at most `size` bytes into a buffer that long.
+    unsafe {
+        if RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_MULTI_SZ, None, None, Some(&mut size)) != ERROR_SUCCESS {
+            return Vec::new();
+        }
+        let mut data = vec![0u8; size as usize];
+        if RegGetValueW(HKEY_CURRENT_USER, &key, &name, RRF_RT_REG_MULTI_SZ, None, Some(data.as_mut_ptr().cast()), Some(&mut size)) != ERROR_SUCCESS {
+            return Vec::new();
+        }
+        data.truncate(size as usize);
+        multi_sz(&data)
+    }
+}
+
+/// The strings of a `REG_MULTI_SZ` value: UTF-16, each ended by a zero.
+fn multi_sz(data: &[u8]) -> Vec<String> {
+    let units: Vec<u16> = data.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    units.split(|u| *u == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).collect()
+}
+
 /// Shown when the UI cannot render; returns `true` if the user chose Yes.
 pub fn message_box(text: &str, caption: &str, ask: bool) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONERROR, MB_OK, MB_YESNO};
@@ -303,5 +330,22 @@ mod tests {
         assert_eq!(line.matches("ping -n 3 127.0.0.1 >nul").count(), SWEEPS);
         assert_eq!(line.matches(r#"rmdir /s /q "C:\Temp\Postbell-setup-1""#).count(), SWEEPS);
         assert_eq!(line.matches(r#"del /f /q "C:\Temp\Postbell-uninstall-1.exe""#).count(), SWEEPS);
+    }
+
+    #[test]
+    fn a_multi_string_value_becomes_its_strings() {
+        let wide = |s: &str| -> Vec<u8> { s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect() };
+        assert_eq!(multi_sz(&wide("tr\0en-GB\0en-US\0\0")), vec!["tr", "en-GB", "en-US"]);
+        assert_eq!(multi_sz(&wide("tr")), vec!["tr"]);
+        assert!(multi_sz(&wide("\0\0")).is_empty());
+        assert!(multi_sz(&[]).is_empty());
+    }
+
+    #[test]
+    fn windows_lists_its_languages_as_tags() {
+        // Every Windows account has at least one language; a tag is letters, digits and hyphens.
+        let found = user_languages();
+        assert!(!found.is_empty());
+        assert!(found.iter().all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')), "{found:?}");
     }
 }

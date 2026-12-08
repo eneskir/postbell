@@ -19,7 +19,7 @@ import { App } from "./App.tsx";
 import { tauriPort } from "./port/tauri.ts";
 import { setLanguage } from "./text.ts";
 
-// Windows' language until the store is read; the setup window keeps it.
+// Windows' language until the store is read, or until the shell names setup's language.
 setLanguage(resolveLanguage("system", navigator.languages));
 
 const inTauri = "__TAURI_INTERNALS__" in window;

@@ -1,3 +1,4 @@
+use crate::language::{self, Language};
 use crate::setup_win::{self as win, RegValue};
 use crate::store::PortErr;
 use serde::Serialize;
@@ -232,6 +233,8 @@ pub struct Ctx {
     pub version: String,
     pub identifier: String,
     pub publisher: String,
+    /// The store's language, or Windows' on a first install; the setup screen shows the same one.
+    pub language: Language,
     /// Under a test root, "Open Postbell" writes a marker file instead of starting the app.
     pub test_root: Option<PathBuf>,
     /// The notices file from the embedded frontend assets (stored compressed, kept decompressed here).
@@ -456,6 +459,8 @@ fn uninstall(ctx: &Ctx, remove_data: bool, progress: Progress) -> Result<(), Por
 #[derive(Serialize)]
 pub struct SetupInfo {
     mode: &'static str,
+    /// `UiLanguage` in `src/core/language.ts`.
+    language: &'static str,
     version: String,
     installed: Installed,
 }
@@ -465,6 +470,7 @@ pub fn setup_state(ctx: State<Arc<Ctx>>) -> SetupInfo {
     let found = ctx.places.exe().exists().then(|| win::file_version(&ctx.places.exe()).unwrap_or_default());
     SetupInfo {
         mode: if ctx.mode == Mode::Uninstall { "uninstall" } else { "setup" },
+        language: ctx.language.tag(),
         version: ctx.version.clone(),
         installed: installed(&ctx.version, found.as_deref()),
     }
@@ -519,7 +525,7 @@ pub fn setup_open_app(app: AppHandle, ctx: State<Arc<Ctx>>) -> Result<(), PortEr
     Ok(())
 }
 
-pub fn relaunch_from_temp(args: &[String]) -> ! {
+pub fn relaunch_from_temp(args: &[String], identifier: &str) -> ! {
     let run = || -> std::io::Result<()> {
         let me = std::env::current_exe()?;
         let tmp = std::env::temp_dir().join(format!("Postbell-uninstall-{}.exe", std::process::id()));
@@ -530,7 +536,13 @@ pub fn relaunch_from_temp(args: &[String]) -> ! {
     match run() {
         Ok(()) => std::process::exit(0),
         Err(e) => {
-            win::message_box(&format!("Postbell kaldırılamadı: geçici kopya açılmadı.\n\nUNINSTALL_RELAUNCH_FAILED: {e}"), "Postbell", false);
+            let places = match root_of(args) {
+                Ok(Some(root)) => Some(Places::under(&root, identifier)),
+                Ok(None) => Places::real(identifier),
+                Err(_) => None,
+            };
+            let text = language::messages(language::current(places.map(|p| crate::store::path(&p.data_roaming)).as_deref())).relaunch_failed;
+            win::message_box(&language::boxed(text, "UNINSTALL_RELAUNCH_FAILED", &e.to_string()), "Postbell", false);
             std::process::exit(1)
         }
     }
@@ -541,10 +553,8 @@ pub fn cleanup_on_exit(ctx: &Ctx) {
     win::delete_after_exit(&[ctx.webview_dir.clone()], &files);
 }
 
-pub fn webview_missing(detail: &str) -> ! {
-    let text = format!(
-        "Postbell'in penceresi açılamadı. Microsoft Edge WebView2 Runtime kurulu olmayabilir.\n\nİndirme sayfası açılsın mı?\n\nWINDOW_CREATE_FAILED: {detail}"
-    );
+pub fn webview_missing(detail: &str, language: Language) -> ! {
+    let text = language::boxed(language::messages(language).webview_missing, "WINDOW_CREATE_FAILED", detail);
     if win::message_box(&text, "Postbell", true) {
         // The process ends either way, and the message already named the cause.
         let _ = crate::open::open_url("https://developer.microsoft.com/microsoft-edge/webview2/");
@@ -556,8 +566,9 @@ pub fn context(args: &[String], mode: Mode, version: &str, identifier: &str, pub
     let test_root = root_of(args)?;
     let places = match &test_root {
         Some(root) => Places::under(root, identifier),
-        None => Places::real(identifier).ok_or("SETUP_FOLDERS_MISSING: Windows'un bilinen klasörleri okunamadı")?,
+        None => Places::real(identifier).ok_or_else(|| format!("SETUP_FOLDERS_MISSING: {}", language::messages(language::current(None)).folders_missing))?,
     };
+    let language = language::current(Some(&crate::store::path(&places.data_roaming)));
     Ok(Ctx {
         mode,
         places,
@@ -565,6 +576,7 @@ pub fn context(args: &[String], mode: Mode, version: &str, identifier: &str, pub
         version: version.into(),
         identifier: identifier.into(),
         publisher: publisher.into(),
+        language,
         test_root,
         notices: Mutex::new(None),
         webview_dir: std::env::temp_dir().join(format!("Postbell-setup-{}", std::process::id())),

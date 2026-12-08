@@ -1,3 +1,4 @@
+import { resolveLanguage } from "../../core/language.ts";
 import type { Progress, SetupInfo, SetupPort, SetupResult } from "../../core/setup.ts";
 
 // `?setup=setup|uninstall`; `installed=none|older|same|newer` installed version; `error=<CODE>` fails with that code; `wait` stops halfway.
@@ -26,7 +27,7 @@ export const setupFakePort: SetupPort = {
     const mode = q.get("setup") === "uninstall" ? "uninstall" : "setup";
     const kind = q.get("installed");
     const installed: SetupInfo["installed"] = kind === "older" || kind === "same" || kind === "newer" ? { kind, version: INSTALLED[kind] } : { kind: "none" };
-    return { mode, version: VERSION, installed };
+    return { mode, language: resolveLanguage("system", navigator.languages), version: VERSION, installed };
   },
   install: (desktop) => work(desktop ? 7 : 6),
   uninstall: (removeData) => work(removeData ? 7 : 6),
