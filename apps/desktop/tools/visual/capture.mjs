@@ -149,6 +149,7 @@ const noDump = () => ev(`document.querySelectorAll(".dev-dump").forEach((e) => (
 const row = (t) => tap(".share-row-main", t);
 // The 09:00 row, as the language writes that time.
 const NINE = t.time(9 * 60);
+const NARROW = { width: 1200, height: 900 };
 const pick = async (label, value) => {
   await ev(`(() => { const l = [...document.querySelectorAll("aside.panel label")].find((x) => x.innerText.trim() === ${JSON.stringify(label)}); const s = document.getElementById(l.htmlFor); s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await sleep(200);
@@ -479,6 +480,11 @@ const scenes = [
   ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
   // Back from the platform: the window's focus event, which the browser taking focus away and giving it back would send.
   ["today_v2--returned", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel button", t.share.open("@initech", "x")); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
+  // The narrowest window: the open menu yields to the panel, comes back when it closes, and stays open once the user expands it.
+  ["app--narrow-panel", "", async () => { await open(); await ungroup(); await row(NINE); await mouse("mouseMoved", 600, 700); }, NARROW],
+  ["app--narrow-panel-kept", "", async () => { await open(); await ungroup(); await row(NINE); await tap(".nav-row", t.nav.expand); await row(t.time(18 * 60 + 30)); await mouse("mouseMoved", 600, 700); }, NARROW],
+  ["app--narrow-panel-closed", "", async () => { await open(); await ungroup(); await row(NINE); await tap(".panel-close"); await mouse("mouseMoved", 600, 700); }, NARROW],
+  ["app--narrow-panel-collapsed", "", async () => { await open(); await ungroup(); await collapse(); await row(NINE); await tap(".panel-close"); await mouse("mouseMoved", 600, 700); }, NARROW],
   ["today_v2--no-selection", "", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--empty", "?packages=future", async () => { await open(); await ungroup(); await away(); }],
   ["today_v2--brand-created", "?packages=future", async () => { await ungroup(); await open("Globex"); await away(); }],
