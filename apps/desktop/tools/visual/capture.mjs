@@ -1,19 +1,24 @@
 // Captures the fake shell's screens in headless Edge over CDP, with no window: run `npm run dev`, then
-// `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]`; `--lang` stands in for
-// Windows' language, Turkish by default.
-// Each scene's log line lists the texts cut off by their box, to compare across languages.
+// `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px>]`; `--lang`
+// stands in for Windows' language, Turkish by default; `--width` is the window's width, 1440 px by default.
+// Under each scene's log line come the layout findings of `layout-check.mjs`: cut, wrapped or badly broken text. A finding
+// that is not in its ALLOWED list fails the run.
 // File names follow the Figma frame (`today/V2 · nav-min` → `today_v2--nav-min.png`); app-only screens start with `app--`.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DAY, at as localTime, parseDate } from "../../src/core/time.ts";
 import { connect, findPage } from "../cdp.mjs";
+import { ALLOWED, layoutCheck } from "./layout-check.mjs";
 
 const args = process.argv.slice(2);
 const out = args[0];
 const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 1]) : null;
 const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "tr";
-if (!out) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>]");
+// The Figma frames are 1440 px wide; the window can be as narrow as 1200 px (`tauri.conf.json`).
+const WIDTH = args.includes("--width") ? Number(args[args.indexOf("--width") + 1]) : 1440;
+if (!out || !(WIDTH >= 1200)) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px, 1200 or more>]");
 // The scenes click the labels the app shows in that language.
 const ui = await import("../../src/ui/text.ts");
 ui.setLanguage(lang);
@@ -24,8 +29,10 @@ if (!EDGE) throw new Error("Edge not found");
 const PORT = 9334;
 const BASE = "http://localhost:5173/";
 const profile = join(tmpdir(), "postbell-visual-edge");
-const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The browser of a run that has just ended can still answer on the port, in that run's language: wait until it is gone.
+for (let i = 0; i < 100 && (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)); i++) await sleep(100);
+const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`, "about:blank"], { stdio: "ignore" });
 const log = [];
 const say = (...a) => {
   const l = a.join(" ");
@@ -98,7 +105,7 @@ const dragTo = async (from, x, y) => {
 };
 const cancelDrag = async () => {
   await esc();
-  await mouse("mouseReleased", 1300, 600);
+  await mouse("mouseReleased", WIDTH - 140, 600);
 };
 
 const open = async (brand = "Initech", page = t.page.today) => {
@@ -114,7 +121,7 @@ const ungroup = async () => {
   await tap('[role="menuitem"]', t.nav.removeGroup);
 };
 const collapse = () => tap(".nav-row", t.nav.collapse);
-const away = () => mouse("mouseMoved", 1300, 600);
+const away = () => mouse("mouseMoved", WIDTH - 140, 600);
 // Picks a note target in the bar's menu, types the note and adds it.
 const addNote = async (target, note) => {
   await tap(".note-target");
@@ -252,6 +259,33 @@ const scenes = [
   ["app--contents-unreadable", "?packages=unreadable", async () => { await open("Initech", t.page.contents); await away(); }],
   ["app--contents-rejected", "", async () => { await open("Initech", t.page.contents); await away(); }],
   ["contents_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.contents); await tap(".share-row-main", "The dog hiding in the corner"); await away(); }],
+  // The cells that hold a time have a fixed width. Every minute of the day and every day of a year are written into one of
+  // each; the widest stays for the picture and for the layout check.
+  ["app--widest-times", "", async () => {
+    await ungroup();
+    await open("Initech", t.page.contents);
+    await tap(".share-row-main", "The dog hiding in the corner");
+    await away();
+    const widest = (sel, texts) => ev(`(() => {
+      const node = [...document.querySelector(${JSON.stringify(sel)}).childNodes].find((n) => n.nodeType === 3);
+      const range = document.createRange();
+      let best = ["", 0];
+      for (const s of ${JSON.stringify(texts)}) {
+        node.data = s;
+        range.selectNodeContents(node);
+        const w = range.getBoundingClientRect().width;
+        if (w > best[1]) best = [s, w];
+      }
+      node.data = best[0];
+      return { text: best[0], width: best[1], cell: node.parentElement.getBoundingClientRect().width };
+    })()`);
+    const minutes = [...Array(24 * 60).keys()];
+    const time = await widest(".share-mini-time", minutes.map((m) => t.time(m)));
+    const today = parseDate("2026-11-12");
+    const minute = minutes.find((m) => t.time(m) === time.text);
+    const next = await widest(".content-next", [...Array(367).keys()].map((n) => t.contents.next({ plannedAt: { kind: "at", at: localTime(today, minute) + (n - 1) * DAY } }, today)));
+    for (const w of [time, next]) say(`  widest: «${w.text}» is ${w.width.toFixed(1)} px in a cell of ${w.cell} px`);
+  }],
   ["contents_v1--no-selection", "", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["contents_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["app--contents-go-late", "", async () => {
@@ -543,10 +577,13 @@ const scenes = [
 ];
 
 let failed = 0;
+let findings = 0;
+const allowed = new Set(ALLOWED.filter((a) => a.lang === lang).map((a) => a.finding));
+const unseen = new Set(allowed);
 for (const [name, query, setup, size] of scenes) {
   if (only && !only.test(name)) continue;
   try {
-    const { width, height } = size ?? { width: 1440, height: 900 };
+    const { width, height } = size ?? { width: WIDTH, height: 900 };
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: BASE + query });
     // Up to 20 s: Vite's first page after a cold start can take over 5 s.
@@ -561,16 +598,26 @@ for (const [name, query, setup, size] of scenes) {
     await sleep(100);
     const shot = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(out, `${name}.png`), Buffer.from(shot.data, "base64"));
-    const state = await ev(`(() => { const a = document.activeElement; const crumbs = document.querySelector(".crumbs")?.innerText.replace(/\\s+/g, " ") ?? ""; const clipped = [...document.querySelectorAll("body *")].filter((e) => e.children.length === 0 && !e.closest(".visually-hidden") && e.innerText?.trim() && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible").map((e) => String(e.className).split(" ")[0] + " «" + e.innerText.trim().slice(0, 40) + "»"); return "path: " + crumbs + " | focus: " + (a ? a.tagName + (a.className ? "." + String(a.className).split(" ")[0] : "") : "-") + " | menu width: " + Math.round(document.querySelector(".nav")?.getBoundingClientRect().width ?? 0) + " | clipped: " + (clipped.join(", ") || "none"); })()`);
-    say("ok", name, "|", state);
+    const state = await ev(`(() => { const a = document.activeElement; const crumbs = document.querySelector(".crumbs")?.innerText.replace(/\\s+/g, " ") ?? ""; return "path: " + crumbs + " | focus: " + (a ? a.tagName + (a.className ? "." + String(a.className).split(" ")[0] : "") : "-") + " | menu width: " + Math.round(document.querySelector(".nav")?.getBoundingClientRect().width ?? 0); })()`);
+    const found = await ev(layoutCheck());
+    const layout = found.filter((f) => !allowed.has(f));
+    say("ok", name, "|", state, "| layout:", layout.length || "none");
+    for (const finding of layout) say("  layout:", finding);
+    for (const finding of found) if (allowed.has(finding)) say("  allowed:", finding);
+    for (const finding of found) unseen.delete(finding);
+    findings += layout.length;
     if (after) await after();
   } catch (e) {
     failed++;
     say("ERROR", name, String(e.message ?? e).slice(0, 300));
   }
 }
+// A full run also fails on an allowed finding that no scene shows any more.
+if (!only) for (const finding of unseen) say("  layout: allowed, but no scene shows it:", finding);
+if (!only) findings += unseen.size;
+say(`layout: ${findings} findings at ${WIDTH} px in ${lang}`);
 writeFileSync(join(out, "capture.txt"), log.join("\n") + "\n");
 ws.close();
 proc.kill();
 await sleep(500);
-process.exit(failed ? 1 : 0);
+process.exit(failed || findings ? 1 : 0);

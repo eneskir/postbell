@@ -20,6 +20,7 @@ Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content
 - PR title → `TITLE="fix: ..." python3 tools/check_pr_title.py`: Conventional Commits, 100 characters at most. The Check workflow runs the other checks on every PR; the PR title workflow runs the title check when a PR opens, gets new commits or has its title edited.
 - Interface without the Rust shell → `npm run dev`; it runs on a fake shell with the sample packages in `contracts/fixtures`.
 - Site text or style change → `node tools/site/line-breaks.mjs` (needs Edge): 0 findings at every width, both languages.
+- Interface text or style change → `node tools/visual/capture.mjs <folder> --only <scene> --lang <tr | en-US | en-GB>` for the screens it touches (needs `npm run dev` and Edge): 0 layout findings in each language. A word that must not end a line is tied to the next one with `\u00a0` in the text.
 
 ## Rules
 
