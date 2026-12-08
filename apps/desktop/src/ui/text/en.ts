@@ -377,7 +377,7 @@ export const en = {
     codesPlaceholder: "One code per line",
     vaultNote: "The password and codes stay in this computer's vault.",
     vaultWriteFailed: (code: string) => coded("Couldn't write the password to the vault, so the account wasn't saved.", code),
-    vaultTooLarge: "The password and codes don't fit in the vault. Shorten the codes.",
+    vaultTooLarge: "The password and codes don't fit in the vault. Remove some codes.",
     vaultRemoveFailed: (code: string) => coded("The account was removed, but its password couldn't be deleted from the vault.", code),
     fieldTwoStep: "2-step verification",
     fieldRecoveryEmail: "Recovery email",
