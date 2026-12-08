@@ -1,6 +1,6 @@
 # Postbell: notes for coding agents
 
-Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content ready to share by hand on several social accounts; its data stays on the user's computer. The interface is in Turkish; code, comments, commits and docs are in English.
+Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content ready to share by hand on several social accounts; its data stays on the user's computer. The interface is in English and Turkish: the first start follows Windows' language and Settings changes it. Code, comments, commits and docs are in English.
 
 **Explain for a maintainer who does not read code.** Every change. Say in plain words what changed, what you ran and saw; screenshots for interface changes.
 
@@ -9,7 +9,7 @@ Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content
 ## Layout
 
 - `apps/desktop/src/core` → the logic, pure TypeScript; it imports nothing outside `src/core` (`npm run lint`).
-- `apps/desktop/src/ui` → the React interface; every text the user sees is in `src/ui/text.ts`.
+- `apps/desktop/src/ui` → the React interface; every text the user sees is in `src/ui/text/`, one file per language, and is read through `src/ui/text.ts`.
 - `apps/desktop/src-tauri` → the Rust shell: files, store, notifications, tray, setup.
 - `apps/site` → postbell.app, deployed from `main` by `.github/workflows/site.yml`.
 - `contracts/manifest.schema.json` → the content package format, shared with the pipeline that produces the packages; `npm run contract` generates the types from it.
