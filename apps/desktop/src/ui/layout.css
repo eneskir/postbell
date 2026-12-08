@@ -24,7 +24,7 @@
   --size-detail-label: 68px;
   --size-cell-add: 88px;
   --size-cell-count: 120px;
-  --size-cell-next: 112px;
+  --size-cell-next: 116px;
   --size-cell-day: 64px;
   --size-cell-rights: 96px;
   --size-cell-risk: 80px;
@@ -85,8 +85,10 @@
   --motion-fade: 120ms ease-out;
 }
 
-/* Measured in the label style: «Wednesday 04:44» is 115px and «Wednesday 10:44 AM» 136px, «10:44 AM» 59px. */
+/* Measured in the label style: «Wednesday 04:44» is 115px and «Wednesday 10:44 AM» 136px, «10:44 AM» 59px, «Backup codes» 88px;
+   in Turkish «30 Temmuz 04:44» is 115px. */
 :root:lang(en) {
+  --size-detail-label: 92px;
   --size-cell-next: 120px;
 }
 
