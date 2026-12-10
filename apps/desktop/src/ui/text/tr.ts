@@ -703,7 +703,7 @@ export const tr = {
       file: "Dosya değişti",
       // «Kapak, Not sayfası 2 değişti.»
       pages: (names: readonly AltName[]) => `${names.map(fileName).join(", ")} değişti.`,
-      before: "Onayladığın hâli",
+      before: (since: CardChanges["since"]) => (since === "approved" ? "Onayladığın hâli" : "Değişsin dediğin hâli"),
     },
     // «Karar geçmişi» at the card's end, newest first.
     history: {
