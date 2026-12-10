@@ -54,8 +54,8 @@ const fingerprint = (manifest = MANIFEST): Fingerprint => ({
   manifest: sha256Hex(manifest),
   files: [{ path: "images/main.png", sha256: sha256Hex(`png of ${manifest}`), size: 2048, modifiedMs: 1_765_000_000_000 }],
 });
-const approved = (notes: readonly Note[] = []): Verdict => ({ state: "approved", notes, fingerprint: fingerprint(), approvedManifest: MANIFEST });
-const revision = (notes: readonly Note[], manifest = CHANGED_MANIFEST): Verdict => ({ state: "revision", notes, fingerprint: fingerprint(manifest) });
+const approved = (notes: readonly Note[] = []): Verdict => ({ state: "approved", notes, fingerprint: fingerprint(), manifestText: MANIFEST });
+const revision = (notes: readonly Note[], manifest = CHANGED_MANIFEST): Verdict => ({ state: "revision", notes, fingerprint: fingerprint(manifest), manifestText: manifest });
 const held = (): Verdict => ({ state: "held", notes: [], fingerprint: fingerprint() });
 
 const PRAISE: Note = { text: "Lovely.", target: { kind: "content" } };
@@ -196,11 +196,11 @@ test("the 500th row is written and a decision past 500 rows is refused", () => {
 
 test("a decision that brings the file to exactly 16 MiB is written; one byte more is refused", () => {
   const big = "m".repeat(MiB);
-  const bigRow: Row = { state: "approved", notes: [], fingerprint: { manifest: sha256Hex(big), files: [] }, approvedManifest: big, at: T1, undo: false };
+  const bigRow: Row = { state: "approved", notes: [], fingerprint: { manifest: sha256Hex(big), files: [] }, manifestText: big, at: T1, undo: false };
   const base: DecisionFile = { packageId: ID, history: Array.from({ length: 15 }, () => bigRow), skipped: [], day: null };
   const approveText = (length: number) => {
     const text = "m".repeat(length);
-    return decide(base, ID, { state: "approved", notes: [], fingerprint: { manifest: sha256Hex(text), files: [] }, approvedManifest: text }, T2);
+    return decide(base, ID, { state: "approved", notes: [], fingerprint: { manifest: sha256Hex(text), files: [] }, manifestText: text }, T2);
   };
   const probe = ok(approveText(2));
   const exact = 2 + 16 * MiB - bytes(serializeDecision(probe));
@@ -213,8 +213,8 @@ test("an action never makes a file the reader rejects: it is refused with the re
   const refusal = (path: string, rule: string) => ({ ok: false, reason: "invalid", error: { code: "invalid-decision", path, rule } });
   assert.deepEqual(decide(null, ID, revision([{ text: "", target: { kind: "content" } }]), T1), refusal("history[0].notes[0].text", "minLength"));
   assert.deepEqual(
-    decide(null, ID, { state: "approved", notes: [], fingerprint: fingerprint(), approvedManifest: CHANGED_MANIFEST }, T1),
-    refusal("history[0].approvedManifest", "hash"),
+    decide(null, ID, { state: "approved", notes: [], fingerprint: fingerprint(), manifestText: CHANGED_MANIFEST }, T1),
+    refusal("history[0].manifestText", "hash"),
   );
   const other = ok(decide(null, "other-package", held(), T1));
   assert.deepEqual(decide(other, ID, held(), T2), refusal("packageId", "package"));
@@ -265,21 +265,22 @@ test("running the same action on the same input twice gives the same bytes", () 
 test("written: schemaVersion first, fields in schema order, undo only when true, the manifest only on approved rows, day when set, two-space JSON ending in a newline", () => {
   const m = sha256Hex("{}");
   const a = sha256Hex("a");
-  let file = ok(decide(null, ID, { state: "approved", notes: [PRAISE], fingerprint: { manifest: m, files: [] }, approvedManifest: "{}" }, T1));
+  let file = ok(decide(null, ID, { state: "approved", notes: [PRAISE], fingerprint: { manifest: m, files: [] }, manifestText: "{}" }, T1));
   file = ok(
     decide(
       file,
       ID,
       {
         state: "revision",
-        notes: [{ text: "Fix the second reply.", target: { kind: "reply", platform: "x", reply: 1 } }],
+        notes: [{ text: "Fix the third part.", target: { kind: "reply", platform: "threads", reply: 1 } }],
         fingerprint: { manifest: m, files: [{ path: "images/a.png", sha256: a, size: 3, modifiedMs: 5 }] },
+        manifestText: "{}",
       },
       T2,
     ),
   );
   file = ok(undo(file, T3, fingerprint()));
-  file = ok(skipPlatform(file, ID, "pinterest", true));
+  file = ok(skipPlatform(file, ID, "threads", true));
   file = ok(moveDay(file, ID, day("2026-12-12")));
   const approvedRow = (at: string, undoLine: string) => `    {
       "at": "${at}",
@@ -296,7 +297,7 @@ test("written: schemaVersion first, fields in schema order, undo only when true,
         "manifest": "${m}",
         "files": []
       },
-      "approvedManifest": "{}"
+      "manifestText": "{}"
     }`;
   assert.equal(
     serializeDecision(file),
@@ -310,10 +311,10 @@ ${approvedRow("2026-12-06T10:00:00+03:00", "")},
       "state": "revision",
       "notes": [
         {
-          "text": "Fix the second reply.",
+          "text": "Fix the third part.",
           "target": {
             "kind": "reply",
-            "platform": "x",
+            "platform": "threads",
             "reply": 1
           }
         }
@@ -328,12 +329,13 @@ ${approvedRow("2026-12-06T10:00:00+03:00", "")},
             "modifiedMs": 5
           }
         ]
-      }
+      },
+      "manifestText": "{}"
     },
 ${approvedRow("2026-12-06T12:00:00+03:00", '\n      "undo": true,')}
   ],
   "skipped": [
-    "pinterest"
+    "threads"
   ],
   "day": "2026-12-12"
 }
@@ -367,7 +369,7 @@ test("written, read and written again gives the same bytes and the same model, f
 
 test("a file in another key order, with undo written as false, is written back in the canonical form", () => {
   const m = sha256Hex("{}");
-  const text = `{"skipped":[],"history":[{"undo":false,"fingerprint":{"files":[],"manifest":"${m}"},"notes":[{"target":{"reply":2,"platform":"x","kind":"reply"},"text":"Third reply."}],"state":"revision","at":"2026-12-06T10:00:00Z"}],"packageId":"hidden-dog","schemaVersion":1}`;
+  const text = `{"skipped":[],"history":[{"undo":false,"fingerprint":{"files":[],"manifest":"${m}"},"notes":[{"target":{"reply":2,"platform":"x","kind":"reply"},"text":"Third reply."}],"manifestText":"{}","state":"revision","at":"2026-12-06T10:00:00Z"}],"packageId":"hidden-dog","schemaVersion":1}`;
   const read = parseDecisionText(text, ID);
   assert.ok(read.ok);
   if (!read.ok) return;
@@ -394,7 +396,8 @@ test("a file in another key order, with undo written as false, is written back i
       "fingerprint": {
         "manifest": "${m}",
         "files": []
-      }
+      },
+      "manifestText": "{}"
     }
   ],
   "skipped": []
@@ -413,7 +416,7 @@ type RawRow = {
   state: string;
   notes: { text: string; target: Record<string, unknown> }[];
   fingerprint: { manifest: string; files: { path: string; sha256: string; size: number; modifiedMs: number }[] };
-  approvedManifest?: string;
+  manifestText?: string;
 };
 type Raw = { schemaVersion: unknown; packageId: string; history: RawRow[]; skipped: string[]; day?: string };
 
@@ -433,13 +436,14 @@ const validRaw = (): Raw => ({
           { path: "images/b.png", sha256: sha256Hex("b"), size: 1, modifiedMs: 0 },
         ],
       },
+      manifestText: MANIFEST,
     },
     {
       at: "2026-12-06T08:00:00.250Z",
       state: "approved",
       notes: [],
       fingerprint: { manifest: sha256Hex(MANIFEST), files: [] },
-      approvedManifest: MANIFEST,
+      manifestText: MANIFEST,
     },
   ],
   skipped: ["instagram-post"],
@@ -520,7 +524,7 @@ const cases: [string, (raw: Raw) => void, string, string][] = [
   ["no skipped list", (r) => void delete (r as Partial<Raw>).skipped, "skipped", "required"],
   ["an empty note", (r) => void (at(row(r, 0).notes, 0).text = ""), "history[0].notes[0].text", "minLength"],
   ["a lone surrogate in a note", (r) => void (at(row(r, 0).notes, 0).text = `A ${String.fromCharCode(0xd83d)}`), "history[0].notes[0].text", "unicode"],
-  ["a lone surrogate in a manifest", (r) => void (row(r, 1).approvedManifest = String.fromCharCode(0xdc00, 0x41)), "history[1].approvedManifest", "unicode"],
+  ["a lone surrogate in a manifest", (r) => void (row(r, 1).manifestText = String.fromCharCode(0xdc00, 0x41)), "history[1].manifestText", "unicode"],
   ["another package's file", (r) => void (r.packageId = "other-package"), "packageId", "package"],
   ["a platform skipped twice", (r) => void (r.skipped = ["x", "tiktok", "x"]), "skipped[2]", "unique"],
   ["a day that does not exist", (r) => void (r.day = "2026-02-30"), "day", "date"],
@@ -548,11 +552,14 @@ const cases: [string, (raw: Raw) => void, string, string][] = [
   ["a text target with a reply index", (r) => void (target(r).reply = 0), "history[0].notes[0].target.reply", "not-allowed"],
   ["a credit target with a file", (r) => setTarget(r, { kind: "credit", work: "w", file: "f" }), "history[0].notes[0].target.file", "not-allowed"],
   ["a reply target on TikTok", (r) => setTarget(r, { kind: "reply", platform: "tiktok", reply: 0 }), "history[0].notes[0].target.platform", "not-allowed"],
+  ["a reply target on Facebook", (r) => setTarget(r, { kind: "reply", platform: "facebook", reply: 0 }), "history[0].notes[0].target.platform", "not-allowed"],
   ["a title target on X", (r) => setTarget(r, { kind: "title", platform: "x" }), "history[0].notes[0].target.platform", "not-allowed"],
-  ["an approved row without its manifest", (r) => void delete row(r, 1).approvedManifest, "history[1].approvedManifest", "required"],
-  ["a manifest on a revision row", (r) => void (row(r, 0).approvedManifest = MANIFEST), "history[0].approvedManifest", "not-allowed"],
-  ["a manifest on a pending row", (r) => void Object.assign(row(r, 0), { state: "pending", approvedManifest: MANIFEST }), "history[0].approvedManifest", "not-allowed"],
-  ["a manifest that is not the fingerprint's", (r) => void (row(r, 1).approvedManifest = `${MANIFEST} `), "history[1].approvedManifest", "hash"],
+  ["an approved row without its manifest", (r) => void delete row(r, 1).manifestText, "history[1].manifestText", "required"],
+  ["a revision row without its manifest", (r) => void delete row(r, 0).manifestText, "history[0].manifestText", "required"],
+  ["a manifest on a held row", (r) => void (row(r, 0).state = "held"), "history[0].manifestText", "not-allowed"],
+  ["the old name of the manifest field", (r) => void Object.assign(row(r, 1), { approvedManifest: MANIFEST }), "history[1].approvedManifest", "additionalProperties"],
+  ["a manifest on a pending row", (r) => void Object.assign(row(r, 0), { state: "pending", manifestText: MANIFEST }), "history[0].manifestText", "not-allowed"],
+  ["a manifest that is not the fingerprint's", (r) => void (row(r, 1).manifestText = `${MANIFEST} `), "history[1].manifestText", "hash"],
   ["fingerprint files out of order", (r) => void row(r, 0).fingerprint.files.reverse(), "history[0].fingerprint.files[1].path", "order"],
   ["a fingerprint file twice", (r) => void (at(row(r, 0).fingerprint.files, 1).path = "images/a.png"), "history[0].fingerprint.files[1].path", "unique"],
 ];

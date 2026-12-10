@@ -66,8 +66,8 @@ export async function writeDecision(io: DecisionIo, folder: string, pkg: Decidab
 
   let result: ActionResult;
   if (action.kind === "undo") result = file ? undo(file, at, fingerprint) : { ok: false, reason: "nothing-to-undo" };
-  else if (action.state === "approved") result = decide(file, pkg.content.id, { state: "approved", notes: action.notes, fingerprint, approvedManifest: pkg.manifest }, at);
-  else result = decide(file, pkg.content.id, { state: action.state, notes: action.notes, fingerprint }, at);
+  else if (action.state === "held") result = decide(file, pkg.content.id, { state: "held", notes: action.notes, fingerprint }, at);
+  else result = decide(file, pkg.content.id, { state: action.state, notes: action.notes, fingerprint, manifestText: pkg.manifest }, at);
   return save(io, folder, pkg, result);
 }
 

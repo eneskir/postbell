@@ -153,7 +153,7 @@ test("account choice: one account on the network ignores language; several match
   assert.equal(accountFor([en], "globex" as BrandId, "instagram-reels", "en"), null, "another brand's account does not count");
   assert.equal(accountFor([en], B, "tiktok", "en"), null, "another network's account does not count");
   const threads = account("threads", {}, { id: "initech-threads" as AccountId });
-  assert.deepEqual(FORMATS.map((p) => accountFor([threads], B, p, "en")), FORMATS.map(() => null), "no share goes to a Threads account");
+  assert.deepEqual(FORMATS.map((p) => accountFor([threads], B, p, "en")), FORMATS.map((p) => (p === "threads" ? threads : null)), "a Threads account takes only Threads shares");
 
   const shares = deriveShares(input({
     contents: [content("c1", "2026-11-11", ["instagram-reels"]), content("c2", "2026-11-11", ["instagram-reels"], "tr")],

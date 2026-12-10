@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accountProblems, accountRows, addAccount, cleanHandle, draftFor, removeAccount, setupStepOf, updateAccount, type AccountDraft } from "./accounts.ts";
 import type { Language } from "./manifest.ts";
-import { deriveShares, shareIdOf, type Account, type AccountId, type BrandId, type ContentId } from "./shares.ts";
+import { deriveShares, NETWORKS, shareIdOf, type Account, type AccountId, type BrandId, type ContentId } from "./shares.ts";
 import { emptyStore, parseStoreText, serializeStore, type StoreFile } from "./store.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -39,11 +39,12 @@ test("problems: empty handle; same handle on the same network in any case; same 
   assert.deepEqual(codes(draft({ network: "tiktok" })), []);
 });
 
-test("problems: one account per language on a network with packages; Threads ignores language; an account does not clash with itself", () => {
+test("problems: one account per language on a network, Threads too; an account does not clash with itself", () => {
   assert.deepEqual(accountProblems(base, P, draft({ network: "instagram", handle: "@initech.tr", language: "en" })), [{ field: "language", code: "taken", by: "@initech" }]);
   assert.deepEqual(codes(draft({ network: "instagram", handle: "@initech.tr", language: "tr" })), []);
   const threads = { ...base, accounts: [...base.accounts, acc("initech-threads", "threads", "@initech", "en")] };
-  assert.deepEqual(accountProblems(threads, P, draft({ network: "threads", handle: "@second", language: "en" })), []);
+  assert.deepEqual(accountProblems(threads, P, draft({ network: "threads", handle: "@second", language: "en" })), [{ field: "language", code: "taken", by: "@initech" }]);
+  assert.deepEqual(accountProblems(threads, P, draft({ network: "threads", handle: "@second", language: "tr" })), []);
   assert.deepEqual(codes(draft({ network: "instagram", handle: "@Initech", language: "en" }), "initech-instagram"), []);
 });
 
@@ -121,7 +122,7 @@ test("rows: with an account on the network, each unmatched language gets a label
 
 test("default draft: first network without an account and the brand's first share language, Turkish without shares", () => {
   assert.deepEqual(draftFor(base.accounts, P, []), { network: "x", handle: "", language: "tr" });
-  const all = (["x", "instagram", "threads", "tiktok", "youtube", "pinterest"] as const).map((n) => acc(`p-${n}`, n, "@a", "en"));
+  const all = NETWORKS.map((n) => acc(`p-${n}`, n, "@a", "en"));
   const shares = deriveShares({ contents: [content(P, "first", "en", ["x"])], accounts: [], records: [], missingFiles: new Set(), now: NOW });
   assert.deepEqual(draftFor(all, P, shares), { network: "x", handle: "", language: "en" });
   assert.deepEqual(draftFor([acc("p-x", "x", "@a", "en")], P, []).network, "instagram");

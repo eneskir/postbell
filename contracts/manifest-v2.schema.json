@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "postbell-manifest-2",
   "title": "Postbell content package, version 2",
-  "description": "The manifest.json the content pipeline writes to each package folder, version 2: several images per entry, X replies, works with credits, alt text, rights, a risk note, video covers and YouTube titles. There is no approval field; the decision lives in postbell-decision.json (decision.schema.json). Field meanings are in contracts/README.md.",
+  "description": "The manifest.json the content pipeline writes to each package folder, version 2: several images per entry, replies on X, Threads and Bluesky, works with credits, alt text, rights, a risk note, video covers and YouTube titles. There is no approval field; the decision lives in postbell-decision.json (decision.schema.json). Field meanings are in contracts/README.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "brand", "date", "language", "title", "rights", "files", "entries", "sources", "aiUsage"],
@@ -55,13 +55,13 @@
     "entries": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 7,
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": ["platform", "files", "text", "aiLabel"],
         "properties": {
-          "platform": { "enum": ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "youtube", "pinterest"] },
+          "platform": { "enum": ["x", "instagram-reels", "instagram-post", "threads", "facebook", "bluesky", "tiktok", "youtube-shorts", "youtube", "pinterest"] },
           "files": {
             "type": "array",
             "minItems": 1,

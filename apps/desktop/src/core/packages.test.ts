@@ -147,8 +147,11 @@ const AT = parseMoment("2026-12-06T10:00:00+03:00");
 const at = (): NonNullable<typeof AT> => AT ?? assert.fail("moment");
 const done = (r: ActionResult): DecisionFile => (r.ok ? r.file : assert.fail(JSON.stringify(r)));
 const approve = (id: string, manifestText: string, disk = DISK, file: DecisionFile | null = null) =>
-  done(decide(file, id, { state: "approved", notes: [], fingerprint: fingerprintOn(disk, manifestText), approvedManifest: manifestText }, at()));
-const verdict = (id: string, state: "revision" | "held", manifestText: string) => done(decide(null, id, { state, notes: [], fingerprint: fingerprintOn(DISK, manifestText) }, at()));
+  done(decide(file, id, { state: "approved", notes: [], fingerprint: fingerprintOn(disk, manifestText), manifestText: manifestText }, at()));
+const verdict = (id: string, state: "revision" | "held", manifestText: string) => {
+  const fingerprint = fingerprintOn(DISK, manifestText);
+  return done(decide(null, id, state === "held" ? { state, notes: [], fingerprint } : { state, notes: [], fingerprint, manifestText }, at()));
+};
 
 const v2pkg = (dir: string, manifestText: string, decision: DecisionFile | string | null, disk = DISK): PackageDir => {
   const text = decision === null || typeof decision === "string" ? decision : serializeDecision(decision);
@@ -216,8 +219,8 @@ test("version 2: approved again after a change, the package is shared; a revisio
   const again = approve("a", after, DISK, approve("a", before));
   const r = await loadPackages([scan([v2pkg("1/a", after, again), v2pkg("2/r", v2("r"), verdict("r", "revision", v2("r"))), v2pkg("3/c", v2("c", { title: "new" }), verdict("c", "revision", v2("c")))])], noHash);
   assert.deepEqual(reviews(r), [["a", "approved", "read"], ["r", "revision", "read"], ["c", "changed", "read"]]);
-  // A revision keeps no manifest, so its change has no fields.
-  assert.deepEqual(r.packages[2]?.review, { kind: "changed", since: "revision", changes: [{ kind: "manifest" }], before: null });
+  // A revision keeps the manifest it was given on, so its change names the fields.
+  assert.deepEqual(r.packages[2]?.review, { kind: "changed", since: "revision", changes: [{ kind: "field", path: "title", before: "c", after: "new" }], before: v2("c") });
   assert.deepEqual(r.contents.map((c) => c.id), ["a"]);
 });
 

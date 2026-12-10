@@ -125,6 +125,9 @@ const FORMATS = {
   x: "X",
   "instagram-reels": "Instagram Reels",
   "instagram-post": "Instagram Gönderi",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
   tiktok: "TikTok",
   "youtube-shorts": "YouTube Shorts",
   pinterest: "Pinterest",
@@ -134,16 +137,22 @@ const SHORT_FORMATS = {
   x: "X",
   "instagram-reels": "Reels",
   "instagram-post": "Instagram",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
   tiktok: "TikTok",
   "youtube-shorts": "Shorts",
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
 
-// Network name with its locative suffix, by pronunciation: X is read «eks», Threads «treds», YouTube «yutub».
+// Network name with its locative suffix, by pronunciation: X is read «eks», Threads «treds», Facebook «feysbuk»,
+// Bluesky «bluskay», YouTube «yutub».
 const NETWORK_NAMES = {
   x: ["X", "te"],
   instagram: ["Instagram", "da"],
   threads: ["Threads", "te"],
+  facebook: ["Facebook", "ta"],
+  bluesky: ["Bluesky", "da"],
   tiktok: ["TikTok", "ta"],
   youtube: ["YouTube", "da"],
   pinterest: ["Pinterest", "te"],
@@ -156,6 +165,9 @@ const SECTION_SUFFIXES = {
   x: ["te", "i"],
   "instagram-reels": ["te", "i"],
   "instagram-post": ["da", "ı"],
+  threads: ["te", "i"],
+  facebook: ["ta", "u"],
+  bluesky: ["da", "ı"],
   tiktok: ["ta", "u"],
   "youtube-shorts": ["ta", "u"],
   youtube: ["da", "u"],
@@ -164,7 +176,7 @@ const SECTION_SUFFIXES = {
 const sectionAt = (p: EntryPlatform) => `${sectionName(p)}'${SECTION_SUFFIXES[p][0]}`;
 const networkAtOf = (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_NAMES[n][1]}`;
 // The accusative suffix, as in «Instagram'ı aç».
-const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
+const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u", bluesky: "ı", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Yok", app: "Doğrulama uygulaması", sms: "SMS", email: "E-posta", key: "Güvenlik anahtarı" };

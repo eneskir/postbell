@@ -19,10 +19,10 @@ const NOTES: readonly Note[] = [
 const ok = (r: ReturnType<typeof decide>): DecisionFile => (r.ok ? r.file : assert.fail(JSON.stringify(r)));
 
 test("the history is newest first; each decision names the package state it was given on, an undo only its time", () => {
-  let f = ok(decide(null, "merz", { state: "approved", notes: [], fingerprint: V1, approvedManifest: MANIFEST }, moment("2026-12-05T21:30:00+03:00")));
+  let f = ok(decide(null, "merz", { state: "approved", notes: [], fingerprint: V1, manifestText: MANIFEST }, moment("2026-12-05T21:30:00+03:00")));
   f = ok(undo(f, moment("2026-12-05T21:38:00+03:00"), V1));
-  f = ok(decide(f, "merz", { state: "revision", notes: NOTES, fingerprint: V1 }, moment("2026-12-05T21:40:00+03:00")));
-  f = ok(decide(f, "merz", { state: "approved", notes: [], fingerprint: V2, approvedManifest: MANIFEST }, moment("2026-12-07T14:20:00+03:00")));
+  f = ok(decide(f, "merz", { state: "revision", notes: NOTES, fingerprint: V1, manifestText: MANIFEST }, moment("2026-12-05T21:40:00+03:00")));
+  f = ok(decide(f, "merz", { state: "approved", notes: [], fingerprint: V2, manifestText: MANIFEST }, moment("2026-12-07T14:20:00+03:00")));
   f = ok(decide(f, "merz", { state: "held", notes: [], fingerprint: V1 }, moment("2026-12-07T14:30:00+03:00")));
   assert.deepEqual(
     historyOf(f).map((l) => (l.kind === "undo" ? [l.kind, l.at.slice(11, 16)] : [l.kind, l.at.slice(11, 16), l.version, l.notes.length])),
@@ -39,7 +39,7 @@ test("the history is newest first; each decision names the package state it was 
 });
 
 test("an undo that restores an earlier decision is an undo line too; an empty history has no lines", () => {
-  let f = ok(decide(null, "merz", { state: "approved", notes: [], fingerprint: V1, approvedManifest: MANIFEST }, moment("2026-12-05T21:30:00+03:00")));
+  let f = ok(decide(null, "merz", { state: "approved", notes: [], fingerprint: V1, manifestText: MANIFEST }, moment("2026-12-05T21:30:00+03:00")));
   f = ok(decide(f, "merz", { state: "held", notes: [], fingerprint: V1 }, moment("2026-12-05T21:31:00+03:00")));
   f = ok(undo(f, moment("2026-12-05T21:32:00+03:00"), V1));
   assert.deepEqual(historyOf(f).map((l) => l.kind), ["undo", "held", "approved"]);

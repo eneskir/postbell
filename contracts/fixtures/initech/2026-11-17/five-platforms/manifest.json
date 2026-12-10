@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 2,
+  "id": "initech-2026-11-17-five-platforms",
+  "brand": "initech",
+  "date": "2026-11-17",
+  "language": "en",
+  "title": "The same coast on five platforms",
+  "rights": "public-domain",
+  "risk": "İkinci eserin yılı kaynakta yaklaşık verilmiş.",
+  "works": [
+    {
+      "id": "green-field",
+      "maker": "Firstname Lastname",
+      "title": "Green Field",
+      "year": "1911",
+      "source": "Sample museum"
+    },
+    {
+      "id": "blue-harbor",
+      "maker": "Firstname Lastname",
+      "title": "Blue Harbor",
+      "year": "c. 1925",
+      "source": "Sample museum"
+    }
+  ],
+  "files": [
+    {
+      "id": "cover",
+      "kind": "image",
+      "role": "cover",
+      "path": "images/cover-4x5.png",
+      "width": 80,
+      "height": 100,
+      "alt": "Title page: Two paintings of the same coast."
+    },
+    {
+      "id": "work-1",
+      "kind": "image",
+      "role": "work",
+      "path": "images/work-1-1x1.png",
+      "width": 100,
+      "height": 100,
+      "alt": "A green field under a pale sky.",
+      "work": "green-field"
+    },
+    {
+      "id": "work-2",
+      "kind": "image",
+      "role": "work",
+      "path": "images/work-2-4x5.png",
+      "width": 80,
+      "height": 100,
+      "alt": "A blue harbor with two boats.",
+      "work": "blue-harbor"
+    },
+    {
+      "id": "note-1",
+      "kind": "image",
+      "role": "note",
+      "path": "images/note-16x9.png",
+      "width": 160,
+      "height": 90,
+      "alt": "A note page on where the field was painted.",
+      "work": "green-field"
+    }
+  ],
+  "entries": [
+    {
+      "platform": "x",
+      "files": [
+        "work-1",
+        "work-2"
+      ],
+      "text": "Two paintings of the same coast, years apart.",
+      "aiLabel": false,
+      "replies": [
+        {
+          "text": "Where the field was painted.",
+          "files": [
+            "note-1"
+          ]
+        },
+        {
+          "text": "Both paintings are in the Sample museum."
+        }
+      ]
+    },
+    {
+      "platform": "instagram-post",
+      "files": [
+        "cover",
+        "work-1",
+        "work-2"
+      ],
+      "text": "Two paintings of the same coast. Swipe for the second one.",
+      "aiLabel": false
+    },
+    {
+      "platform": "threads",
+      "files": [
+        "work-1",
+        "work-2"
+      ],
+      "text": "Two paintings of the same coast, years apart.",
+      "aiLabel": false,
+      "replies": [
+        {
+          "text": "Where the field was painted.",
+          "files": [
+            "note-1"
+          ]
+        },
+        {
+          "text": "Both paintings are in the Sample museum."
+        }
+      ]
+    },
+    {
+      "platform": "facebook",
+      "files": [
+        "cover",
+        "work-1",
+        "work-2"
+      ],
+      "text": "Two paintings of the same coast, years apart. Both are in the Sample museum.",
+      "aiLabel": false
+    },
+    {
+      "platform": "bluesky",
+      "files": [
+        "work-1",
+        "work-2"
+      ],
+      "text": "Two paintings of the same coast, years apart.",
+      "aiLabel": false,
+      "replies": [
+        {
+          "text": "Both paintings are in the Sample museum."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Sample museum, collection page",
+      "url": "https://example.com/collection/1",
+      "license": "CC0-1.0"
+    }
+  ],
+  "aiUsage": {
+    "voice": false,
+    "visuals": false,
+    "text": false
+  }
+}

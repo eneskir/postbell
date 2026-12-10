@@ -167,7 +167,7 @@ export const manifestSchemaV2: Schema = {
     "entries": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 7,
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -183,6 +183,9 @@ export const manifestSchemaV2: Schema = {
               "x",
               "instagram-reels",
               "instagram-post",
+              "threads",
+              "facebook",
+              "bluesky",
               "tiktok",
               "youtube-shorts",
               "youtube",
@@ -320,7 +323,7 @@ export type ManifestV2 = {
     readonly work?: string;
   })[];
   readonly entries: readonly ({
-    readonly platform: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
+    readonly platform: "x" | "instagram-reels" | "instagram-post" | "threads" | "facebook" | "bluesky" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
     readonly files: readonly (string)[];
     readonly title?: string;
     readonly text: string;

@@ -34,36 +34,36 @@ Rules the schema cannot express live in Postbell's parser (`apps/desktop/src/cor
 
 ## Fields (version 2)
 As version 1, except:
-- `schemaVersion`: 2.
+- `schemaVersion`: 2. Version 2 and the decision file's version 1 were extended in place on 2026-12-10 instead of getting a new version: entries, skips and reply targets take `threads`, `facebook` and `bluesky`, and the decision file's `approvedManifest` became `manifestText`, now also on `revision` rows. This is the one exception to the rule that a schema change bumps the version (Fields, version 1): no installed or distributed Postbell had read either file before.
 - No `approval`: the designer decides in Postbell, and the decision is in `postbell-decision.json`.
 - `rights`: the rights of the content as a whole: `public-domain`, `recent` (works still in copyright, shared with credit) or `own` (the brand's own work). It decides which credit fields a work needs.
 - `risk` (optional): a note for the designer on rights or facts, in Turkish; Postbell shows it as written at the top of the card.
 - `works` (optional): every artwork the package shows, each with `id` and the optional credit fields `maker`, `title`, `year` and `source` (free text: where the image comes from, such as a museum). The credit is written once here, for the card and the credit check; the share texts carry whatever credit the post needs. An unknown value is written as the source gives it (`c. 1925`, `n.d.`).
 - `files`: roles add `cover` (a carousel's first page), `work` (shows a work), `note` (a page about a work) and `thumbnail` (a video's cover image, set when the video is uploaded). Optional `alt`, on images only: the alt text to paste for that image. `work`: the id of the work the file shows or is about; required on a `work` file, optional on the others. `durationSec` only on video.
-- `entries`: at most one per platform; `platform` adds `youtube` (a long video). `title`: the video title, required on `youtube` and `youtube-shorts` and allowed only there. `files` (file ids in carousel order) instead of `file`; files no entry uses are allowed. `text` is the share text as posted and may be empty; it is complete, because Postbell never builds text from `works`. `replies`, only on `x`: posted in order under the main post, each with `text` (not empty) and optional `files`. `aiLabel`: the pipeline sets it from each platform's AI-label rules and `aiUsage`.
+- `entries`: at most one per platform; `platform` adds `threads`, `facebook` (a Facebook Page post), `bluesky` and `youtube` (a long video). `title`: the video title, required on `youtube` and `youtube-shorts` and allowed only there. `files` (file ids in carousel order) instead of `file`; files no entry uses are allowed. `text` is the share text as posted and may be empty; it is complete, because Postbell never builds text from `works`. `replies`, only on `x`, `threads` and `bluesky`: the parts that follow the first, in order, each with `text` (not empty) and optional `files`. On `x` and `bluesky` they are posted in order as a thread, each reply under the one before it; on `threads` they are the post's later parts, while `text` and `files` are its first. The pipeline writes every text in full, mentions included with the platform's own account names; Postbell builds no text from another entry. `aiLabel`: the pipeline sets it from each platform's AI-label rules and `aiUsage`.
 - `sources`: the references behind the text, such as a note's source; may be empty; `url` and `license` are optional.
 
 Credit: when `rights` is `public-domain` or `recent`, every work in `works` needs `maker`, `title`, `year` and `source`; when `own`, only `title`. A field that is empty after JavaScript's `trim()` counts as missing. A `public-domain` or `recent` package with no works fails the credit check too. A missing credit does not fail the parse: Postbell shows it on the card and keeps «Onayla» closed.
 
-Parser rules on top of version 1's: work ids do not repeat, two files do not share a path even in letter case, an entry with its replies uses a file at most once, and an entry lists at most one `thumbnail` (`unique`); every file id in an entry or a reply is in `files`, and every `work` is in `works` (`reference`); a `work` file has a `work`, and a `youtube` or `youtube-shorts` entry has a `title` (`required`); `replies` (even empty) only on `x`, `title` only on `youtube` and `youtube-shorts`, `alt` only on images, `durationSec` only on video, a `thumbnail` only on an image and only in the `files` of an entry that also lists a video, and the last part of a listed path is not `manifest.json` or a `postbell-*` name in any letter case (`not-allowed`). Platform limits, such as four images in an X post or reply or the length of a YouTube title, are Postbell's share checks, not the contract.
+Parser rules on top of version 1's: work ids do not repeat, two files do not share a path even in letter case, an entry with its replies uses a file at most once, and an entry lists at most one `thumbnail` (`unique`); every file id in an entry or a reply is in `files`, and every `work` is in `works` (`reference`); a `work` file has a `work`, and a `youtube` or `youtube-shorts` entry has a `title` (`required`); `replies` (even empty) only on `x`, `threads` and `bluesky`, `title` only on `youtube` and `youtube-shorts`, `alt` only on images, `durationSec` only on video, a `thumbnail` only on an image and only in the `files` of an entry that also lists a video, and the last part of a listed path is not `manifest.json` or a `postbell-*` name in any letter case (`not-allowed`). Platform limits, such as four images in an X post or reply, the length of a Threads part or of a YouTube title, are Postbell's share checks, not the contract.
 
 ## Decision file (`postbell-decision.json`, version 1)
-- `schemaVersion`: 1. `packageId`: the manifest's `id`. The file is at most 16 MiB; each approved row carries the manifest text, so a package with a large manifest has room for fewer decisions.
-- `history`: the designer's decisions, oldest first, at most 500. Postbell only appends, and refuses a decision that would pass 500 rows or 16 MiB, saying why. Each row has `at`, `state`, `notes` and `fingerprint`, and `undo` and `approvedManifest` where they apply. The last row is the current decision. An empty history, like a missing file, means no decision yet.
+- `schemaVersion`: 1. `packageId`: the manifest's `id`. The file is at most 16 MiB; each approved and revision row carries the manifest text, so a package with a large manifest has room for fewer decisions.
+- `history`: the designer's decisions, oldest first, at most 500. Postbell only appends, and refuses a decision that would pass 500 rows or 16 MiB, saying why. Each row has `at`, `state`, `notes` and `fingerprint`, and `undo` and `manifestText` where they apply. The last row is the current decision. An empty history, like a missing file, means no decision yet.
 - `at`: a real moment: the date exists, hours 00-23, minutes and seconds 00-59, and an offset of at most ±14:00 with minutes 00-59. Compared as instants, no row is earlier than the row before it; when the clock is behind the last row, Postbell writes the last row's `at`.
 - `state`: `approved` («Onayla»), `revision` («Değişsin»), `held` («Beklet»), `pending` (no decision: «Kararı geri al» left none in effect).
-- `undo`: true on a row that «Kararı geri al» added; leaving it out means false. The row restores an earlier decision with its `state`, `notes`, `fingerprint` and `approvedManifest`, or, when none is left, is `pending` with no notes; which decision is Postbell's choice, and the row stands on its own like any other.
+- `undo`: true on a row that «Kararı geri al» added; leaving it out means false. The row restores an earlier decision with its `state`, `notes`, `fingerprint` and `manifestText`, or, when none is left, is `pending` with no notes; which decision is Postbell's choice, and the row stands on its own like any other.
 - `notes`: `text` and `target`. A target has `kind` and exactly the fields that kind needs:
   - `content` (the whole package): none.
   - `file` (the image itself) and `alt` (its alt text): `file`.
   - `credit` (a work's credit): `work`.
   - `entry` (a platform's whole post), `title` (its video title) and `text` (its share text): `platform`.
-  - `reply` (one X reply): `platform`, which must be `x`, and `reply`, the reply's index from 0.
+  - `reply` (one of `replies`): `platform`, which is `x`, `threads` or `bluesky`, and `reply`, the index in `replies` from 0.
 
   Targets are not checked against the manifest: a note stays valid after a newer manifest drops its target.
 - `fingerprint`: the package the decision is about (for a restored decision, the package of the decision it restores; for `pending`, the package when the row was written). `manifest` is the sha256 of the manifest file's bytes. `files` has one item per distinct path the manifest lists that is in the folder, in ASCII order: `path`, `sha256`, `size` (bytes) and `modifiedMs` (last modification, milliseconds since 1970-01-01 UTC).
 - A package matches a fingerprint when the sha256 of its manifest and the set of its listed paths that are in the folder, with their sha256, are the fingerprint's; a file whose size and modification time are the fingerprint's counts as unchanged without hashing. Both sides use this rule, which is why a replaced file gets a new modification time.
-- `approvedManifest`: on every `approved` row and on no other: the manifest text as approved, to show what changed later. The sha256 of its UTF-8 bytes is `fingerprint.manifest`.
+- `manifestText`: on every `approved` and `revision` row and on no other: the manifest text as decided, to show what changed later. The sha256 of its UTF-8 bytes is `fingerprint.manifest`.
 - `skipped`: platforms the designer chose not to share; nothing for the pipeline to change.
 - `day` (optional): a real day the designer moved the content to, which may be any day; Postbell shows the content on it instead of `date`, and a `day` equal to `date` means not moved. The pipeline keeps its folder and its `date`.
 
@@ -72,7 +72,7 @@ For the pipeline, by the current decision:
 - `revision`: act on that row's notes (none: nothing to do) while the package matches the row's fingerprint; once the package has changed, the change waits for the designer. Earlier rows are history.
 - `approved`: the package is approved while it matches the row's fingerprint. Postbell never posts by itself: only then does it list a version 2 package for the designer to share.
 
-Parser rules, rule name in brackets: every string is well-formed Unicode (`unicode`); `packageId` is the manifest's `id` (`package`); `skipped` does not repeat (`unique`); `at` is a real moment (`moment`) and no earlier than the row before (`order`); `day` exists (`date`); a target has all its kind's fields (`required`) and no others, a `reply` target's platform is `x`, and a `title` target's is `youtube` or `youtube-shorts` (`not-allowed`); `approvedManifest` is on approved rows only (`required`, `not-allowed`) and its hash is `fingerprint.manifest` (`hash`); `fingerprint.files` is in ASCII order without repeats (`order`, `unique`).
+Parser rules, rule name in brackets: every string is well-formed Unicode (`unicode`); `packageId` is the manifest's `id` (`package`); `skipped` does not repeat (`unique`); `at` is a real moment (`moment`) and no earlier than the row before (`order`); `day` exists (`date`); a target has all its kind's fields (`required`) and no others, a `reply` target's platform is `x`, `threads` or `bluesky`, and a `title` target's is `youtube` or `youtube-shorts` (`not-allowed`); `manifestText` is on approved and revision rows only (`required`, `not-allowed`) and its hash is `fingerprint.manifest` (`hash`); `fingerprint.files` is in ASCII order without repeats (`order`, `unique`).
 
 A decision file that fails gives `invalid-decision` with a path and a rule (`json` for text that is not JSON or starts with a BOM, `size`, `newer-version`, a schema rule or a rule above), and Postbell reads the package as undecided. A file whose `schemaVersion` is a whole number above 1 is from a later Postbell: it is left as it is, and Postbell does not decide on that package. Before Postbell writes over any other failing file, it renames it to `postbell-decision-broken-<YYYYMMDDTHHMMSSZ>.json` (UTC); those stay until the designer removes them.
 
@@ -82,7 +82,7 @@ A decision file that fails gives `invalid-decision` with a path and a rule (`jso
 - Loader: `manifest-unreadable` (over 1 MiB or not UTF-8 text), `newer-version` (what the loader shows for `unknown-version` when the version is a whole number above the newest Postbell reads), `duplicate-id`, `brand-mismatch`.
 
 ## Sample packages (`fixtures/`)
-Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-16. Images are small flat-color PNGs; videos are empty placeholder files.
+Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-17. Images are small flat-color PNGs; videos are empty placeholder files.
 
 | Package | Expected |
 |---|---|
@@ -93,6 +93,8 @@ Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-16. I
 | `initech/2026-11-15/version-3` | `unknown-version` 3 (the loader shows `newer-version`) |
 | `initech/2026-11-16/carousel` | version 2 image package with X replies, parses; waits for a decision |
 | `initech/2026-11-16/not-approved` | `not-approved` `pending` |
+| `initech/2026-11-17/five-platforms` | version 2 package on X, Instagram, Threads (three parts), a Facebook Page and Bluesky, parses; waits for a decision |
+| `initech/2026-11-17/facebook-replies` | `invalid-shape` `entries[3].replies` `not-allowed` |
 | `initech/2026-11-16/invalid-json` | `invalid-json` |
 
 Summary: `npm run packages` in `apps/desktop` prints a summary table.

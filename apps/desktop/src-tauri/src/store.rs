@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-pub const SUPPORTED_VERSION: u64 = 6;
+pub const SUPPORTED_VERSION: u64 = 7;
 const FILE: &str = "store.json";
 const TMP: &str = "store.json.tmp";
 
@@ -106,8 +106,8 @@ mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    const CURRENT_A: &str = r#"{"version":6,"brands":[{"folder":"C:/a"}]}"#;
-    const CURRENT_B: &str = r#"{"version":6,"brands":[]}"#;
+    const CURRENT_A: &str = r#"{"version":7,"brands":[{"folder":"C:/a"}]}"#;
+    const CURRENT_B: &str = r#"{"version":7,"brands":[]}"#;
 
     #[test]
     fn missing_file_is_first_launch() {
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn newer_version_on_disk_is_never_overwritten() {
         let d = TestDir::new("test-newer");
-        let newer = r#"{"version":7,"future":true}"#;
+        let newer = r#"{"version":8,"future":true}"#;
         fs::write(path(&d), newer).unwrap();
         assert_eq!(save(&d, CURRENT_B).unwrap_err().code, "STORE_NEWER_VERSION");
         assert_eq!(load(&d).unwrap().as_deref(), Some(newer));
@@ -159,7 +159,8 @@ mod tests {
     #[test]
     fn only_current_version_is_written() {
         let d = TestDir::new("test-version");
-        assert_eq!(save(&d, r#"{"version":7}"#).unwrap_err().code, "STORE_WRITE");
+        assert_eq!(save(&d, r#"{"version":8}"#).unwrap_err().code, "STORE_WRITE");
+        assert_eq!(save(&d, r#"{"version":6}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":5}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":4}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":3}"#).unwrap_err().code, "STORE_WRITE");

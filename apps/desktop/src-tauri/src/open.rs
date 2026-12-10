@@ -7,6 +7,9 @@ pub fn share_page(platform: &str) -> Option<&'static str> {
     Some(match platform {
         "x" => "https://x.com/intent/tweet",
         "instagram-reels" | "instagram-post" => "https://www.instagram.com/",
+        "threads" => "https://www.threads.com/",
+        "facebook" => "https://www.facebook.com/",
+        "bluesky" => "https://bsky.app/",
         "tiktok" => "https://www.tiktok.com/tiktokstudio/upload",
         "youtube-shorts" => "https://studio.youtube.com/",
         "pinterest" => "https://www.pinterest.com/pin-creation-tool/",
@@ -117,11 +120,11 @@ mod tests {
 
     #[test]
     fn share_pages_are_https_and_cover_every_platform() {
-        for p in ["x", "instagram-reels", "instagram-post", "tiktok", "youtube-shorts", "pinterest"] {
+        for p in ["x", "instagram-reels", "instagram-post", "threads", "facebook", "bluesky", "tiktok", "youtube-shorts", "pinterest"] {
             let url = share_page(p).unwrap_or_else(|| panic!("{p}"));
             assert!(url.starts_with("https://") && !url.contains(['"', ' ', '&']), "{url}");
         }
-        assert_eq!(share_page("threads"), None);
+        assert_eq!(share_page("youtube"), None);
         assert_eq!(share_page("https://bad.example"), None);
     }
 
@@ -133,7 +136,8 @@ mod tests {
         assert_eq!(share_url("x", "a-b_c.d~e").unwrap().0, "https://x.com/intent/tweet?text=a-b_c.d~e");
         assert_eq!(share_url("x", "  \n").unwrap(), ("https://x.com/intent/tweet".to_string(), false));
         assert_eq!(share_url("tiktok", "text").unwrap(), ("https://www.tiktok.com/tiktokstudio/upload".to_string(), false));
-        assert_eq!(share_url("threads", "text"), None);
+        assert_eq!(share_url("threads", "text").unwrap(), ("https://www.threads.com/".to_string(), false));
+        assert_eq!(share_url("youtube", "text"), None);
     }
 
     #[test]
