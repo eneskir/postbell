@@ -836,7 +836,7 @@ function english(locale: "en-US" | "en-GB") {
       fileMissing: "File not found.",
       revealFailed: "Couldn't open File Explorer.",
       openFailed: "Couldn't open the browser.",
-      textDropped: "The caption is too long to fill in on X automatically. Copy it and paste it there yourself.",
+      textDropped: (n: Network) => `The caption is too long to fill in on ${NETWORK_NAMES[n]} automatically. Copy it and paste it there yourself.`,
       restored: "File copied to the package's folder.",
       present: "The file is already in place.",
       fileType: (ext: string) => `Wrong file type. Choose a file ending in ${ext}.`,
