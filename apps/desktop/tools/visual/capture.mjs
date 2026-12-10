@@ -339,6 +339,16 @@ const scenes = [
   ["app--approval-decided", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
   ["calendar_v1--week", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
   ["calendar_v1--empty", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await tap(".calendar-nav .button", "›"); await away(); }],
+  // A content with X, Instagram, Threads, Facebook and Bluesky entries, approved here, on its day next week.
+  ["calendar_v1--five-platforms", "", async () => {
+    await ungroup();
+    await open("Initech", t.page.approval);
+    await tap(".share-row-main", "The same coast on five platforms");
+    await tap(".panel-bar button", t.approval.decision.approve);
+    await tap(".nav-row", t.page.calendar);
+    await tap(".calendar-nav .button", "›");
+    await away();
+  }],
   ["calendar_v1--selected", "", async () => {
     await ungroup();
     await open("Initech", t.page.calendar);
