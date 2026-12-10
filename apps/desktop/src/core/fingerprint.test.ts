@@ -96,7 +96,7 @@ test("a fingerprint has every listed file in the folder, in ASCII order, and rou
   ]);
   const at = parseMoment("2026-12-06T10:00:00+03:00");
   assert.ok(at);
-  const decided = decide(null, ID, { state: "approved", notes: [], fingerprint, approvedManifest: TEXT }, at);
+  const decided = decide(null, ID, { state: "approved", notes: [], fingerprint, manifestText: TEXT }, at);
   assert.ok(decided.ok, JSON.stringify(decided));
   const read = parseDecisionText(serializeDecision(decided.file), ID);
   assert.ok(read.ok, JSON.stringify(read));

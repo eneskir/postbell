@@ -149,7 +149,7 @@ async function reviewOf(approval: Approval, decision: PackageDecision, content: 
   }
   const current = fingerprintOf(manifest, listed, p.files, row.fingerprint, hashed);
   if (matches(row.fingerprint, current)) return { kind: row.state };
-  const before = row.state === "approved" ? row.approvedManifest : null;
+  const before = row.manifestText;
   return { kind: "changed", since: row.state, changes: changedSince(row.fingerprint, before, current, manifest), before };
 }
 

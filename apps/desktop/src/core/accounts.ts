@@ -1,6 +1,6 @@
 import type { Language } from "./manifest.ts";
 import { uniqueId } from "./names.ts";
-import { formatsOf, NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
+import { NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
 import { EMAIL_MAX, NOTE_MAX, type StoreFile } from "./store.ts";
 
 export const HANDLE_MAX = 100;
@@ -54,7 +54,7 @@ export function accountProblems(s: StoreFile, brand: BrandId, d: AccountDraft, s
   const handle = cleanHandle(d.handle);
   if (handle === null) out.push({ field: "handle", code: "empty" });
   else if (others.some((a) => handleKey(a.handle) === handle.toLowerCase())) out.push({ field: "handle", code: "taken" });
-  const sameLanguage = formatsOf(d.network).length > 0 ? others.find((a) => a.language === d.language) : undefined;
+  const sameLanguage = others.find((a) => a.language === d.language);
   if (sameLanguage) out.push({ field: "language", code: "taken", by: sameLanguage.handle });
   return out;
 }

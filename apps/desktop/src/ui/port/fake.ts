@@ -6,7 +6,7 @@ import type { FileStamp, PackageDir } from "../../core/packages.ts";
 import { parseAlarmTarget, type AlarmPlan, type Port, type PortResult, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
-import { emptyStore, serializeStore, withRecord, type StoreFile } from "../../core/store.ts";
+import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile } from "../../core/store.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
 import { localNow } from "../clock.ts";
 import { isCardScene, weekPackages } from "./fake-weeks.ts";
@@ -380,7 +380,7 @@ export const fakePort: Port = {
         ])
           store = withRecord(store, r);
       }
-      const text = scenario === "missing" ? null : scenario === "corrupt" ? "{bozuk" : scenario === "newer" ? '{"version": 6}' : serializeStore(store);
+      const text = scenario === "missing" ? null : scenario === "corrupt" ? "{bozuk" : scenario === "newer" ? JSON.stringify({ version: STORE_VERSION + 1 }) : serializeStore(store);
       return { ok: true, value: { path: "bellek (sahte kabuk)", text } };
     },
     async save(next) {

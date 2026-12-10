@@ -200,7 +200,7 @@ try {
   const approved = decision()?.history[0];
   const manifestText = readFileSync(join(PKG, "manifest.json"), "utf8");
   const listed = [...new Set(JSON.parse(manifestText).files.map((f) => f.path))].sort();
-  check(approved?.state === "approved" && approved.approvedManifest === manifestText && approved.fingerprint.manifest === sha(manifestText), "approve: one approved row carrying the manifest as it is on disk");
+  check(approved?.state === "approved" && approved.manifestText === manifestText && approved.fingerprint.manifest === sha(manifestText), "approve: one approved row carrying the manifest as it is on disk");
   check(JSON.stringify(approved?.fingerprint.files.map((f) => [f.path, f.sha256])) === JSON.stringify(listed.map((f) => [f, sha(readFileSync(join(PKG, f)))])), "approve: the fingerprint holds every listed file's sha256 of its bytes on disk");
   await c.waitFor(`document.querySelector(".panel-bar")?.innerText.includes(${L(t.approval.history.line("approved"))})`, "the decided bar");
   await decide(c, t.approval.decision.undo, 2);
@@ -271,7 +271,7 @@ try {
   await decide(f, t.approval.decision.reapprove, 6);
   const again = decision()?.history[5];
   const nowText = readFileSync(join(PKG, "manifest.json"), "utf8");
-  check(again?.state === "approved" && again.approvedManifest === nowText && again.fingerprint.files.find((x) => x.path === "images/work-2-4x5.png")?.sha256 === sha(readFileSync(picture)), "approve again: the new row holds the manifest and the picture as they are on disk");
+  check(again?.state === "approved" && again.manifestText === nowText && again.fingerprint.files.find((x) => x.path === "images/work-2-4x5.png")?.sha256 === sha(readFileSync(picture)), "approve again: the new row holds the manifest and the picture as they are on disk");
   await f.waitFor(`!document.querySelector(".card-warning p")?.innerText.includes(${L(t.approval.changed.title("approved"))}) && __rows().find((r) => r.includes(${JSON.stringify(TITLE)}))?.endsWith(${L(t.approval.status.approved)})`, "the row approved again");
   check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "X stays skipped");
   f.close();

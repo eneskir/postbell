@@ -106,6 +106,9 @@ const FORMATS = {
   x: "X",
   "instagram-reels": "Instagram Reels",
   "instagram-post": "Instagram Post",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
   tiktok: "TikTok",
   "youtube-shorts": "YouTube Shorts",
   pinterest: "Pinterest",
@@ -115,12 +118,15 @@ const SHORT_FORMATS = {
   x: "X",
   "instagram-reels": "Reels",
   "instagram-post": "Instagram",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
   tiktok: "TikTok",
   "youtube-shorts": "Shorts",
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
 
-const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
+const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "English", tr: "Turkish" } satisfies Record<Language, string>;
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "None", app: "Authenticator app", sms: "SMS", email: "Email", key: "Security key" };
 
@@ -135,7 +141,7 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
   ]);
 
 // «an X account», «a TikTok account»: the article follows the name's first sound.
-const ARTICLES = { x: "an", instagram: "an", threads: "a", tiktok: "a", youtube: "a", pinterest: "a" } satisfies Record<Network, "a" | "an">;
+const ARTICLES = { x: "an", instagram: "an", threads: "a", facebook: "a", bluesky: "a", tiktok: "a", youtube: "a", pinterest: "a" } satisfies Record<Network, "a" | "an">;
 const anAccount = (n: Network) => `${ARTICLES[n]} ${NETWORK_NAMES[n]} account`;
 const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n]);
 

@@ -30,8 +30,8 @@ const decisionFile = {
   schemaVersion: 1,
   packageId: "ulm-and-munich",
   history: [
-    { at: "2026-12-06T10:00:00+03:00", state: "revision", notes: [{ text: "Shorter text.", target: { kind: "text", platform: "x" } }], fingerprint: { manifest: sha, files: [] } },
-    { at: "2026-12-06T11:00:00.250Z", state: "approved", notes: [], fingerprint: { manifest: sha, files: [{ path: "x/1.jpg", sha256: sha, size: 1, modifiedMs: 0 }] }, approvedManifest: "{}" },
+    { at: "2026-12-06T10:00:00+03:00", state: "revision", notes: [{ text: "Shorter text.", target: { kind: "reply", platform: "threads", reply: 0 } }], fingerprint: { manifest: sha, files: [] }, manifestText: "{}" },
+    { at: "2026-12-06T11:00:00.250Z", state: "approved", notes: [], fingerprint: { manifest: sha, files: [{ path: "x/1.jpg", sha256: sha, size: 1, modifiedMs: 0 }] }, manifestText: "{}" },
   ],
   skipped: ["instagram-post"],
   day: "2026-12-12",

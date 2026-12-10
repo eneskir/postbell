@@ -66,8 +66,8 @@ export function matches(a: Fingerprint, b: Fingerprint): boolean {
 }
 
 // Empty exactly when the fingerprints match. Fields need the approved manifest; without it a changed manifest is one item.
-export function changedSince(fingerprint: Fingerprint, approvedManifest: string | null, current: Fingerprint, currentManifestText: string): readonly PackageChange[] {
-  const manifest = fingerprint.manifest === current.manifest ? [] : manifestChanges(approvedManifest, currentManifestText);
+export function changedSince(fingerprint: Fingerprint, manifestText: string | null, current: Fingerprint, currentManifestText: string): readonly PackageChange[] {
+  const manifest = fingerprint.manifest === current.manifest ? [] : manifestChanges(manifestText, currentManifestText);
   return [...manifest, ...fileChanges(fingerprint.files, current.files)];
 }
 

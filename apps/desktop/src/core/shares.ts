@@ -16,15 +16,18 @@ export const contentKeyOf = (brand: BrandId, content: ContentId) => `${brand}/${
 export type FileKey = string & { readonly __brand: "FileKey" };
 export const fileKeyOf = (brand: BrandId, content: ContentId, path: string) => `${brand}/${content}/${path}` as FileKey;
 
-// A package `platform` is a format of a network; Threads has none because the content pipeline makes no Threads packages.
-export type Network = "x" | "instagram" | "threads" | "tiktok" | "youtube" | "pinterest";
+// A package `platform` is a format of a network.
+export type Network = "x" | "instagram" | "threads" | "facebook" | "bluesky" | "tiktok" | "youtube" | "pinterest";
 // A Record so that each network is listed exactly once.
-const NETWORK_SET: Readonly<Record<Network, true>> = { x: true, instagram: true, threads: true, tiktok: true, youtube: true, pinterest: true };
+const NETWORK_SET: Readonly<Record<Network, true>> = { x: true, instagram: true, threads: true, facebook: true, bluesky: true, tiktok: true, youtube: true, pinterest: true };
 export const NETWORKS = Object.keys(NETWORK_SET) as readonly Network[];
 const NETWORK_OF: Readonly<Record<Platform, Network>> = {
   x: "x",
   "instagram-reels": "instagram",
   "instagram-post": "instagram",
+  threads: "threads",
+  facebook: "facebook",
+  bluesky: "bluesky",
   tiktok: "tiktok",
   "youtube-shorts": "youtube",
   pinterest: "pinterest",

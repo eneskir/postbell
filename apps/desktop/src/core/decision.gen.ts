@@ -97,6 +97,9 @@ export const decisionSchemaV1: Schema = {
                         "x",
                         "instagram-reels",
                         "instagram-post",
+                        "threads",
+                        "facebook",
+                        "bluesky",
                         "tiktok",
                         "youtube-shorts",
                         "youtube",
@@ -159,7 +162,7 @@ export const decisionSchemaV1: Schema = {
               }
             }
           },
-          "approvedManifest": {
+          "manifestText": {
             "type": "string",
             "minLength": 2,
             "maxLength": 1048576
@@ -169,12 +172,15 @@ export const decisionSchemaV1: Schema = {
     },
     "skipped": {
       "type": "array",
-      "maxItems": 7,
+      "maxItems": 10,
       "items": {
         "enum": [
           "x",
           "instagram-reels",
           "instagram-post",
+          "threads",
+          "facebook",
+          "bluesky",
           "tiktok",
           "youtube-shorts",
           "youtube",
@@ -202,7 +208,7 @@ export type DecisionFileV1 = {
         readonly kind: "content" | "file" | "alt" | "credit" | "entry" | "title" | "text" | "reply";
         readonly file?: string;
         readonly work?: string;
-        readonly platform?: "x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
+        readonly platform?: "x" | "instagram-reels" | "instagram-post" | "threads" | "facebook" | "bluesky" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest";
         readonly reply?: number;
       };
     })[];
@@ -215,8 +221,8 @@ export type DecisionFileV1 = {
         readonly modifiedMs: number;
       })[];
     };
-    readonly approvedManifest?: string;
+    readonly manifestText?: string;
   })[];
-  readonly skipped: readonly ("x" | "instagram-reels" | "instagram-post" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest")[];
+  readonly skipped: readonly ("x" | "instagram-reels" | "instagram-post" | "threads" | "facebook" | "bluesky" | "tiktok" | "youtube-shorts" | "youtube" | "pinterest")[];
   readonly day?: string;
 };

@@ -11,7 +11,7 @@ setLanguage("tr");
 const day = parseDate("2026-11-11") as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;
 const brand = "initech" as BrandId;
-const times = { x: "09:00", "instagram-reels": "14:15", "instagram-post": "16:00", tiktok: "18:30", "youtube-shorts": "19:00", pinterest: "20:00" } satisfies Record<Platform, string>;
+const times = { x: "09:00", "instagram-reels": "14:15", "instagram-post": "16:00", threads: "17:00", facebook: "17:30", bluesky: "18:00", tiktok: "18:30", "youtube-shorts": "19:00", pinterest: "20:00" } satisfies Record<Platform, string>;
 
 const accounts: Account[] = [...new Set(FORMATS.map(networkOf))].map((network) => ({
   id: `initech-${network}` as AccountId,
@@ -33,6 +33,9 @@ test("return question: each network with its ablative suffix", () => {
     x: "X'ten döndün. Paylaştın mı?",
     "instagram-reels": "Instagram'dan döndün. Paylaştın mı?",
     "instagram-post": "Instagram'dan döndün. Paylaştın mı?",
+    threads: "Threads'ten döndün. Paylaştın mı?",
+    facebook: "Facebook'tan döndün. Paylaştın mı?",
+    bluesky: "Bluesky'dan döndün. Paylaştın mı?",
     tiktok: "TikTok'tan döndün. Paylaştın mı?",
     "youtube-shorts": "YouTube'dan döndün. Paylaştın mı?",
     pinterest: "Pinterest'ten döndün. Paylaştın mı?",
@@ -46,6 +49,9 @@ test("panel bar: handle, short platform name and time on every platform", () => 
     x: "@initech · X · 09:00",
     "instagram-reels": "@initech · Reels · 14:15",
     "instagram-post": "@initech · Instagram · 16:00",
+    threads: "@initech · Threads · 17:00",
+    facebook: "@initech · Facebook · 17:30",
+    bluesky: "@initech · Bluesky · 18:00",
     tiktok: "@initech · TikTok · 18:30",
     "youtube-shorts": "@initech · Shorts · 19:00",
     pinterest: "@initech · Pinterest · 20:00",

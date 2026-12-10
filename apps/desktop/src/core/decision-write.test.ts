@@ -96,7 +96,7 @@ test("an approval hashes each listed file once, one at a time, and the package r
   const read = f.file();
   assert.ok(read.ok);
   const row = read.file.history[0];
-  assert.deepEqual([read.file.history.length, row?.state, row?.at, row?.state === "approved" && row.approvedManifest], [1, "approved", AT, manifest()]);
+  assert.deepEqual([read.file.history.length, row?.state, row?.at, row?.state === "approved" && row.manifestText], [1, "approved", AT, manifest()]);
   const loaded = await f.load();
   assert.deepEqual([loaded.packages[0]?.review, loaded.contents.map((c) => c.id)], [{ kind: "approved" }, ["a"]]);
 });

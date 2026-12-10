@@ -32,13 +32,14 @@ const store: StoreFile = {
 };
 const label = (s: StoreFile) => scheduleRows(s, initech).map((r) => `${r.account.handle} ${r.format} ${r.time === null ? "--:--" : r.time}`);
 
-test("rows: network order, store order within a network, the account's formats; no Threads and no other brand", () => {
+test("rows: network order, store order within a network, the account's formats; no other brand", () => {
   assert.deepEqual(label(store), [
     "@initech x 540",
     "@initech.tr instagram-reels 885",
     "@initech.tr instagram-post --:--",
     "@initech instagram-reels 855",
     "@initech instagram-post 720",
+    "@initech threads --:--",
     "@initech pinterest 1200",
   ]);
   assert.deepEqual(scheduleRows(store, "missing" as BrandId), []);

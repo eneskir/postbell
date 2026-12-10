@@ -13,7 +13,11 @@ export type NoteTarget =
   | { readonly kind: "credit"; readonly work: string }
   | { readonly kind: "entry" | "text"; readonly platform: EntryPlatform }
   | { readonly kind: "title"; readonly platform: "youtube" | "youtube-shorts" }
-  | { readonly kind: "reply"; readonly platform: "x"; readonly reply: number };
+  | { readonly kind: "reply"; readonly platform: ReplyPlatform; readonly reply: number };
+
+// The platforms whose entries take `replies`.
+export type ReplyPlatform = "x" | "threads" | "bluesky";
+export const REPLY_PLATFORMS: readonly ReplyPlatform[] = ["x", "threads", "bluesky"];
 
 export type Note = { readonly text: string; readonly target: NoteTarget };
 
@@ -43,8 +47,9 @@ export type FileSignature = { readonly path: string; readonly sha256: Sha256; re
 export type Fingerprint = { readonly manifest: Sha256; readonly files: readonly FileSignature[] };
 
 export type Decision =
-  | { readonly state: "approved"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint; readonly approvedManifest: string }
-  | { readonly state: "revision" | "held"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint }
+  | { readonly state: "approved"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint; readonly manifestText: string }
+  | { readonly state: "revision"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint; readonly manifestText: string }
+  | { readonly state: "held"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint }
   | { readonly state: "pending"; readonly notes: readonly Note[]; readonly fingerprint: Fingerprint };
 
 export type Row = Decision & { readonly at: Moment; readonly undo: boolean };
@@ -81,7 +86,7 @@ const TARGETS: Readonly<Record<NoteTarget["kind"], { readonly fields: readonly T
   entry: { fields: ["platform"] },
   title: { fields: ["platform"], platforms: ["youtube", "youtube-shorts"] },
   text: { fields: ["platform"] },
-  reply: { fields: ["platform", "reply"], platforms: ["x"] },
+  reply: { fields: ["platform", "reply"], platforms: REPLY_PLATFORMS },
 };
 
 const MOMENT = /^([0-9]{4}-[0-9]{2}-[0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,3}))?(?:Z|([+-])([0-9]{2}):([0-9]{2}))$/;
@@ -190,14 +195,14 @@ function fromV1(f: DecisionFileV1, packageId: string): DecisionResult {
 
     const notes = r.notes as readonly Note[];
     const fingerprint = r.fingerprint as Fingerprint;
-    const text = r.approvedManifest;
+    const text = r.manifestText;
     let decision: Decision;
-    if (r.state === "approved") {
-      if (text === undefined) return invalid(`${at}.approvedManifest`, "required");
-      if (sha256Hex(text) !== fingerprint.manifest) return invalid(`${at}.approvedManifest`, "hash");
-      decision = { state: r.state, notes, fingerprint, approvedManifest: text };
+    if (r.state === "approved" || r.state === "revision") {
+      if (text === undefined) return invalid(`${at}.manifestText`, "required");
+      if (sha256Hex(text) !== fingerprint.manifest) return invalid(`${at}.manifestText`, "hash");
+      decision = { state: r.state, notes, fingerprint, manifestText: text };
     } else {
-      if (text !== undefined) return invalid(`${at}.approvedManifest`, "not-allowed");
+      if (text !== undefined) return invalid(`${at}.manifestText`, "not-allowed");
       decision = { state: r.state, notes, fingerprint };
     }
     history.push({ ...decision, at: r.at as Moment, undo: r.undo === true });
@@ -214,7 +219,7 @@ function targetJson(t: NoteTarget): TargetV1 {
   return Object.fromEntries([["kind", t.kind], ...TARGETS[t.kind].fields.map((f) => [f, values[f]])]) as TargetV1;
 }
 
-// Schema key order, `undo` only when true, `approvedManifest` only on approved rows, `day` only when set.
+// Schema key order, `undo` only when true, `manifestText` only on approved and revision rows, `day` only when set.
 export function serializeDecision(file: DecisionFile): string {
   const json: DecisionFileV1 = {
     schemaVersion: 1,
@@ -228,7 +233,7 @@ export function serializeDecision(file: DecisionFile): string {
         manifest: r.fingerprint.manifest,
         files: r.fingerprint.files.map((s) => ({ path: s.path, sha256: s.sha256, size: s.size, modifiedMs: s.modifiedMs })),
       },
-      ...(r.state === "approved" ? { approvedManifest: r.approvedManifest } : {}),
+      ...(r.state === "approved" || r.state === "revision" ? { manifestText: r.manifestText } : {}),
     })),
     skipped: file.skipped,
     ...(file.day === null ? {} : { day: file.day }),

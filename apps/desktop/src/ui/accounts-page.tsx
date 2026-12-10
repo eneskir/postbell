@@ -158,7 +158,7 @@ type DetailProps = {
   // The password for 30 seconds; null when it could not be read (the caller says why).
   readonly reveal: () => Promise<string | null>;
   readonly copy: () => void;
-  // Null when Postbell has no page for the network (Threads).
+  // Null when Postbell has no page for the network.
   readonly openNetwork: (() => void) | null;
 };
 

@@ -123,7 +123,7 @@ function changedDecision(id: string, base: object, files: readonly { path: strin
       .map((f) => (f.path === "work-2.png" ? { ...f, modifiedMs: f.modifiedMs - 1, sha256: sha256Hex("earlier picture") } : { ...f, sha256: sha256Hex(f.path) }))
       .sort((a, b) => (a.path < b.path ? -1 : 1)),
   };
-  const decision: Decision = state === "approved" ? { state, notes: [], fingerprint, approvedManifest: earlier } : { state, notes: [], fingerprint };
+  const decision: Decision = { state, notes: [], fingerprint, manifestText: earlier };
   return serializeDecision({ packageId: id, history: [{ ...decision, at: "2026-11-10T21:30:00+03:00" as Moment, undo: false }], skipped: [], day: null });
 }
 
@@ -140,10 +140,10 @@ function historyDecision(id: string, manifest: string, files: readonly { path: s
     if (!r.ok) throw new Error(`fake history: ${r.reason}`);
     return r.file;
   };
-  let f = ok(decide(null, id, { state: "approved", notes: [], fingerprint: before, approvedManifest: earlier }, "2026-11-05T21:30:00+03:00" as Moment));
+  let f = ok(decide(null, id, { state: "approved", notes: [], fingerprint: before, manifestText: earlier }, "2026-11-05T21:30:00+03:00" as Moment));
   f = ok(undo(f, "2026-11-05T21:38:00+03:00" as Moment, before));
-  f = ok(decide(f, id, { state: "revision", notes, fingerprint: before }, "2026-11-05T21:40:00+03:00" as Moment));
-  f = ok(decide(f, id, { state: "approved", notes: [], fingerprint: now, approvedManifest: manifest }, "2026-11-12T14:20:00+03:00" as Moment));
+  f = ok(decide(f, id, { state: "revision", notes, fingerprint: before, manifestText: earlier }, "2026-11-05T21:40:00+03:00" as Moment));
+  f = ok(decide(f, id, { state: "approved", notes: [], fingerprint: now, manifestText: manifest }, "2026-11-12T14:20:00+03:00" as Moment));
   return serializeDecision(f);
 }
 
@@ -192,7 +192,7 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
     }
     if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };
     const fingerprint = { manifest: sha256Hex(manifest), files: [{ path: IMAGE, sha256: sha256Hex(id), size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }] };
-    const decision: Decision = state === "approved" ? { state, notes: [], fingerprint, approvedManifest: manifest } : { state, notes: [], fingerprint };
+    const decision: Decision = state === "held" ? { state, notes: [], fingerprint } : { state, notes: [], fingerprint, manifestText: manifest };
     const text = serializeDecision({ packageId: id, history: [{ ...decision, at: DECIDED_AT, undo: false }], skipped: [], day: null });
     return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
   });
