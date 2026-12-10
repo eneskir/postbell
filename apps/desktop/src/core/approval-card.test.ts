@@ -203,6 +203,9 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
       ["facebook", [], null, null],
     ],
   );
+  const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+  const bluesky = cardOf(v2({ entries: [{ platform: "bluesky", files: ["work-1"], text: family.repeat(300), aiLabel: false }] })).sections[0];
+  assert.deepEqual(bluesky?.text.length, { n: 300, max: 300 }, "Bluesky counts a family emoji as one character");
   const keys = noteTargets(card, []).map((o) => JSON.stringify(o.target));
   assert.equal(new Set(keys).size, keys.length, "no two fields share a target");
 });
