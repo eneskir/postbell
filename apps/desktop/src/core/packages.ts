@@ -40,7 +40,7 @@ export type Review =
   | { readonly kind: "approved" | "pending" | "revision" | "held" }
   // The package changed since the decision in effect, an approval or a revision: it waits for the designer. `before` is the
   // manifest the approval kept; a revision keeps none, so its manifest change has no fields.
-  | { readonly kind: "changed"; readonly since: "approved" | "revision"; readonly changes: readonly PackageChange[]; readonly before: string | null }
+  | { readonly kind: "changed"; readonly since: "approved" | "revision"; readonly changes: readonly PackageChange[]; readonly before: string }
   // The shell could not hash the files whose size or time changed, so whether the package changed is unknown.
   | { readonly kind: "unchecked"; readonly code: PortErrorCode };
 

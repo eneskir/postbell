@@ -48,6 +48,8 @@ test("X counts Latin and Turkish letters 1, CJK 2, an emoji sequence 2 and a lin
 
 test("plain text counts code points, and a YouTube description counts them too", () => {
   assert.equal(textLength("ğ👍", "chars"), 2);
+  const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
+  assert.deepEqual([textLength(`${family} e\u0301`, "graphemes"), textLength(`${family} e\u0301`, "chars")], [3, 8], "Bluesky counts what a reader sees as one character");
 });
 
 test("a Shorts description of 5,000 Turkish letters fits; one more is cut", () => {

@@ -1,5 +1,5 @@
 import { decisionSchemaV1, type DecisionFileV1 } from "./decision.gen.ts";
-import { illFormedPath, type EntryPlatform } from "./manifest.ts";
+import { illFormedPath, REPLY_PLATFORMS, type EntryPlatform, type ReplyPlatform } from "./manifest.ts";
 import { validate } from "./schema.ts";
 import { sha256Hex, type Sha256 } from "./sha256.ts";
 import { parseDate, type LocalDate, type LocalMs } from "./time.ts";
@@ -14,10 +14,6 @@ export type NoteTarget =
   | { readonly kind: "entry" | "text"; readonly platform: EntryPlatform }
   | { readonly kind: "title"; readonly platform: "youtube" | "youtube-shorts" }
   | { readonly kind: "reply"; readonly platform: ReplyPlatform; readonly reply: number };
-
-// The platforms whose entries take `replies`.
-export type ReplyPlatform = "x" | "threads" | "bluesky";
-export const REPLY_PLATFORMS: readonly ReplyPlatform[] = ["x", "threads", "bluesky"];
 
 export type Note = { readonly text: string; readonly target: NoteTarget };
 

@@ -65,8 +65,8 @@ export function matches(a: Fingerprint, b: Fingerprint): boolean {
   return a.manifest === b.manifest && a.files.length === b.files.length && b.files.every((f) => content.get(f.path) === f.sha256);
 }
 
-// Empty exactly when the fingerprints match. Fields need the approved manifest; without it a changed manifest is one item.
-export function changedSince(fingerprint: Fingerprint, manifestText: string | null, current: Fingerprint, currentManifestText: string): readonly PackageChange[] {
+// Empty exactly when the fingerprints match. Fields need the decided manifest to be JSON; otherwise a changed manifest is one item.
+export function changedSince(fingerprint: Fingerprint, manifestText: string, current: Fingerprint, currentManifestText: string): readonly PackageChange[] {
   const manifest = fingerprint.manifest === current.manifest ? [] : manifestChanges(manifestText, currentManifestText);
   return [...manifest, ...fileChanges(fingerprint.files, current.files)];
 }
@@ -96,8 +96,8 @@ function parseJson(text: string): Json | undefined {
   }
 }
 
-function manifestChanges(approved: string | null, currentText: string): PackageChange[] {
-  const before = approved === null ? undefined : parseJson(approved);
+function manifestChanges(decided: string, currentText: string): PackageChange[] {
+  const before = parseJson(decided);
   const after = parseJson(currentText);
   const fields: PackageChange[] = [];
   if (isObject(before) && isObject(after)) diff(before, after, "", fields);

@@ -196,11 +196,10 @@ test("reordering entries, files or works changes no field; reordering a carousel
   ]);
 });
 
-test("without the approved text, as on a revision or held row, a changed manifest is one item", () => {
+test("when the decided text is not JSON, a changed manifest is one item", () => {
   const text = edited((m) => (m.title = "Two paintings, retitled"));
   const before = scan(TEXT, disk(FILES), null).fingerprint;
   const after = scan(text, withFile(disk(FILES), "images/a.png", "new cover", T0 + 1), before).fingerprint;
-  assert.deepEqual(changedSince(before, null, after, text), [{ kind: "manifest" }, { kind: "file-changed", path: "images/a.png" }]);
   assert.deepEqual(changedSince(before, "not json", after, text), [{ kind: "manifest" }, { kind: "file-changed", path: "images/a.png" }]);
 });
 

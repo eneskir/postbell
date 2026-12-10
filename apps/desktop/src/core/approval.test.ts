@@ -17,7 +17,7 @@ const pkg = ({ id, date, review = "pending", rights = "public-domain", brand = P
   const decision: PackageDecision =
     day === undefined ? { kind: "none" } : { kind: "read", file: { packageId: id, history: [], skipped: [], day: day === null ? null : D(day) }, stamp: null };
   const r: Review =
-    review === "unchecked" ? { kind: "unchecked", code: "folder-read" } : review === "changed" ? { kind: "changed", since: "approved", changes: [{ kind: "manifest" }], before: null } : { kind: review };
+    review === "unchecked" ? { kind: "unchecked", code: "folder-read" } : review === "changed" ? { kind: "changed", since: "approved", changes: [{ kind: "manifest" }], before: "{}" } : { kind: review };
   return { brand, dir, content: { ...testContent({ id, date, platforms: ["x"], brand }), rights, risk: null }, manifest: "", files: [], decision, review: r };
 };
 

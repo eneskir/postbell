@@ -239,7 +239,7 @@ const V2_RULES: readonly (readonly [string, (m: V2) => void, string, string])[] 
     "entries[2].title",
     "required",
   ],
-  ["replies off X, even empty", (m) => void (at(m.entries, 1).replies = []), "entries[1].replies", "not-allowed"],
+  ["replies on Instagram, even empty", (m) => void (at(m.entries, 1).replies = []), "entries[1].replies", "not-allowed"],
   ["a title off YouTube", (m) => void (at(m.entries, 0).title = "Two paintings"), "entries[0].title", "not-allowed"],
   ["alt text on a video", (m) => void (at(m.files, 4).alt = "A harbor."), "files[4].alt", "not-allowed"],
   ["a duration on an image", (m) => void (at(m.files, 0).durationSec = 5), "files[0].durationSec", "not-allowed"],

@@ -50,13 +50,12 @@ const fingerprint = (text: string, files: Readonly<Record<string, string>>): Fin
 });
 const FILES = Object.fromEntries(BASE.files.map((f) => [f.path, f.id]));
 
-// The package approved as `before` with `thenFiles`, then read as `after` with `nowFiles`.
+// The package decided on as `before` with `thenFiles`, then read as `after` with `nowFiles`.
 function changed(before: Manifest, after: Manifest, nowFiles: Readonly<Record<string, string>> = FILES, since: "approved" | "revision" = "approved", thenFiles = FILES) {
   const [b, a] = [textOf(before), textOf(after)];
-  const kept = since === "approved" ? b : null;
   const content = contentOf(a);
   const card = cardOf(content);
-  return cardChanges(content, card, { kind: "changed", since, changes: changedSince(fingerprint(b, thenFiles), kept, fingerprint(a, nowFiles), a), before: kept });
+  return cardChanges(content, card, { kind: "changed", since, changes: changedSince(fingerprint(b, thenFiles), b, fingerprint(a, nowFiles), a), before: b });
 }
 
 test("the changed words are cut out whole on both sides", () => {
@@ -111,10 +110,13 @@ test("a picture moved to a new path is one picture; a removed reply is a text", 
   assert.deepEqual([...c.works], ["w1"]);
 });
 
-test("after «Değişsin» the manifest before is not kept: a manifest change has no count, a file change still marks its work", () => {
-  const after = { ...BASE, title: "Paper collages, again" };
-  const c = changed(BASE, after, { ...FILES, "images/work-2.png": "new" }, "revision");
-  assert.deepEqual([c.since, c.summary, [...c.works], c.texts.size], ["revision", null, ["w2"], 0]);
+test("after «Değişsin» the changes are counted as after an approval, and a Threads part is its own text", () => {
+  const threads = { platform: "threads", files: ["work-1"], text: "Small collages.", aiLabel: false, replies: [{ text: "Both in the museum." }] };
+  const before = { ...BASE, entries: [...BASE.entries, threads] };
+  const after = { ...before, title: "Paper collages, again", entries: [...BASE.entries, { ...threads, replies: [{ text: "Both in the Sample museum." }] }] };
+  const c = changed(before, after, { ...FILES, "images/work-2.png": "new" }, "revision");
+  assert.deepEqual([c.since, c.summary, [...c.works], [...c.texts.keys()]], ["revision", { pictures: 1, videos: 0, texts: 1, other: true }, ["w2"], ["reply:threads:0"]]);
+  assert.deepEqual(c.texts.get("reply:threads:0"), { before: ["Both in the ", "", "museum."], after: ["Both in the ", "Sample ", "museum."] });
   const files = changed(BASE, BASE, { ...FILES, "images/work-2.png": "new" }, "revision");
   assert.deepEqual(files.summary, { pictures: 1, videos: 0, texts: 0, other: false });
 });

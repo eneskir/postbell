@@ -6,12 +6,12 @@ import type { Review } from "./packages.ts";
 // A text cut where it changed: the part before, the changed words, the part after.
 export type Split = readonly [head: string, changed: string, tail: string];
 
-// `before` is null for a text the package did not have, or when the manifest before the change is not known.
+// `before` is null for a text the package did not have, or when the manifest before the change cannot be read.
 export type TextChange = { readonly after: Split; readonly before: Split | null };
 
 export type CardChanges = {
   readonly since: "approved" | "revision";
-  // What the producer changed, counted; null when the manifest changed and the one before is not known.
+  // What the producer changed, counted; null when the manifest changed and the one before cannot be read.
   readonly summary: { readonly pictures: number; readonly videos: number; readonly texts: number; readonly other: boolean } | null;
   // Works with a changed picture.
   readonly works: ReadonlySet<string>;
@@ -66,8 +66,8 @@ export function splitChange(before: string, after: string): { readonly before: S
 }
 
 export function cardChanges(content: Content, card: Card, review: Extract<Review, { readonly kind: "changed" }>): CardChanges {
-  const parsed = review.before === null ? null : parseManifestText(review.before);
-  const old = parsed?.ok ? parsed.content : null;
+  const parsed = parseManifestText(review.before);
+  const old = parsed.ok ? parsed.content : null;
   const { changes } = review;
   const now = cardTexts(card);
   const was = old ? cardTexts(cardOf(old)) : [];
