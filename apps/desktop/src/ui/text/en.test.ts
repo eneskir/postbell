@@ -412,6 +412,7 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.decision.decided("revision", lastYear, today), "You requested changes on November 3, 2025 at 9:05 AM.");
   assert.equal(en.approval.history.meta(mid, today, 2), "November 10 at 2:20 PM · version 2");
   assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it'll only be shared on X, Instagram and YouTube.");
+  assert.deepEqual([en.approval.changed.before("approved"), en.approval.changed.before("revision")], ["The version you approved", "The version you asked to change"]);
   assert.equal(
     en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
     "The producer changed 1 image, 2 pieces of text and other details. It\u00a0won't be shared until you approve it again.",
