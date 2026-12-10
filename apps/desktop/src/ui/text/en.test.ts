@@ -158,6 +158,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.skip.only": [[["x"]], [["x", "instagram-post"]], [["x", "tiktok", "youtube"]]],
   "approval.skip.failed": [["x", true], ["x", false]],
   "approval.changed.title": [["approved"], ["revision"]],
+  "approval.changed.before": [["approved"], ["revision"]],
   "approval.changed.body": [
     [{ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true } }],
     [{ since: "revision", summary: { pictures: 0, videos: 1, texts: 0, other: false } }],

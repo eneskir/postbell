@@ -52,7 +52,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
   const changes = review.kind === "changed" ? cardChanges(content, card, review) : null;
-  const field = (name: string, f: CardText) => <CopyField name={name} field={f} copy={copy} notes={notes} change={changes?.texts.get(targetKey(f.target))} />;
+  const field = (name: string, f: CardText) => <CopyField name={name} field={f} copy={copy} notes={notes} change={changes?.texts.get(targetKey(f.target))} since={changes?.since} />;
   // Notes on a part the card no longer shows, as when the producer removed a picture: still written with the decision.
   const onCard = new Set(noteTargets(card, []).map((o) => targetKey(o.target)));
   const gone = notes.list.filter((n) => !onCard.has(targetKey(n.target)));
@@ -237,9 +237,9 @@ function PlatformSection({ card, section, skips, notes, children }: { card: Card
 }
 
 // A copied text: its name, counter and «Kopyala» above the exact text that is copied; an empty text has nothing to copy.
-// A text changed since the approval shows its changed words, then the text as it was approved.
-type FieldProps = { name: string; field: CardText; copy: (text: string) => Promise<boolean>; notes: CardNotes; change: TextChange | undefined };
-function CopyField({ name, field, copy, notes, change }: FieldProps) {
+// A text changed since the decision shows its changed words, then the text as it was decided on.
+type FieldProps = { name: string; field: CardText; copy: (text: string) => Promise<boolean>; notes: CardNotes; change: TextChange | undefined; since: CardChanges["since"] | undefined };
+function CopyField({ name, field, copy, notes, change, since }: FieldProps) {
   const nameId = useId();
   return (
     <>
@@ -253,9 +253,9 @@ function CopyField({ name, field, copy, notes, change }: FieldProps) {
         </div>
         <p className="share-caption">{change ? marked(change.after) : field.text}</p>
       </div>
-      {change?.before && (
+      {change?.before && since && (
         <div className="card-field">
-          <p className="card-field-name card-before-name">{text.approval.changed.before}</p>
+          <p className="card-field-name card-before-name">{text.approval.changed.before(since)}</p>
           <p className="share-caption card-before">{marked(change.before)}</p>
         </div>
       )}

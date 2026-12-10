@@ -657,7 +657,7 @@ function english(locale: "en-US" | "en-GB") {
         file: "File changed",
         // «Changed: Cover and Note page 2.»
         pages: (names: readonly AltName[]) => `Changed: ${andList(names.map(fileName))}.`,
-        before: "The version you approved",
+        before: (since: CardChanges["since"]) => (since === "approved" ? "The version you approved" : "The version you asked to change"),
       },
       // «Decision history» at the card's end, newest first.
       history: {
