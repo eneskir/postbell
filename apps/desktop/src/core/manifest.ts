@@ -7,6 +7,10 @@ import { parseDate } from "./time.ts";
 export type EntryPlatform = ManifestV2["entries"][number]["platform"];
 // The platforms Postbell makes a share for: all but `youtube`, a long video that Postbell reads but does not share.
 export type Platform = Exclude<EntryPlatform, "youtube">;
+// The platforms whose entries take `replies`.
+export const REPLY_PLATFORMS = ["x", "threads", "bluesky"] as const satisfies readonly EntryPlatform[];
+export type ReplyPlatform = (typeof REPLY_PLATFORMS)[number];
+export const takesReplies = (p: EntryPlatform): p is ReplyPlatform => (REPLY_PLATFORMS as readonly EntryPlatform[]).includes(p);
 export type Language = ManifestV1["language"];
 // A Record so that a missing or extra contract language fails to compile.
 const LANGUAGE_SET: Readonly<Record<Language, true>> = { en: true, tr: true };
@@ -153,7 +157,6 @@ function fromV1(m: ManifestV1): ManifestResult {
 }
 
 const TITLED: ReadonlySet<EntryPlatform> = new Set(["youtube", "youtube-shorts"]);
-const REPLIED: ReadonlySet<EntryPlatform> = new Set(["x", "threads", "bluesky"]);
 // Postbell's own files and the manifest share the package folder with the listed files.
 const reserved = (path: string) => {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
@@ -196,7 +199,7 @@ function fromV2(m: ManifestV2): ManifestResult {
     const titled = TITLED.has(e.platform);
     if (titled && e.title === undefined) return shape(`${at}.title`, "required");
     if (!titled && e.title !== undefined) return shape(`${at}.title`, "not-allowed");
-    if (!REPLIED.has(e.platform) && e.replies !== undefined) return shape(`${at}.replies`, "not-allowed");
+    if (!takesReplies(e.platform) && e.replies !== undefined) return shape(`${at}.replies`, "not-allowed");
 
     // A thumbnail is a video's cover: one per entry, beside a video, never in a reply.
     const hasVideo = e.files.some((id) => files.get(id)?.kind === "video");

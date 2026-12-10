@@ -191,6 +191,22 @@ test("X counts photos only when every file of the post is an image", () => {
   assert.equal(cardOf(c).sections[0]?.text.photos, null);
 });
 
+test("Threads and Bluesky replies are their own note targets, counted by their own rules, with no X photo count", () => {
+  const replied = (platform: string) => ({ platform, files: ["work-1"], text: "Two coasts.", aiLabel: false, replies: [{ text: "Where.", files: ["note-1"] }, { text: "Both." }] });
+  const card = cardOf(v2({ entries: [replied("x"), replied("threads"), replied("bluesky"), { platform: "facebook", files: ["cover"], text: "Two coasts.", aiLabel: false }] }));
+  assert.deepEqual(
+    card.sections.map((s) => [s.platform, s.replies.map((r) => r.target), s.replies[0]?.length.max ?? null, s.replies[0]?.photos ?? null]),
+    [
+      ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4 }],
+      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, null],
+      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, null],
+      ["facebook", [], null, null],
+    ],
+  );
+  const keys = noteTargets(card, []).map((o) => JSON.stringify(o.target));
+  assert.equal(new Set(keys).size, keys.length, "no two fields share a target");
+});
+
 test("note targets follow the card: the whole content, each work's picture, each platform's texts, each posted alt text", () => {
   const place = (p: TargetPlace) => (p.kind === "alt" ? `alt ${p.name.role} ${p.name.n ?? ""}` : p.kind === "content" ? p.kind : p.kind === "work" ? `work ${p.n}` : p.kind === "reply" ? `reply ${p.platform} ${p.reply}` : `${p.kind} ${p.platform}`);
   assert.deepEqual(

@@ -1,7 +1,7 @@
 import { filesOf, type ContentFile, type Platform, type PlatformEntry } from "./manifest.ts";
 
 // The share panel's checklist. Each limit is from the platform's own help or developer page, read on
-// `RULES_READ` (the AI switch names on 2026-12-01); a limit no official page states is left out rather than guessed.
+// `RULES_READ` (the AI switch names on 2026-12-01, Threads and Bluesky on 2026-12-10); a limit no official page states is left out rather than guessed.
 // Platforms change these, so re-read every source before a release.
 export const RULES_READ = "2026-11-23";
 

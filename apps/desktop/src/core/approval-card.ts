@@ -1,5 +1,5 @@
 import type { NoteTarget } from "./decision.ts";
-import { filesOf, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Work } from "./manifest.ts";
+import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Work } from "./manifest.ts";
 import { CARD_LIMITS, hashtagCount, PLATFORM_RULES, textLength } from "./platform-rules.ts";
 import { networkOf, type Network } from "./shares.ts";
 
@@ -114,8 +114,7 @@ function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection
     pages: x ? filesOf(e).filter((f) => !shown.has(f)) : e.files,
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
     text: field(p, { kind: "text", platform: p }, e.text, x ? e.files : null),
-    // The parser allows replies only on X.
-    replies: e.replies.map((r, i) => field(p, { kind: "reply", platform: "x", reply: i }, r.text, r.files)),
+    replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, x ? r.files : null)) : [],
   };
 }
 
