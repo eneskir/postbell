@@ -1,15 +1,16 @@
 import { filesOf, type ContentFile, type Platform, type PlatformEntry } from "./manifest.ts";
 
 // The share panel's checklist. Each limit is from the platform's own help or developer page, read on
-// `RULES_READ` (the AI switch names on 2026-12-01, Threads and Bluesky on 2026-12-10); a limit no official page states is left out rather than guessed.
+// `RULES_READ` (the AI switch names on 2026-12-01, Threads and Bluesky on 2026-12-11); a limit no official page states is left out rather than guessed.
 // Platforms change these, so re-read every source before a release.
 export const RULES_READ = "2026-11-23";
 
 // `text`: the share text's length (`Counting`); `hashtags`: over the limit the platform drops or ignores them;
 // `ratio`: width / height; `short-side`: the smaller of width and height in pixels; `size`: file bytes.
 export type Measure = "text" | "hashtags" | "duration" | "ratio" | "short-side" | "size";
-// Code points; user-perceived characters (grapheme clusters); X's weighted count (`xLength`).
-export type Counting = "chars" | "graphemes" | "x-weighted";
+// Code points; code points with each emoji as its UTF-8 bytes (Threads); user-perceived characters (grapheme
+// clusters); X's weighted count (`xLength`).
+export type Counting = "chars" | "emoji-bytes" | "graphemes" | "x-weighted";
 // What the platform does with a share past the limit, as its page says. `may-refuse`: the page gives the limit but
 // not what happens past it.
 export type Effect = "cut" | "extra-hidden" | "all-ignored" | "not-short" | "refused" | "may-refuse";
@@ -57,7 +58,7 @@ const PIN_SPECS = "https://help.pinterest.com/en/article/review-pin-specs";
 const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image-or-video";
 // Developer pages only: no help page states these text limits (read 2026-12-10).
 const THREADS_POSTS = "https://developers.facebook.com/docs/threads/posts";
-const BLUESKY_POST = "https://github.com/bluesky-social/atproto/blob/main/lexicons/app/bsky/feed/post.json";
+const BLUESKY_POST = "https://bsky.network/docs/intent-links/";
 
 const MB = 1024 * 1024;
 
@@ -110,8 +111,9 @@ export const PLATFORM_RULES: Readonly<Record<Platform, PlatformRules>> = {
     ],
     aiSwitch: IG_AI_SWITCH,
   },
+  // "Emojis are counted as the number of UTF-8 bytes."
   threads: {
-    counting: "chars",
+    counting: "emoji-bytes",
     limits: [{ measure: "text", max: 500, effect: "may-refuse", source: THREADS_POSTS }],
     aiSwitch: null,
   },
@@ -187,9 +189,12 @@ export function xLength(text: string): number {
   return n;
 }
 
+const EMOJI = /\p{Extended_Pictographic}/u;
+const utf8 = new TextEncoder();
 export function textLength(text: string, counting: Counting): number {
   if (counting === "x-weighted") return xLength(text);
   if (counting === "graphemes") return [...graphemes.segment(text)].length;
+  if (counting === "emoji-bytes") return [...graphemes.segment(text)].reduce((n, g) => n + (EMOJI.test(g.segment) ? utf8.encode(g.segment).length : [...g.segment].length), 0);
   return [...text].length;
 }
 
