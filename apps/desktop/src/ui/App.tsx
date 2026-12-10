@@ -764,7 +764,7 @@ export function App({ port }: { port: Port }) {
     open: () =>
       void port.links.openSharePage(s.platform, s.entry.text).then((r) => {
         if (!r.ok) say(text.toast.openFailed);
-        else if (r.value === "text-dropped") say(text.toast.textDropped);
+        else if (r.value === "text-dropped") say(text.toast.textDropped(networkOf(s.platform)));
       }),
     mark: () => record(s, "done"),
     skip: () => record(s, "skipped"),

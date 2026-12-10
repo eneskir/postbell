@@ -74,6 +74,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "accounts.codesStored": [[1], [8]],
   "accounts.vaultError": [["vault"]],
   "accounts.openNetwork": [["youtube"]],
+  "toast.textDropped": [["x"], ["threads"], ["bluesky"]],
   "accounts.copyFailed": [["clipboard"]],
   "accounts.revealFailed": [["vault"]],
   "accounts.openFailed": [["open"]],

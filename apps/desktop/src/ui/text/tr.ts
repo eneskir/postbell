@@ -176,6 +176,7 @@ const SECTION_SUFFIXES = {
 const sectionAt = (p: EntryPlatform) => `${sectionName(p)}'${SECTION_SUFFIXES[p][0]}`;
 const networkAtOf = (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_NAMES[n][1]}`;
 // The accusative suffix, as in «Instagram'ı aç».
+const NETWORK_DATIVE = { x: "e", instagram: "a", threads: "e", facebook: "a", bluesky: "a", tiktok: "a", youtube: "a", pinterest: "e" } satisfies Record<Network, string>;
 const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u", bluesky: "ı", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
@@ -892,7 +893,7 @@ export const tr = {
     fileMissing: "Dosya bulunamadı.",
     revealFailed: "Gezgin açılamadı.",
     openFailed: "Tarayıcı açılamadı.",
-    textDropped: "Metin uzun olduğu için X'e eklenmedi; kopyalayıp yapıştır.",
+    textDropped: (n: Network) => `Metin uzun olduğu için ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} eklenmedi; kopyalayıp yapıştır.`,
     restored: "Dosya paketin klasörüne kopyalandı.",
     present: "Dosya yerinde.",
     fileType: (ext: string) => `Dosya türü farklı: ${ext} seçilmeli.`,

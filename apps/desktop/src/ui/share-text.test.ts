@@ -59,3 +59,10 @@ test("panel bar: handle, short platform name and time on every platform", () => 
   assert.equal(shares.length, FORMATS.length);
   for (const p of FORMATS) assert.equal(text.share.eyebrow(shareOf(p)), bar[p], p);
 });
+
+test("dropped text: the network takes its own dative suffix", () => {
+  assert.deepEqual(
+    (["x", "threads", "bluesky"] as const).map((n) => text.toast.textDropped(n)),
+    ["Metin uzun olduğu için X'e eklenmedi; kopyalayıp yapıştır.", "Metin uzun olduğu için Threads'e eklenmedi; kopyalayıp yapıştır.", "Metin uzun olduğu için Bluesky'a eklenmedi; kopyalayıp yapıştır."],
+  );
+});

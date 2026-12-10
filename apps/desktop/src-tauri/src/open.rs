@@ -7,9 +7,9 @@ pub fn share_page(platform: &str) -> Option<&'static str> {
     Some(match platform {
         "x" => "https://x.com/intent/tweet",
         "instagram-reels" | "instagram-post" => "https://www.instagram.com/",
-        "threads" => "https://www.threads.com/",
+        "threads" => "https://www.threads.com/intent/post",
         "facebook" => "https://www.facebook.com/",
-        "bluesky" => "https://bsky.app/",
+        "bluesky" => "https://bsky.app/intent/compose",
         "tiktok" => "https://www.tiktok.com/tiktokstudio/upload",
         "youtube-shorts" => "https://studio.youtube.com/",
         "pinterest" => "https://www.pinterest.com/pin-creation-tool/",
@@ -20,10 +20,10 @@ pub fn share_page(platform: &str) -> Option<&'static str> {
 /// Stays under WinINet's documented `INTERNET_MAX_URL_LENGTH` (2083), since which layer would cut a longer URL is unknown.
 const URL_MAX: usize = 2048;
 
-/// Returns the URL and whether the text was dropped; only X's intent takes text, and only while it fits.
+/// Returns the URL and whether the text was dropped; only the X, Threads and Bluesky intents take text, and only while it fits.
 pub fn share_url(platform: &str, text: &str) -> Option<(String, bool)> {
     let base = share_page(platform)?;
-    if platform != "x" || text.trim().is_empty() {
+    if !matches!(platform, "x" | "threads" | "bluesky") || text.trim().is_empty() {
         return Some((base.to_string(), false));
     }
     let url = format!("{base}?text={}", encode(text));
@@ -136,7 +136,10 @@ mod tests {
         assert_eq!(share_url("x", "a-b_c.d~e").unwrap().0, "https://x.com/intent/tweet?text=a-b_c.d~e");
         assert_eq!(share_url("x", "  \n").unwrap(), ("https://x.com/intent/tweet".to_string(), false));
         assert_eq!(share_url("tiktok", "text").unwrap(), ("https://www.tiktok.com/tiktokstudio/upload".to_string(), false));
-        assert_eq!(share_url("threads", "text").unwrap(), ("https://www.threads.com/".to_string(), false));
+        assert_eq!(share_url("threads", "a b").unwrap(), ("https://www.threads.com/intent/post?text=a%20b".to_string(), false));
+        assert_eq!(share_url("bluesky", "a b").unwrap(), ("https://bsky.app/intent/compose?text=a%20b".to_string(), false));
+        assert_eq!(share_url("bluesky", " ").unwrap(), ("https://bsky.app/intent/compose".to_string(), false));
+        assert_eq!(share_url("facebook", "text").unwrap(), ("https://www.facebook.com/".to_string(), false));
         assert_eq!(share_url("youtube", "text"), None);
     }
 
