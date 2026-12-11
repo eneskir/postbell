@@ -177,6 +177,11 @@ test("version 8: a Facebook Page's name is stored and read back the same, and re
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: s });
   const found = parseStoreText(text.replace('"version": 8', '"version": 7'));
   assert.deepEqual([found.kind, found.kind === "unreadable" && found.reason === "invalid-shape" ? found.rule : null], ["unreadable", "additionalProperties"]);
+  const old = JSON.parse(text) as { version: number; accounts: Record<string, unknown>[] };
+  const { name: _, ...rest } = page;
+  old.version = 7;
+  old.accounts[old.accounts.length - 1] = { ...rest, email: "name@example.com", twoStep: "app", recoveryEmail: "name@example.com", note: "kept" };
+  assert.deepEqual(parseStoreText(JSON.stringify(old)), { kind: "ready", store: { ...full, accounts: [...full.accounts, { ...rest, note: "kept" }] } }, "a version 7 Facebook account becomes a Page: its sign-in fields are not read");
 });
 
 test("undo removes the record; without a record the same object returns (no write)", () => {

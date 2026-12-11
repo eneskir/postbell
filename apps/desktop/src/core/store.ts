@@ -2,7 +2,7 @@ import { LANGUAGES, type Platform } from "./manifest.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LANGUAGE_SETTINGS } from "./language.ts";
 import { BRAND_PAGES, DEFAULT_SETTINGS, HOME, REMINDER_INTERVALS, START_SCREENS, type BrandPage, type Place, type Settings } from "./settings.ts";
-import { FORMATS, formatsOf, NETWORKS, TWO_STEP, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type PlannedAt, type ShareId, type ShareRecord, type Times, type TwoStep } from "./shares.ts";
+import { FORMATS, formatsOf, isPage, NETWORKS, TWO_STEP, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type PlannedAt, type ShareId, type ShareRecord, type Times, type TwoStep } from "./shares.ts";
 import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 // Version 2 added the account details (e-mail, 2-step type, recovery e-mail, note) and the title and planned time on
@@ -193,7 +193,7 @@ export function parseStoreText(text: string | null): StoreState {
       if (!own.includes(p as Platform)) return { kind: "unreadable", reason: "invalid-shape", path: `accounts[${i}].times.${p}`, rule: "network" };
       times[p as Platform] = parseTime(t) as TimeOfDay;
     }
-    accounts.push({ id: a.id as AccountId, brand: a.brand as BrandId, network: a.network, handle: a.handle, language: a.language, times, ...detailsOf(a) });
+    accounts.push({ id: a.id as AccountId, brand: a.brand as BrandId, network: a.network, handle: a.handle, language: a.language, times, ...detailsOf(a.network, a) });
   }
   for (const [i, b] of r.sidebar.openBrands.entries())
     if (!known.has(b)) return { kind: "unreadable", reason: "invalid-shape", path: `sidebar.openBrands[${i}]`, rule: "brand-ref" };
@@ -218,7 +218,7 @@ export function parseStoreText(text: string | null): StoreState {
   };
 }
 
-// Versions 1 to 6 are version 7 without the newer fields.
+// Versions 1 to 7 are version 8 without the newer fields.
 type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
@@ -246,10 +246,11 @@ function placeOf(p: RawPlace): Place | null {
   }
 }
 
-// An absent field stays absent, so a store read back equals the one written.
-function detailsOf(d: AccountDetails): AccountDetails {
+// An absent field stays absent, so a store read back equals the one written. A Page keeps its name and note only, so
+// a Facebook account saved with sign-in fields before version 8 reads without them; another account keeps no name.
+function detailsOf(network: Network, d: AccountDetails): AccountDetails {
+  if (isPage(network)) return { ...(d.name === undefined ? {} : { name: d.name }), ...(d.note === undefined ? {} : { note: d.note }) };
   return {
-    ...(d.name === undefined ? {} : { name: d.name }),
     ...(d.email === undefined ? {} : { email: d.email }),
     ...(d.twoStep === undefined ? {} : { twoStep: d.twoStep }),
     ...(d.recoveryEmail === undefined ? {} : { recoveryEmail: d.recoveryEmail }),
@@ -276,7 +277,7 @@ export function serializeStore(s: StoreFile): string {
     version: s.version,
     brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands })),
-    accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a) })),
+    accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a.network, a) })),
     records: s.records.map((r) => ({
       share: r.share,
       status: r.status,

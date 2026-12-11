@@ -483,7 +483,7 @@ export const tr = {
     removed: (handle: string) => `${handle} kaldırıldı.`,
   },
   removeAccount: {
-    title: (handle: string, n: Network) => `${handle} · ${NETWORK_NAMES[n][0]} kaldırılsın mı?`,
+    title: (handle: string, n: Network) => `${handle} · ${accountName(n)} kaldırılsın mı?`,
     body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
       `${removedParts(hasTimes, secret)} Postbell'den silinir. ${networkAtOf(n)}ki hesabına dokunulmaz. Bu işlem geri alınamaz.`,
     confirm: "Hesabı kaldır",
@@ -881,7 +881,7 @@ export const tr = {
       passed: (measures: readonly Measure[]) => `${capital(measures.map((m) => MEASURES[m]).join(", "))} uygun.`,
       aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (yalnız telefonda)" : ""),
     },
-    addAccount: (platform: Platform) => `${networkName(platform)} hesabını ekle`,
+    addAccount: (platform: Platform) => (networkOf(platform) === "facebook" ? "Facebook Sayfasını ekle" : `${networkName(platform)} hesabını ekle`),
     noAccount: (platform: Platform) => `Bu markada ${networkName(platform)} hesabı yok.`,
     fileWait: "Dosya bulununca açılır.",
     missingNotice: "Dosya taşınmış ya da silinmiş.",

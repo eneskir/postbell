@@ -1,6 +1,6 @@
 import type { Language } from "./manifest.ts";
 import { uniqueId } from "./names.ts";
-import { NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
+import { isPage, NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
 import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type StoreFile } from "./store.ts";
 
 export const HANDLE_MAX = 100;
@@ -10,14 +10,23 @@ export function cleanHandle(raw: string): string | null {
   return t === "" ? null : [...`@${t}`].slice(0, HANDLE_MAX).join("");
 }
 
-// A Facebook Page is typed as its link: its handle is the link's last part, or the number of a `profile.php?id=` link.
-const PAGE_LINK = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?facebook\.com\//i;
-export function handleOf(network: Network, raw: string): string | null {
-  if (network !== "facebook") return cleanHandle(raw);
-  const t = raw.replace(/[\s\p{C}]/gu, "").replace(PAGE_LINK, "");
-  const id = /^profile\.php\?id=(\d+)/i.exec(t)?.[1];
-  return cleanHandle(id ?? t.replace(/[?#].*$/, "").replace(/\/+$/, ""));
+// A Page is typed as its link or its username. Of a link the handle is the Page's username, the first part of the
+// path, or its number: the `id` of a `profile.php` link, the last part of a `pages/`, `people/` or `p/` link. A link
+// to another site is no Page.
+const PAGE_HOST = /^(?:[a-z0-9-]+\.)?(?:facebook\.com|fb\.com|fb\.me)$/i;
+const NUMBERED = /^(?:pages|people|p)$/i;
+function pageHandle(raw: string): string | null {
+  const t = raw.replace(/[\s\p{C}]/gu, "");
+  const link = /^(https?:\/\/)?([^/?#]*)(?:\/([^?#]*))?(?:\?([^#]*))?/i.exec(t);
+  if (!link || (link[1] === undefined && link[3] === undefined && !PAGE_HOST.test(link[2] ?? ""))) return cleanHandle(t.replace(/[?#].*$/, ""));
+  if (!PAGE_HOST.test(link[2] ?? "")) return null;
+  const parts = (link[3] ?? "").split("/").filter((p) => p !== "");
+  const first = parts[0] ?? "";
+  if (/^profile\.php$/i.test(first)) return cleanHandle(new URLSearchParams(link[4] ?? "").get("id")?.replace(/\D/g, "") ?? "");
+  if (NUMBERED.test(first)) return cleanHandle(/(\d+)$/.exec(parts.at(-1) ?? "")?.[1] ?? "");
+  return cleanHandle(first);
 }
+export const handleOf = (network: Network, raw: string): string | null => (isPage(network) ? pageHandle(raw) : cleanHandle(raw));
 export const pageLinkOf = (handle: string) => `facebook.com/${handle.replace(/^@/, "")}`;
 
 // Networks compare handles case-insensitively.
@@ -31,14 +40,14 @@ const clean = (raw: string | undefined, max: number): string | undefined => {
   return t === "" ? undefined : [...t].slice(0, max).join("");
 };
 
-// An empty field is left out of the account.
-export function detailsOf(d: AccountDetails): AccountDetails {
+// An empty field is left out of the account. A Page keeps its name and note only; another account keeps no name.
+export function detailsOf(network: Network, d: AccountDetails): AccountDetails {
   const name = clean(d.name, NAME_MAX);
   const email = clean(d.email, EMAIL_MAX);
   const recoveryEmail = clean(d.recoveryEmail, EMAIL_MAX);
   const note = clean(d.note, NOTE_MAX);
+  if (isPage(network)) return { ...(name === undefined ? {} : { name }), ...(note === undefined ? {} : { note }) };
   return {
-    ...(name === undefined ? {} : { name }),
     ...(email === undefined ? {} : { email }),
     ...(d.twoStep === undefined ? {} : { twoStep: d.twoStep }),
     ...(recoveryEmail === undefined ? {} : { recoveryEmail }),
@@ -47,7 +56,7 @@ export function detailsOf(d: AccountDetails): AccountDetails {
 }
 
 // A Page's draft holds its link, as the form shows it.
-export const draftOf = (a: Account): AccountDraft => ({ network: a.network, handle: a.network === "facebook" ? pageLinkOf(a.handle) : a.handle, language: a.language, ...detailsOf(a) });
+export const draftOf = (a: Account): AccountDraft => ({ network: a.network, handle: isPage(a.network) ? pageLinkOf(a.handle) : a.handle, language: a.language, ...detailsOf(a.network, a) });
 
 export type SetupStep = "add-account" | "enter-times";
 
@@ -83,7 +92,7 @@ export function addAccount(s: StoreFile, brand: BrandId, d: AccountDraft): Accou
   const handle = handleOf(d.network, d.handle);
   if (problems.length || handle === null) return { ok: false, problems };
   const id = uniqueId(`${brand}-${d.network}`, new Set(s.accounts.map((a) => a.id))) as AccountId;
-  const account: Account = { id, brand, network: d.network, handle, language: d.language, times: {}, ...detailsOf(d) };
+  const account: Account = { id, brand, network: d.network, handle, language: d.language, times: {}, ...detailsOf(d.network, d) };
   return { ok: true, id, store: { ...s, accounts: [...s.accounts, account] } };
 }
 
@@ -94,7 +103,7 @@ export function updateAccount(s: StoreFile, id: AccountId, patch: Omit<AccountDr
   const problems = accountProblems(s, a.brand, { network: a.network, ...patch }, id);
   const handle = handleOf(a.network, patch.handle);
   if (problems.length || handle === null) return { ok: false, problems };
-  const next: Account = { id: a.id, brand: a.brand, network: a.network, handle, language: patch.language, times: a.times, ...detailsOf(patch) };
+  const next: Account = { id: a.id, brand: a.brand, network: a.network, handle, language: patch.language, times: a.times, ...detailsOf(a.network, patch) };
   if (JSON.stringify(next) === JSON.stringify(a)) return { ok: true, id, store: s };
   return { ok: true, id, store: { ...s, accounts: s.accounts.map((x) => (x.id === id ? next : x)) } };
 }
