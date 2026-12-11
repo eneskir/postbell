@@ -1,5 +1,6 @@
 import { currentOf, decide, decisionsInEffect, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
 import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
+import { creditGap } from "./approval-card.ts";
 import type { EntryPlatform } from "./manifest.ts";
 import type { PackageDecision, ReviewedPackage } from "./packages.ts";
 import type { Port, PortErrorCode } from "./port.ts";
@@ -26,8 +27,9 @@ export function standingDecision(pkg: DecidablePackage): StandingRow | null {
 export const skippedOf = (pkg: DecidablePackage): readonly EntryPlatform[] => (pkg.decision.kind === "read" ? pkg.decision.file.skipped : []);
 
 // `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer
-// did not see. The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
-const REFUSALS = ["package-changed", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
+// did not see. `credit-missing`: an approval of a content whose credits lack a field its rights need (`contracts/README.md`).
+// The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
+const REFUSALS = ["package-changed", "credit-missing", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
 export type WriteFailure = PortErrorCode | (typeof REFUSALS)[number];
 export type WriteOutcome = { readonly ok: true } | { readonly ok: false; readonly code: WriteFailure };
 
@@ -45,6 +47,7 @@ const REASON = { rows: "decision-rows", size: "decision-size", invalid: "decisio
 // Fingerprints the package as the card shows it: the scanned manifest, and the files whose size or time differ from the
 // current row's hashed one at a time; then writes the decision file over the one the scan listed, setting a broken one aside.
 export async function writeDecision(io: DecisionIo, folder: string, pkg: DecidablePackage, action: DecisionAction, at: Moment, progress: Progress): Promise<WriteOutcome> {
+  if (action.kind === "decide" && action.state === "approved" && creditGap(pkg.content) !== null) return { ok: false, code: "credit-missing" };
   const file = pkg.decision.kind === "read" ? pkg.decision.file : null;
   const listed = listedPaths(pkg.content);
   const previous = currentOf(file)?.fingerprint ?? null;

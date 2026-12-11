@@ -104,7 +104,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                 <div className="card-field-head">
                   <span className="card-field-name">{t.pages(s.platform, s.pages)}</span>
                   <span className="card-count">
-                    {s.pagesMax !== null && s.pages.length > s.pagesMax ? <span className="card-over">{t.pageCount(s.platform, s.pages, s.pagesMax)}</span> : t.pageCount(s.platform, s.pages, s.pagesMax)}
+                    {t.pageCount(s.platform, s.pages)}
                   </span>
                 </div>
                 <div className="card-pages">

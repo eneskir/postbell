@@ -221,6 +221,16 @@ test("the bar's standing decision: a decision until undone; none while pending o
   assert.deepEqual([p.review.kind, standingDecision(p)?.state], ["unchecked", "approved"]);
 });
 
+test("an approval of a content missing a credit is refused before anything is hashed or written; other decisions are not", async () => {
+  const f = folder();
+  f.setManifest(manifest().replace('"rights":"own"', '"rights":"recent"'));
+  assert.deepEqual(await f.act(approve), { ok: false, code: "credit-missing" });
+  assert.deepEqual([f.asked, f.writes], [[], []]);
+  assert.equal(canRetry("credit-missing"), false);
+  assert.deepEqual(await f.act({ kind: "decide", state: "revision", notes: [] }), { ok: true });
+  assert.deepEqual(await f.act({ kind: "decide", state: "held", notes: [] }, LATER), { ok: true });
+});
+
 test("a failure the same action would meet again is not offered a retry; a change on disk reads the package again", () => {
   assert.deepEqual(
     (["decision-write", "decision-read-only", "folder-read", "decision-changed", "package-changed", "decision-rows", "decision-nothing-to-undo"] as const).map((c) => [c, canRetry(c), readsAgain(c)]),

@@ -475,14 +475,14 @@ test("the card names Threads, Bluesky and Facebook texts, their counts and an al
     [c.post("threads"), c.reply("threads", 1), c.post("bluesky"), c.reply("bluesky", 0), c.post("facebook")],
     ["Post 1", "Post 3", "Post", "Reply 1", "Caption"],
   );
-  const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, cut: null, photos: null, pages: { n: 11, images: true, max: 20, quiet: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
+  const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, cut: null, photos: null, pages: { n: 11, images: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
   assert.deepEqual([c.count(threads), c.over(threads), c.oneTopic(threads.hashtags)], ["11 pages · 5 / 1 hashtags · 144 / 500", ["5 / 1 hashtags"], "Only 1 of the 5 hashtags becomes a topic on Threads."]);
   assert.equal(c.count({ ...threads, pages: null, hashtags: null, photos: { n: 1, max: 4, quiet: true }, length: { n: 204, max: 300 } }), "1 image · 204 / 300");
-  assert.equal(c.count({ ...threads, pages: { n: 1, images: true, max: null, quiet: true }, hashtags: null, length: { n: 90, max: null } }), "1 image · 90 characters");
+  assert.equal(c.count({ ...threads, pages: { n: 1, images: true }, hashtags: null, length: { n: 90, max: null } }), "1 image · 90 characters");
   assert.deepEqual(c.over({ ...threads, pages: null, hashtags: null, photos: { n: 5, max: 4, quiet: false }, length: { n: 301, max: 280 } }), ["5 / 4 images", "301 / 280"]);
   assert.deepEqual(
-    [c.missing(["source"]), c.missing(["year", "source"]), c.odd([4]), c.odd([4, 7]), c.pageCount("instagram-post", Array(21).fill({ id: "p", kind: "image", role: "detail", path: "p", width: 1, height: 1 }), 20)],
-    ["Source missing", "Year and source missing", "Page 4 has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.", "Pages 4 and 7 have a different shape. Instagram gives every page the orientation you choose, so they will be cropped.", "21 / 20 pages"],
+    [c.missing(["source"]), c.missing(["year", "source"]), c.odd([4]), c.odd([4, 7])],
+    ["Source missing", "Year and source missing", "Page 4 has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.", "Pages 4 and 7 have a different shape. Instagram gives every page the orientation you choose, so they will be cropped."],
   );
   const blocked = en.approval.decision.blocked;
   assert.deepEqual(

@@ -198,7 +198,7 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
     card.sections.map((s) => [s.platform, s.replies.map((r) => r.target), s.replies[0]?.length.max ?? null, s.replies[0]?.photos ?? null]),
     [
       ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4, quiet: false }],
-      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: 20, quiet: true }],
+      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: null, quiet: false }],
       ["facebook", [], null, null],
       ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: 4, quiet: true }],
     ],
@@ -250,12 +250,15 @@ test("a text over its limit is cut where the first character that does not fit s
   assert.equal(cardOf(v2({ files: [image("cover", "cover", { alt: "Title page." }), image("note-1", "note", { work: "field" }), image("work-1", "work", { alt: longAlt, work: "field" }), image("work-2", "work", { work: "harbor" }), image("unposted", "detail")] })).alts.find((a) => a.field.text === longAlt)?.field.cut, 1000);
 });
 
-test("Instagram names the pages whose shape differs from the first; Bluesky, Threads and Instagram count against their own limits", () => {
+test("Instagram names the pages, videos too, whose shape differs from the first; Bluesky counts its photos against 4", () => {
   const files = [image("cover", "cover"), image("work-1", "work", { work: "field", width: 1080, height: 1080 }), image("work-2", "work", { work: "harbor", width: 1086, height: 1440 }), image("note-1", "note", { work: "field", width: 1440, height: 1080 })];
   const card = cardOf(v2({ files, entries: [{ platform: "instagram-post", files: ["cover", "work-1", "work-2", "note-1"], text: "Swipe.", aiLabel: false }] }));
-  assert.deepEqual([card.sections[0]!.odd, card.sections[0]!.pagesMax], [[2, 4], 20], "within 1% is the same shape");
+  assert.deepEqual(card.sections[0]!.odd, [2, 4], "within 1% is the same shape");
+  const clip = { id: "clip", kind: "video", role: "detail", path: "clip.mp4", width: 1920, height: 1080, durationSec: 5 };
+  const withVideo = (order: string[]) => cardOf(v2({ files: [...files, clip], entries: [{ platform: "instagram-post", files: order, text: "Swipe.", aiLabel: false }] })).sections[0]!.odd;
+  assert.deepEqual([withVideo(["cover", "clip", "work-2"]), withVideo(["clip", "note-1"])], [[2], [2]], "a video among the pages, or first");
   const x = cardOf(v2({ files, entries: [{ platform: "x", files: ["cover", "note-1"], text: "Two.", aiLabel: false, replies: [] }] })).sections[0]!;
-  assert.deepEqual([x.odd, x.pagesMax], [[], null], "only Instagram has one orientation for a post");
+  assert.deepEqual(x.odd, [], "only Instagram has one orientation for a post");
   const many = Array.from({ length: 5 }, (_, i) => image(`p${i}`, "detail"));
   const bluesky = cardOf(v2({ works: [], rights: "own", files: many, entries: [{ platform: "bluesky", files: many.map((f) => f.id), text: "Five.", aiLabel: false, replies: [] }] })).sections[0]!.text;
   assert.deepEqual(bluesky.photos, { n: 5, max: 4, quiet: true });
@@ -279,17 +282,17 @@ test("Threads, Facebook and Bluesky show no page a section above shows, and thei
   assert.deepEqual(
     [media(threads?.text), media(threads?.replies[0]), media(threads?.replies[1]), media(facebook?.text), media(bluesky?.text), media(bluesky?.replies[0])],
     [
-      [{ n: 3, images: true, max: 20, quiet: true }, null],
+      [{ n: 3, images: true }, null],
       [null, null],
-      [null, { n: 1, max: 20, quiet: true }],
-      [{ n: 4, images: true, max: null, quiet: true }, null],
+      [null, { n: 1, max: null, quiet: false }],
+      [{ n: 4, images: true }, null],
       [null, { n: 2, max: 4, quiet: true }],
       [null, { n: 1, max: 4, quiet: true }],
     ],
   );
   const video = { id: "clip", kind: "video", role: "main", path: "clip.mp4", width: 1080, height: 1920, durationSec: 12 };
   const mixed = cardOf(v2({ files: [video, image("cover", "cover", { alt: "Title page." })], works: [], entries: [{ platform: "facebook", files: ["clip", "cover"], text: "Clip.", aiLabel: false }] }));
-  assert.deepEqual(mixed.sections[0]?.text.pages, { n: 2, images: false, max: null, quiet: true }, "a video among them makes them files, not pages");
+  assert.deepEqual(mixed.sections[0]?.text.pages, { n: 2, images: false }, "a video among them makes them files, not pages");
 });
 
 test("Threads makes one hashtag a topic: a text with more is warned, one without any shows no hashtag count", () => {
