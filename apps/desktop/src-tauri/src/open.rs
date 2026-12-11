@@ -2,7 +2,7 @@ use crate::packages::Registry;
 use crate::store::PortErr;
 use std::path::{Path, PathBuf};
 
-/// Only X's intent URL is documented; Instagram has no create URL, and the TikTok and Pinterest pages are undocumented and may change.
+/// The X, Threads and Bluesky intent URLs are documented; Instagram and Facebook have no create URL that takes text, and the TikTok and Pinterest pages are undocumented and may change.
 pub fn share_page(platform: &str) -> Option<&'static str> {
     Some(match platform {
         "x" => "https://x.com/intent/tweet",
@@ -129,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn x_opens_with_the_text_others_without() {
+    fn intents_open_with_the_text_others_without() {
         let (url, dropped) = share_url("x", "Köpek 🐶 here\n#postbell & ?=+%").unwrap();
         assert_eq!(url, "https://x.com/intent/tweet?text=K%C3%B6pek%20%F0%9F%90%B6%20here%0A%23postbell%20%26%20%3F%3D%2B%25");
         assert!(!dropped);
