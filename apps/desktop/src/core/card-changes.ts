@@ -122,9 +122,14 @@ export function cardChanges(content: Content, card: Card, review: Extract<Review
     since: review.since,
     summary: unknown ? null : { pictures: kinds.filter((k) => k !== "video").length, videos: kinds.filter((k) => k === "video").length, texts: texts.size + removed, other },
     works: new Set(content.files.flatMap((f) => (f.role === "work" && f.work && (files.has(f.id) || reposted.has(f.id)) ? [f.work.id] : []))),
+    // A section that newly posts a page a section above shows names it too.
     pages: new Map(
       card.sections
-        .map((s) => [s.platform, s.pages.filter((f) => shownOn(f.id, s.platform) && !(f.role === "work" && f.work)).map(nameOf)] as const)
+        .map((s) => {
+          const entry = content.entries.find((e) => e.platform === s.platform);
+          const newHere = (entry ? filesOf(entry) : []).filter((f) => !s.pages.includes(f) && reposted.get(f.id)?.has(s.platform) === true);
+          return [s.platform, [...s.pages.filter((f) => shownOn(f.id, s.platform)), ...newHere].filter((f) => !(f.role === "work" && f.work)).map(nameOf)] as const;
+        })
         .filter(([, names]) => names.length > 0),
     ),
     texts,

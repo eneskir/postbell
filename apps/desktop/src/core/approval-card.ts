@@ -31,7 +31,7 @@ export type CardWork = { readonly n: number; readonly work: Work; readonly file:
 export type CardSection = {
   readonly platform: EntryPlatform;
   // In posting order. On X, only the files the works above do not show; on Threads, Facebook and Bluesky, only the
-  // files nothing above shows, since they post the pages of the section before them.
+  // files nothing above shows, since they come after every other section and post the pages of the sections before them.
   readonly pages: readonly ContentFile[];
   readonly title: CardText | null;
   readonly text: CardText;
@@ -134,6 +134,9 @@ function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: Reado
 
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
 
+// Sections that reuse the pages above come last, in this order; the others keep the manifest's order (index -1).
+const LATER: readonly EntryPlatform[] = ["threads", "facebook", "bluesky"];
+
 // Each posted file, in the manifest's file order, with the networks that post it.
 function postedFiles(c: Content): readonly (readonly [ContentFile, readonly Network[]])[] {
   const postedBy = (f: ContentFile) => unique(c.entries.filter((e) => filesOf(e).includes(f)).map((e) => entryNetwork(e.platform)));
@@ -170,7 +173,7 @@ export function cardOf(c: Content): Card {
       : [{ name: nameOf(f), networks, others: all.filter((n) => !networks.includes(n)), field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
   );
   const above = new Set(shown);
-  const sections = c.entries.map((e) => {
+  const sections = [...c.entries].sort((a, b) => LATER.indexOf(a.platform) - LATER.indexOf(b.platform)).map((e) => {
     const s = section(e, shown, above);
     for (const f of s.pages) above.add(f);
     return s;

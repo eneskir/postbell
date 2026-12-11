@@ -470,6 +470,7 @@ test("the card names Threads, Bluesky and Facebook texts, their counts and an al
   const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, photos: null, pages: { n: 11, images: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
   assert.deepEqual([c.count(threads), c.over(threads), c.oneTopic(threads.hashtags)], ["11 pages · 5 / 1 hashtags · 144 / 500", ["5 / 1 hashtags"], "Only 1 of the 5 hashtags becomes a topic on Threads."]);
   assert.equal(c.count({ ...threads, pages: null, hashtags: null, photos: { n: 1, max: null }, length: { n: 204, max: 300 } }), "1 image · 204 / 300");
+  assert.equal(c.count({ ...threads, pages: { n: 1, images: true }, hashtags: null, length: { n: 90, max: null } }), "1 image · 90 characters");
   assert.deepEqual(c.over({ ...threads, pages: null, hashtags: null, photos: { n: 5, max: 4 }, length: { n: 301, max: 280 } }), ["5 / 4 images", "301 / 280"]);
   const work = { role: "work", n: 1, part: null } as const;
   assert.deepEqual(

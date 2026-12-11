@@ -138,6 +138,15 @@ test("a picture newly posted or no longer posted counts as a picture; its alt co
   assert.deepEqual([e.summary, e.texts.size], [{ pictures: 1, videos: 0, texts: 0, other: false }, 0]);
 });
 
+test("a page newly posted on Threads is named on Threads, though Instagram above shows it", () => {
+  const threads = { platform: "threads", files: ["note-1"], text: "Swipe.", aiLabel: false, replies: [] };
+  const before = { ...BASE, entries: [...BASE.entries, threads] };
+  const after = { ...BASE, entries: [...BASE.entries, { ...threads, files: ["cover", "note-1"] }] };
+  const c = changed(before as Manifest, after as Manifest);
+  assert.deepEqual(c.summary, { pictures: 1, videos: 0, texts: 0, other: false });
+  assert.deepEqual([...c.pages], [["threads", [{ role: "cover", n: null, part: null }]]]);
+});
+
 test("a reordered post counts as other; a removed picture takes its alt text with it", () => {
   const reordered = { ...BASE, entries: [{ ...BASE.entries[0]!, files: ["work-2", "work-1"] }, BASE.entries[1]!] };
   assert.deepEqual(changed(BASE, reordered).summary, { pictures: 0, videos: 0, texts: 0, other: true });

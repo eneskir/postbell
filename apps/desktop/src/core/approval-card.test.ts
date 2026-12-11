@@ -199,8 +199,8 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
     [
       ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4 }],
       ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: null }],
-      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: null }],
       ["facebook", [], null, null],
+      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: null }],
     ],
   );
   const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
@@ -225,6 +225,11 @@ test("Threads, Facebook and Bluesky show no page a section above shows, and thei
     ids(cardOf(v2({ entries: [FIVE[0], FIVE[2], FIVE[3], FIVE[4]] }))),
     [["x", []], ["threads", ["cover", "note-1"]], ["facebook", []], ["bluesky", []]],
     "without Instagram, Threads shows what the works do not, and Facebook nothing again",
+  );
+  assert.deepEqual(
+    ids(cardOf(v2({ entries: [FIVE[4], FIVE[3], FIVE[2], FIVE[1], FIVE[0]] }))),
+    [["instagram-post", ["cover", "work-1", "work-2", "note-1"]], ["x", []], ["threads", []], ["facebook", []], ["bluesky", []]],
+    "in any manifest order, Threads, Facebook and Bluesky come after the others, in that order",
   );
   const [, , threads, facebook, bluesky] = cardOf(v2({ entries: FIVE })).sections;
   const media = (t: CardText | undefined) => [t?.pages ?? null, t?.photos ?? null];

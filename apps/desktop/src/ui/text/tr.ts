@@ -313,7 +313,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   const num = (n: number) => n.toLocaleString("tr-TR");
   const of = (c: { n: number; max: number | null }, unit: string): readonly [string, boolean] => (c.max === null ? [`${num(c.n)} ${unit}`, false] : [`${num(c.n)} / ${num(c.max)} ${unit}`, c.n > c.max]);
   return [
-    ...(f.pages ? [[`${num(f.pages.n)} ${f.pages.images ? "sayfa" : "dosya"}`, false] as const] : []),
+    ...(f.pages ? [[`${num(f.pages.n)} ${!f.pages.images ? "dosya" : f.pages.n === 1 ? "görsel" : "sayfa"}`, false] as const] : []),
     ...(f.photos ? [of(f.photos, "görsel")] : []),
     ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
     f.length.max === null ? ([`${num(f.length.n)} karakter`, false] as const) : ([`${num(f.length.n)} / ${num(f.length.max)}`, f.length.n > f.length.max] as const),
