@@ -99,9 +99,9 @@ pub struct Vault {
     service: String,
     /// The Windows store keeps entries on this computer only (`Local`), never in a roaming profile.
     modifiers: HashMap<&'static str, &'static str>,
-    /// An account whose entry fails as if the store refused it (tests of the backup's undo).
+    /// Accounts whose entry fails as if the store refused it, each after this many more calls (tests of the backup's undo).
     #[cfg(test)]
-    broken: std::sync::Mutex<Option<String>>,
+    broken: std::sync::Mutex<HashMap<String, usize>>,
 }
 
 impl Vault {
@@ -127,8 +127,13 @@ impl Vault {
     }
 
     #[cfg(test)]
-    pub(crate) fn fail_on(&self, account: &str) {
-        *self.broken.lock().unwrap() = Some(account.to_string());
+    pub(crate) fn fail_after(&self, account: &str, calls: usize) {
+        self.broken.lock().unwrap().insert(account.to_string(), calls);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn heal(&self) {
+        self.broken.lock().unwrap().clear();
     }
 
     fn entry(&self, account: &str) -> Result<Entry, PortErr> {
@@ -136,8 +141,11 @@ impl Vault {
             return Err(PortErr::new("VAULT_UNAVAILABLE", "invalid account id"));
         }
         #[cfg(test)]
-        if self.broken.lock().unwrap().as_deref() == Some(account) {
-            return Err(PortErr::new("VAULT_UNAVAILABLE", "refused for the test"));
+        if let Some(left) = self.broken.lock().unwrap().get_mut(account) {
+            if *left == 0 {
+                return Err(PortErr::new("VAULT_UNAVAILABLE", "refused for the test"));
+            }
+            *left -= 1;
         }
         let store = self.store.as_ref().map_err(|e| PortErr::new("VAULT_UNAVAILABLE", e))?;
         Entry::new_in_store_with_modifiers(store, &self.service, account, &self.modifiers).map_err(port_err)

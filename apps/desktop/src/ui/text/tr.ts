@@ -577,6 +577,7 @@ export const tr = {
     unreadable: "Yedek açılamadı: parola yanlış ya da dosya bozuk. Kasada hiçbir şey değişmedi.",
     restored: (n: number, skipped: number) => `${n} hesabın şifresi yüklendi${skipped > 0 ? `; ${skipped} hesap bu bilgisayarda yok` : ""}.`,
     restoreFailed: (code: string) => coded("Yedek yüklenemedi; kasada hiçbir şey değişmedi.", code),
+    restorePartial: "Yedek yüklenemedi ve bazı hesaplarda artık yedeğin şifreleri olabilir. Hesaplar sayfasından denetle.",
     pickFailed: (code: string) => coded("Yedek dosyası seçilemedi.", code),
     cancel: "Vazgeç",
     // `accounts/V1 · backup-reminder`

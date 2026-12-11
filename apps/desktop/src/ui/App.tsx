@@ -578,6 +578,10 @@ export function App({ port }: { port: Port }) {
     const r = await port.backup.restore(passphrase, (storeRef.current?.accounts ?? []).map((a) => a.id));
     if (!r.ok) {
       if (r.error.code === "backup-unreadable") return { field: "passphrase", message: text.backup.unreadable };
+      if (r.error.code === "backup-partial") {
+        reloadVault();
+        return { field: "form", message: text.backup.restorePartial };
+      }
       vaultFailed(r.error);
       return { field: "form", message: text.backup.restoreFailed(r.error.code) };
     }
