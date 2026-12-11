@@ -317,7 +317,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   const of = (c: { n: number; max: number | null; quiet?: boolean }, unit: string): readonly [string, boolean] =>
     c.max === null || (c.quiet === true && c.n <= c.max) ? [`${num(c.n)} ${unit}`, false] : [`${num(c.n)} / ${num(c.max)} ${unit}`, c.n > c.max];
   return [
-    ...(f.pages ? [of(f.pages, !f.pages.images ? "dosya" : f.pages.n === 1 ? "görsel" : "sayfa")] : []),
+    ...(f.pages ? [[`${num(f.pages.n)} ${!f.pages.images ? "dosya" : f.pages.n === 1 ? "görsel" : "sayfa"}`, false] as const] : []),
     ...(f.photos ? [of(f.photos, "görsel")] : []),
     ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
     f.length.max === null ? ([`${num(f.length.n)} karakter`, false] as const) : ([`${num(f.length.n)} / ${num(f.length.max)}`, f.length.n > f.length.max] as const),
@@ -698,8 +698,7 @@ export const tr = {
       title: "Başlık",
       // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
       pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Dosya" : carousel(p, files) ? "Sayfalar" : "Dosyalar"),
-      pageCount: (p: EntryPlatform, files: readonly ContentFile[], max: number | null) =>
-        max !== null && files.length > max ? `${files.length} / ${max} sayfa` : files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`,
+      pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       odd: (pages: readonly number[]) =>
         `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu sayfa" : "bu sayfalar"} kırpılır.`,
       alts: "Alt metinler",
@@ -785,7 +784,7 @@ export const tr = {
       approve: "Onayla",
       // A package changed since its approval.
       reapprove: "Yeniden onayla",
-      // «Onayla»nın neden kapalı olduğu: künye denetimi (`contracts/README.md`).
+      // Why «Onayla» is closed: the credit check of `contracts/README.md`.
       blocked: (gap: CreditGap) => {
         if (gap.kind === "no-works") return "İçerikte künyesi yazılacak iş yok. Üretici ekleyince açılır.";
         const [one] = gap.works;
@@ -817,6 +816,8 @@ export const tr = {
             return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
           case "package-changed":
             return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
+          case "credit-missing":
+            return "Künyede eksik var, içerik şimdilik onaylanamaz.";
           case "decision-nothing-to-undo":
             return "Geri alınacak bir karar yok.";
           case "decision-invalid":

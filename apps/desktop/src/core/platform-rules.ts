@@ -59,7 +59,6 @@ const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image
 // Developer pages only: no help page states these text limits.
 const THREADS_POSTS = "https://developers.facebook.com/docs/threads/posts";
 const BLUESKY_POST = "https://bsky.network/docs/intent-links/";
-const IG_SHARE = "https://help.instagram.com/125114757641244";
 const BLUESKY_IMAGES = "https://github.com/bluesky-social/bsky/blob/main/lexicons/app/bsky/embed/images.json";
 
 const MB = 1024 * 1024;
@@ -71,10 +70,6 @@ export const CARD_LIMITS = {
   xPhotos: { max: 4, source: "https://help.x.com/en/using-x/posting-gifs-and-pictures" },
   xAlt: { max: 1000, source: "https://help.x.com/en/using-x/write-image-descriptions" },
   youtubeTitle: { max: 100, source: YT_API },
-  // "Select up to 20 photos and videos"; "the orientation you choose ... affects all of the photos or videos in your post".
-  instagramPages: { max: 20, source: IG_SHARE },
-  // "Carousels are limited to 20 images, videos, or a mix of the two."
-  threadsCarousel: { max: 20, source: THREADS_POSTS },
   // The `images` array's `maxLength` in Bluesky's own post schema.
   blueskyPhotos: { max: 4, source: BLUESKY_IMAGES },
 } as const;

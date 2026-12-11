@@ -21,7 +21,7 @@ export type CardText = {
   // X, Bluesky and a Threads post after the first: the photos the post or reply carries.
   readonly photos: Media | null;
   // Threads' first post and Facebook: the files the post carries, which the section may not show again.
-  readonly pages: (Media & { readonly images: boolean }) | null;
+  readonly pages: { readonly n: number; readonly images: boolean } | null;
   // Only where the platform limits hashtags; on Threads only when the text has one.
   readonly hashtags: Limited | null;
   // Threads makes one hashtag of a post its topic; set when the text has more.
@@ -51,8 +51,6 @@ export type CardSection = {
   // In posting order. On X, only the files the works above do not show; on Threads, Facebook and Bluesky, only the
   // files nothing above shows, since they come after every other section and post the pages of the sections before them.
   readonly pages: readonly ContentFile[];
-  // Instagram's limit on a post's pages; null elsewhere.
-  readonly pagesMax: number | null;
   // Instagram: the pages, counted from 1, whose shape differs from the first page's, since one orientation covers all.
   readonly odd: readonly number[];
   readonly title: CardText | null;
@@ -131,14 +129,21 @@ function field(p: EntryPlatform, target: NoteTarget, text: string, files: readon
   const carousel = (p === "threads" && first) || p === "facebook";
   const max = limitOf(p, "text")?.max ?? null;
   const counting = rulesOf(p).counting;
-  const photoMax = p === "x" ? CARD_LIMITS.xPhotos.max : p === "bluesky" ? CARD_LIMITS.blueskyPhotos.max : p === "threads" && !first ? CARD_LIMITS.threadsCarousel.max : undefined;
   return {
     target,
     text,
     length: { n: textLength(text, counting), max },
     cut: max === null ? null : overAt(text, counting, max),
-    photos: !images || photoMax === undefined ? null : { n: files.length, max: photoMax, quiet: p !== "x" },
-    pages: carousel && files.length > 0 ? { n: files.length, images, max: p === "threads" ? CARD_LIMITS.threadsCarousel.max : null, quiet: true } : null,
+    photos: !images
+      ? null
+      : p === "x"
+        ? { n: files.length, max: CARD_LIMITS.xPhotos.max, quiet: false }
+        : p === "bluesky"
+          ? { n: files.length, max: CARD_LIMITS.blueskyPhotos.max, quiet: true }
+          : p === "threads" && !first
+            ? { n: files.length, max: null, quiet: false }
+            : null,
+    pages: carousel && files.length > 0 ? { n: files.length, images } : null,
     hashtags: tags?.max === undefined || (oneTopic && n === 0) ? null : { n, max: tags.max },
     warning: oneTopic && tags.max !== undefined && n > tags.max ? "one-topic" : null,
   };
@@ -164,12 +169,11 @@ function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: Reado
   const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
   const shown = p === "x" ? works : p === "threads" || p === "facebook" || p === "bluesky" ? above : null;
   const pages = shown ? filesOf(e).filter((f) => !shown.has(f)) : e.files;
-  const lead = pages.find((f) => f.kind === "image");
+  const lead = pages[0];
   return {
     platform: p,
     pages,
-    pagesMax: p === "instagram-post" ? CARD_LIMITS.instagramPages.max : null,
-    odd: p === "instagram-post" && lead ? pages.flatMap((f, i) => (f.kind === "image" && !sameShape(f, lead) ? [i + 1] : [])) : [],
+    odd: p === "instagram-post" && lead ? pages.flatMap((f, i) => (sameShape(f, lead) ? [] : [i + 1])) : [],
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
     text: field(p, { kind: "text", platform: p }, e.text, e.files),
     replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, r.files)) : [],

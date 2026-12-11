@@ -42,6 +42,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
   const readingId = useId();
+  const blockedId = useId();
   const t = text.approval.decision;
   const standing = standingDecision(pkg);
 
@@ -129,23 +130,33 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
 
   // What a decision now carries: the platforms it shares on, the notes it writes.
   const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length > 0 ? [text.approval.notes.pending(notes.length)] : [])];
-  const counted = lines.length > 0 || blocked !== null ? messageId : undefined;
+  const counted = lines.length > 0 ? messageId : undefined;
+  // Only «Onayla» is closed, and it stays focusable so that a screen reader reads why.
+  const approveBy = [...(blocked !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
   return (
     <div ref={bar} className="decision-bar">
       {compose}
       {reading ||
-        (counted && (
-          <div className="decision-message" id={counted}>
-            {blocked !== null && <p className="decision-error">{blocked}</p>}
-            {lines.map((l) => (
-              <p key={l} className="decision-info">
-                {l}
+        ((blocked !== null || counted) && (
+          <div className="decision-message">
+            {blocked !== null && (
+              <p className="decision-error" id={blockedId}>
+                {blocked}
               </p>
-            ))}
+            )}
+            {counted && (
+              <div className="decision-message" id={counted}>
+                {lines.map((l) => (
+                  <p key={l} className="decision-info">
+                    {l}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       <div className="decision-actions">
-        <Button variant="primary" describedBy={counted} disabled={blocked !== null} busy={waiting} onClick={() => void act("approved")}>
+        <Button variant="primary" describedBy={approveBy} busy={waiting || blocked !== null} onClick={() => void act("approved")}>
           {label("approved", pkg.review.kind === "changed" && pkg.review.since === "approved" ? t.reapprove : t.approve)}
         </Button>
         <Button variant="secondary" describedBy={counted} busy={waiting} onClick={() => void act("revision")}>

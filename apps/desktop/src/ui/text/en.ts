@@ -185,7 +185,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   const of = (c: { n: number; max: number | null; quiet?: boolean }, one: string): readonly [string, boolean] =>
     c.max === null || (c.quiet === true && c.n <= c.max) ? [plural(c.n, one), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${one}s`, c.n > c.max];
   return [
-    ...(f.pages ? [of(f.pages, !f.pages.images ? "file" : f.pages.n === 1 ? "image" : "page")] : []),
+    ...(f.pages ? [[plural(f.pages.n, !f.pages.images ? "file" : f.pages.n === 1 ? "image" : "page"), false] as const] : []),
     ...(f.photos ? [of(f.photos, "image")] : []),
     ...(f.hashtags ? [of(f.hashtags, "hashtag")] : []),
     f.length.max === null ? ([plural(f.length.n, "character"), false] as const) : ([`${count.format(f.length.n)} / ${count.format(f.length.max)}`, f.length.n > f.length.max] as const),
@@ -655,8 +655,7 @@ function english(locale: "en-US" | "en-GB") {
         title: "Title",
         // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
         pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
-        pageCount: (p: EntryPlatform, files: readonly ContentFile[], max: number | null) =>
-          max !== null && files.length > max ? `${count.format(files.length)} / ${count.format(max)} pages` : files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file"),
+        pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
         odd: (pages: readonly number[]) =>
           pages.length === 1
             ? `Page ${pages[0]} has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.`
@@ -772,6 +771,8 @@ function english(locale: "en-US" | "en-GB") {
               return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
             case "package-changed":
               return "The content changed while you had it open. The card is up to date now, so check it again.";
+            case "credit-missing":
+              return "Some credit details are missing, so the content can't be approved yet.";
             case "decision-nothing-to-undo":
               return "There's no decision to undo.";
             case "decision-invalid":

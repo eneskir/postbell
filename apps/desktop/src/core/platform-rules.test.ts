@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { ContentFile, Platform, PlatformEntry } from "./manifest.ts";
-import { checklistOf, hashtagCount, PLATFORM_RULES, textLength, xLength, type Checklist } from "./platform-rules.ts";
+import { checklistOf, hashtagCount, overAt, PLATFORM_RULES, textLength, xLength, type Checklist, type Counting } from "./platform-rules.ts";
 
 const video = (width: number, height: number, durationSec: number): ContentFile => ({ id: "main", kind: "video", role: "main", path: "main.mp4", width, height, durationSec });
 const image = (width: number, height: number): ContentFile => ({ id: "card", kind: "image", role: "card", path: "card.png", width, height });
@@ -140,4 +140,27 @@ test("file limits read the replies' files too, each file by its own kind and siz
   assert.deepEqual(list.failed, [{ measure: "size", value: 6 * 1024 * 1024, min: undefined, max: 5 * 1024 * 1024, effect: "refused" }]);
   assert.deepEqual(list.passed, ["text"], "no video, so no video limit");
   assert.deepEqual(checklistOf(thread, (f) => (f.path === "card.png" ? 1024 : undefined)).passed, ["text", "size"], "one file's size is enough to measure");
+});
+
+// `overAt` halves the text, which holds only while a prefix never counts more than the whole.
+test("a prefix never counts more than the whole, and the cut is the first grapheme that does not fit", () => {
+  const pieces = ["a", " ", "字", "🌊", "👨‍👩‍👧", "é", "🇹🇷", "https://example.com/page", "www.example.com", "\n", "ğ"];
+  let seed = 7;
+  const pick = () => pieces[(seed = (seed * 48271) % 2147483647) % pieces.length]!;
+  const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  for (const counting of ["x-weighted", "emoji-bytes", "graphemes", "chars"] as const satisfies readonly Counting[]) {
+    for (let i = 0; i < 300; i++) {
+      const text = Array.from({ length: 1 + (i % 40) }, pick).join("");
+      const ends = [...graphemes.segment(text)].map((g) => g.index + g.segment.length);
+      const whole = textLength(text, counting);
+      for (const end of ends) assert.ok(textLength(text.slice(0, end), counting) <= whole, `${counting}: ${JSON.stringify(text)}`);
+      if (whole < 2) continue;
+      const max = Math.floor(whole / 2);
+      const cut = overAt(text, counting, max);
+      assert.ok(cut !== null && (cut === 0 || ends.includes(cut)), `${counting}: cut ${cut} not on a grapheme`);
+      assert.ok(textLength(text.slice(0, cut), counting) <= max);
+      const next = ends.find((e) => e > cut);
+      assert.ok(next === undefined || textLength(text.slice(0, next), counting) > max);
+    }
+  }
 });
