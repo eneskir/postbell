@@ -328,6 +328,18 @@ const scenes = [
       await away();
     },
   ]),
+  // `approval/V1 · card · over`, `· credit-missing`: the card as it opens; `· ratio`: scrolled to the Instagram pages.
+  ["approval_v1--card-over", "?packages=card-over", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["approval_v1--card-credit-missing", "?packages=card-credit-missing", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  [
+    "approval_v1--card-ratio",
+    "?packages=card-ratio",
+    async () => {
+      await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
+      await ev(`(() => { const c = document.querySelector(".panel-content"); c.scrollTop += document.querySelectorAll("aside.panel .card-section-head")[1].getBoundingClientRect().top - c.getBoundingClientRect().top - 24; })()`);
+      await away();
+    },
+  ],
   ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
   ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],

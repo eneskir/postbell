@@ -18,6 +18,8 @@ type Props = {
   readonly shared: readonly EntryPlatform[] | null;
   // Another write to the decision file runs.
   readonly locked: boolean;
+  // Why «Onayla» is closed; null when it is open.
+  readonly blocked: string | null;
   // Notes added since the last decision; they are written with the next one.
   readonly notes: readonly Note[];
   readonly addNote: (note: Note) => void;
@@ -35,7 +37,7 @@ type BarState =
 // The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
 // are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
 // «Kararı geri al».
-export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNote, run }: Props) {
+export function DecisionBar({ pkg, today, targets, shared, locked, blocked, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
@@ -127,13 +129,14 @@ export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNot
 
   // What a decision now carries: the platforms it shares on, the notes it writes.
   const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length > 0 ? [text.approval.notes.pending(notes.length)] : [])];
-  const counted = lines.length > 0 ? messageId : undefined;
+  const counted = lines.length > 0 || blocked !== null ? messageId : undefined;
   return (
     <div ref={bar} className="decision-bar">
       {compose}
       {reading ||
         (counted && (
           <div className="decision-message" id={counted}>
+            {blocked !== null && <p className="decision-error">{blocked}</p>}
             {lines.map((l) => (
               <p key={l} className="decision-info">
                 {l}
@@ -142,7 +145,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, notes, addNot
           </div>
         ))}
       <div className="decision-actions">
-        <Button variant="primary" describedBy={counted} busy={waiting} onClick={() => void act("approved")}>
+        <Button variant="primary" describedBy={counted} disabled={blocked !== null} busy={waiting} onClick={() => void act("approved")}>
           {label("approved", pkg.review.kind === "changed" && pkg.review.since === "approved" ? t.reapprove : t.approve)}
         </Button>
         <Button variant="secondary" describedBy={counted} busy={waiting} onClick={() => void act("revision")}>

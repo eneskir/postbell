@@ -59,15 +59,24 @@ const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image
 // Developer pages only: no help page states these text limits.
 const THREADS_POSTS = "https://developers.facebook.com/docs/threads/posts";
 const BLUESKY_POST = "https://bsky.network/docs/intent-links/";
+const IG_SHARE = "https://help.instagram.com/125114757641244";
+const BLUESKY_IMAGES = "https://github.com/bluesky-social/bsky/blob/main/lexicons/app/bsky/embed/images.json";
 
 const MB = 1024 * 1024;
 
 // Counters only the content card shows: X's photos in one post or reply and an image description's length
-// (read 2026-12-06), a YouTube title's length (read 2026-12-07).
+// (read 2026-12-06), a YouTube title's length (read 2026-12-07), the files of an Instagram or Threads carousel, Bluesky's
+// images in one post, and Instagram's one orientation for every page of a post (read 2026-12-11).
 export const CARD_LIMITS = {
   xPhotos: { max: 4, source: "https://help.x.com/en/using-x/posting-gifs-and-pictures" },
   xAlt: { max: 1000, source: "https://help.x.com/en/using-x/write-image-descriptions" },
   youtubeTitle: { max: 100, source: YT_API },
+  // "Select up to 20 photos and videos"; "the orientation you choose ... affects all of the photos or videos in your post".
+  instagramPages: { max: 20, source: IG_SHARE },
+  // "Carousels are limited to 20 images, videos, or a mix of the two."
+  threadsCarousel: { max: 20, source: THREADS_POSTS },
+  // The `images` array's `maxLength` in Bluesky's own post schema.
+  blueskyPhotos: { max: 4, source: BLUESKY_IMAGES },
 } as const;
 // Five since December 2025, from Instagram's own post quoted by the press; the API page still says 30.
 const IG_HASHTAG_LIMIT: Limit = { measure: "hashtags", max: 5, effect: "extra-hidden", source: IG_HASHTAGS };
@@ -201,6 +210,20 @@ export function textLength(text: string, counting: Counting): number {
   if (counting === "graphemes") return [...graphemes.segment(text)].length;
   if (counting === "emoji-bytes") return [...graphemes.segment(text)].reduce((n, g) => n + (EMOJI.test(g.segment) ? utf8.encode(g.segment).length : [...g.segment].length), 0);
   return [...text].length;
+}
+
+// Where a text passes `max`: the index of its first grapheme that does not fit, or null when it fits. A prefix never
+// counts more than the whole, so the cut is found by halving.
+export function overAt(text: string, counting: Counting, max: number): number | null {
+  if (textLength(text, counting) <= max) return null;
+  const ends = [...graphemes.segment(text)].map((g) => g.index + g.segment.length);
+  let [lo, hi] = [0, ends.length - 1];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (textLength(text.slice(0, ends[mid]), counting) > max) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo === 0 ? 0 : (ends[lo - 1] ?? 0);
 }
 
 // A hashtag starts after a space or punctuation and holds at least one letter (`#1` is not one).

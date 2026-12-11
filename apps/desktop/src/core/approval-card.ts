@@ -1,6 +1,6 @@
 import type { NoteTarget } from "./decision.ts";
-import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Work } from "./manifest.ts";
-import { CARD_LIMITS, hashtagCount, PLATFORM_RULES, textLength } from "./platform-rules.ts";
+import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Rights, type Work } from "./manifest.ts";
+import { CARD_LIMITS, hashtagCount, overAt, PLATFORM_RULES, textLength } from "./platform-rules.ts";
 import { networkOf, type Network } from "./shares.ts";
 
 // The content card: what the designer reads before deciding, top to bottom.
@@ -8,16 +8,20 @@ import { networkOf, type Network } from "./shares.ts";
 // A count against its limit; `max` is null where no official page gives one, and the card shows the length only.
 export type Count = { readonly n: number; readonly max: number | null };
 export type Limited = { readonly n: number; readonly max: number };
+// A file count; `quiet` shows the limit only once it is passed.
+export type Media = Count & { readonly quiet: boolean };
 
 export type CardText = {
   // The field a note on it is tied to (phase 13).
   readonly target: NoteTarget;
   readonly text: string;
   readonly length: Count;
-  // X, Bluesky and a Threads post after the first: the photos the post or reply carries; only X's limit is stated.
-  readonly photos: Count | null;
+  // Where the text passes its length limit: the index of the first character that does not fit.
+  readonly cut: number | null;
+  // X, Bluesky and a Threads post after the first: the photos the post or reply carries.
+  readonly photos: Media | null;
   // Threads' first post and Facebook: the files the post carries, which the section may not show again.
-  readonly pages: { readonly n: number; readonly images: boolean } | null;
+  readonly pages: (Media & { readonly images: boolean }) | null;
   // Only where the platform limits hashtags; on Threads only when the text has one.
   readonly hashtags: Limited | null;
   // Threads makes one hashtag of a post its topic; set when the text has more.
@@ -25,14 +29,32 @@ export type CardText = {
 };
 
 // `n` follows the manifest's order of works; `file` is the work's first own image, null when it has none. A note on the
-// work is tied to that image, or to the work's credit when it has none.
-export type CardWork = { readonly n: number; readonly work: Work; readonly file: ContentFile | null; readonly target: NoteTarget };
+// work is tied to that image, or to the work's credit when it has none. `missing`: its credit fields the rights need.
+export type CardWork = { readonly n: number; readonly work: Work; readonly file: ContentFile | null; readonly target: NoteTarget; readonly missing: readonly CreditField[] };
+
+// The contract's credit check (`contracts/README.md`): what a work's credit needs by the content's rights.
+export type CreditField = "maker" | "title" | "year" | "source";
+const CREDIT: Readonly<Record<Rights, readonly CreditField[]>> = { "public-domain": ["maker", "title", "year", "source"], recent: ["maker", "title", "year", "source"], own: ["title"] };
+// Why «Onayla» stays closed: the works with credit fields missing, or no works where the rights need a credit.
+export type CreditGap = { readonly kind: "works"; readonly works: readonly { readonly n: number; readonly fields: readonly CreditField[] }[] } | { readonly kind: "no-works" };
+const missingOf = (w: Work, rights: Rights | null): readonly CreditField[] => (rights === null ? [] : CREDIT[rights].filter((f) => (w[f] ?? "").trim() === ""));
+// Version 1 has no rights and no credit check.
+export function creditGap(c: Content): CreditGap | null {
+  if (c.rights === null) return null;
+  if (c.works.length === 0) return c.rights === "own" ? null : { kind: "no-works" };
+  const works = c.works.map((w, i) => ({ n: i + 1, fields: missingOf(w, c.rights) })).filter((w) => w.fields.length > 0);
+  return works.length > 0 ? { kind: "works", works } : null;
+}
 
 export type CardSection = {
   readonly platform: EntryPlatform;
   // In posting order. On X, only the files the works above do not show; on Threads, Facebook and Bluesky, only the
   // files nothing above shows, since they come after every other section and post the pages of the sections before them.
   readonly pages: readonly ContentFile[];
+  // Instagram's limit on a post's pages; null elsewhere.
+  readonly pagesMax: number | null;
+  // Instagram: the pages, counted from 1, whose shape differs from the first page's, since one orientation covers all.
+  readonly odd: readonly number[];
   readonly title: CardText | null;
   readonly text: CardText;
   readonly replies: readonly CardText[];
@@ -52,6 +74,8 @@ export type Card = {
   readonly alts: readonly CardAlt[];
   // The networks the content is made for, in entry order.
   readonly networks: readonly Network[];
+  // Null when the credit check passes.
+  readonly credit: CreditGap | null;
 };
 
 export const entryNetwork = (p: EntryPlatform): Network => (p === "youtube" ? "youtube" : networkOf(p));
@@ -105,27 +129,47 @@ function field(p: EntryPlatform, target: NoteTarget, text: string, files: readon
   const images = files.length > 0 && files.every((f) => f.kind === "image");
   const first = target.kind === "text";
   const carousel = (p === "threads" && first) || p === "facebook";
+  const max = limitOf(p, "text")?.max ?? null;
+  const counting = rulesOf(p).counting;
+  const photoMax = p === "x" ? CARD_LIMITS.xPhotos.max : p === "bluesky" ? CARD_LIMITS.blueskyPhotos.max : p === "threads" && !first ? CARD_LIMITS.threadsCarousel.max : undefined;
   return {
     target,
     text,
-    length: { n: textLength(text, rulesOf(p).counting), max: limitOf(p, "text")?.max ?? null },
-    photos: !images ? null : p === "x" ? { n: files.length, max: CARD_LIMITS.xPhotos.max } : p === "bluesky" || (p === "threads" && !first) ? { n: files.length, max: null } : null,
-    pages: carousel && files.length > 0 ? { n: files.length, images } : null,
+    length: { n: textLength(text, counting), max },
+    cut: max === null ? null : overAt(text, counting, max),
+    photos: !images || photoMax === undefined ? null : { n: files.length, max: photoMax, quiet: p !== "x" },
+    pages: carousel && files.length > 0 ? { n: files.length, images, max: p === "threads" ? CARD_LIMITS.threadsCarousel.max : null, quiet: true } : null,
     hashtags: tags?.max === undefined || (oneTopic && n === 0) ? null : { n, max: tags.max },
     warning: oneTopic && tags.max !== undefined && n > tags.max ? "one-topic" : null,
   };
 }
 
-const plain = (target: NoteTarget, text: string, max: number | null): CardText => ({ target, text, length: { n: [...text].length, max }, photos: null, pages: null, hashtags: null, warning: null });
+const plain = (target: NoteTarget, text: string, max: number | null): CardText => ({
+  target,
+  text,
+  length: { n: [...text].length, max },
+  cut: max === null ? null : overAt(text, "chars", max),
+  photos: null,
+  pages: null,
+  hashtags: null,
+  warning: null,
+});
+
+// Shapes within 1% of each other count as the same.
+const sameShape = (a: ContentFile, b: ContentFile) => Math.abs(a.width * b.height - b.width * a.height) <= 0.01 * b.width * a.height;
 
 // `works`: the files the works show; `above`: those and the pages of the sections above.
 function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: ReadonlySet<ContentFile>): CardSection {
   const p = e.platform;
   const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
   const shown = p === "x" ? works : p === "threads" || p === "facebook" || p === "bluesky" ? above : null;
+  const pages = shown ? filesOf(e).filter((f) => !shown.has(f)) : e.files;
+  const lead = pages.find((f) => f.kind === "image");
   return {
     platform: p,
-    pages: shown ? filesOf(e).filter((f) => !shown.has(f)) : e.files,
+    pages,
+    pagesMax: p === "instagram-post" ? CARD_LIMITS.instagramPages.max : null,
+    odd: p === "instagram-post" && lead ? pages.flatMap((f, i) => (f.kind === "image" && !sameShape(f, lead) ? [i + 1] : [])) : [],
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
     text: field(p, { kind: "text", platform: p }, e.text, e.files),
     replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, r.files)) : [],
@@ -162,7 +206,7 @@ export function fileNamer(c: Content): (f: ContentFile) => AltName {
 export function cardOf(c: Content): Card {
   const works = c.works.map((work, i): CardWork => {
     const file = c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null;
-    return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id } };
+    return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id }, missing: missingOf(work, c.rights) };
   });
   const shown = new Set(works.flatMap((w) => w.file ?? []));
   const nameOf = fileNamer(c);
@@ -178,5 +222,5 @@ export function cardOf(c: Content): Card {
     for (const f of s.pages) above.add(f);
     return s;
   });
-  return { works, sections, alts, networks: all };
+  return { works, sections, alts, networks: all, credit: creditGap(c) };
 }

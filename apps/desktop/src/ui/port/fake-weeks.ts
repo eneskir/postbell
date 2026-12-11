@@ -59,6 +59,8 @@ type CardSpec = {
   readonly cover: string | null;
   // Threads, a Facebook Page and Bluesky as well: the hashtag Threads' first post adds, and the thread's last post.
   readonly five?: { readonly tag: string; readonly notes: string };
+  // A page drawn square among the 3:4 ones.
+  readonly square?: string;
 };
 const MAKER = "Firstname Lastname";
 const COLLAGES: CardSpec = {
@@ -102,12 +104,27 @@ const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki
 // `card-changed`, `card-changed-revision`: approved, or «Değişsin», then the X post and the second work's picture changed;
 // `card-fewer`: the collages without the cover's alt text, for a note on it that the card no longer shows.
 // `card-five`: the posters on five platforms, as in the frames `approval/V1 · card-threads`, `· card-facebook` and `· card-bluesky`.
-export type CardScene = "card" | "card-risk" | "card-carousel" | "card-five" | "card-history" | "card-changed" | "card-changed-revision" | "card-fewer";
+// `card-over`, `card-credit-missing`, `card-ratio`: the frames `approval/V1 · card · over`, `· credit-missing`, `· ratio`.
+export type CardScene =
+  | "card"
+  | "card-risk"
+  | "card-carousel"
+  | "card-five"
+  | "card-over"
+  | "card-credit-missing"
+  | "card-ratio"
+  | "card-history"
+  | "card-changed"
+  | "card-changed-revision"
+  | "card-fewer";
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
   "card-carousel": ["2026-11-20", POSTERS],
   "card-five": ["2026-11-20", { ...POSTERS, five: { tag: "#designhistory", notes: "Notes from:\n1. Sample Archive\n2. Sample Archive\n3. Sample Archive\n4. Sample Magazine, 2021\n5. Firstname Lastname, quoted in Sample Magazine, 2021" } }],
+  "card-over": ["2026-11-22", { ...COLLAGES, reply: `${COLLAGES.reply}\nAll three are in the public domain and free to share. Each source links to the image's own page.` }],
+  "card-credit-missing": ["2026-11-22", { ...COLLAGES, works: COLLAGES.works.map(([title, year, source], i) => [title, year, i === 2 ? "" : source] as const) }],
+  "card-ratio": ["2026-11-22", { ...COLLAGES, square: "note-2" }],
   "card-history": ["2026-11-22", COLLAGES],
   "card-changed": ["2026-11-22", COLLAGES],
   "card-changed-revision": ["2026-11-22", COLLAGES],
@@ -153,9 +170,9 @@ function historyDecision(id: string, manifest: string, files: readonly { path: s
 
 const PAGE = { kind: "image", width: 1080, height: 1440 } as const;
 function cardManifest(base: object, s: CardSpec) {
-  const works = s.works.map(([title, year, source], i) => ({ id: `work-${i + 1}`, maker: MAKER, title, year, source }));
+  const works = s.works.map(([title, year, source], i) => ({ id: `work-${i + 1}`, maker: MAKER, title, year, ...(source === "" ? {} : { source }) }));
   const workFiles = works.map((w, i) => ({ ...PAGE, id: `work-${i + 1}`, role: "work", path: `work-${i + 1}.png`, alt: `${w.title}. ${MAKER}, ${w.year}.`, work: w.id }));
-  const notes = works.map((w, i) => ({ ...PAGE, id: `note-${i + 1}`, role: "note", path: `note-${i + 1}.png`, work: w.id }));
+  const notes = works.map((w, i) => ({ ...PAGE, id: `note-${i + 1}`, role: "note", path: `note-${i + 1}.png`, work: w.id, ...(s.square === `note-${i + 1}` ? { height: PAGE.width } : {}) }));
   const ids = (fs: readonly { id: string }[]) => fs.map((f) => f.id);
   return {
     ...base,

@@ -1,4 +1,4 @@
-import type { AltName, CardText, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges } from "../../core/card-changes.ts";
@@ -290,6 +290,9 @@ function decidedAt(at: LocalMs, today: LocalDate): string {
 
 const TAGS = { due: "Saati geldi", skipped: "Atlandı", fileMissing: "Dosya yok" } as const;
 const RIGHTS_NAMES = { "public-domain": "Kamu malı", own: "Kendi işin", recent: "Yakın dönem" } satisfies Record<Rights, string>;
+// A credit field's name, then its form after «görselin».
+const CREDIT_FIELDS = { maker: ["yapan", "yapanı"], title: ["ad", "adı"], year: ["yıl", "yılı"], source: ["kaynak", "kaynağı"] } as const satisfies Record<CreditField, readonly [string, string]>;
+const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
 const STATUS = {
   approved: "Onaylı",
   pending: "Onay bekliyor",
@@ -311,9 +314,10 @@ const altLabel = (name: AltName, networks: readonly Network[], others: readonly 
 // A text's counts in the card's order, each with whether it is over its limit.
 function counts(f: CardText): readonly (readonly [string, boolean])[] {
   const num = (n: number) => n.toLocaleString("tr-TR");
-  const of = (c: { n: number; max: number | null }, unit: string): readonly [string, boolean] => (c.max === null ? [`${num(c.n)} ${unit}`, false] : [`${num(c.n)} / ${num(c.max)} ${unit}`, c.n > c.max]);
+  const of = (c: { n: number; max: number | null; quiet?: boolean }, unit: string): readonly [string, boolean] =>
+    c.max === null || (c.quiet === true && c.n <= c.max) ? [`${num(c.n)} ${unit}`, false] : [`${num(c.n)} / ${num(c.max)} ${unit}`, c.n > c.max];
   return [
-    ...(f.pages ? [[`${num(f.pages.n)} ${!f.pages.images ? "dosya" : f.pages.n === 1 ? "görsel" : "sayfa"}`, false] as const] : []),
+    ...(f.pages ? [of(f.pages, !f.pages.images ? "dosya" : f.pages.n === 1 ? "görsel" : "sayfa")] : []),
     ...(f.photos ? [of(f.photos, "görsel")] : []),
     ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
     f.length.max === null ? ([`${num(f.length.n)} karakter`, false] as const) : ([`${num(f.length.n)} / ${num(f.length.max)}`, f.length.n > f.length.max] as const),
@@ -686,13 +690,18 @@ export const tr = {
       // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
       work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
       credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
+      // «Kaynak eksik», «Yıl ve kaynak eksik».
+      missing: (fields: readonly CreditField[]) => capitalize(`${andList(fields.map((f) => CREDIT_FIELDS[f][0]))} eksik`),
       section: sectionName,
       post: POST,
       reply: REPLY,
       title: "Başlık",
       // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
       pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Dosya" : carousel(p, files) ? "Sayfalar" : "Dosyalar"),
-      pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
+      pageCount: (p: EntryPlatform, files: readonly ContentFile[], max: number | null) =>
+        max !== null && files.length > max ? `${files.length} / ${max} sayfa` : files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`,
+      odd: (pages: readonly number[]) =>
+        `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu sayfa" : "bu sayfalar"} kırpılır.`,
       alts: "Alt metinler",
       // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
       alt: altLabel,
@@ -776,6 +785,17 @@ export const tr = {
       approve: "Onayla",
       // A package changed since its approval.
       reapprove: "Yeniden onayla",
+      // «Onayla»nın neden kapalı olduğu: künye denetimi (`contracts/README.md`).
+      blocked: (gap: CreditGap) => {
+        if (gap.kind === "no-works") return "İçerikte künyesi yazılacak iş yok. Üretici ekleyince açılır.";
+        const [one] = gap.works;
+        if (gap.works.length === 1 && one) {
+          const [only] = one.fields;
+          const what = andList(one.fields.map((f) => CREDIT_FIELDS[f][1]));
+          return one.fields.length === 1 && only ? `${one.n}. görselin ${what} eksik. ${capitalize(CREDIT_FIELDS[only][0])} eklenince açılır.` : `${one.n}. görselin ${what} eksik. Bunlar eklenince açılır.`;
+        }
+        return `${andList(gap.works.map((w) => `${w.n}.`))} görselin künyesi eksik. Künyeler eklenince açılır.`;
+      },
       revise: "Değişsin",
       hold: "Beklet",
       undo: "Kararı geri al",

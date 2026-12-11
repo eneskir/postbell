@@ -853,6 +853,7 @@ export function App({ port }: { port: Port }) {
               targets={noteTargets(shownCard, skipped)}
               shared={sharingOnly(shownCard, skipped)}
               locked={writing}
+              blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
               notes={shownNotes}
               addNote={(note) => {
                 changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
