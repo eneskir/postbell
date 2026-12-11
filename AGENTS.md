@@ -25,7 +25,7 @@ Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content
 ## Rules
 
 - Any change → a PR, rebase-merged after Check passes; each commit is a real step, never split just to raise the commit count; stacked PRs land in `main` one by one, in order.
-- Push, merge, repository settings, deleting anything → only with the maintainer's approval.
+- Push and merge after the required check passes → no approval needed; repository settings and deleting anything → only with the maintainer's approval.
 - A change to the store format → a new `STORE_VERSION` in `src/core/store.ts` and a migration from the old version; never break a user's saved data.
 - A change to `contracts/manifest.schema.json` → agree it with the maintainer first; the content pipeline reads the same file.
 - A person's name in code, comments, commits, file names or test data → use "Firstname Lastname" and "name@example.com".
