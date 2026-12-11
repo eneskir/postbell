@@ -106,7 +106,8 @@ type FakeEntry = { readonly password: string | null; readonly codes: readonly st
 const FAKE_PASSPHRASE = "ornek-parola-uzun";
 let backupFile = { passphrase: FAKE_PASSPHRASE, entries: new Map<string, FakeEntry>(vault) };
 let backupPicked = false;
-// `?backup=cancel`: every backup dialog is cancelled; `?backup=write`: saving fails.
+// `?backup=cancel`: every backup dialog is cancelled; `?backup=write`: saving fails; `?backup=partial`: a restore fails
+// and an entry could not go back.
 const backupScenario = () => new URLSearchParams(location.search).get("backup");
 const dataScenario = () => new URLSearchParams(location.search).get("data");
 // `?vault=error`: the Credential Manager cannot be opened.
@@ -331,6 +332,7 @@ export const fakePort: Port = {
       if (passphrase !== backupFile.passphrase) return { ok: false, error: { code: "backup-unreadable", detail: "fake shell" } };
       const down = vaultDown();
       if (down) return down;
+      if (backupScenario() === "partial") return { ok: false, error: { code: "backup-partial", detail: "fake shell: ?backup=partial" } };
       const done = { changed: 0, added: 0, skipped: 0 };
       for (const [id, entry] of backupFile.entries) {
         if (!accounts.includes(id as AccountId)) done.skipped += 1;

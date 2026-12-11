@@ -246,6 +246,13 @@ const scenes = [
     await tap("dialog .button", t.backup.restoreButton);
     await away();
   }],
+  ["settings_v1--restore-partial", "?store=backup&backup=partial", async () => {
+    await tap(".nav-row", t.page.settings);
+    await tap(".setting-control .button", t.backup.restore);
+    await retype("ornek-parola-uzun");
+    await tap("dialog .button", t.backup.restoreButton);
+    await away();
+  }],
   ["accounts_v1--backup-reminder", "?store=backup", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
   ["app--drag-over-badge", "", async () => {
     await open();
