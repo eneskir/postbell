@@ -57,7 +57,7 @@ r2 = base / "r2.json"
 rc = run(["--self-test", str(r2), "--data-dir", str(a)])
 d2 = rendered(r2); say("  reopen exit", rc, "dump:", d2)
 check("ready, 1 kayıt" in d2 and sha(a / "store.json") == h1, "after reopening 1 record, same file hash")
-check("3 paket, 3 reddedildi" in d2, "3 packages read from the fixture folder, 3 rejected (the one waiting for approval is skipped)")
+check("3 paket, 4 reddedildi" in d2, "3 packages read from the fixture folder, 4 rejected (the two waiting for approval are skipped)")
 check("Klasör dışı okuma | folder-not-registered" in d2, "reading the store folder gives folder-not-registered")
 check("Önizleme | 160 x 90" in d2, "the fixture package image loaded from a postbell-file address (160 x 90)")
 check("Klasör dışı önizleme | not loaded" in d2, "the store file did not load from a postbell-file address")
