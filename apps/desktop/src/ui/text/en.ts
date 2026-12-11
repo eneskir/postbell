@@ -1,4 +1,4 @@
-import type { AltName, CardText, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges } from "../../core/card-changes.ts";
@@ -182,10 +182,10 @@ const orList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? ""
 
 // A text's counts in the card's order, each with whether it is over its limit.
 function counts(f: CardText): readonly (readonly [string, boolean])[] {
-  const of = (c: { n: number; max: number | null }, one: string): readonly [string, boolean] =>
-    c.max === null ? [plural(c.n, one), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${one}s`, c.n > c.max];
+  const of = (c: { n: number; max: number | null; quiet?: boolean }, one: string): readonly [string, boolean] =>
+    c.max === null || (c.quiet === true && c.n <= c.max) ? [plural(c.n, one), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${one}s`, c.n > c.max];
   return [
-    ...(f.pages ? [[plural(f.pages.n, !f.pages.images ? "file" : f.pages.n === 1 ? "image" : "page"), false] as const] : []),
+    ...(f.pages ? [of(f.pages, !f.pages.images ? "file" : f.pages.n === 1 ? "image" : "page")] : []),
     ...(f.photos ? [of(f.photos, "image")] : []),
     ...(f.hashtags ? [of(f.hashtags, "hashtag")] : []),
     f.length.max === null ? ([plural(f.length.n, "character"), false] as const) : ([`${count.format(f.length.n)} / ${count.format(f.length.max)}`, f.length.n > f.length.max] as const),
@@ -193,6 +193,8 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
 }
 
 const RIGHTS_NAMES = { "public-domain": "Public domain", own: "Own work", recent: "Recent work" } satisfies Record<Rights, string>;
+const CREDIT_FIELDS = { maker: "maker", title: "title", year: "year", source: "source" } satisfies Record<CreditField, string>;
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // «1 own work», «2 recent works»; public domain takes no plural.
 const MIX_WORDS = { "public-domain": () => "public domain", own: (n: number) => (n === 1 ? "own work" : "own works"), recent: (n: number) => (n === 1 ? "recent work" : "recent works") } satisfies Record<Rights, (n: number) => string>;
 const TALLY_WORDS = { approved: "approved", pending: "awaiting approval", revision: "with changes requested", held: "on hold" } satisfies Record<Standing, string>;
@@ -645,13 +647,20 @@ function english(locale: "en-US" | "en-GB") {
         // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
         work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
         credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
+        // «Source missing», «Year and source missing».
+        missing: (fields: readonly CreditField[]) => capitalize(`${andList(fields.map((f) => CREDIT_FIELDS[f]))} missing`),
         section: sectionName,
         post: postName,
         reply: replyName,
         title: "Title",
         // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
         pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
-        pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
+        pageCount: (p: EntryPlatform, files: readonly ContentFile[], max: number | null) =>
+          max !== null && files.length > max ? `${count.format(files.length)} / ${count.format(max)} pages` : files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file"),
+        odd: (pages: readonly number[]) =>
+          pages.length === 1
+            ? `Page ${pages[0]} has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.`
+            : `Pages ${andList(pages.map(String))} have a different shape. Instagram gives every page the orientation you choose, so they will be cropped.`,
         alts: "Alt text",
         // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -735,6 +744,13 @@ function english(locale: "en-US" | "en-GB") {
         approve: "Approve",
         // A package changed since its approval.
         reapprove: "Approve again",
+        // Why Approve stays closed: the credit check (`contracts/README.md`).
+        blocked: (gap: CreditGap) => {
+          if (gap.kind === "no-works") return "The content lists no works to credit. Approve opens once the producer adds them.";
+          const [one] = gap.works;
+          if (gap.works.length === 1 && one) return `Image ${one.n} is missing its ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))}. Approve opens once ${one.fields.length === 1 ? "it's" : "they're"} added.`;
+          return `Images ${andList(gap.works.map((w) => String(w.n)))} are missing credit details. Approve opens once they're added.`;
+        },
         revise: "Request changes",
         hold: "Put on hold",
         undo: "Undo decision",

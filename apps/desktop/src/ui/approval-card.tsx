@@ -85,6 +85,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                   <div className="card-credit-text">
                     <p className="card-work">{t.work(w.n, w.work)}</p>
                     <p className="card-credit-line">{t.credit(w.work, content.rights)}</p>
+                    {w.missing.length > 0 && <p className="card-limit">{t.missing(w.missing)}</p>}
                     {changes?.works.has(w.work.id) && <p className="card-changed">{text.approval.changed.file}</p>}
                   </div>
                 </div>
@@ -102,13 +103,16 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
               <div className="card-field">
                 <div className="card-field-head">
                   <span className="card-field-name">{t.pages(s.platform, s.pages)}</span>
-                  <span className="card-count">{t.pageCount(s.platform, s.pages)}</span>
+                  <span className="card-count">
+                    {s.pagesMax !== null && s.pages.length > s.pagesMax ? <span className="card-over">{t.pageCount(s.platform, s.pages, s.pagesMax)}</span> : t.pageCount(s.platform, s.pages, s.pagesMax)}
+                  </span>
                 </div>
                 <div className="card-pages">
                   {s.pages.map((f) => (
                     <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
                   ))}
                 </div>
+                {s.odd.length > 0 && <p className="card-limit">{t.odd(s.odd)}</p>}
                 {changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
               </div>
             )}
@@ -266,7 +270,18 @@ function CopyField({ name, field, copy, notes, change, since }: FieldProps) {
           <span className="card-count">{counted(text.approval.card.count(field), text.approval.card.over(field))}</span>
           {field.text !== "" && <CopyButton label={text.approval.card.copy} copy={() => copy(field.text)} describedBy={nameId} />}
         </div>
-        <p className="share-caption">{change ? marked(change.after) : field.text}</p>
+        <p className="share-caption">
+          {change ? (
+            marked(change.after)
+          ) : field.cut === null ? (
+            field.text
+          ) : (
+            <>
+              {field.text.slice(0, field.cut)}
+              <span className="card-over">{field.text.slice(field.cut)}</span>
+            </>
+          )}
+        </p>
         {field.warning && field.hashtags && <p className="card-limit">{text.approval.card.oneTopic(field.hashtags)}</p>}
       </div>
       {change?.before && since && (

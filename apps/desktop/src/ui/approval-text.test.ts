@@ -45,7 +45,8 @@ const field = (length: [number, number | null], photos: [number, number] | null 
   target: { kind: "content" } as const,
   text: "",
   length: { n: length[0], max: length[1] },
-  photos: photos && { n: photos[0], max: photos[1] },
+  cut: null,
+  photos: photos && { n: photos[0], max: photos[1], quiet: false },
   hashtags: hashtags && { n: hashtags[0], max: hashtags[1] },
   pages: null,
   warning: null,
@@ -61,10 +62,12 @@ test("card counter: photos and hashtags before the length, thousands grouped, th
 
 test("card counter: a Threads or Facebook post's pages, photos without a limit, and the counts over their limit", () => {
   const { count, over, oneTopic } = text.approval.card;
-  const threads: CardText = { ...field([144, 500], null, [5, 1]), pages: { n: 11, images: true }, warning: "one-topic" };
+  const threads: CardText = { ...field([144, 500], null, [5, 1]), pages: { n: 11, images: true, max: 20, quiet: true }, warning: "one-topic" };
   assert.deepEqual([count(threads), over(threads), oneTopic({ n: 5, max: 1 })], ["11 sayfa · 5 / 1 etiket · 144 / 500", ["5 / 1 etiket"], "5 etiketten yalnız 1'i Threads'te konu olur."]);
-  assert.equal(count({ ...field([519, null]), pages: { n: 2, images: false } }), "2 dosya · 519 karakter");
-  assert.deepEqual([count({ ...field([128, 300]), photos: { n: 4, max: null } }), over(field([128, 300]))], ["4 görsel · 128 / 300", []]);
+  assert.equal(count({ ...field([519, null]), pages: { n: 2, images: false, max: null, quiet: true } }), "2 dosya · 519 karakter");
+  assert.deepEqual([count({ ...field([128, 300]), photos: { n: 4, max: 4, quiet: true } }), over(field([128, 300]))], ["4 görsel · 128 / 300", []]);
+  // A quiet limit shows only once it is passed.
+  assert.deepEqual([count({ ...threads, pages: { n: 21, images: true, max: 20, quiet: true } }), over({ ...field([128, 300]), photos: { n: 5, max: 4, quiet: true } })], ["21 / 20 sayfa · 5 / 1 etiket · 144 / 500", ["5 / 4 görsel"]]);
   assert.deepEqual(over(field([301, 280], [5, 4], [6, 5])), ["5 / 4 görsel", "6 / 5 etiket", "301 / 280"]);
 });
 
@@ -98,10 +101,24 @@ test("card names: the panel bar's day and networks, an alt text's picture and ne
   assert.equal(c.alt({ role: "note", n: 2, part: null }, ["x"], ["instagram"]), "Not sayfası 2 · X");
 });
 
+test("credit and shape lines: the field named as in the frame, its possessive after «görselin»", () => {
+  const { missing, odd } = text.approval.card;
+  const blocked = text.approval.decision.blocked;
+  assert.deepEqual([missing(["source"]), missing(["year", "source"]), missing(["maker", "title"])], ["Kaynak eksik", "Yıl ve kaynak eksik", "Yapan ve ad eksik"]);
+  assert.deepEqual(
+    [blocked({ kind: "works", works: [{ n: 3, fields: ["source"] }] }), blocked({ kind: "works", works: [{ n: 3, fields: ["year", "source"] }] }), blocked({ kind: "works", works: [{ n: 1, fields: ["source"] }, { n: 3, fields: ["maker"] }] }), blocked({ kind: "no-works" })],
+    ["3. görselin kaynağı eksik. Kaynak eklenince açılır.", "3. görselin yılı ve kaynağı eksik. Bunlar eklenince açılır.", "1. ve 3. görselin künyesi eksik. Künyeler eklenince açılır.", "İçerikte künyesi yazılacak iş yok. Üretici ekleyince açılır."],
+  );
+  assert.deepEqual(
+    [odd([4]), odd([4, 7])],
+    ["4. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu sayfa kırpılır.", "4. ve 7. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu sayfalar kırpılır."],
+  );
+});
+
 test("card files: only an image carousel off X has pages", () => {
   const c = text.approval.card;
   const file = (kind: "image" | "video") => ({ id: kind, kind, role: "main" as const, path: `${kind}`, width: 1, height: 1 });
-  const label = (p: EntryPlatform, kinds: ("image" | "video")[]) => [c.pages(p, kinds.map(file)), c.pageCount(p, kinds.map(file))];
+  const label = (p: EntryPlatform, kinds: ("image" | "video")[]) => [c.pages(p, kinds.map(file)), c.pageCount(p, kinds.map(file), null)];
   assert.deepEqual(label("instagram-post", ["image", "image"]), ["Sayfalar", "2 sayfa"]);
   assert.deepEqual(label("instagram-post", ["image"]), ["Dosya", ""]);
   assert.deepEqual(label("youtube", ["video", "image"]), ["Dosyalar", "2 dosya"]);

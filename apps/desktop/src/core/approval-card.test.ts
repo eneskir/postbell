@@ -56,9 +56,9 @@ test("X shows only the files the works do not show and counts its photos and wei
   assert.equal(x?.platform, "x");
   assert.deepEqual(x?.pages.map((f) => f.id), ["note-1"]);
   // The emoji counts 2 on X.
-  assert.deepEqual(counts(x!.text), [{ n: 18, max: 280 }, { n: 2, max: 4 }, null]);
+  assert.deepEqual(counts(x!.text), [{ n: 18, max: 280 }, { n: 2, max: 4, quiet: false }, null]);
   assert.deepEqual(x?.replies.map(counts), [
-    [{ n: 6, max: 280 }, { n: 1, max: 4 }, null],
+    [{ n: 6, max: 280 }, { n: 1, max: 4, quiet: false }, null],
     [{ n: 19, max: 280 }, null, null],
   ]);
   assert.deepEqual(x?.replies.map((r) => r.target), [
@@ -117,7 +117,7 @@ test("a version 1 package has no works or alt texts; its X photo is the main fil
   const card = cardOf(testContent({ id: "v1", platforms: ["x", "instagram-reels"] }));
   assert.deepEqual(card.works, []);
   assert.deepEqual(card.alts, []);
-  assert.deepEqual(counts(card.sections[0]!.text), [{ n: 4, max: 280 }, { n: 1, max: 4 }, null]);
+  assert.deepEqual(counts(card.sections[0]!.text), [{ n: 4, max: 280 }, { n: 1, max: 4, quiet: false }, null]);
   assert.deepEqual(card.sections[0]?.pages.map((f) => f.id), ["main"]);
   assert.deepEqual(card.sections[1]?.pages.map((f) => f.id), ["main"]);
 });
@@ -197,10 +197,10 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
   assert.deepEqual(
     card.sections.map((s) => [s.platform, s.replies.map((r) => r.target), s.replies[0]?.length.max ?? null, s.replies[0]?.photos ?? null]),
     [
-      ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4 }],
-      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: null }],
+      ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4, quiet: false }],
+      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: 20, quiet: true }],
       ["facebook", [], null, null],
-      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: null }],
+      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: 4, quiet: true }],
     ],
   );
   const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
@@ -217,6 +217,49 @@ const FIVE = [
   { platform: "facebook", files: ["cover", "work-1", "work-2", "note-1"], text: "Two coasts. #art #coast", aiLabel: false },
   { platform: "bluesky", files: ["work-1", "work-2"], text: "Two coasts. #art #coast", aiLabel: false, replies: [{ text: "Where.", files: ["note-1"] }] },
 ];
+
+test("the credit check: every field the rights need, blank counts as missing, own needs only a title, version 1 none", () => {
+  assert.equal(cardOf(v2()).credit, null);
+  const works = (over: object) => [{ id: "field", maker: "Firstname Lastname", title: "Green Field", year: "1911", source: "Sample museum", ...over }, { id: "harbor", maker: "Firstname Lastname", title: "Blue Harbor", year: "c. 1925" }];
+  const card = cardOf(v2({ works: works({ year: " " }) }));
+  assert.deepEqual(card.credit, { kind: "works", works: [{ n: 1, fields: ["year"] }, { n: 2, fields: ["source"] }] });
+  assert.deepEqual(card.works.map((w) => w.missing), [["year"], ["source"]]);
+  for (const field of ["maker", "title", "year", "source"]) {
+    const full: Record<string, string> = { id: "field", maker: "M", title: "T", year: "Y", source: "S" };
+    const { [field]: _left, ...without } = full;
+    const gap = cardOf(v2({ works: [without, { id: "harbor", maker: "M", title: "T", year: "Y", source: "S" }] })).credit;
+    assert.deepEqual(gap, { kind: "works", works: [{ n: 1, fields: [field] }] }, field);
+  }
+  assert.equal(cardOf(v2({ rights: "own", works: [{ id: "field", title: "Green Field" }, { id: "harbor", title: "Blue Harbor" }] })).credit, null);
+  assert.deepEqual(cardOf(v2({ rights: "own", works: [{ id: "field" }, { id: "harbor", title: "Blue Harbor" }] })).credit, { kind: "works", works: [{ n: 1, fields: ["title"] }] });
+  const bare = { works: [], files: [image("cover", "cover")], entries: [{ platform: "instagram-post", files: ["cover"], text: "Swipe.", aiLabel: false }] };
+  assert.deepEqual([cardOf(v2({ ...bare, rights: "recent" })).credit, cardOf(v2({ ...bare, rights: "own" })).credit], [{ kind: "no-works" }, null]);
+  assert.equal(cardOf({ ...v2(bare), rights: null }).credit, null, "version 1 has no works and no credit check");
+  assert.equal(cardOf({ ...v2({ works: works({ year: " " }) }), rights: null }).credit, null, "version 1 has no rights");
+});
+
+test("a text over its limit is cut where the first character that does not fit starts; one at the limit is not", () => {
+  const x = (text: string) => cardOf(v2({ entries: [{ platform: "x", files: ["work-1"], text, aiLabel: false, replies: [] }] })).sections[0]!.text;
+  assert.deepEqual([x("a".repeat(280)).cut, x("a".repeat(281)).cut], [null, 280]);
+  // X counts CJK as 2: the 141st character no longer fits.
+  assert.equal(x("字".repeat(141)).cut, 140);
+  const threads = (text: string) => cardOf(v2({ entries: [{ platform: "threads", files: ["work-1"], text, aiLabel: false, replies: [] }] })).sections[0]!.text;
+  // An emoji counts its 4 UTF-8 bytes on Threads.
+  assert.deepEqual([threads("a".repeat(500)).cut, threads(`${"a".repeat(497)}🌊`).cut, threads(`${"a".repeat(496)}🌊`).cut], [null, 497, null]);
+  const longAlt = "a".repeat(1001);
+  assert.equal(cardOf(v2({ files: [image("cover", "cover", { alt: "Title page." }), image("note-1", "note", { work: "field" }), image("work-1", "work", { alt: longAlt, work: "field" }), image("work-2", "work", { work: "harbor" }), image("unposted", "detail")] })).alts.find((a) => a.field.text === longAlt)?.field.cut, 1000);
+});
+
+test("Instagram names the pages whose shape differs from the first; Bluesky, Threads and Instagram count against their own limits", () => {
+  const files = [image("cover", "cover"), image("work-1", "work", { work: "field", width: 1080, height: 1080 }), image("work-2", "work", { work: "harbor", width: 1086, height: 1440 }), image("note-1", "note", { work: "field", width: 1440, height: 1080 })];
+  const card = cardOf(v2({ files, entries: [{ platform: "instagram-post", files: ["cover", "work-1", "work-2", "note-1"], text: "Swipe.", aiLabel: false }] }));
+  assert.deepEqual([card.sections[0]!.odd, card.sections[0]!.pagesMax], [[2, 4], 20], "within 1% is the same shape");
+  const x = cardOf(v2({ files, entries: [{ platform: "x", files: ["cover", "note-1"], text: "Two.", aiLabel: false, replies: [] }] })).sections[0]!;
+  assert.deepEqual([x.odd, x.pagesMax], [[], null], "only Instagram has one orientation for a post");
+  const many = Array.from({ length: 5 }, (_, i) => image(`p${i}`, "detail"));
+  const bluesky = cardOf(v2({ works: [], rights: "own", files: many, entries: [{ platform: "bluesky", files: many.map((f) => f.id), text: "Five.", aiLabel: false, replies: [] }] })).sections[0]!.text;
+  assert.deepEqual(bluesky.photos, { n: 5, max: 4, quiet: true });
+});
 
 test("Threads, Facebook and Bluesky show no page a section above shows, and their first text counts the files", () => {
   const ids = (card: ReturnType<typeof cardOf>) => card.sections.map((s) => [s.platform, s.pages.map((f) => f.id)]);
@@ -235,11 +278,18 @@ test("Threads, Facebook and Bluesky show no page a section above shows, and thei
   const media = (t: CardText | undefined) => [t?.pages ?? null, t?.photos ?? null];
   assert.deepEqual(
     [media(threads?.text), media(threads?.replies[0]), media(threads?.replies[1]), media(facebook?.text), media(bluesky?.text), media(bluesky?.replies[0])],
-    [[{ n: 3, images: true }, null], [null, null], [null, { n: 1, max: null }], [{ n: 4, images: true }, null], [null, { n: 2, max: null }], [null, { n: 1, max: null }]],
+    [
+      [{ n: 3, images: true, max: 20, quiet: true }, null],
+      [null, null],
+      [null, { n: 1, max: 20, quiet: true }],
+      [{ n: 4, images: true, max: null, quiet: true }, null],
+      [null, { n: 2, max: 4, quiet: true }],
+      [null, { n: 1, max: 4, quiet: true }],
+    ],
   );
   const video = { id: "clip", kind: "video", role: "main", path: "clip.mp4", width: 1080, height: 1920, durationSec: 12 };
   const mixed = cardOf(v2({ files: [video, image("cover", "cover", { alt: "Title page." })], works: [], entries: [{ platform: "facebook", files: ["clip", "cover"], text: "Clip.", aiLabel: false }] }));
-  assert.deepEqual(mixed.sections[0]?.text.pages, { n: 2, images: false }, "a video among them makes them files, not pages");
+  assert.deepEqual(mixed.sections[0]?.text.pages, { n: 2, images: false, max: null, quiet: true }, "a video among them makes them files, not pages");
 });
 
 test("Threads makes one hashtag a topic: a text with more is warned, one without any shows no hashtag count", () => {

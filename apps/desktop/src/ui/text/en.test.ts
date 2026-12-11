@@ -147,7 +147,9 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.card.post": [["x"], ["instagram-reels"], ["threads"], ["bluesky"], ["facebook"]],
   "approval.card.reply": [["x", 0], ["bluesky", 2], ["threads", 1]],
   "approval.card.pages": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]], ["instagram-reels", [video, still]]],
-  "approval.card.pageCount": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]]],
+  "approval.card.pageCount": [["instagram-post", [still, still], 20], ["x", [still, still], null], ["tiktok", [video], null], ["instagram-post", Array(21).fill(still), 20]],
+  "approval.card.missing": [[["source"]], [["year", "source"]], [["maker", "title", "year", "source"]]],
+  "approval.card.odd": [[[4]], [[4, 7]]],
   "approval.card.alt": [
     [{ role: "cover", n: null, part: null }, ["instagram"], ["x"]],
     [{ role: "work", n: 1, part: 2 }, ["x", "instagram"], []],
@@ -195,6 +197,12 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   ],
   "approval.notes.pending": [[1], [3]],
   "approval.decision.reading": [[2, 1204]],
+  "approval.decision.blocked": [
+    [{ kind: "works", works: [{ n: 3, fields: ["source"] }] }],
+    [{ kind: "works", works: [{ n: 3, fields: ["year", "source"] }] }],
+    [{ kind: "works", works: [{ n: 1, fields: ["source"] }, { n: 3, fields: ["maker"] }] }],
+    [{ kind: "no-works" }],
+  ],
   "approval.decision.decided": [["approved", atToday, today], ["revision", yesterday, today], ["held", mid, today], ["approved", lastYear, today]],
   "approval.decision.why": [
     ...["decision-read-only", "decision-disk-full", "decision-changed", "package-changed", "decision-nothing-to-undo", "decision-invalid", "folder-read", "decision-rows"].map((c) => [c]),
@@ -467,11 +475,20 @@ test("the card names Threads, Bluesky and Facebook texts, their counts and an al
     [c.post("threads"), c.reply("threads", 1), c.post("bluesky"), c.reply("bluesky", 0), c.post("facebook")],
     ["Post 1", "Post 3", "Post", "Reply 1", "Caption"],
   );
-  const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, photos: null, pages: { n: 11, images: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
+  const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, cut: null, photos: null, pages: { n: 11, images: true, max: 20, quiet: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
   assert.deepEqual([c.count(threads), c.over(threads), c.oneTopic(threads.hashtags)], ["11 pages · 5 / 1 hashtags · 144 / 500", ["5 / 1 hashtags"], "Only 1 of the 5 hashtags becomes a topic on Threads."]);
-  assert.equal(c.count({ ...threads, pages: null, hashtags: null, photos: { n: 1, max: null }, length: { n: 204, max: 300 } }), "1 image · 204 / 300");
-  assert.equal(c.count({ ...threads, pages: { n: 1, images: true }, hashtags: null, length: { n: 90, max: null } }), "1 image · 90 characters");
-  assert.deepEqual(c.over({ ...threads, pages: null, hashtags: null, photos: { n: 5, max: 4 }, length: { n: 301, max: 280 } }), ["5 / 4 images", "301 / 280"]);
+  assert.equal(c.count({ ...threads, pages: null, hashtags: null, photos: { n: 1, max: 4, quiet: true }, length: { n: 204, max: 300 } }), "1 image · 204 / 300");
+  assert.equal(c.count({ ...threads, pages: { n: 1, images: true, max: null, quiet: true }, hashtags: null, length: { n: 90, max: null } }), "1 image · 90 characters");
+  assert.deepEqual(c.over({ ...threads, pages: null, hashtags: null, photos: { n: 5, max: 4, quiet: false }, length: { n: 301, max: 280 } }), ["5 / 4 images", "301 / 280"]);
+  assert.deepEqual(
+    [c.missing(["source"]), c.missing(["year", "source"]), c.odd([4]), c.odd([4, 7]), c.pageCount("instagram-post", Array(21).fill({ id: "p", kind: "image", role: "detail", path: "p", width: 1, height: 1 }), 20)],
+    ["Source missing", "Year and source missing", "Page 4 has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.", "Pages 4 and 7 have a different shape. Instagram gives every page the orientation you choose, so they will be cropped.", "21 / 20 pages"],
+  );
+  const blocked = en.approval.decision.blocked;
+  assert.deepEqual(
+    [blocked({ kind: "works", works: [{ n: 3, fields: ["source"] }] }), blocked({ kind: "works", works: [{ n: 3, fields: ["year", "source"] }] }), blocked({ kind: "works", works: [{ n: 1, fields: ["source"] }, { n: 3, fields: ["maker"] }] })],
+    ["Image 3 is missing its source. Approve opens once it's added.", "Image 3 is missing its year and source. Approve opens once they're added.", "Images 1 and 3 are missing credit details. Approve opens once they're added."],
+  );
   const work = { role: "work", n: 1, part: null } as const;
   assert.deepEqual(
     [c.alt(work, ["x", "instagram", "threads", "facebook", "bluesky"], []), c.alt({ role: "cover", n: null, part: null }, ["instagram", "threads", "facebook"], ["x", "bluesky"]), c.alt(work, ["x", "instagram"], [])],
