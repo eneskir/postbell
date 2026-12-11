@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountProblems, accountRows, addAccount, cleanHandle, draftFor, removeAccount, setupStepOf, updateAccount, type AccountDraft } from "./accounts.ts";
+import { accountProblems, accountRows, addAccount, cleanHandle, draftFor, draftOf, handleOf, pageLinkOf, removeAccount, setupStepOf, updateAccount, type AccountDraft } from "./accounts.ts";
 import type { Language } from "./manifest.ts";
 import { deriveShares, NETWORKS, shareIdOf, type Account, type AccountId, type BrandId, type ContentId } from "./shares.ts";
 import { emptyStore, parseStoreText, serializeStore, type StoreFile } from "./store.ts";
@@ -30,6 +30,20 @@ test("handle: gains a leading @, drops spaces and invisible characters, a bare @
   assert.equal(cleanHandle("@"), null);
   assert.equal(cleanHandle("  "), null);
   assert.equal([...(cleanHandle("a".repeat(150)) ?? "")].length, 100);
+});
+
+test("a Facebook Page is typed as its link and kept as the link's last part, with its name; its draft shows the link again", () => {
+  const links = ["facebook.com/initech", "https://www.facebook.com/Initech/", "m.facebook.com/initech?ref=x", "@initech", "https://www.facebook.com/profile.php?id=1000123"];
+  assert.deepEqual(links.map((l) => handleOf("facebook", l)), ["@initech", "@Initech", "@initech", "@initech", "@1000123"]);
+  assert.deepEqual([handleOf("facebook", "facebook.com/"), handleOf("x", "facebook.com/initech")], [null, "@facebook.com/initech"]);
+  const r = addAccount(base, P, draft({ network: "facebook", handle: "https://www.facebook.com/initech/", name: "  Initech  Art ", email: undefined }));
+  assert.ok(r.ok);
+  const page = r.store.accounts.find((a) => a.id === r.id);
+  assert.deepEqual([page?.handle, page?.name, page && pageLinkOf(page.handle), page && draftOf(page).handle], ["@initech", "Initech Art", "facebook.com/initech", "facebook.com/initech"]);
+  assert.deepEqual(parseStoreText(serializeStore(r.store)), { kind: "ready", store: r.store });
+  const same = updateAccount(r.store, r.id, { handle: "facebook.com/initech", language: "en", name: "Initech Art" });
+  assert.ok(same.ok && same.store === r.store, "saving the form unchanged writes nothing");
+  assert.deepEqual(accountProblems(r.store, P, draft({ network: "facebook", handle: "FACEBOOK.COM/INITECH", language: "tr" })), [{ field: "handle", code: "taken" }]);
 });
 
 test("problems: empty handle; same handle on the same network in any case; same handle elsewhere is fine", () => {

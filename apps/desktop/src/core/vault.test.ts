@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AccountId } from "./shares.ts";
-import { codesOf, hasSecrets, parseVaultStatus, signsInWithInstagram, vaultChangeOf } from "./vault.ts";
+import { codesOf, hasSecrets, parseVaultStatus, signsInWith, vaultChangeOf } from "./vault.ts";
 
 // Made up; never a real password.
 const PW = "ornek-sifre-123";
@@ -32,10 +32,11 @@ test("the password keeps its spaces: only codes are trimmed", () => {
 
 test("Threads without its own password signs in with Instagram", () => {
   const id = "acme-threads" as AccountId;
-  assert.equal(signsInWithInstagram("threads", undefined), true);
-  assert.equal(signsInWithInstagram("threads", { account: id, password: false, codes: 0 }), true);
-  assert.equal(signsInWithInstagram("threads", { account: id, password: true, codes: 0 }), false);
-  assert.equal(signsInWithInstagram("instagram", undefined), false);
+  assert.equal(signsInWith("threads", undefined), "instagram");
+  assert.equal(signsInWith("threads", { account: id, password: false, codes: 0 }), "instagram");
+  assert.equal(signsInWith("threads", { account: id, password: true, codes: 0 }), null);
+  assert.equal(signsInWith("instagram", undefined), null);
+  assert.equal(signsInWith("facebook", { account: id, password: true, codes: 0 }), "facebook");
 });
 
 test("vault status from the shell is checked", () => {

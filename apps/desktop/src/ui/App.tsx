@@ -879,7 +879,7 @@ export function App({ port }: { port: Port }) {
                 initial={draftOf(shownAccount)}
                 self={shownAccount.id}
                 networkFixed
-                title={() => text.accounts.editTitle(shownAccount.handle, shownAccount.network)}
+                title={() => text.accounts.editTitle(shownAccount.name ?? shownAccount.handle, shownAccount.network)}
                 stored={vault.kind === "ready" ? vault.status.get(shownAccount.id) : undefined}
                 onSave={(d, secrets) => saveAccount(shownAccount.id, d, secrets)}
                 onCancel={() => showDetail(shownAccount.id)}

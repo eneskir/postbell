@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { accountProblems, HANDLE_MAX, type AccountDraft, type AccountRow } from "../core/accounts.ts";
+import { accountProblems, HANDLE_MAX, pageLinkOf, type AccountDraft, type AccountRow } from "../core/accounts.ts";
 import { LANGUAGES, type Language } from "../core/manifest.ts";
 import { NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId, type Network, type TwoStep } from "../core/shares.ts";
-import { EMAIL_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
-import { CODES_MAX, EMPTY_VAULT_DRAFT, PASSWORD_MAX, signsInWithInstagram, type VaultDraft, type VaultStatus } from "../core/vault.ts";
+import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
+import { CODES_MAX, EMPTY_VAULT_DRAFT, PASSWORD_MAX, signsInWith, type VaultDraft, type VaultStatus } from "../core/vault.ts";
 import { Button, EmptyState, MessageText, Notice } from "./components.tsx";
 import { text, type Message } from "./text.ts";
 
@@ -19,7 +19,8 @@ const statusOf = (v: VaultView, id: AccountId) => (v.kind === "ready" ? v.status
 
 function passwordText(a: Account, v: VaultView): string {
   const st = statusOf(v, a.id);
-  if (v.kind !== "loading" && signsInWithInstagram(a.network, st)) return text.accounts.withInstagram;
+  const via = signsInWith(a.network, st);
+  if (v.kind !== "loading" && via) return text.accounts.via(via);
   if (v.kind === "error") return text.accounts.unreadable;
   if (v.kind === "loading") return "";
   return st?.password ? text.accounts.passwordHidden : text.accounts.none;
@@ -105,7 +106,7 @@ function AccountLine({ row: { account: a }, vault, languageShown, selected, open
           {text.accounts.label(a.network, languageShown ? a.language : null)}
         </button>
       </span>
-      <span role="cell" className="account-handle">
+      <span role="cell" className="account-handle" title={a.handle}>
         {a.handle}
       </span>
       <span role="cell" className="account-email">
@@ -150,6 +151,8 @@ function MissingLine({ row, selected, add }: { row: MissingRow; selected: boolea
 }
 
 export const REVEAL_MS = 30_000;
+// Room for a full link around the handle.
+const PAGE_LINK_MAX = HANDLE_MAX + 100;
 
 type DetailProps = {
   readonly account: Account;
@@ -179,7 +182,16 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
   const error = vault.kind === "error";
   const hasPassword = st?.password === true;
   const codes = error ? text.accounts.unreadable : st && st.codes > 0 ? text.accounts.codesStored(st.codes) : text.accounts.none;
-  const rows: readonly (readonly [string, string])[] = [
+  const page = a.network === "facebook";
+  // `accounts/V1 · facebook-page`: a Page has no sign-in details of its own.
+  const rows: readonly (readonly [string, string])[] = page
+    ? [
+        [text.accounts.detail.language, text.accounts.language(a.language)],
+        [text.accounts.detail.pageLink, pageLinkOf(a.handle)],
+        [text.accounts.detail.passwordLabel, text.accounts.viaProfile],
+        ...(a.note === undefined ? [] : [[text.accounts.detail.note, a.note] as const]),
+      ]
+    : [
     [text.accounts.detail.language, text.accounts.language(a.language)],
     [text.accounts.detail.email, a.email ?? text.accounts.none],
     [text.accounts.detail.passwordLabel, shown ?? passwordText(a, vault)],
@@ -188,14 +200,14 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
     [text.accounts.detail.recoveryEmail, a.recoveryEmail ?? text.accounts.none],
     [text.accounts.detail.note, a.note ?? text.accounts.none],
   ];
-  const passwordStep = hasPassword || (error && !signsInWithInstagram(a.network, undefined));
+  const passwordStep = !page && (hasPassword || (error && !signsInWith(a.network, undefined)));
   const toggle = () => {
     if (shown !== null) setShown(null);
     else void reveal().then((p) => setShown(document.hidden ? null : p));
   };
   return (
     <>
-      <h2 className="panel-heading">{text.accounts.editTitle(a.handle, a.network)}</h2>
+      <h2 className="panel-heading">{text.accounts.editTitle(a.name ?? a.handle, a.network)}</h2>
       <dl className="account-detail">
         {rows.map(([label, value]) => (
           <div key={label} className="account-detail-row">
@@ -222,7 +234,8 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
           )}
           {openNetwork && (
             <section className="share-step">
-              <h3 className="share-step-title">{passwordStep ? text.accounts.stepOpen : text.accounts.open}</h3>
+              <h3 className="share-step-title">{page ? text.accounts.openPage : passwordStep ? text.accounts.stepOpen : text.accounts.open}</h3>
+              {page && <p className="share-hint">{text.accounts.pageHint}</p>}
               <Button variant="primary" onClick={openNetwork}>
                 {text.accounts.openNetwork(a.network)}
               </Button>
@@ -256,7 +269,7 @@ type FormProps = {
 };
 
 export function AccountForm({ store, brand, initial, self, networkFixed, title, stored, onSave, onCancel, onRemove }: FormProps) {
-  const id = { network: useId(), handle: useId(), language: useId(), email: useId(), password: useId(), twoStep: useId(), codes: useId(), recoveryEmail: useId(), note: useId() };
+  const id = { network: useId(), name: useId(), handle: useId(), language: useId(), email: useId(), password: useId(), twoStep: useId(), codes: useId(), recoveryEmail: useId(), note: useId() };
   const [draft, setDraft] = useState(initial);
   const [secrets, setSecrets] = useState<VaultDraft>(EMPTY_VAULT_DRAFT);
   const [tried, setTried] = useState(false);
@@ -265,7 +278,8 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
   const problems = accountProblems(store, brand, draft, self);
   const handle = problems.find((p) => p.field === "handle");
   const language = problems.find((p) => p.field === "language");
-  const handleError = handle?.code === "taken" ? text.accounts.handleTaken : handle && tried ? text.accounts.handleEmpty : null;
+  const page = draft.network === "facebook";
+  const handleError = handle?.code === "taken" ? text.accounts.handleTaken : handle && tried ? (page ? text.accounts.pageLinkEmpty : text.accounts.handleEmpty) : null;
   const languageError = language && "by" in language ? text.accounts.languageTaken(draft.network, language.by) : null;
   const set = (patch: Partial<AccountDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = (e: FormEvent) => {
@@ -273,7 +287,11 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
     setTried(true);
     if (problems.length > 0 || saving) return;
     setSaving(true);
-    void onSave(draft, secrets).then((error) => {
+    // A Page keeps none of the sign-in fields, even ones typed before the platform was changed to it.
+    const saved: AccountDraft = page
+      ? { network: draft.network, handle: draft.handle, language: draft.language, name: draft.name, note: draft.note }
+      : { ...draft, name: undefined };
+    void onSave(saved, page ? EMPTY_VAULT_DRAFT : secrets).then((error) => {
       setSaving(false);
       setSaveError(error);
     });
@@ -286,13 +304,18 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
           <Select id={id.network} value={draft.network} options={NETWORKS.map((n) => [n, text.accounts.network(n)])} onChange={(network) => set({ network })} />
         </FormField>
       )}
-      <FormField id={id.handle} label={text.accounts.fieldHandle} error={handleError}>
+      {page && (
+        <FormField id={id.name} label={text.accounts.fieldPageName}>
+          <TextInput id={id.name} value={draft.name} max={NAME_MAX} onChange={(name) => set({ name })} />
+        </FormField>
+      )}
+      <FormField id={id.handle} label={page ? text.accounts.fieldPageLink : text.accounts.fieldHandle} error={handleError}>
         <input
           id={id.handle}
           className="field field-block"
           type="text"
           value={draft.handle}
-          maxLength={HANDLE_MAX}
+          maxLength={page ? PAGE_LINK_MAX : HANDLE_MAX}
           autoFocus
           spellCheck={false}
           autoComplete="off"
@@ -304,6 +327,8 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
       <FormField id={id.language} label={text.accounts.fieldLanguage} error={languageError}>
         <Select id={id.language} value={draft.language} invalid={languageError !== null} options={LANGUAGES.map((l) => [l, text.accounts.language(l)])} onChange={(l) => set({ language: l })} />
       </FormField>
+      {!page && (
+        <>
       <FormField id={id.email} label={text.accounts.fieldEmail}>
         <TextInput id={id.email} type="email" value={draft.email} max={EMAIL_MAX} onChange={(email) => set({ email })} />
       </FormField>
@@ -343,10 +368,12 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
       <FormField id={id.recoveryEmail} label={text.accounts.fieldRecoveryEmail}>
         <TextInput id={id.recoveryEmail} type="email" value={draft.recoveryEmail} max={EMAIL_MAX} onChange={(recoveryEmail) => set({ recoveryEmail })} />
       </FormField>
+        </>
+      )}
       <FormField id={id.note} label={text.accounts.fieldNote}>
         <TextInput id={id.note} value={draft.note} max={NOTE_MAX} placeholder={text.accounts.optional} onChange={(note) => set({ note })} />
       </FormField>
-      <p className="share-note">{text.accounts.vaultNote}</p>
+      <p className="share-note">{page ? text.accounts.pageNote : text.accounts.vaultNote}</p>
       {saveError && (
         <p className="form-field-error" role="alert">
           <MessageText m={saveError} />

@@ -1,7 +1,7 @@
 import type { Language } from "./manifest.ts";
 import { uniqueId } from "./names.ts";
 import { NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
-import { EMAIL_MAX, NOTE_MAX, type StoreFile } from "./store.ts";
+import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type StoreFile } from "./store.ts";
 
 export const HANDLE_MAX = 100;
 
@@ -9,6 +9,16 @@ export function cleanHandle(raw: string): string | null {
   const t = raw.replace(/[\s\p{C}]/gu, "").replace(/^@+/, "");
   return t === "" ? null : [...`@${t}`].slice(0, HANDLE_MAX).join("");
 }
+
+// A Facebook Page is typed as its link: its handle is the link's last part, or the number of a `profile.php?id=` link.
+const PAGE_LINK = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)?facebook\.com\//i;
+export function handleOf(network: Network, raw: string): string | null {
+  if (network !== "facebook") return cleanHandle(raw);
+  const t = raw.replace(/[\s\p{C}]/gu, "").replace(PAGE_LINK, "");
+  const id = /^profile\.php\?id=(\d+)/i.exec(t)?.[1];
+  return cleanHandle(id ?? t.replace(/[?#].*$/, "").replace(/\/+$/, ""));
+}
+export const pageLinkOf = (handle: string) => `facebook.com/${handle.replace(/^@/, "")}`;
 
 // Networks compare handles case-insensitively.
 const handleKey = (h: string) => (cleanHandle(h) ?? "").toLowerCase();
@@ -23,10 +33,12 @@ const clean = (raw: string | undefined, max: number): string | undefined => {
 
 // An empty field is left out of the account.
 export function detailsOf(d: AccountDetails): AccountDetails {
+  const name = clean(d.name, NAME_MAX);
   const email = clean(d.email, EMAIL_MAX);
   const recoveryEmail = clean(d.recoveryEmail, EMAIL_MAX);
   const note = clean(d.note, NOTE_MAX);
   return {
+    ...(name === undefined ? {} : { name }),
     ...(email === undefined ? {} : { email }),
     ...(d.twoStep === undefined ? {} : { twoStep: d.twoStep }),
     ...(recoveryEmail === undefined ? {} : { recoveryEmail }),
@@ -34,7 +46,8 @@ export function detailsOf(d: AccountDetails): AccountDetails {
   };
 }
 
-export const draftOf = (a: Account): AccountDraft => ({ network: a.network, handle: a.handle, language: a.language, ...detailsOf(a) });
+// A Page's draft holds its link, as the form shows it.
+export const draftOf = (a: Account): AccountDraft => ({ network: a.network, handle: a.network === "facebook" ? pageLinkOf(a.handle) : a.handle, language: a.language, ...detailsOf(a) });
 
 export type SetupStep = "add-account" | "enter-times";
 
@@ -51,7 +64,7 @@ export type AccountProblem =
 export function accountProblems(s: StoreFile, brand: BrandId, d: AccountDraft, self?: AccountId): AccountProblem[] {
   const out: AccountProblem[] = [];
   const others = s.accounts.filter((a) => a.id !== self && a.brand === brand && a.network === d.network);
-  const handle = cleanHandle(d.handle);
+  const handle = handleOf(d.network, d.handle);
   if (handle === null) out.push({ field: "handle", code: "empty" });
   else if (others.some((a) => handleKey(a.handle) === handle.toLowerCase())) out.push({ field: "handle", code: "taken" });
   const sameLanguage = others.find((a) => a.language === d.language);
@@ -67,7 +80,7 @@ export type AccountResult =
 export function addAccount(s: StoreFile, brand: BrandId, d: AccountDraft): AccountResult {
   if (!s.brands.some((b) => b.id === brand)) return { ok: false, problems: [] };
   const problems = accountProblems(s, brand, d);
-  const handle = cleanHandle(d.handle);
+  const handle = handleOf(d.network, d.handle);
   if (problems.length || handle === null) return { ok: false, problems };
   const id = uniqueId(`${brand}-${d.network}`, new Set(s.accounts.map((a) => a.id))) as AccountId;
   const account: Account = { id, brand, network: d.network, handle, language: d.language, times: {}, ...detailsOf(d) };
@@ -79,7 +92,7 @@ export function updateAccount(s: StoreFile, id: AccountId, patch: Omit<AccountDr
   const a = s.accounts.find((x) => x.id === id);
   if (!a) return { ok: false, problems: [] };
   const problems = accountProblems(s, a.brand, { network: a.network, ...patch }, id);
-  const handle = cleanHandle(patch.handle);
+  const handle = handleOf(a.network, patch.handle);
   if (problems.length || handle === null) return { ok: false, problems };
   const next: Account = { id: a.id, brand: a.brand, network: a.network, handle, language: patch.language, times: a.times, ...detailsOf(patch) };
   if (JSON.stringify(next) === JSON.stringify(a)) return { ok: true, id, store: s };
