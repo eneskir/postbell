@@ -115,6 +115,13 @@ export const ALLOWED = [
   // Hesaplar beside an open panel: a Bluesky handle is longer than the username column, so it ends in an ellipsis, as
   // in the `accounts/V1 · facebook-page` frame; the cell's tooltip and the account's panel show it whole.
   ...["en-US", "en-GB", "tr"].map((lang) => ({ lang, finding: "cut: span.account-handle «@initech.bsky.social» by span.account-handle" })),
+  // A content on five platforms: the panel bar's day and networks end in an ellipsis, as in the frames
+  // `approval/V1 · card-threads`, `· card-facebook`, `· card-bluesky`; the sections below name every platform.
+  ...[
+    ["en-US", "Fri, Nov 20 · X, Instagram, Threads, Facebook an"],
+    ["en-GB", "Fri 20 Nov · X, Instagram, Threads, Facebook and"],
+    ["tr", "Cum 20 Kasım · X, Instagram, Threads, Facebook v"],
+  ].map(([lang, head]) => ({ lang, finding: `outside: span.panel-eyebrow «${head}» leaves the window` })),
 ];
 
 export const layoutCheck = () => `(${check})(${JSON.stringify(NAMES)}, ${LABEL}, ${JSON.stringify(CONTENT)})`;

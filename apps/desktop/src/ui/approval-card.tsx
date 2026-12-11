@@ -115,7 +115,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
             {s.title && field(t.title, s.title)}
             {field(t.post(s.platform), s.text)}
             {s.replies.map((r, i) => (
-              <Fragment key={i}>{field(t.reply(i), r)}</Fragment>
+              <Fragment key={i}>{field(t.reply(s.platform, i), r)}</Fragment>
             ))}
           </PlatformSection>
         </Fragment>
@@ -126,7 +126,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
           <section className="card-section">
             <h3 className="card-section-title">{t.alts}</h3>
             {card.alts.map((a) => (
-              <Fragment key={targetKey(a.field.target)}>{field(t.alt(a.name, a.networks), a.field)}</Fragment>
+              <Fragment key={targetKey(a.field.target)}>{field(t.alt(a.name, a.networks, a.others), a.field)}</Fragment>
             ))}
           </section>
         </>
@@ -236,6 +236,20 @@ function PlatformSection({ card, section, skips, notes, children }: { card: Card
   );
 }
 
+// The counter line with its counts over their limit in red.
+function counted(line: string, over: readonly string[]): ReactNode {
+  const part = over.find((o) => line.includes(o));
+  if (part === undefined) return line;
+  const at = line.indexOf(part);
+  return (
+    <>
+      {line.slice(0, at)}
+      <span className="card-over">{part}</span>
+      {counted(line.slice(at + part.length), over)}
+    </>
+  );
+}
+
 // A copied text: its name, counter and «Kopyala» above the exact text that is copied; an empty text has nothing to copy.
 // A text changed since the decision shows its changed words, then the text as it was decided on.
 type FieldProps = { name: string; field: CardText; copy: (text: string) => Promise<boolean>; notes: CardNotes; change: TextChange | undefined; since: CardChanges["since"] | undefined };
@@ -248,10 +262,11 @@ function CopyField({ name, field, copy, notes, change, since }: FieldProps) {
           <span className="card-field-name" id={nameId}>
             {name}
           </span>
-          <span className="card-count">{text.approval.card.count(field)}</span>
+          <span className="card-count">{counted(text.approval.card.count(field), text.approval.card.over(field))}</span>
           {field.text !== "" && <CopyButton label={text.approval.card.copy} copy={() => copy(field.text)} describedBy={nameId} />}
         </div>
         <p className="share-caption">{change ? marked(change.after) : field.text}</p>
+        {field.warning && field.hashtags && <p className="card-limit">{text.approval.card.oneTopic(field.hashtags)}</p>}
       </div>
       {change?.before && since && (
         <div className="card-field">

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { CardText } from "../core/approval-card.ts";
 import type { EntryPlatform } from "../core/manifest.ts";
 import { parseLocal, type LocalDate } from "../core/time.ts";
 import { setLanguage, text } from "./text.ts";
@@ -46,6 +47,8 @@ const field = (length: [number, number | null], photos: [number, number] | null 
   length: { n: length[0], max: length[1] },
   photos: photos && { n: photos[0], max: photos[1] },
   hashtags: hashtags && { n: hashtags[0], max: hashtags[1] },
+  pages: null,
+  warning: null,
 });
 
 test("card counter: photos and hashtags before the length, thousands grouped, the length alone where no limit is known", () => {
@@ -56,14 +59,43 @@ test("card counter: photos and hashtags before the length, thousands grouped, th
   assert.equal(count(field([41, 1000])), "41 / 1.000");
 });
 
+test("card counter: a Threads or Facebook post's pages, photos without a limit, and the counts over their limit", () => {
+  const { count, over, oneTopic } = text.approval.card;
+  const threads: CardText = { ...field([144, 500], null, [5, 1]), pages: { n: 11, images: true }, warning: "one-topic" };
+  assert.deepEqual([count(threads), over(threads), oneTopic({ n: 5, max: 1 })], ["11 sayfa · 5 / 1 etiket · 144 / 500", ["5 / 1 etiket"], "5 etiketten yalnız 1'i Threads'te konu olur."]);
+  assert.equal(count({ ...field([519, null]), pages: { n: 2, images: false } }), "2 dosya · 519 karakter");
+  assert.deepEqual([count({ ...field([128, 300]), photos: { n: 4, max: null } }), over(field([128, 300]))], ["4 görsel · 128 / 300", []]);
+  assert.deepEqual(over(field([301, 280], [5, 4], [6, 5])), ["5 / 4 görsel", "6 / 5 etiket", "301 / 280"]);
+});
+
+test("card names: Threads numbers its posts, Bluesky has a post and replies, Facebook a caption", () => {
+  const c = text.approval.card;
+  assert.deepEqual(
+    [c.post("threads"), c.reply("threads", 0), c.reply("threads", 1), c.post("bluesky"), c.reply("bluesky", 0), c.post("facebook"), c.post("x"), c.reply("x", 1)],
+    ["Gönderi 1", "Gönderi 2", "Gönderi 3", "Gönderi", "Yanıt 1", "Açıklama", "Gönderi", "Yanıt 2"],
+  );
+  const n = text.approval.notes;
+  assert.deepEqual([n.place({ kind: "text", platform: "threads" }), n.place({ kind: "reply", platform: "threads", reply: 0 })], ["Threads · Gönderi 1", "Threads · Gönderi 2"]);
+});
+
+test("an alt text names its networks, «her platform» when three or more all post the picture, or the few that do not", () => {
+  const alt = text.approval.card.alt;
+  const work = { role: "work", n: 1, part: null } as const;
+  assert.equal(alt(work, ["x", "instagram", "threads", "facebook", "bluesky"], []), "Görsel 1 · her platform");
+  assert.equal(alt({ role: "cover", n: null, part: null }, ["instagram", "threads", "facebook"], ["x", "bluesky"]), "Kapak · X ve Bluesky dışında");
+  assert.equal(alt(work, ["x"], ["instagram", "tiktok"]), "Görsel 1 · X");
+  assert.equal(alt(work, ["x", "instagram"], ["tiktok", "youtube"]), "Görsel 1 · X ve Instagram");
+  assert.equal(text.approval.notes.place({ kind: "alt", name: work, networks: ["x", "instagram", "threads"], others: [] }), "Alt metin · Görsel 1 · her platform");
+});
+
 test("card names: the panel bar's day and networks, an alt text's picture and networks", () => {
   const c = text.approval.card;
   assert.equal(c.eyebrow("2026-11-22" as LocalDate, ["x", "instagram"]), "Paz 22 Kasım · X ve Instagram");
   assert.equal(c.eyebrow("2026-11-20" as LocalDate, ["x", "instagram", "tiktok"]), "Cum 20 Kasım · X, Instagram ve TikTok");
-  assert.equal(c.alt({ role: "cover", n: null, part: null }, ["instagram"]), "Kapak · Instagram");
-  assert.equal(c.alt({ role: "work", n: 1, part: null }, ["x", "instagram"]), "Görsel 1 · X ve Instagram");
-  assert.equal(c.alt({ role: "work", n: 1, part: 2 }, ["x"]), "Görsel 1b · X");
-  assert.equal(c.alt({ role: "note", n: 2, part: null }, ["x"]), "Not sayfası 2 · X");
+  assert.equal(c.alt({ role: "cover", n: null, part: null }, ["instagram"], ["x"]), "Kapak · Instagram");
+  assert.equal(c.alt({ role: "work", n: 1, part: null }, ["x", "instagram"], []), "Görsel 1 · X ve Instagram");
+  assert.equal(c.alt({ role: "work", n: 1, part: 2 }, ["x"], ["instagram"]), "Görsel 1b · X");
+  assert.equal(c.alt({ role: "note", n: 2, part: null }, ["x"], ["instagram"]), "Not sayfası 2 · X");
 });
 
 test("card files: only an image carousel off X has pages", () => {
@@ -118,7 +150,7 @@ test("a note target is named as the card names it, the platform first; the count
       n.place({ kind: "text", platform: "x" }),
       n.place({ kind: "text", platform: "instagram-post" }),
       n.place({ kind: "reply", platform: "x", reply: 0 }),
-      n.place({ kind: "alt", name: { role: "work", n: 1, part: 2 }, networks: ["x", "instagram"] }),
+      n.place({ kind: "alt", name: { role: "work", n: 1, part: 2 }, networks: ["x", "instagram"], others: [] }),
     ],
     ["Bütün içerik", "Görsel 2", "YouTube · Başlık", "X · Gönderi", "Instagram · Açıklama", "X · Yanıt 1", "Alt metin · Görsel 1b · X ve Instagram"],
   );

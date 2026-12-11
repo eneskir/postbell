@@ -57,6 +57,8 @@ type CardSpec = {
   readonly caption: string;
   // The cover's alt text; null for none.
   readonly cover: string | null;
+  // Threads, a Facebook Page and Bluesky as well: the hashtag Threads' first post adds, and the thread's last post.
+  readonly five?: { readonly tag: string; readonly notes: string };
 };
 const MAKER = "Firstname Lastname";
 const COLLAGES: CardSpec = {
@@ -99,11 +101,13 @@ const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki
 // `card-history`: the collages approved with the history of the frame `approval/V1 · decision · history`;
 // `card-changed`, `card-changed-revision`: approved, or «Değişsin», then the X post and the second work's picture changed;
 // `card-fewer`: the collages without the cover's alt text, for a note on it that the card no longer shows.
-export type CardScene = "card" | "card-risk" | "card-carousel" | "card-history" | "card-changed" | "card-changed-revision" | "card-fewer";
+// `card-five`: the posters on five platforms, as in the frames `approval/V1 · card-threads`, `· card-facebook` and `· card-bluesky`.
+export type CardScene = "card" | "card-risk" | "card-carousel" | "card-five" | "card-history" | "card-changed" | "card-changed-revision" | "card-fewer";
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
   "card-carousel": ["2026-11-20", POSTERS],
+  "card-five": ["2026-11-20", { ...POSTERS, five: { tag: "#designhistory", notes: "Notes from:\n1. Sample Archive\n2. Sample Archive\n3. Sample Archive\n4. Sample Magazine, 2021\n5. Firstname Lastname, quoted in Sample Magazine, 2021" } }],
   "card-history": ["2026-11-22", COLLAGES],
   "card-changed": ["2026-11-22", COLLAGES],
   "card-changed-revision": ["2026-11-22", COLLAGES],
@@ -163,6 +167,19 @@ function cardManifest(base: object, s: CardSpec) {
     entries: [
       { platform: "x", files: ids(workFiles.slice(0, s.inPost)), text: s.post, aiLabel: false, replies: [{ text: s.reply, ...(workFiles.length > s.inPost ? { files: ids(workFiles.slice(s.inPost)) } : {}) }] },
       { platform: "instagram-post", files: ["cover", ...ids(workFiles), ...ids(notes)], text: s.caption, aiLabel: false },
+      ...(s.five
+        ? [
+            { platform: "threads", files: ["cover", ...ids(workFiles), ...ids(notes)], text: `${s.post} ${s.five.tag}`, aiLabel: false, replies: [{ text: s.caption.split("\n").slice(1, 1 + works.length).join("\n") }, { text: s.five.notes }] },
+            { platform: "facebook", files: ["cover", ...ids(workFiles), ...ids(notes)], text: s.caption, aiLabel: false },
+            {
+              platform: "bluesky",
+              files: ids(workFiles.slice(0, s.inPost)),
+              text: s.post,
+              aiLabel: false,
+              replies: [{ text: s.reply, ...(workFiles.length > s.inPost ? { files: ids(workFiles.slice(s.inPost)) } : {}) }, { text: s.five.notes }],
+            },
+          ]
+        : []),
     ],
   };
 }
