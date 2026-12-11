@@ -44,6 +44,8 @@ export type TwoStep = (typeof TWO_STEP)[number];
 
 // The fields that are not secret; a field the user left empty is absent. Passwords and backup codes live in the vault.
 export type AccountDetails = {
+  // A Facebook Page's name; its handle is the end of its link.
+  readonly name?: string;
   readonly email?: string;
   readonly twoStep?: TwoStep;
   readonly recoveryEmail?: string;
