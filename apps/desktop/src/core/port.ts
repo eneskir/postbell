@@ -40,8 +40,9 @@ export interface Port extends ReadyPort {
     restore(folder: string, path: string): Promise<PortResult<RestoreResult>>;
   };
   // Opens the platform's share page in the default browser (URLs in `src-tauri/src/open.rs`); only X, Threads and Bluesky take the text. `text-dropped`: the text did not fit the URL.
+  // `page`: a Facebook Page's handle, whose own page opens, as Facebook has no share page that takes text.
   readonly links: {
-    openSharePage(platform: Platform, text: string): Promise<PortResult<ShareOpenResult>>;
+    openSharePage(platform: Platform, text: string, page?: string): Promise<PortResult<ShareOpenResult>>;
   };
   // The OS folder picker; null when cancelled. The picked folder stays unreadable until it is in the store (`packages.read` allow list).
   readonly dialogs: {

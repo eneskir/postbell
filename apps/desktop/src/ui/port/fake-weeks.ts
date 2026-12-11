@@ -105,6 +105,7 @@ const RISK_NOTE = "2. ve 3. görsel müzayede kayıtlarından alınmış. Bu iki
 // `card-fewer`: the collages without the cover's alt text, for a note on it that the card no longer shows.
 // `card-five`: the posters on five platforms, as in the frames `approval/V1 · card-threads`, `· card-facebook` and `· card-bluesky`.
 // `card-over`, `card-credit-missing`, `card-ratio`: the frames `approval/V1 · card · over`, `· credit-missing`, `· ratio`.
+// `share-five`: the posters approved for today, as in the share frames `today/V2 · carousel-x`, `· threads`, `· facebook`.
 export type CardScene =
   | "card"
   | "card-risk"
@@ -116,12 +117,18 @@ export type CardScene =
   | "card-history"
   | "card-changed"
   | "card-changed-revision"
-  | "card-fewer";
+  | "card-fewer"
+  | "share-five";
+const FIVE: CardSpec = {
+  ...POSTERS,
+  five: { tag: "#designhistory", notes: "Notes from:\n1. Sample Archive\n2. Sample Archive\n3. Sample Archive\n4. Sample Magazine, 2021\n5. Firstname Lastname, quoted in Sample Magazine, 2021" },
+};
 const CARD_ROWS: Readonly<Record<CardScene, readonly [date: string, spec: CardSpec]>> = {
   card: ["2026-11-22", COLLAGES],
   "card-risk": ["2026-11-22", { ...COLLAGES, risk: RISK_NOTE }],
   "card-carousel": ["2026-11-20", POSTERS],
-  "card-five": ["2026-11-20", { ...POSTERS, five: { tag: "#designhistory", notes: "Notes from:\n1. Sample Archive\n2. Sample Archive\n3. Sample Archive\n4. Sample Magazine, 2021\n5. Firstname Lastname, quoted in Sample Magazine, 2021" } }],
+  "card-five": ["2026-11-20", FIVE],
+  "share-five": ["2026-11-12", FIVE],
   "card-over": ["2026-11-22", { ...COLLAGES, reply: `${COLLAGES.reply}\nAll three are in the public domain and free to share. Each source links to the image's own page.` }],
   "card-credit-missing": ["2026-11-22", { ...COLLAGES, works: COLLAGES.works.map(([title, year, source], i) => [title, year, i === 2 ? "" : source] as const) }],
   "card-ratio": ["2026-11-22", { ...COLLAGES, square: "note-2" }],
@@ -146,6 +153,14 @@ function changedDecision(id: string, base: object, files: readonly { path: strin
   };
   const decision: Decision = { state, notes: [], fingerprint, manifestText: earlier };
   return serializeDecision({ packageId: id, history: [{ ...decision, at: "2026-11-10T21:30:00+03:00" as Moment, undo: false }], skipped: [], day: null });
+}
+
+// Approved as it is now: the fingerprint matches the scan by size and time, so nothing is hashed.
+function approvedDecision(id: string, manifest: string, files: readonly { path: string; size: number; modifiedMs: number }[]): string {
+  const fingerprint: Fingerprint = { manifest: sha256Hex(manifest), files: files.filter((f) => f.path !== "manifest.json").map((f) => ({ ...f, sha256: sha256Hex(f.path) })).sort((a, b) => (a.path < b.path ? -1 : 1)) };
+  const r = decide(null, id, { state: "approved", notes: [], fingerprint, manifestText: manifest }, "2026-11-11T21:30:00+03:00" as Moment);
+  if (!r.ok) throw new Error(`fake approval: ${r.reason}`);
+  return serializeDecision(r.file);
 }
 
 // Approved, undone, «Değişsin» with two notes on an earlier manifest, then approved on today's at 14:20.
@@ -207,7 +222,7 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
   return WEEKS.map(([date, title, rights, state, risk], i) => {
     const id = `${brand}-${date}-${String(i + 1).padStart(2, "0")}`;
     const base = { schemaVersion: 2, id, brand, date, language: "en", sources: [{ title: "Sample museum, collection page", url: "https://example.com/collection/1", license: "CC0-1.0" }], aiUsage: { voice: false, visuals: false, text: false } };
-    const asCard = card && card[0] === date && state === "pending" ? cardManifest(base, card[1]) : null;
+    const asCard = card && card[0] === date && (state === "pending" || scene === "share-five") ? cardManifest(base, card[1]) : null;
     const manifest = JSON.stringify(
       asCard ?? {
         ...base,
@@ -222,6 +237,10 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
     const files = [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...paths.map((path) => ({ path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))];
     if (asCard && (scene === "card-history" || scene === "card-changed" || scene === "card-changed-revision")) {
       const text = scene === "card-history" ? historyDecision(id, manifest, files) : changedDecision(id, base, files, scene === "card-changed" ? "approved" : "revision");
+      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
+    }
+    if (asCard && scene === "share-five") {
+      const text = approvedDecision(id, manifest, files);
       return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
     }
     if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };

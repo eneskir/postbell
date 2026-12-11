@@ -127,8 +127,8 @@ test("panel steps: network name and locative suffix", () => {
   assert.equal(text.share.open("@initech", "instagram-reels"), "@initech olarak Instagram'da aç");
   assert.equal(text.share.open("@initech", "tiktok"), "@initech olarak TikTok'ta aç");
   assert.equal(text.share.open("@initech", "youtube-shorts"), "@initech olarak YouTube'da aç");
-  assert.equal(text.share.accountCheck("@initech", "x"), "X'te açık hesap @initech mu, bir bak.");
-  assert.equal(text.share.accountCheck("@initech", "pinterest"), "Pinterest'te açık hesap @initech mu, bir bak.");
+  assert.equal(text.share.accountCheck("@initech", "x"), "X'te açık hesap @initech mu,\u00a0bir bak.");
+  assert.equal(text.share.accountCheck("@initech", "pinterest"), "Pinterest'te açık hesap @initech mu,\u00a0bir bak.");
   assert.equal(text.share.addAccount("x"), "X hesabını ekle");
   assert.equal(text.share.noAccount("x"), "Bu markada X hesabı yok.");
   assert.equal(text.share.addAccount("instagram-post"), "Instagram hesabını ekle");

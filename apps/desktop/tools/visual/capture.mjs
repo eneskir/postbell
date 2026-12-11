@@ -147,6 +147,12 @@ const expand = async (brand = "Initech") => {
 };
 const noDump = () => ev(`document.querySelectorAll(".dev-dump").forEach((e) => (e.closest(".page-body").style.display = "none"))`);
 const row = (t) => tap(".share-row-main", t);
+// The posters' share at a time, among the week's other shares at the same time.
+const posters = async (time) => {
+  const r = await ev(`(() => { const b = [...document.querySelectorAll(".share-row-main")].find((x) => x.textContent.includes("Posters from two cities") && x.textContent.includes(${JSON.stringify(time)})); if (!b) return false; b.click(); return true; })()`);
+  if (!r) throw new Error(`not found: posters at ${time}`);
+  await sleep(300);
+};
 // The 09:00 row, as the language writes that time.
 const NINE = t.time(9 * 60);
 const NARROW = { width: 1248, height: 900 };
@@ -515,6 +521,35 @@ const scenes = [
   }],
   ["app--brand-times-no-accounts", "", async () => { await settings("Globex"); await away(); }],
   ["today_v2--default", "", async () => { await open(); await ungroup(); await row(NINE); await away(); }],
+  // `today/V2 · carousel-x`, `· carousel-x-reply`, `· carousel-instagram`, `· threads`, `· facebook`, `· bluesky`: the posters approved for today.
+  // A frame lower in the panel scrolls to its step; `-reply` comes back from X as `today_v2--returned` does.
+  ...[
+    ["carousel-x", NINE, null],
+    ["carousel-x-reply", NINE, -1],
+    ["carousel-instagram", t.time(18 * 60 + 30), null],
+    ["threads", t.time(17 * 60), 3],
+    ["facebook", t.time(17 * 60 + 30), 1],
+    ["bluesky", t.time(18 * 60), 2],
+  ].map(([name, time, step]) => [
+    `today_v2--${name}`,
+    "?packages=share-five&store=post-time",
+    async () => {
+      await open(); await ungroup(); await posters(time);
+      if (name === "carousel-x-reply") {
+        await tap("aside.panel button", t.share.open("@initech", "x"));
+        if ((await ev(`window.postbellOpened?.page ?? "none"`)) !== "none") throw new Error("X was opened with a Page");
+        await ev(`window.dispatchEvent(new Event("focus"))`);
+      }
+      if (name === "facebook") {
+        // The button sits below the panel's fold, out of reach of a pointer.
+        await ev(`[...document.querySelectorAll("aside.panel button")].find((b) => b.textContent === ${JSON.stringify(t.share.openPage("Initech"))})?.click()`);
+        const page = await ev(`window.postbellOpened?.page ?? "none"`);
+        if (page !== "@initech") throw new Error(`Facebook opened with page ${page}`);
+      }
+      if (step !== null) await ev(`(() => { const c = document.querySelector(".panel-content"); const s = [...document.querySelectorAll("aside.panel .share-step")].at(${step}); c.scrollTop += s.getBoundingClientRect().top - c.getBoundingClientRect().top - 24; })()`);
+      await away();
+    },
+  ]),
   ["today_v2--checks", "?packages=over", async () => { await open(); await ungroup(); await row("Instagram Reels"); await away(); }],
   ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
   // Back from the platform: the window's focus event, which the browser taking focus away and giving it back would send.

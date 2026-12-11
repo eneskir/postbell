@@ -1,19 +1,19 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { ContentFile } from "../core/manifest.ts";
-import { nextReturnStep, panelSteps } from "../core/panel-steps.ts";
+import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, type StepPost } from "../core/panel-steps.ts";
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import type { Share } from "../core/shares.ts";
 import { timeOf } from "../core/time.ts";
-import { Button, Check, CopyButton, Notice, Tag, type ButtonVariant } from "./components.tsx";
+import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
 
-
 export type ShareActions = {
-  readonly copy: () => Promise<boolean>;
-  readonly reveal: () => void;
+  // `failed`: the toast when the clipboard refuses; the caption's by default.
+  readonly copy: (value: string, failed?: string) => Promise<boolean>;
+  readonly reveal: (file: ContentFile) => void;
   readonly open: () => void;
-  readonly restore: () => void;
+  readonly restore: (file: ContentFile) => void;
   readonly mark: () => void;
   readonly skip: () => void;
   readonly undo: () => void;
@@ -22,14 +22,17 @@ export type ShareActions = {
 
 type Props = {
   readonly share: Share;
+  // A file's bytes, undefined when the package folder lacks it.
   readonly sizeOf: (f: ContentFile) => number | undefined;
-  readonly url: string | null;
+  readonly urlOf: (f: ContentFile) => string | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
-export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
+  const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
+  const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
   const file = s.entry.files[0];
   const tag = headTag(s);
   const steps = panelSteps(s);
@@ -69,11 +72,57 @@ export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
     focusShare.current = false;
     shareButton.current?.focus();
   }, [missing]);
-  const restore = () => {
+  const restore = (f: ContentFile) => {
     focusShare.current = true;
-    actions.restore();
+    actions.restore(f);
   };
   const toSettings = () => go({ kind: "brand-settings", brand: s.brand });
+  const post = (p: StepPost, title: string, hint: string | null) => (
+    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} sizeOf={sizeOf} urlOf={urlOf} actions={actions} restore={restore} />
+  );
+  const step = (st: FlowStep): ReactNode => {
+    switch (st.kind) {
+      case "prepare":
+        return post(st.post, text.share.steps.prepare(st.at), null);
+      case "post":
+        return post(st.post, text.share.steps.post(st.at, st.n), st.n === 1 ? null : text.share.threadHint(st.n, st.of));
+      case "reply":
+        return post(st.post, text.share.steps.reply(st.at, st.n), text.share.replyHint(st.n));
+      case "share":
+        return (
+          <section key="share" className="share-step">
+            <h3 className="share-step-title">{text.share.steps.share(st.at)}</h3>
+            {shareStep(s, sizeOf, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
+          </section>
+        );
+      case "mark":
+        return (
+          <section key="mark" className="share-step">
+            <h3 className="share-step-title">{text.share.steps.mark(st.at)}</h3>
+            {/* Always mounted so that screen readers announce the question when it appears. */}
+            <p className={asking ? "share-question" : "visually-hidden"} role="status">
+              {asking ? text.share.returned(s.platform) : ""}
+            </p>
+            {asking ? (
+              <div className="share-actions">
+                <Button variant="primary" onClick={() => answer(true)}>
+                  {text.share.shared}
+                </Button>
+                <Button variant="ghost" onClick={() => answer(false)}>
+                  {text.share.notYet}
+                </Button>
+              </div>
+            ) : (
+              <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : actions.mark}>
+                {finished ? text.share.undo : text.share.mark}
+              </Button>
+            )}
+          </section>
+        );
+      default:
+        return assertNever(st);
+    }
+  };
   return (
     <>
       <div className="share-head">
@@ -85,54 +134,24 @@ export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
           {text.share.noTimeNotice(s.platform)}
         </Notice>
       )}
-      <Preview file={file} url={missing ? null : url} />
-      <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
-      {missing && (
-        <div className="share-missing">
-          <p className="share-missing-text">{text.share.missingNotice}</p>
-          <Button variant="primary" onClick={restore}>
-            {text.share.restore}
-          </Button>
-        </div>
+      {flow.listed ? (
+        missingLabels.length > 0 && <p className="share-missing-text">{text.share.missingFiles(missingLabels)}</p>
+      ) : (
+        <>
+          <Preview file={file} url={missing ? null : urlOf(file)} />
+          <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
+          {missing && (
+            <div className="share-missing">
+              <p className="share-missing-text">{text.share.missingNotice}</p>
+              <Button variant="primary" onClick={() => restore(file)}>
+                {text.share.restore}
+              </Button>
+            </div>
+          )}
+        </>
       )}
       <hr className="share-divider" />
-      <section className="share-step">
-        <h3 className="share-step-title">{text.share.steps.prepare}</h3>
-        <p className="share-caption">{s.entry.text}</p>
-        <div className="share-actions">
-          <CopyButton key={s.id} label={text.share.copy} copy={actions.copy} />
-          {steps.reveal && (
-            <Button variant="tertiary" onClick={actions.reveal}>
-              {text.share.reveal}
-            </Button>
-          )}
-        </div>
-      </section>
-      <section className="share-step">
-        <h3 className="share-step-title">{text.share.steps.share}</h3>
-        {shareStep(s, sizeOf, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
-      </section>
-      <section className="share-step">
-        <h3 className="share-step-title">{text.share.steps.mark}</h3>
-        {/* Always mounted so that screen readers announce the question when it appears. */}
-        <p className={asking ? "share-question" : "visually-hidden"} role="status">
-          {asking ? text.share.returned(s.platform) : ""}
-        </p>
-        {asking ? (
-          <div className="share-actions">
-            <Button variant="primary" onClick={() => answer(true)}>
-              {text.share.shared}
-            </Button>
-            <Button variant="ghost" onClick={() => answer(false)}>
-              {text.share.notYet}
-            </Button>
-          </div>
-        ) : (
-          <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : actions.mark}>
-            {finished ? text.share.undo : text.share.mark}
-          </Button>
-        )}
-      </section>
+      {flow.steps.map(step)}
       {steps.skip && (
         <>
           <hr className="share-divider" />
@@ -148,6 +167,63 @@ export function SharePanel({ share: s, sizeOf, url, go, actions }: Props) {
   );
 }
 
+type PostProps = {
+  readonly share: Share;
+  readonly post: StepPost;
+  readonly title: string;
+  readonly hint: string | null;
+  readonly listed: boolean;
+  readonly sizeOf: Props["sizeOf"];
+  readonly urlOf: (f: ContentFile) => string | null;
+  readonly actions: ShareActions;
+  readonly restore: (f: ContentFile) => void;
+};
+
+// A text to post, the button that copies it, its files' folder and, when the files are listed, each file with its alt text.
+function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, actions, restore }: PostProps) {
+  const present = p.files.find((f) => sizeOf(f.file) !== undefined)?.file;
+  return (
+    <section className="share-step">
+      <h3 className="share-step-title">{title}</h3>
+      {hint !== null && <p className="share-hint share-hint-muted">{hint}</p>}
+      <p className="share-caption">{p.text}</p>
+      <div className="share-actions">
+        <CopyButton label={text.share.copy} copy={() => actions.copy(p.text)} />
+        {present && (
+          <Button variant="tertiary" onClick={() => actions.reveal(present)}>
+            {p.files.length > 1 ? text.share.revealMany : text.share.reveal}
+          </Button>
+        )}
+      </div>
+      {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} actions={actions} restore={restore} />)}
+    </section>
+  );
+}
+
+type RowProps = { item: StepFile; size: number | undefined; url: string | null; actions: ShareActions; restore: (f: ContentFile) => void };
+
+// A file without an alt text shows its name and size instead; a missing one says so and offers to choose it.
+function FileRow({ item: { file, label }, size, url, actions, restore }: RowProps) {
+  const missing = size === undefined;
+  return (
+    <div className="share-item">
+      <Thumb file={file} url={missing ? null : url} className="share-item-thumb" />
+      <div className="share-item-text">
+        <p className="share-item-name">{text.share.item(label)}</p>
+        {file.alt !== undefined && <p className="share-item-alt">{file.alt}</p>}
+        {(missing || file.alt === undefined) && <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, size ?? null)}</p>}
+      </div>
+      {missing ? (
+        <Button variant="tertiary" onClick={() => restore(file)}>
+          {text.share.restore}
+        </Button>
+      ) : (
+        file.alt !== undefined && <CopyButton label={text.share.copyAlt} copied={text.toast.altCopied} copy={() => actions.copy(file.alt ?? "", text.toast.altCopyFailed)} />
+      )}
+    </div>
+  );
+}
+
 function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
@@ -159,18 +235,43 @@ function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof p
         <p className="share-hint">{text.share.noAccount(s.platform)}</p>
       </>
     );
+  const page = s.platform === "facebook";
   return (
     <>
-      <Checklist share={s} handle={s.account.handle} sizeOf={sizeOf} />
+      <Checklist share={s} sizeOf={sizeOf} />
       <Button variant={openVariant} ref={ref} onClick={open}>
-        {text.share.open(s.account.handle, s.platform)}
+        {page ? text.share.openPage(s.account.name ?? s.account.handle) : text.share.open(s.account.handle, s.platform)}
       </Button>
     </>
   );
 }
 
+function todoText(s: Share, t: Todo): string {
+  const account = s.account;
+  switch (t.todo) {
+    case "account":
+      return text.share.accountCheck(account?.handle ?? "", s.platform);
+    case "page":
+      return text.share.checks.page(account?.name ?? account?.handle ?? "");
+    case "ai-label":
+      return text.share.checks.aiLabel(t.aiSwitch);
+    case "page-switches":
+      return text.share.checks.pageSwitches(t.aiLabel);
+    case "no-crosspost":
+      return text.share.checks.noCrosspost(s.platform);
+    case "link-preview":
+      return text.share.checks.linkPreview;
+    case "uploaded":
+      return text.share.checks.uploaded(t.video);
+    case "language":
+      return text.share.checks.language(s.content.language, t.replies);
+    default:
+      return assertNever(t);
+  }
+}
+
 // The to-dos block nothing and are kept only while the panel stays on this share (it remounts per share).
-function Checklist({ share: s, handle, sizeOf }: { share: Share; handle: string; sizeOf: Props["sizeOf"] }) {
+function Checklist({ share: s, sizeOf }: { share: Share; sizeOf: Props["sizeOf"] }) {
   const list = checklistOf(s.entry, sizeOf);
   const [done, setDone] = useState<ReadonlySet<Todo["todo"]>>(new Set());
   const tick = (todo: Todo["todo"], on: boolean) =>
@@ -185,7 +286,7 @@ function Checklist({ share: s, handle, sizeOf }: { share: Share; handle: string;
       {list.todos.map((t) => (
         <li key={t.todo}>
           <Check checked={done.has(t.todo)} onChange={(on) => tick(t.todo, on)}>
-            {t.todo === "account" ? text.share.accountCheck(handle, s.platform) : text.share.checks.aiLabel(t.aiSwitch)}
+            {todoText(s, t)}
           </Check>
         </li>
       ))}

@@ -28,7 +28,10 @@ function pageHandle(raw: string): string | null {
   if (NUMBERED.test(first)) return cleanHandle(/(\d+)$/.exec([...parts].reverse().find((p) => /\d$/.test(p)) ?? "")?.[1] ?? "");
   return NOT_A_PAGE.test(first) ? null : cleanHandle(first);
 }
-export const handleOf = (network: Network, raw: string): string | null => (isPage(network) ? pageHandle(raw) : cleanHandle(raw));
+// A Page's username or number holds only letters, digits and periods (facebook.com/help/105399436216001), as the Page link
+// the shell opens requires.
+const plainPage = (h: string | null) => (h !== null && /^@[A-Za-z0-9.]+$/.test(h) ? h : null);
+export const handleOf = (network: Network, raw: string): string | null => (isPage(network) ? plainPage(pageHandle(raw)) : cleanHandle(raw));
 export const pageLinkOf = (handle: string) => `facebook.com/${handle.replace(/^@/, "")}`;
 
 // Networks compare handles case-insensitively.

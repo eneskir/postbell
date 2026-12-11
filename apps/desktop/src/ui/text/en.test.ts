@@ -238,6 +238,21 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "share.addAccount": [["youtube-shorts"]],
   "share.noAccount": [["instagram-reels"]],
   "share.returned": [["instagram-reels"]],
+  "share.steps.prepare": [[1]],
+  "share.steps.post": [[2, 2]],
+  "share.steps.reply": [[3, 1]],
+  "share.steps.share": [[2]],
+  "share.steps.mark": [[5]],
+  "share.threadHint": [[2, 3], [3, 3], [2, 2], [5, 5], [10, 11]],
+  "share.replyHint": [[1], [2], [6]],
+  "share.item": [[{ kind: "image", n: 5 }], [{ kind: "page", n: 11 }], [{ kind: "video", n: null }], [{ kind: "video-cover", n: null }]],
+  "share.missingFiles": [[[{ kind: "image", n: 3 }]], [[{ kind: "page", n: 2 }, { kind: "page", n: 3 }]], [[{ kind: "page", n: 1 }, { kind: "page", n: 6 }, { kind: "page", n: 10 }]], [[{ kind: "video", n: null }, { kind: "video-cover", n: null }]]],
+  "share.openPage": [["Initech"]],
+  "share.checks.page": [["Initech"]],
+  "share.checks.pageSwitches": [[false], [true]],
+  "share.checks.noCrosspost": [["threads"], ["instagram-post"]],
+  "share.checks.uploaded": [[false], [true]],
+  "share.checks.language": [["en", true], ["tr", false]],
   "setup.version": [["0.2.0"]],
   "setup.updateTitle": [["0.1.3"], [""]],
   "setup.updateLine": [["0.2.0"]],
@@ -501,5 +516,33 @@ test("a Facebook account is called a Page wherever an account is named", () => {
   assert.deepEqual(
     [en.share.addAccount("facebook"), en.accounts.newTitle("facebook", null), en.accounts.newTitle("instagram", "en"), en.removeAccount.title("@initech", "facebook"), en.accounts.languageTaken("facebook", "@initech")],
     ["Add a Facebook Page", "Add Facebook Page", "Add Instagram (English) account", "Remove @initech · Facebook Page?", "@initech is already your Facebook Page for this language. You can add one Facebook Page per language."],
+  );
+});
+
+test("share steps in English: where each post and reply goes, what each file is, which switches to set", () => {
+  const s = en.share;
+  assert.deepEqual(
+    [s.threadHint(2, 3), s.threadHint(3, 3), s.threadHint(2, 2), s.threadHint(4, 4), s.replyHint(1), s.replyHint(3)],
+    [
+      "Add it under Post 1, in the same window.",
+      "Add it under Post 2, then share all three at once.",
+      "Add it under Post 1, then share both at once.",
+      "Add it under Post 3, then share them all at once.",
+      "Post it as a reply under the post.",
+      "Post it as a reply under Reply 2.",
+    ],
+  );
+  assert.deepEqual(
+    [s.item({ kind: "image", n: 5 }), s.item({ kind: "page", n: 11 }), s.item({ kind: "video", n: null }), s.missingFiles([{ kind: "image", n: 3 }]), s.missingFiles([{ kind: "page", n: 2 }, { kind: "page", n: 3 }]), s.missingFiles([{ kind: "video", n: null }, { kind: "video-cover", n: null }]), s.missingFiles([{ kind: "image", n: 3 }, { kind: "video", n: null }])],
+    ["Image 5", "Page 11", "Video", "Image 3 was moved or deleted.", "Pages 2 and 3 were moved or deleted.", "Video and Video cover were moved or deleted.", "Image 3 and Video were moved or deleted."],
+  );
+  assert.deepEqual(
+    [s.checks.pageSwitches(false), s.checks.pageSwitches(true), s.checks.language("en", true), s.checks.language("en", false)],
+    [
+      'Turn off "AI label", "Share to story" and "Boost".',
+      'Turn on "AI label", and turn off "Share to story" and "Boost".',
+      "Set the language of the post and each reply to English.",
+      "Set the language of the post to English.",
+    ],
   );
 });

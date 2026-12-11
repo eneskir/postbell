@@ -21,13 +21,25 @@ pub fn share_page(platform: &str) -> Option<&'static str> {
 const URL_MAX: usize = 2048;
 
 /// Returns the URL and whether the text was dropped; only the X, Threads and Bluesky intents take text, and only while it fits.
-pub fn share_url(platform: &str, text: &str) -> Option<(String, bool)> {
+/// A Facebook Page opens at its own address, since Facebook has no create URL.
+pub fn share_url(platform: &str, text: &str, page: Option<&str>) -> Option<(String, bool)> {
     let base = share_page(platform)?;
+    if let Some(url) = page.filter(|_| platform == "facebook").and_then(page_url) {
+        return Some((url, false));
+    }
     if !matches!(platform, "x" | "threads" | "bluesky") || text.trim().is_empty() {
         return Some((base.to_string(), false));
     }
     let url = format!("{base}?text={}", encode(text));
     Some(if url.len() <= URL_MAX { (url, false) } else { (base.to_string(), true) })
+}
+
+/// A Page's username or number holds only letters, digits and periods (facebook.com/help/105399436216001), so it needs no
+/// encoding; anything else falls back to Facebook's home page.
+fn page_url(page: &str) -> Option<String> {
+    let handle = page.strip_prefix('@').unwrap_or(page);
+    let plain = !handle.is_empty() && handle.len() <= 100 && handle.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
+    plain.then(|| format!("https://www.facebook.com/{handle}"))
 }
 
 /// Percent-encodes per RFC 3986; a space is `%20`, not `+`.
@@ -130,29 +142,35 @@ mod tests {
 
     #[test]
     fn intents_open_with_the_text_others_without() {
-        let (url, dropped) = share_url("x", "Köpek 🐶 here\n#postbell & ?=+%").unwrap();
+        let (url, dropped) = share_url("x", "Köpek 🐶 here\n#postbell & ?=+%", None).unwrap();
         assert_eq!(url, "https://x.com/intent/tweet?text=K%C3%B6pek%20%F0%9F%90%B6%20here%0A%23postbell%20%26%20%3F%3D%2B%25");
         assert!(!dropped);
-        assert_eq!(share_url("x", "a-b_c.d~e").unwrap().0, "https://x.com/intent/tweet?text=a-b_c.d~e");
-        assert_eq!(share_url("x", "  \n").unwrap(), ("https://x.com/intent/tweet".to_string(), false));
-        assert_eq!(share_url("tiktok", "text").unwrap(), ("https://www.tiktok.com/tiktokstudio/upload".to_string(), false));
-        assert_eq!(share_url("threads", "a b").unwrap(), ("https://www.threads.com/intent/post?text=a%20b".to_string(), false));
-        assert_eq!(share_url("bluesky", "a b").unwrap(), ("https://bsky.app/intent/compose?text=a%20b".to_string(), false));
-        assert_eq!(share_url("bluesky", " ").unwrap(), ("https://bsky.app/intent/compose".to_string(), false));
-        assert_eq!(share_url("facebook", "text").unwrap(), ("https://www.facebook.com/".to_string(), false));
-        assert_eq!(share_url("youtube", "text"), None);
+        assert_eq!(share_url("x", "a-b_c.d~e", None).unwrap().0, "https://x.com/intent/tweet?text=a-b_c.d~e");
+        assert_eq!(share_url("x", "  \n", None).unwrap(), ("https://x.com/intent/tweet".to_string(), false));
+        assert_eq!(share_url("tiktok", "text", None).unwrap(), ("https://www.tiktok.com/tiktokstudio/upload".to_string(), false));
+        assert_eq!(share_url("threads", "a b", None).unwrap(), ("https://www.threads.com/intent/post?text=a%20b".to_string(), false));
+        assert_eq!(share_url("bluesky", "a b", None).unwrap(), ("https://bsky.app/intent/compose?text=a%20b".to_string(), false));
+        assert_eq!(share_url("bluesky", " ", None).unwrap(), ("https://bsky.app/intent/compose".to_string(), false));
+        assert_eq!(share_url("facebook", "text", None).unwrap(), ("https://www.facebook.com/".to_string(), false));
+        assert_eq!(share_url("facebook", "text", Some("@initech.page")).unwrap(), ("https://www.facebook.com/initech.page".to_string(), false));
+        assert_eq!(share_url("facebook", "text", Some("61550000000001")).unwrap().0, "https://www.facebook.com/61550000000001");
+        for bad in ["", "@", "a/b", "a?b=c", "x y", "ş", "a#b", &"a".repeat(101)] {
+            assert_eq!(share_url("facebook", "text", Some(bad)).unwrap().0, "https://www.facebook.com/", "{bad}");
+        }
+        assert_eq!(share_url("x", "a", Some("initech")).unwrap().0, "https://x.com/intent/tweet?text=a", "only a Page takes a page");
+        assert_eq!(share_url("youtube", "text", None), None);
     }
 
     #[test]
     fn text_that_does_not_fit_opens_the_page_without_it() {
         // A 280-character post fits even if every letter is Turkish (6 bytes encoded) or half are emoji (12).
-        assert!(!share_url("x", &"ğ".repeat(280)).unwrap().1);
-        assert!(!share_url("x", &"🐶".repeat(140)).unwrap().1);
-        let (url, dropped) = share_url("x", &"ğ".repeat(5000)).unwrap();
+        assert!(!share_url("x", &"ğ".repeat(280), None).unwrap().1);
+        assert!(!share_url("x", &"🐶".repeat(140), None).unwrap().1);
+        let (url, dropped) = share_url("x", &"ğ".repeat(5000), None).unwrap();
         assert_eq!((url.as_str(), dropped), ("https://x.com/intent/tweet", true));
         let edge = "a".repeat(URL_MAX - "https://x.com/intent/tweet?text=".len());
-        assert_eq!(share_url("x", &edge).unwrap().0.len(), URL_MAX);
-        assert!(share_url("x", &format!("{edge}a")).unwrap().1);
+        assert_eq!(share_url("x", &edge, None).unwrap().0.len(), URL_MAX);
+        assert!(share_url("x", &format!("{edge}a"), None).unwrap().1);
     }
 
     #[cfg(windows)]
