@@ -164,3 +164,15 @@ test("a prefix never counts more than the whole, and the cut is the first graphe
     }
   }
 });
+
+test("each composer's own to-dos: Instagram's and Threads' sister apps, Threads' link card, a Page's switches, uploads, Bluesky's language", () => {
+  const todos = (e: PlatformEntry<Platform>) => checklistOf(e, bytes()).todos;
+  assert.deepEqual(todos(entry("instagram-post", image(1080, 1440))), [{ todo: "account" }, { todo: "no-crosspost" }]);
+  assert.deepEqual(todos(entry("threads", image(1080, 1440))), [{ todo: "account" }, { todo: "uploaded", video: false }, { todo: "no-crosspost" }, { todo: "link-preview" }]);
+  assert.deepEqual(todos(entry("threads", video(1080, 1920, 20)))[1], { todo: "uploaded", video: true });
+  assert.deepEqual(todos(entry("facebook", image(1080, 1440))), [{ todo: "page" }, { todo: "page-switches", aiLabel: false }, { todo: "uploaded", video: false }]);
+  assert.deepEqual(todos(entry("facebook", image(1080, 1440), "metin", true))[1], { todo: "page-switches", aiLabel: true });
+  assert.deepEqual(todos(entry("bluesky", image(1080, 1440))), [{ todo: "account" }, { todo: "language", replies: false }]);
+  assert.deepEqual(todos({ ...entry("bluesky", image(1080, 1440)), replies: [{ text: "R.", files: [] }] })[1], { todo: "language", replies: true });
+  assert.deepEqual(todos(entry("x", image(1080, 1440))), [{ todo: "account" }], "X and the video platforms add none");
+});

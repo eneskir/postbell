@@ -131,6 +131,50 @@
   font: var(--text-caption);
 }
 
+.share-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-s);
+}
+
+.share-item > .button {
+  flex: none;
+}
+
+.share-item-thumb {
+  display: block;
+  flex: none;
+  width: var(--size-tile);
+  height: var(--size-tile);
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--color-border);
+}
+
+.share-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.share-item-name,
+.share-item-alt {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-item-name {
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.share-item-alt {
+  color: var(--color-text);
+  font: var(--text-body);
+}
+
 .share-missing {
   display: flex;
   flex-direction: column;

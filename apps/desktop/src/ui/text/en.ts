@@ -1,3 +1,4 @@
+import type { FileLabel } from "../../core/panel-steps.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -128,6 +129,16 @@ const SHORT_FORMATS = {
 
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "English", tr: "Turkish" } satisfies Record<Language, string>;
+const FILE_LABELS = { image: "Image", page: "Page", video: "Video", "video-cover": "Video cover" } satisfies Record<FileLabel["kind"], string>;
+const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
+// «Image 3 was moved…», «Pages 2 and 3 were moved…», «Video and Video cover were moved…».
+function missingLabels(labels: readonly FileLabel[]): string {
+  const [first, ...rest] = labels;
+  if (first === undefined) return "";
+  if (rest.length === 0) return `${fileLabel(first)} was moved or deleted.`;
+  const same = first.n !== null && rest.every((l) => l.kind === first.kind);
+  return `${same ? `${FILE_LABELS[first.kind]}s ${andList(labels.map((l) => String(l.n)))}` : andList(labels.map(fileLabel))} were moved or deleted.`;
+}
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "None", app: "Authenticator app", sms: "SMS", email: "Email", key: "Security key" };
 
 // «X», «X and Instagram», «X, Instagram and TikTok».
@@ -854,15 +865,36 @@ function english(locale: "en-US" | "en-GB") {
         const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
         return [name, shape, fileSize(size)].join(" · ");
       },
-      steps: { prepare: "1 · Prepare", share: "2 · Share", mark: "3 · Mark" },
+      steps: {
+        prepare: (n: number) => `${n} · Prepare`,
+        post: (n: number, post: number) => `${n} · Post ${post}`,
+        reply: (n: number, reply: number) => `${n} · Reply ${reply}`,
+        share: (n: number) => `${n} · Share`,
+        mark: (n: number) => `${n} · Mark`,
+      },
+      // Threads takes every post in one window; X and Bluesky take each reply under the one before.
+      threadHint: (post: number, posts: number) =>
+        post < posts ? `Add it under Post ${post - 1}, in the same window.` : `Add it under Post ${post - 1}, then share ${posts === 2 ? "both" : posts === 3 ? "all three" : "them all"} at once.`,
+      replyHint: (reply: number) => (reply === 1 ? "Post it as a reply under the post." : `Post it as a reply under Reply ${reply - 1}.`),
       copy: "Copy caption",
       reveal: "Show in folder",
+      revealMany: "Show in folder",
+      item: fileLabel,
+      copyAlt: "Copy",
+      missingFiles: missingLabels,
+      openPage: (name: string) => `Open the ${name} Page`,
       open: (handle: string, platform: Platform) => `Open ${NETWORK_NAMES[networkOf(platform)]} as ${handle}`,
-      accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in to ${NETWORK_NAMES[networkOf(platform)]} as ${handle}.`,
+      accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in\u00a0to\u00a0${NETWORK_NAMES[networkOf(platform)]} as\u00a0${handle}.`,
       checks: {
         failed: failedCheck,
         passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "is" : "are"} within limits.`,
         aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (phone app only)" : ""),
+        page: (name: string) => `Post as ${name}, not as your profile.`,
+        pageSwitches: (aiLabel: boolean) => (aiLabel ? 'Turn on "AI label", and turn off "Share to story" and "Boost".' : 'Turn off "AI label", "Share to story" and "Boost".'),
+        noCrosspost: (platform: Platform) => (platform === "threads" ? "Don't share it to Instagram or Facebook too." : 'Turn off "Share to Facebook" and "Share to Threads".'),
+        linkPreview: "Remove the link preview.",
+        uploaded: (video: boolean) => `Wait until every ${video ? "file" : "image"} has uploaded.`,
+        language: (l: Language, replies: boolean) => `Set the language of the post${replies ? " and each reply" : ""} to ${LANGUAGE_NAMES[l]}.`,
       },
       addAccount: (platform: Platform) => `Add ${anAccount(networkOf(platform))}`,
       noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
@@ -879,7 +911,9 @@ function english(locale: "en-US" | "en-GB") {
     },
     toast: {
       copied: "Caption copied.",
+      altCopied: "Alt text copied.",
       copyFailed: "Couldn't copy the caption.",
+      altCopyFailed: "Couldn't copy the alt text.",
       done: "Marked as shared.",
       skipped: "Post skipped.",
       skippedMany: (n: number) => `${plural(n, "post")} skipped.`,

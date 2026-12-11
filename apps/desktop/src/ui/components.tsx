@@ -69,7 +69,7 @@ export function Button({ variant, onClick, submit = false, disabled = false, bus
 const COPIED_MS = 1500;
 
 // `copy` resolves true once the text is on the clipboard; then the tick shows and the status line says so.
-export function CopyButton({ label, copy, describedBy }: { label: string; copy: () => Promise<boolean>; describedBy?: string }) {
+export function CopyButton({ label, copy, describedBy, copied: done = text.toast.copied }: { label: string; copy: () => Promise<boolean>; describedBy?: string; copied?: string }) {
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -87,7 +87,7 @@ export function CopyButton({ label, copy, describedBy }: { label: string; copy: 
         </span>
       </Button>
       <span className="visually-hidden" role="status">
-        {copied ? text.toast.copied : ""}
+        {copied ? done : ""}
       </span>
     </>
   );

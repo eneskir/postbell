@@ -11,7 +11,7 @@ import { approvalView } from "../core/approval.ts";
 import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
-import type { EntryPlatform } from "../core/manifest.ts";
+import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
@@ -738,25 +738,27 @@ export function App({ port }: { port: Port }) {
     if (folder === undefined || dir === undefined) return null;
     return { folder, path: `${dir}/${path}`, size: packages?.packages.sizes.get(fileKeyOf(brand, content, path)) ?? null };
   };
-  const placeOf = (s: Share) => placeOfFile(s.brand, s.content.id as ContentId, s.entry.files[0].path);
+  const shareFile = (s: Share, f: ContentFile) => placeOfFile(s.brand, s.content.id as ContentId, f.path);
   const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.size !== null ? port.files.url(place.folder, place.path) : null);
-  const copyText = (value: string) =>
+  const copyText = (value: string, failed: string = text.toast.copyFailed) =>
     navigator.clipboard.writeText(value).then(
       () => true,
       () => {
-        say(text.toast.copyFailed);
+        say(failed);
         return false;
       },
     );
-  const actionsOf = (s: Share, place: ReturnType<typeof placeOf>): ShareActions => ({
-    copy: () => copyText(s.entry.text),
-    reveal: () => {
+  const actionsOf = (s: Share): ShareActions => ({
+    copy: copyText,
+    reveal: (f) => {
+      const place = shareFile(s, f);
       if (!place) return say(text.toast.fileMissing);
       void port.files.reveal(place.folder, place.path).then((r) => {
         if (!r.ok) say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
       });
     },
-    restore: () => {
+    restore: (f) => {
+      const place = shareFile(s, f);
       if (!place) return;
       void port.files.restore(place.folder, place.path).then((r) => {
         if (!r.ok) return say(r.error.code === "file-type" ? text.toast.fileType(r.error.detail) : text.toast.restoreFailed);
@@ -766,7 +768,7 @@ export function App({ port }: { port: Port }) {
       });
     },
     open: () =>
-      void port.links.openSharePage(s.platform, s.entry.text).then((r) => {
+      void port.links.openSharePage(s.platform, s.entry.text, s.platform === "facebook" ? s.account?.handle : undefined).then((r) => {
         if (!r.ok) say(text.toast.openFailed);
         else if (r.value === "text-dropped") say(text.toast.textDropped(networkOf(s.platform)));
       }),
@@ -779,7 +781,6 @@ export function App({ port }: { port: Port }) {
   const removedAccount = removingAccount && store?.accounts.find((a) => a.id === removingAccount.id);
   const shownAccount = panel.kind === "account" ? store?.accounts.find((a) => a.id === panel.account) : undefined;
   const selectedShare = panel.kind === "share" ? shares.find((s) => s.id === panel.share) : undefined;
-  const place = selectedShare ? placeOf(selectedShare) : null;
   const selectedContent = panel.kind === "content" && contents ? contentRowOf(contents, panel.content) : null;
   const contentPlace = selectedContent ? placeOfFile(selectedContent.brand, selectedContent.content.id as ContentId, selectedContent.file.path) : null;
   const contentActionsOf = (r: ContentRow): ContentActions => ({
@@ -821,10 +822,10 @@ export function App({ port }: { port: Port }) {
           <SharePanel
             key={selectedShare.id}
             share={selectedShare}
-            sizeOf={(f) => placeOfFile(selectedShare.brand, selectedShare.content.id as ContentId, f.path)?.size ?? undefined}
-            url={urlOf(place)}
+            sizeOf={(f) => shareFile(selectedShare, f)?.size ?? undefined}
+            urlOf={(f) => urlOf(shareFile(selectedShare, f))}
             go={go}
-            actions={actionsOf(selectedShare, place)}
+            actions={actionsOf(selectedShare)}
           />
         ),
         onClose: closePanel,

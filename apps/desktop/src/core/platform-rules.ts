@@ -226,7 +226,16 @@ const HASHTAG = /(?:^|[^\p{L}\p{N}_&])#[\p{L}\p{N}_]*\p{L}[\p{L}\p{N}_]*/gu;
 export const hashtagCount = (text: string): number => text.match(HASHTAG)?.length ?? 0;
 
 // The panel's rows: the to-dos, each failed limit in rule order, and the measures that passed every limit, in rule order.
-export type Todo = { readonly todo: "account" } | { readonly todo: "ai-label"; readonly aiSwitch: AiSwitch };
+// `page`: a Page is posted to as itself, not as the profile that manages it.
+export type Todo =
+  | { readonly todo: "account" }
+  | { readonly todo: "page" }
+  | { readonly todo: "ai-label"; readonly aiSwitch: AiSwitch }
+  | { readonly todo: "page-switches"; readonly aiLabel: boolean }
+  | { readonly todo: "no-crosspost" }
+  | { readonly todo: "link-preview" }
+  | { readonly todo: "uploaded"; readonly video: boolean }
+  | { readonly todo: "language"; readonly replies: boolean };
 export type Failed = { readonly measure: Measure; readonly value: number; readonly min?: number; readonly max?: number; readonly effect: Effect };
 export type Checklist = { readonly todos: readonly Todo[]; readonly failed: readonly Failed[]; readonly passed: readonly Measure[] };
 
@@ -262,7 +271,26 @@ export function checklistOf(entry: PlatformEntry<Platform>, sizeOf: (f: ContentF
     const value = values.find((v) => (l.min !== undefined && v < l.min) || (l.max !== undefined && v > l.max));
     if (value !== undefined) failed.push({ measure: l.measure, value, min: l.min, max: l.max, effect: l.effect });
   }
-  const todos: Todo[] = [{ todo: "account" }];
+  const todos: Todo[] = [entry.platform === "facebook" ? { todo: "page" } : { todo: "account" }];
   if (entry.aiLabel && rules.aiSwitch) todos.push({ todo: "ai-label", aiSwitch: rules.aiSwitch });
-  return { todos, failed, passed: measured.filter((m) => !failed.some((x) => x.measure === m)) };
+  return { todos: [...todos, ...composerTodos(entry)], failed, passed: measured.filter((m) => !failed.some((x) => x.measure === m)) };
+}
+
+// What a composer does unless told otherwise, measured on 2026-12-07: Threads' and a Page's uploads are slow and can
+// drop a file, Instagram and Threads also share to their sister apps, Threads adds a link card, a Page post offers a
+// story and a boost, and Bluesky marks each post with the app's language.
+function composerTodos(e: PlatformEntry<Platform>): readonly Todo[] {
+  const video = filesOf(e).some((f) => f.kind === "video");
+  switch (e.platform) {
+    case "instagram-post":
+      return [{ todo: "no-crosspost" }];
+    case "threads":
+      return [{ todo: "uploaded", video }, { todo: "no-crosspost" }, { todo: "link-preview" }];
+    case "facebook":
+      return [{ todo: "page-switches", aiLabel: e.aiLabel }, { todo: "uploaded", video }];
+    case "bluesky":
+      return [{ todo: "language", replies: e.replies.length > 0 }];
+    default:
+      return [];
+  }
 }

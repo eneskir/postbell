@@ -205,8 +205,8 @@ async fn file_restore(app: AppHandle, folder: String, path: String) -> Result<&'
 }
 
 #[tauri::command]
-fn share_page_open(platform: String, text: String) -> Result<&'static str, PortErr> {
-    let (url, dropped) = open::share_url(&platform, &text).ok_or_else(|| PortErr::new("OPEN_FAILED", format!("unknown platform: {platform}")))?;
+fn share_page_open(platform: String, text: String, page: Option<String>) -> Result<&'static str, PortErr> {
+    let (url, dropped) = open::share_url(&platform, &text, page.as_deref()).ok_or_else(|| PortErr::new("OPEN_FAILED", format!("unknown platform: {platform}")))?;
     open::open_url(&url)?;
     Ok(if dropped { "text-dropped" } else { "opened" })
 }

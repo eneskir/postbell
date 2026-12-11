@@ -1,3 +1,4 @@
+import type { FileLabel } from "../../core/panel-steps.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -85,6 +86,12 @@ export function possessiveGenitive(n: number): string {
   const p = possessive(n);
   const v = p.at(-1) ?? "ı";
   return `${p}n${v}n`;
+}
+
+// Genitive suffix after a number, from its possessive: «1'in», «2'nin», «6'nın», «10'un».
+export function genitive(n: number): string {
+  const p = possessive(n);
+  return p.startsWith("s") ? `n${p.slice(1)}n` : `${p}n`;
 }
 
 // Locative suffix after a time: the minutes are read unless zero, else the hour: «09:00'da», «14:15'te», «18:40'ta».
@@ -181,6 +188,15 @@ const NETWORK_DATIVE = { x: "e", instagram: "a", threads: "e", facebook: "a", bl
 const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u", bluesky: "ı", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
+const FILE_LABELS = { image: "Görsel", page: "Sayfa", video: "Video", "video-cover": "Video kapağı" } satisfies Record<FileLabel["kind"], string>;
+const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
+// «Görsel 3 taşınmış…», «Sayfa 2 ve 3 taşınmış…», «Video ve Video kapağı taşınmış…».
+function missingLabels(labels: readonly FileLabel[]): string {
+  const [first, ...rest] = labels;
+  if (first === undefined) return "";
+  const same = first.n !== null && rest.every((l) => l.kind === first.kind);
+  return `${same ? `${FILE_LABELS[first.kind]} ${andList(labels.map((l) => String(l.n)))}` : andList(labels.map(fileLabel))} taşınmış ya da silinmiş.`;
+}
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Yok", app: "Doğrulama uygulaması", sms: "SMS", email: "E-posta", key: "Güvenlik anahtarı" };
 
 const carousel = (p: EntryPlatform, files: readonly ContentFile[]) => p !== "x" && files.every((f) => f.kind === "image");
@@ -908,15 +924,38 @@ export const tr = {
       const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
       return [name, shape, fileSize(size)].join(" · ");
     },
-    steps: { prepare: "1 · Hazırla", share: "2 · Paylaş", mark: "3 · İşaretle" },
+    steps: {
+      prepare: (n: number) => `${n} · Hazırla`,
+      post: (n: number, post: number) => `${n} · Gönderi ${post}`,
+      reply: (n: number, reply: number) => `${n} · Yanıt ${reply}`,
+      share: (n: number) => `${n} · Paylaş`,
+      mark: (n: number) => `${n} · İşaretle`,
+    },
+    // Threads takes every post in one window; X and Bluesky take each reply under the one before.
+    threadHint: (post: number, posts: number) =>
+      post < posts
+        ? `Gönderi ${post - 1}'${genitive(post - 1)} altına, aynı pencerede ekle.`
+        : `Gönderi ${post - 1}'${genitive(post - 1)} altına ekle, sonra ${posts === 2 ? "ikisini" : posts === 3 ? "üçünü" : "hepsini"} birden paylaş.`,
+    replyHint: (reply: number) => (reply === 1 ? "Gönderinin altına yanıt olarak yaz." : `Yanıt ${reply - 1}'${genitive(reply - 1)} altına yanıt olarak yaz.`),
     copy: "Metni kopyala",
     reveal: "Dosyayı göster",
+    revealMany: "Dosyaları göster",
+    item: fileLabel,
+    copyAlt: "Kopyala",
+    missingFiles: missingLabels,
+    openPage: (name: string) => `${name} Sayfasını aç`,
     open: (handle: string, platform: Platform) => `${handle} olarak ${networkAtOf(networkOf(platform))} aç`,
-    accountCheck: (handle: string, platform: Platform) => `${networkAtOf(networkOf(platform))} açık hesap ${handle} mu, bir bak.`,
+    accountCheck: (handle: string, platform: Platform) => `${networkAtOf(networkOf(platform))} açık hesap ${handle} mu,\u00a0bir bak.`,
     checks: {
       failed: failedCheck,
       passed: (measures: readonly Measure[]) => `${capital(measures.map((m) => MEASURES[m]).join(", "))} uygun.`,
       aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (yalnız telefonda)" : ""),
+      page: (name: string) => `Kişisel profilinle değil, ${name} olarak paylaş.`,
+      pageSwitches: (aiLabel: boolean) => (aiLabel ? "«AI label» düğmesini aç, «Share to story» ve «Boost» düğmelerini kapat." : "«AI label», «Share to story» ve «Boost» düğmelerini kapat."),
+      noCrosspost: (platform: Platform) => (platform === "threads" ? "Instagram'da ya da Facebook'ta da paylaşma." : "«Share to Facebook» ve «Share to Threads» düğmelerini kapat."),
+      linkPreview: "Bağlantı önizlemesini kaldır.",
+      uploaded: (video: boolean) => `Bütün ${video ? "dosyalar" : "görseller"} yüklenene kadar bekle.`,
+      language: (l: Language, replies: boolean) => `${replies ? "Gönderinin ve her yanıtın" : "Gönderinin"} dilini ${LANGUAGE_NAMES[l]} olarak seç.`,
     },
     addAccount: (platform: Platform) => (networkOf(platform) === "facebook" ? "Facebook Sayfasını ekle" : `${networkName(platform)} hesabını ekle`),
     noAccount: (platform: Platform) => `Bu markada ${networkName(platform)} hesabı yok.`,
@@ -934,7 +973,9 @@ export const tr = {
   },
   toast: {
     copied: "Metin kopyalandı.",
+    altCopied: "Alt metin kopyalandı.",
     copyFailed: "Metin kopyalanamadı.",
+    altCopyFailed: "Alt metin kopyalanamadı.",
     done: "Paylaşıldı olarak işaretlendi.",
     skipped: "Paylaşım atlandı.",
     skippedMany: (n: number) => `${n} paylaşım atlandı.`,

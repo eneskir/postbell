@@ -4,6 +4,7 @@ import type { CardText } from "../core/approval-card.ts";
 import type { EntryPlatform } from "../core/manifest.ts";
 import { parseLocal, type LocalDate } from "../core/time.ts";
 import { setLanguage, text } from "./text.ts";
+import { genitive } from "./text/tr.ts";
 
 setLanguage("tr");
 
@@ -206,4 +207,25 @@ test("the changed block counts what changed and names changed files, a video as 
   assert.equal(c.pages([{ role: "video", n: 1, part: null }, { role: "video", n: 2, part: null }]), "Video 1, Video 2 değişti.");
   assert.equal(c.pages([{ role: "video", n: null, part: null }, { role: "thumbnail", n: null, part: null }]), "Video, Video kapağı değişti.");
   assert.deepEqual([c.before("approved"), c.before("revision")], ["Onayladığın hâli", "Değişsin dediğin hâli"]);
+});
+
+test("share steps: Threads' posts under the one before, the genitive by how the number is read", () => {
+  const s = text.share;
+  assert.deepEqual(
+    [s.threadHint(2, 3), s.threadHint(3, 3), s.threadHint(2, 2), s.threadHint(7, 11), s.threadHint(11, 11), s.replyHint(1), s.replyHint(4)],
+    [
+      "Gönderi 1'in altına, aynı pencerede ekle.",
+      "Gönderi 2'nin altına ekle, sonra üçünü birden paylaş.",
+      "Gönderi 1'in altına ekle, sonra ikisini birden paylaş.",
+      "Gönderi 6'nın altına, aynı pencerede ekle.",
+      "Gönderi 10'un altına ekle, sonra hepsini birden paylaş.",
+      "Gönderinin altına yanıt olarak yaz.",
+      "Yanıt 3'ün altına yanıt olarak yaz.",
+    ],
+  );
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 40, 100].map(genitive), ["in", "nin", "ün", "ün", "in", "nın", "nin", "in", "un", "un", "nin", "ın", "ün"]);
+  assert.deepEqual(
+    [s.item({ kind: "image", n: 5 }), s.item({ kind: "page", n: 11 }), s.item({ kind: "video-cover", n: null }), s.missingFiles([{ kind: "page", n: 2 }, { kind: "page", n: 3 }]), s.missingFiles([{ kind: "video", n: null }, { kind: "video-cover", n: null }]), s.openPage("Initech")],
+    ["Görsel 5", "Sayfa 11", "Video kapağı", "Sayfa 2 ve 3 taşınmış ya da silinmiş.", "Video ve Video kapağı taşınmış ya da silinmiş.", "Initech Sayfasını aç"],
+  );
 });

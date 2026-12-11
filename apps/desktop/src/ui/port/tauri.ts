@@ -65,8 +65,8 @@ export const tauriPort: Port = {
     },
   },
   links: {
-    async openSharePage(platform, text) {
-      const r = await call<unknown>("share_page_open", { platform, text });
+    async openSharePage(platform, text, page) {
+      const r = await call<unknown>("share_page_open", { platform, text, page: page ?? null });
       if (!r.ok) return r;
       const v = SHARE_OPEN_RESULTS.find((x) => x === r.value);
       return v ? { ok: true, value: v } : { ok: false, error: { code: "shell-unavailable", detail: `share_page_open: ${JSON.stringify(r.value)}` } };

@@ -61,6 +61,10 @@ test("a Page's link in any form gives one handle: its username or its number; a 
     ["https://www.instagram.com/initech", null],
     ["example.com/initech", null],
     ["", null],
+    // A Page's username holds only letters, digits and periods: the Page link the app opens would refuse anything else.
+    ["@Initech-Coffee", null],
+    ["facebook.com/initech_co", null],
+    ["@kahveci.şube", null],
   ];
   assert.deepEqual(forms.map(([link]) => handleOf("facebook", link)), forms.map(([, handle]) => handle));
   assert.equal(handleOf("x", "facebook.com/initech"), "@facebook.com/initech", "another network takes what is typed");

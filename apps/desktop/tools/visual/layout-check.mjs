@@ -14,7 +14,7 @@ const NAMES = ["Instagram Reels", "Instagram Post", "YouTube Shorts", "Microsoft
 // A text this short is a label, not a paragraph.
 const LABEL = 40;
 // Text that comes from a content package: the app does not choose its words.
-const CONTENT = ".share-caption, .chip-title";
+const CONTENT = ".share-caption, .share-item-alt, .chip-title";
 
 function check(names, label, content) {
   const found = new Set();
@@ -122,6 +122,13 @@ export const ALLOWED = [
     ["en-GB", "Fri 20 Nov · X, Instagram, Threads, Facebook and"],
     ["tr", "Cum 20 Kasım · X, Instagram, Threads, Facebook v"],
   ].map(([lang, head]) => ({ lang, finding: `outside: span.panel-eyebrow «${head}» leaves the window` })),
+  // A Bluesky share: the panel bar's handle, network and time end in an ellipsis, as in the frame `today/V2 · bluesky`;
+  // the share step names the handle whole.
+  ...[
+    ["en-US", "@initech.bsky.social · Bluesky · 6:00 PM"],
+    ["en-GB", "@initech.bsky.social · Bluesky · 18:00"],
+    ["tr", "@initech.bsky.social · Bluesky · 18:00"],
+  ].map(([lang, head]) => ({ lang, finding: `cut: span.panel-eyebrow «${head}» by span.panel-eyebrow` })),
 ];
 
 export const layoutCheck = () => `(${check})(${JSON.stringify(NAMES)}, ${LABEL}, ${JSON.stringify(CONTENT)})`;
