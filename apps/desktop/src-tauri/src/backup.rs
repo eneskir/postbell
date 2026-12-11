@@ -100,7 +100,8 @@ fn open(file: &[u8], passphrase: &Secret) -> Result<Body, PortErr> {
 }
 
 /// Writes the backup's entries for the accounts here (`present`), replacing what they had; others are untouched.
-/// If a write fails, the entries already written go back to their old values, so the vault is left as it was.
+/// If a write fails, the entries already written go back to their old values; when one of those fails too,
+/// the error is `BACKUP_PARTIAL`, because that entry keeps the backup's value.
 pub fn restore(vault: &Vault, file: &[u8], passphrase: &Secret, present: &[String]) -> Result<Restored, PortErr> {
     let body = open(file, passphrase)?;
     let mut done = Restored { changed: 0, added: 0, skipped: 0 };
@@ -126,8 +127,9 @@ pub fn restore(vault: &Vault, file: &[u8], passphrase: &Secret, present: &[Strin
                 undo.push((id, old));
             }
             Err(e) => {
-                for (id, old) in undo.into_iter().rev() {
-                    let _ = vault.put(&id, old.unwrap_or_default());
+                let stuck = undo.into_iter().rev().map(|(id, old)| vault.put(&id, old.unwrap_or_default())).filter(Result::is_err).count();
+                if stuck > 0 {
+                    return Err(PortErr::new("BACKUP_PARTIAL", format!("{stuck} entries keep the backup's values after: {}", e.detail)));
                 }
                 return Err(e);
             }
@@ -250,15 +252,29 @@ mod tests {
         // An id the vault refuses makes the second write fail after the first one landed.
         let r = restore_with(&here, &file, &["initech-x".into(), "initech-instagram".into()], "initech-instagram");
         assert_eq!(r.unwrap_err().code, "VAULT_UNAVAILABLE");
-        here.fail_on("");
+        here.heal();
         assert_eq!(here.password("initech-x").unwrap().expose(), "eski-sifre");
         assert!(!here.status(&["initech-instagram".into()]).unwrap()[0].password);
     }
 
     /// `restore` with the vault made to fail on `broken`.
     fn restore_with(vault: &Vault, file: &[u8], present: &[String], broken: &str) -> Result<Restored, PortErr> {
-        vault.fail_on(broken);
+        vault.fail_after(broken, 0);
         restore(vault, file, &pass(), present)
+    }
+
+    #[test]
+    fn an_entry_that_cannot_go_back_is_reported() {
+        let (file, _) = seal(&filled(), &[acc("initech-x"), acc("initech-instagram")], &pass(), 1, WORK).unwrap();
+        let here = Vault::mock();
+        here.write("initech-x", Some(s("eski-sifre")), None, true).unwrap();
+        // The first account is read and written, then refuses to go back; the second refuses at once.
+        here.fail_after("initech-x", 2);
+        here.fail_after("initech-instagram", 0);
+        let r = restore(&here, &file, &pass(), &["initech-x".into(), "initech-instagram".into()]);
+        assert_eq!(r.unwrap_err().code, "BACKUP_PARTIAL");
+        here.heal();
+        assert_eq!(here.password("initech-x").unwrap().expose(), "ornek-sifre-123");
     }
 
     #[test]

@@ -533,6 +533,7 @@ function english(locale: "en-US" | "en-GB") {
       restored: (n: number, skipped: number) =>
         `Passwords for ${plural(n, "account")} restored.${skipped > 0 ? ` ${plural(skipped, "account")} in the backup ${skipped === 1 ? "isn't" : "aren't"} on this computer.` : ""}`,
       restoreFailed: (code: string) => coded("Couldn't restore the backup. Nothing in the vault changed.", code),
+      restorePartial: "Couldn't restore the backup, and some accounts may now have the backup's passwords. Check them on the Accounts page.",
       pickFailed: (code: string) => coded("Couldn't open the file picker.", code),
       cancel: "Cancel",
       // `accounts/V1 · backup-reminder`
