@@ -185,7 +185,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   const of = (c: { n: number; max: number | null }, one: string): readonly [string, boolean] =>
     c.max === null ? [plural(c.n, one), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${one}s`, c.n > c.max];
   return [
-    ...(f.pages ? [[plural(f.pages.n, f.pages.images ? "page" : "file"), false] as const] : []),
+    ...(f.pages ? [[plural(f.pages.n, !f.pages.images ? "file" : f.pages.n === 1 ? "image" : "page"), false] as const] : []),
     ...(f.photos ? [of(f.photos, "image")] : []),
     ...(f.hashtags ? [of(f.hashtags, "hashtag")] : []),
     f.length.max === null ? ([plural(f.length.n, "character"), false] as const) : ([`${count.format(f.length.n)} / ${count.format(f.length.max)}`, f.length.n > f.length.max] as const),

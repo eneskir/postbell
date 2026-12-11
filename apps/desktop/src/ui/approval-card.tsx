@@ -112,6 +112,7 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                 {changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
               </div>
             )}
+            {s.pages.length === 0 && changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
             {s.title && field(t.title, s.title)}
             {field(t.post(s.platform), s.text)}
             {s.replies.map((r, i) => (
