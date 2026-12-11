@@ -45,7 +45,7 @@ check(wait_file(r1), "report written (process stayed open)")
 say("  dump:", rendered(r1))
 h1 = sha(a / "store.json"); rec = json.loads((a / "store.json").read_text(encoding="utf-8"))["records"]
 say("  store hash:", h1, "records:", rec)
-check(json.loads((a / "store.json").read_text(encoding="utf-8"))["version"] == 7, "the version 1 seed was written back as version 7")
+check(json.loads((a / "store.json").read_text(encoding="utf-8"))["version"] == 8, "the version 1 seed was written back as version 8")
 check((a / "store.v1.json").exists() and (a / "store.v1.json").read_text(encoding="utf-8") == seed_text, "the version 1 file was kept as store.v1.json, unchanged")
 check(p.poll() is None, f"process {p.pid} is still running")
 k = subprocess.run(["taskkill", "/F", "/PID", str(p.pid)], capture_output=True, text=True)

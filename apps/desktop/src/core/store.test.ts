@@ -28,7 +28,7 @@ const full: StoreFile = withRecord(
 );
 
 const FILE = `{
-  "version": 7,
+  "version": 8,
   "brands": [
     {
       "id": "initech",
@@ -91,10 +91,10 @@ const FILE = `{
 const SETTINGS_TEXT = /"settings": \{\n[^}]*\}/;
 const LAST_PAGE_TEXT = /,\n {2}"lastPage": \{\n[^}]*\}/;
 // The same store as version 5 wrote it: no interface language.
-const V5 = FILE.replace('"version": 7', '"version": 5').replace(',\n    "language": "system"', "");
+const V5 = FILE.replace('"version": 8', '"version": 5').replace(',\n    "language": "system"', "");
 // The same store as an older version wrote it: no settings or last page, and before version 3 no backup state.
 const older = (v: 1 | 2 | 3, text = FILE) => {
-  const t = text.replace('"version": 7', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
+  const t = text.replace('"version": 8', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
   return v === 3 ? t : t.replace(',\n  "backup": {}', "");
 };
 
@@ -150,12 +150,12 @@ test("a broken file is unreadable and not writable", () => {
 });
 
 test("an unknown (newer) version is newer-version whatever its shape, and not writable", () => {
-  for (const text of ['{"version": 8}', '{"version": 99, "brands": "new shape"}']) {
+  for (const text of ['{"version": 9}', '{"version": 99, "brands": "new shape"}']) {
     const s = parseStoreText(text);
     assert.equal(s.kind, "newer-version");
     assert.equal(canWrite(s), false);
   }
-  assert.deepEqual(parseStoreText(FILE.replace('"version": 7', '"version": 0')), { kind: "unreadable", reason: "invalid-shape", path: "version", rule: "const" });
+  assert.deepEqual(parseStoreText(FILE.replace('"version": 8', '"version": 0')), { kind: "unreadable", reason: "invalid-shape", path: "version", rule: "const" });
 });
 
 test("one record per share: marking again replaces the old one", () => {
@@ -170,6 +170,15 @@ test("version 7: Threads, Facebook and Bluesky accounts with their times are sto
   assert.deepEqual(parseStoreText(serializeStore(s)), { kind: "ready", store: s });
 });
 
+test("version 8: a Facebook Page's name is stored and read back the same, and refused in a version 7 file", () => {
+  const page = { id: "initech-facebook" as AccountId, brand: "initech" as BrandId, network: "facebook" as const, handle: "@initech", language: "en" as const, times: {}, name: "Initech" };
+  const s: StoreFile = { ...full, accounts: [...full.accounts, page] };
+  const text = serializeStore(s);
+  assert.deepEqual(parseStoreText(text), { kind: "ready", store: s });
+  const found = parseStoreText(text.replace('"version": 8', '"version": 7'));
+  assert.deepEqual([found.kind, found.kind === "unreadable" && found.reason === "invalid-shape" ? found.rule : null], ["unreadable", "additionalProperties"]);
+});
+
 test("undo removes the record; without a record the same object returns (no write)", () => {
   const id = "initech/hidden-dog/x" as ShareId;
   const marked = withRecord(full, { share: id, status: "done", at: NOW });
@@ -179,11 +188,12 @@ test("undo removes the record; without a record the same object returns (no writ
   assert.equal(withoutRecord(undone, id), undone);
 });
 
-test("version 1 to 6 files read as version 7 with the default settings, and are written back as version 7", () => {
+test("version 1 to 7 files read as version 8 with the default settings, and are written back as version 8", () => {
   for (const v of [1, 2, 3] as const) assert.deepEqual(parseStoreText(older(v)), { kind: "ready", store: full });
   assert.deepEqual(parseStoreText(V5.replace('"version": 5', '"version": 4')), { kind: "ready", store: full }, "version 4 has every field but the language");
   assert.deepEqual(parseStoreText(V5), { kind: "ready", store: full }, "version 5 has every field but the language");
-  assert.deepEqual(parseStoreText(FILE.replace('"version": 7', '"version": 6')), { kind: "ready", store: full }, "version 6 has every field");
+  assert.deepEqual(parseStoreText(FILE.replace('"version": 8', '"version": 6')), { kind: "ready", store: full }, "version 6 has every field");
+  assert.deepEqual(parseStoreText(FILE.replace('"version": 8', '"version": 7')), { kind: "ready", store: full }, "version 7 has every field");
   assert.deepEqual(full.settings, DEFAULT_SETTINGS);
   assert.equal(serializeStore(full), FILE);
 });
@@ -243,7 +253,7 @@ test("version 4: changed settings are stored and read back the same; an absent o
     [FILE.replace('"reminderInterval": 30', '"reminderInterval": 45'), { kind: "unreadable", reason: "invalid-shape", path: "settings.reminderInterval", rule: "enum" }],
     [FILE.replace('"startScreen": "home"', '"startScreen": "calendar"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.startScreen", rule: "enum" }],
     [FILE.replace('"closeToTray": true', '"closeToTray": "yes"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.closeToTray", rule: "type" }],
-    [FILE.replace('"version": 7', '"version": 3').replace(LAST_PAGE_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.notifyOnTime", rule: "additionalProperties" }],
+    [FILE.replace('"version": 8', '"version": 3').replace(LAST_PAGE_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.notifyOnTime", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
 });
@@ -256,7 +266,7 @@ test("version 6: the interface language is stored and read back the same, and ch
   const cases: Array<[string, unknown]> = [
     [FILE.replace('"language": "system"', '"language": "en"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.language", rule: "enum" }],
     [FILE.replace('"language": "system"', '"language": "de-DE"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.language", rule: "enum" }],
-    [FILE.replace('"version": 7', '"version": 5'), { kind: "unreadable", reason: "invalid-shape", path: "settings.language", rule: "additionalProperties" }],
+    [FILE.replace('"version": 8', '"version": 5'), { kind: "unreadable", reason: "invalid-shape", path: "settings.language", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
 });
