@@ -1,4 +1,4 @@
-import type { AccountId, Network } from "./shares.ts";
+import { isPage, type AccountId, type Network } from "./shares.ts";
 
 // Mirrors `src-tauri/src/vault.rs` `Status`: what the UI may know about an account's vault entry, never the values.
 export type VaultStatus = { readonly account: AccountId; readonly password: boolean; readonly codes: number };
@@ -32,11 +32,10 @@ export function vaultChangeOf(d: VaultDraft, isNew: boolean): VaultChange | null
 
 export const hasSecrets = (c: VaultChange) => c.password !== null || (c.codes?.length ?? 0) > 0;
 
-// Threads signs in with the Instagram account, so a Threads account without its own password says so.
 // The network whose sign-in opens the account when it has no password of its own: a Facebook Page is opened from a
 // profile, and a Threads account without a password signs in with Instagram.
 export const signsInWith = (n: Network, status: VaultStatus | undefined): "instagram" | "facebook" | null =>
-  n === "facebook" ? "facebook" : n === "threads" && !status?.password ? "instagram" : null;
+  isPage(n) ? "facebook" : n === "threads" && !status?.password ? "instagram" : null;
 
 export function parseVaultStatus(raw: unknown): VaultStatus[] | null {
   if (!Array.isArray(raw)) return null;

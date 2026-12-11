@@ -446,3 +446,10 @@ test("both English styles show the English text, Turkish the Turkish one", () =>
   setLanguage("tr");
   assert.deepEqual(shown(), ["Ana sayfa", "tr-TR", "14:20", false, "10 Kasım Salı · 14:20"]);
 });
+
+test("a Facebook account is called a Page wherever an account is named", () => {
+  assert.deepEqual(
+    [en.share.addAccount("facebook"), en.accounts.newTitle("facebook", null), en.accounts.newTitle("instagram", "en"), en.removeAccount.title("@initech", "facebook"), en.accounts.languageTaken("facebook", "@initech")],
+    ["Add a Facebook Page", "Add Facebook Page", "Add Instagram (English) account", "Remove @initech · Facebook Page?", "@initech is already your Facebook Page for this language. You can add one Facebook Page per language."],
+  );
+});

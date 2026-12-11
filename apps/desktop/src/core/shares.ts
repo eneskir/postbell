@@ -43,8 +43,11 @@ export const TWO_STEP = ["none", "app", "sms", "email", "key"] as const;
 export type TwoStep = (typeof TWO_STEP)[number];
 
 // The fields that are not secret; a field the user left empty is absent. Passwords and backup codes live in the vault.
+// A Facebook account is a Page: it has a name and no sign-in of its own.
+export const isPage = (n: Network) => n === "facebook";
+
 export type AccountDetails = {
-  // A Facebook Page's name; its handle is the end of its link.
+  // A Page's name; only a Page has one, and it has none of the sign-in fields.
   readonly name?: string;
   readonly email?: string;
   readonly twoStep?: TwoStep;

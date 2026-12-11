@@ -63,8 +63,8 @@ test("panel bar: handle, short platform name and time on every platform", () => 
 test("a Facebook account is called a Page in Hesaplar, and opened with the profile", () => {
   const a = text.accounts;
   assert.deepEqual(
-    [a.network("facebook"), a.label("facebook", "en"), a.newTitle("facebook", null), a.newTitle("x", null), a.editTitle("Initech", "facebook"), a.via("facebook"), a.via("instagram")],
-    ["Facebook Sayfası", "Facebook Sayfası (İngilizce)", "Facebook Sayfası ekle", "X hesabı ekle", "Initech · Facebook Sayfası", "Facebook ile", "Instagram ile"],
+    [a.network("facebook"), a.label("facebook", "en"), a.newTitle("facebook", null), a.newTitle("x", null), a.editTitle("Initech", "facebook"), a.via("facebook"), a.via("instagram"), text.removeAccount.title("@initech", "facebook"), text.share.addAccount("facebook")],
+    ["Facebook Sayfası", "Facebook Sayfası (İngilizce)", "Facebook Sayfası ekle", "X hesabı ekle", "Initech · Facebook Sayfası", "Facebook ile", "Instagram ile", "@initech · Facebook Sayfası kaldırılsın mı?", "Facebook Sayfasını ekle"],
   );
 });
 

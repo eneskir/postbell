@@ -142,9 +142,10 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
 
 // «an X account», «a TikTok account»: the article follows the name's first sound.
 const ARTICLES = { x: "an", instagram: "an", threads: "a", facebook: "a", bluesky: "a", tiktok: "a", youtube: "a", pinterest: "a" } satisfies Record<Network, "a" | "an">;
-const anAccount = (n: Network) => `${ARTICLES[n]} ${NETWORK_NAMES[n]} account`;
-// What Hesaplar calls an account on the network: on Facebook it is a Page.
+// What an account on the network is called: on Facebook it is a Page.
 const ACCOUNT_NAMES = { ...NETWORK_NAMES, facebook: "Facebook Page" } satisfies Record<Network, string>;
+const accountNoun = (n: Network) => (n === "facebook" ? ACCOUNT_NAMES[n] : `${NETWORK_NAMES[n]} account`);
+const anAccount = (n: Network) => `${ARTICLES[n]} ${accountNoun(n)}`;
 const accountLabel = (n: Network, language: Language | null) => (language ? `${ACCOUNT_NAMES[n]} (${LANGUAGE_NAMES[language]})` : ACCOUNT_NAMES[n]);
 
 // A card section's name: the format's short name, and YouTube for a long video.
@@ -424,7 +425,7 @@ function english(locale: "en-US" | "en-GB") {
       optional: "Optional",
       handleEmpty: "Enter the username. It's the name you'll see this account under.",
       handleTaken: "This account is already added.",
-      languageTaken: (n: Network, by: string) => `${by} is already your ${NETWORK_NAMES[n]} account for this language. You can add one ${NETWORK_NAMES[n]} account per language.`,
+      languageTaken: (n: Network, by: string) => `${by} is already your ${accountNoun(n)} for this language. You can add one ${accountNoun(n)} per language.`,
       save: "Save account",
       saveEdit: "Save",
       cancel: "Cancel",
@@ -433,7 +434,7 @@ function english(locale: "en-US" | "en-GB") {
       removed: (handle: string) => `${handle} removed.`,
     },
     removeAccount: {
-      title: (handle: string, n: Network) => `Remove ${handle} · ${NETWORK_NAMES[n]}?`,
+      title: (handle: string, n: Network) => `Remove ${handle} · ${ACCOUNT_NAMES[n]}?`,
       body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
         `${removedParts(hasTimes, secret)} will be permanently deleted from Postbell. Nothing\u00a0changes on ${NETWORK_NAMES[n]} itself.`,
       confirm: "Remove account",

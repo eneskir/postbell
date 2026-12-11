@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { accountProblems, HANDLE_MAX, pageLinkOf, type AccountDraft, type AccountRow } from "../core/accounts.ts";
 import { LANGUAGES, type Language } from "../core/manifest.ts";
-import { NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId, type Network, type TwoStep } from "../core/shares.ts";
+import { isPage, NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId, type Network, type TwoStep } from "../core/shares.ts";
 import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
 import { CODES_MAX, EMPTY_VAULT_DRAFT, PASSWORD_MAX, signsInWith, type VaultDraft, type VaultStatus } from "../core/vault.ts";
 import { Button, EmptyState, MessageText, Notice } from "./components.tsx";
@@ -182,7 +182,7 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
   const error = vault.kind === "error";
   const hasPassword = st?.password === true;
   const codes = error ? text.accounts.unreadable : st && st.codes > 0 ? text.accounts.codesStored(st.codes) : text.accounts.none;
-  const page = a.network === "facebook";
+  const page = isPage(a.network);
   // `accounts/V1 · facebook-page`: a Page has no sign-in details of its own.
   const rows: readonly (readonly [string, string])[] = page
     ? [
@@ -278,7 +278,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
   const problems = accountProblems(store, brand, draft, self);
   const handle = problems.find((p) => p.field === "handle");
   const language = problems.find((p) => p.field === "language");
-  const page = draft.network === "facebook";
+  const page = isPage(draft.network);
   const handleError = handle?.code === "taken" ? text.accounts.handleTaken : handle && tried ? (page ? text.accounts.pageLinkEmpty : text.accounts.handleEmpty) : null;
   const languageError = language && "by" in language ? text.accounts.languageTaken(draft.network, language.by) : null;
   const set = (patch: Partial<AccountDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -287,11 +287,8 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
     setTried(true);
     if (problems.length > 0 || saving) return;
     setSaving(true);
-    // A Page keeps none of the sign-in fields, even ones typed before the platform was changed to it.
-    const saved: AccountDraft = page
-      ? { network: draft.network, handle: draft.handle, language: draft.language, name: draft.name, note: draft.note }
-      : { ...draft, name: undefined };
-    void onSave(saved, page ? EMPTY_VAULT_DRAFT : secrets).then((error) => {
+    // A Page has no secrets, even ones typed before the platform was changed to it.
+    void onSave(draft, page ? EMPTY_VAULT_DRAFT : secrets).then((error) => {
       setSaving(false);
       setSaveError(error);
     });
