@@ -51,6 +51,8 @@ test("plain text counts code points, and a YouTube description counts them too",
   const family = String.fromCodePoint(0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467);
   assert.deepEqual([textLength(`${family} e\u0301`, "graphemes"), textLength(`${family} e\u0301`, "chars")], [3, 8], "Bluesky counts what a reader sees as one character");
   assert.deepEqual([textLength("ğa👍", "emoji-bytes"), textLength(family, "emoji-bytes"), PLATFORM_RULES.threads.counting], [6, 18, "emoji-bytes"], "Threads counts an emoji as its UTF-8 bytes");
+  const flag = String.fromCodePoint(0x1f1f9, 0x1f1f7);
+  assert.deepEqual(["1\ufe0f\u20e3", flag, "\u00a9", "\u00a9\ufe0f", "1"].map((s) => textLength(s, "emoji-bytes")), [7, 8, 1, 5, 1], "a keycap and a flag are emoji; a bare \u00a9 and a digit are not");
 });
 
 test("a Shorts description of 5,000 Turkish letters fits; one more is cut", () => {

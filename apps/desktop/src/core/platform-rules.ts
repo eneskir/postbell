@@ -56,7 +56,7 @@ const YT_SHORTS = "https://support.google.com/youtube/answer/15424877";
 const YT_AI = "https://support.google.com/youtube/answer/14328491";
 const PIN_SPECS = "https://help.pinterest.com/en/article/review-pin-specs";
 const PIN_AI = "https://help.pinterest.com/en/article/create-a-pin-from-an-image-or-video";
-// Developer pages only: no help page states these text limits (read 2026-12-10).
+// Developer pages only: no help page states these text limits.
 const THREADS_POSTS = "https://developers.facebook.com/docs/threads/posts";
 const BLUESKY_POST = "https://bsky.network/docs/intent-links/";
 
@@ -189,7 +189,9 @@ export function xLength(text: string): number {
   return n;
 }
 
-const EMOJI = /\p{Extended_Pictographic}/u;
+// A whole emoji as people use it: flags and keycaps count, a bare © or ✔ does not. Built from a string because the
+// `v` flag is newer than the compile target.
+const EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
 const utf8 = new TextEncoder();
 export function textLength(text: string, counting: Counting): number {
   if (counting === "x-weighted") return xLength(text);

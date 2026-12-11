@@ -39,7 +39,7 @@ export interface Port extends ReadyPort {
     // The picked path never reaches the UI; another extension gives `file-type`.
     restore(folder: string, path: string): Promise<PortResult<RestoreResult>>;
   };
-  // Opens the platform's share page in the default browser (URLs in `src-tauri/src/open.rs`); only X takes the text. `text-dropped`: the text did not fit the URL.
+  // Opens the platform's share page in the default browser (URLs in `src-tauri/src/open.rs`); only X, Threads and Bluesky take the text. `text-dropped`: the text did not fit the URL.
   readonly links: {
     openSharePage(platform: Platform, text: string): Promise<PortResult<ShareOpenResult>>;
   };

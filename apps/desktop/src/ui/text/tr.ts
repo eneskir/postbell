@@ -175,8 +175,9 @@ const SECTION_SUFFIXES = {
 } satisfies Record<EntryPlatform, readonly [string, string]>;
 const sectionAt = (p: EntryPlatform) => `${sectionName(p)}'${SECTION_SUFFIXES[p][0]}`;
 const networkAtOf = (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_NAMES[n][1]}`;
-// The accusative suffix, as in «Instagram'ı aç».
+// The dative suffix, as in «X'e eklenmedi».
 const NETWORK_DATIVE = { x: "e", instagram: "a", threads: "e", facebook: "a", bluesky: "a", tiktok: "a", youtube: "a", pinterest: "e" } satisfies Record<Network, string>;
+// The accusative suffix, as in «Instagram'ı aç».
 const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u", bluesky: "ı", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
