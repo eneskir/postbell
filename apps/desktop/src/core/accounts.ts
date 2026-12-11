@@ -15,6 +15,8 @@ export function cleanHandle(raw: string): string | null {
 // to another site is no Page.
 const PAGE_HOST = /^(?:[a-z0-9-]+\.)?(?:facebook\.com|fb\.com|fb\.me)$/i;
 const NUMBERED = /^(?:pages|people|p)$/i;
+// First parts of a facebook.com path that are the site's own, never a Page's username.
+const NOT_A_PAGE = /^(?:share|sharer|groups|watch|events|hashtag|reel|stories|photo|marketplace|gaming|login|help|settings|messages|notifications|friends|dialog|plugins|.*\.php)$/i;
 function pageHandle(raw: string): string | null {
   const t = raw.replace(/[\s\p{C}]/gu, "");
   const link = /^(https?:\/\/)?([^/?#]*)(?:\/([^?#]*))?(?:\?([^#]*))?/i.exec(t);
@@ -22,9 +24,9 @@ function pageHandle(raw: string): string | null {
   if (!PAGE_HOST.test(link[2] ?? "")) return null;
   const parts = (link[3] ?? "").split("/").filter((p) => p !== "");
   const first = parts[0] ?? "";
-  if (/^profile\.php$/i.test(first)) return cleanHandle(new URLSearchParams(link[4] ?? "").get("id")?.replace(/\D/g, "") ?? "");
-  if (NUMBERED.test(first)) return cleanHandle(/(\d+)$/.exec(parts.at(-1) ?? "")?.[1] ?? "");
-  return cleanHandle(first);
+  if (/^profile\.php$/i.test(first)) return cleanHandle(/^\d+$/.exec(new URLSearchParams(link[4] ?? "").get("id") ?? "")?.[0] ?? "");
+  if (NUMBERED.test(first)) return cleanHandle(/(\d+)$/.exec([...parts].reverse().find((p) => /\d$/.test(p)) ?? "")?.[1] ?? "");
+  return NOT_A_PAGE.test(first) ? null : cleanHandle(first);
 }
 export const handleOf = (network: Network, raw: string): string | null => (isPage(network) ? pageHandle(raw) : cleanHandle(raw));
 export const pageLinkOf = (handle: string) => `facebook.com/${handle.replace(/^@/, "")}`;
