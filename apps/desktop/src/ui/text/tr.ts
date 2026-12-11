@@ -247,6 +247,7 @@ export function ratio(value: number): string {
 const MEASURES = { text: "metin", hashtags: "etiket", duration: "süre", ratio: "oran", "short-side": "çözünürlük", size: "boyut" } satisfies Record<Measure, string>;
 const EFFECTS = {
   cut: "fazlası sığmaz",
+  "one-topic": "yalnız biri konu olur",
   "extra-hidden": "fazlası görünmez",
   "all-ignored": "hiçbiri sayılmaz",
   "not-short": "Short sayılmaz",
@@ -297,8 +298,27 @@ const STATUS = {
   revision: "Değişsin",
   held: "Bekletiliyor",
 } satisfies Record<Review["kind"], string>;
-const POST = (p: EntryPlatform) => (p === "x" ? "Gönderi" : "Açıklama");
-const altLabel = (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
+// A Threads thread is written in one window as «Gönderi 1», «Gönderi 2»; X and Bluesky take a post and its replies.
+const POST = (p: EntryPlatform) => (p === "threads" ? "Gönderi 1" : p === "x" || p === "bluesky" ? "Gönderi" : "Açıklama");
+const REPLY = (p: EntryPlatform, i: number) => (p === "threads" ? `Gönderi ${i + 2}` : `Yanıt ${i + 1}`);
+// The networks a file is posted on: by name, as «her platform» when three or more all post it, or by the few that do not.
+const postedOn = (networks: readonly Network[], others: readonly Network[]) => {
+  const names = (list: readonly Network[]) => list.map((n) => NETWORK_NAMES[n][0]);
+  if (others.length === 0) return networks.length > 2 ? "her platform" : andList(names(networks));
+  return others.length < networks.length ? `${andList(names(others))} dışında` : andList(names(networks));
+};
+const altLabel = (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`;
+// A text's counts in the card's order, each with whether it is over its limit.
+function counts(f: CardText): readonly (readonly [string, boolean])[] {
+  const num = (n: number) => n.toLocaleString("tr-TR");
+  const of = (c: { n: number; max: number | null }, unit: string): readonly [string, boolean] => (c.max === null ? [`${num(c.n)} ${unit}`, false] : [`${num(c.n)} / ${num(c.max)} ${unit}`, c.n > c.max]);
+  return [
+    ...(f.pages ? [[`${num(f.pages.n)} ${f.pages.images ? "sayfa" : "dosya"}`, false] as const] : []),
+    ...(f.photos ? [of(f.photos, "görsel")] : []),
+    ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
+    f.length.max === null ? ([`${num(f.length.n)} karakter`, false] as const) : ([`${num(f.length.n)} / ${num(f.length.max)}`, f.length.n > f.length.max] as const),
+  ];
+}
 
 const DECIDED = { approved: "Onayladın", revision: "Değişsin dedin", held: "Beklettin" } as const;
 const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve\u00a0yazılabilir olmalı.";
@@ -667,7 +687,7 @@ export const tr = {
       credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
       section: sectionName,
       post: POST,
-      reply: (i: number) => `Yanıt ${i + 1}`,
+      reply: REPLY,
       title: "Başlık",
       // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
       pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Dosya" : carousel(p, files) ? "Sayfalar" : "Dosyalar"),
@@ -676,15 +696,10 @@ export const tr = {
       // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
       alt: altLabel,
       // «3 / 4 görsel · 113 / 280», «5 / 5 etiket · 590 / 2.200», «96 karakter».
-      count: (f: CardText) => {
-        const num = (n: number) => n.toLocaleString("tr-TR");
-        const of = (c: Limited, unit: string) => `${num(c.n)} / ${num(c.max)} ${unit}`;
-        return [
-          ...(f.photos ? [of(f.photos, "görsel")] : []),
-          ...(f.hashtags ? [of(f.hashtags, "etiket")] : []),
-          f.length.max === null ? `${num(f.length.n)} karakter` : `${num(f.length.n)} / ${num(f.length.max)}`,
-        ].join(" · ");
-      },
+      count: (f: CardText) => counts(f).map(([part]) => part).join(" · "),
+      // The counts over their limit, as `count` writes them.
+      over: (f: CardText) => counts(f).flatMap(([part, over]) => (over ? [part] : [])),
+      oneTopic: (tags: Limited) => `${tags.n} etiketten yalnız ${tags.max}'i Threads'te konu olur.`,
       copy: "Kopyala",
     },
     // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
@@ -742,9 +757,9 @@ export const tr = {
           case "text":
             return `${sectionName(p.platform)} · ${POST(p.platform)}`;
           case "reply":
-            return `${sectionName(p.platform)} · Yanıt ${p.reply + 1}`;
+            return `${sectionName(p.platform)} · ${REPLY(p.platform, p.reply)}`;
           case "alt":
-            return `Alt metin · ${altLabel(p.name, p.networks)}`;
+            return `Alt metin · ${altLabel(p.name, p.networks, p.others)}`;
         }
       },
       field: "Not",

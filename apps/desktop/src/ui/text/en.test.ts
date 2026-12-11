@@ -144,16 +144,27 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.card.work": [[1, { title: "Entrance Ticket (Mz 456)", year: 1922 }], [2, { title: "Untitled" }]],
   "approval.card.credit": [[{ maker: "Firstname Lastname", source: "A museum" }, "public-domain"], [{ maker: "Firstname Lastname" }, null]],
   "approval.card.section": [["x"], ["youtube"], ["instagram-post"]],
-  "approval.card.post": [["x"], ["instagram-reels"]],
-  "approval.card.reply": [[0], [2]],
+  "approval.card.post": [["x"], ["instagram-reels"], ["threads"], ["bluesky"], ["facebook"]],
+  "approval.card.reply": [["x", 0], ["bluesky", 2], ["threads", 1]],
   "approval.card.pages": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]], ["instagram-reels", [video, still]]],
   "approval.card.pageCount": [["instagram-post", [still, still]], ["x", [still, still]], ["tiktok", [video]]],
-  "approval.card.alt": [[{ role: "cover", n: null, part: null }, ["instagram"]], [{ role: "work", n: 1, part: 2 }, ["x", "instagram"]]],
+  "approval.card.alt": [
+    [{ role: "cover", n: null, part: null }, ["instagram"], ["x"]],
+    [{ role: "work", n: 1, part: 2 }, ["x", "instagram"], []],
+    [{ role: "work", n: 1, part: null }, ["x", "instagram", "threads"], []],
+    [{ role: "cover", n: null, part: null }, ["instagram", "threads", "facebook"], ["x", "bluesky"]],
+  ],
+  "approval.card.over": [[{ photos: { n: 5, max: 4 }, hashtags: { n: 6, max: 5 }, length: { n: 301, max: 280 } }], [{ photos: null, hashtags: null, length: { n: 96, max: null } }]],
+  "approval.card.oneTopic": [[{ n: 5, max: 1 }]],
   "approval.card.count": [
     [{ photos: { n: 3, max: 4 }, hashtags: null, length: { n: 113, max: 280 } }],
     [{ photos: null, hashtags: { n: 5, max: 5 }, length: { n: 590, max: 2200 } }],
     [{ photos: null, hashtags: null, length: { n: 96, max: null } }],
     [{ photos: null, hashtags: null, length: { n: 1, max: null } }],
+    [{ pages: { n: 11, images: true }, photos: null, hashtags: { n: 5, max: 1 }, length: { n: 144, max: 500 } }],
+    [{ pages: { n: 1, images: false }, photos: null, hashtags: null, length: { n: 519, max: null } }],
+    [{ photos: { n: 4, max: null }, hashtags: null, length: { n: 128, max: 300 } }],
+    [{ photos: { n: 1, max: null }, hashtags: null, length: { n: 204, max: 300 } }],
   ],
   "approval.skip.skip": [["x"], ["youtube"]],
   "approval.skip.line": [["instagram-post"]],
@@ -177,7 +188,10 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
     [{ kind: "text", platform: "x" }],
     [{ kind: "text", platform: "instagram-post" }],
     [{ kind: "reply", platform: "x", reply: 0 }],
-    [{ kind: "alt", name: { role: "cover", n: null, part: null }, networks: ["instagram"] }],
+    [{ kind: "alt", name: { role: "cover", n: null, part: null }, networks: ["instagram"], others: ["x"] }],
+    [{ kind: "text", platform: "threads" }],
+    [{ kind: "reply", platform: "threads", reply: 0 }],
+    [{ kind: "reply", platform: "bluesky", reply: 0 }],
   ],
   "approval.notes.pending": [[1], [3]],
   "approval.decision.reading": [[2, 1204]],
@@ -445,6 +459,24 @@ test("both English styles show the English text, Turkish the Turkish one", () =>
   assert.deepEqual(shown(), ["Home", "en-GB", "14:20", false, "Tuesday 10 November · 14:20"]);
   setLanguage("tr");
   assert.deepEqual(shown(), ["Ana sayfa", "tr-TR", "14:20", false, "10 Kasım Salı · 14:20"]);
+});
+
+test("the card names Threads, Bluesky and Facebook texts, their counts and an alt text's networks", () => {
+  const c = en.approval.card;
+  assert.deepEqual(
+    [c.post("threads"), c.reply("threads", 1), c.post("bluesky"), c.reply("bluesky", 0), c.post("facebook")],
+    ["Post 1", "Post 3", "Post", "Reply 1", "Caption"],
+  );
+  const threads = { target: { kind: "content" }, text: "", length: { n: 144, max: 500 }, photos: null, pages: { n: 11, images: true }, hashtags: { n: 5, max: 1 }, warning: "one-topic" } as const;
+  assert.deepEqual([c.count(threads), c.over(threads), c.oneTopic(threads.hashtags)], ["11 pages · 5 / 1 hashtags · 144 / 500", ["5 / 1 hashtags"], "Only 1 of the 5 hashtags becomes a topic on Threads."]);
+  assert.equal(c.count({ ...threads, pages: null, hashtags: null, photos: { n: 1, max: null }, length: { n: 204, max: 300 } }), "1 image · 204 / 300");
+  assert.deepEqual(c.over({ ...threads, pages: null, hashtags: null, photos: { n: 5, max: 4 }, length: { n: 301, max: 280 } }), ["5 / 4 images", "301 / 280"]);
+  const work = { role: "work", n: 1, part: null } as const;
+  assert.deepEqual(
+    [c.alt(work, ["x", "instagram", "threads", "facebook", "bluesky"], []), c.alt({ role: "cover", n: null, part: null }, ["instagram", "threads", "facebook"], ["x", "bluesky"]), c.alt(work, ["x", "instagram"], [])],
+    ["Image 1 · every platform", "Cover · not on X or Bluesky", "Image 1 · X and Instagram"],
+  );
+  assert.equal(en.share.checks.failed({ measure: "hashtags", value: 5, max: 1, effect: "one-topic" }), "Hashtags 5 / 1: only one becomes a topic.");
 });
 
 test("a Facebook account is called a Page wherever an account is named", () => {

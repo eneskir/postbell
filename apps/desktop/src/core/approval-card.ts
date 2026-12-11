@@ -14,10 +14,14 @@ export type CardText = {
   readonly target: NoteTarget;
   readonly text: string;
   readonly length: Count;
-  // X only: the photos the post or reply carries.
-  readonly photos: Limited | null;
-  // Only where the platform limits hashtags.
+  // X, Bluesky and a Threads post after the first: the photos the post or reply carries; only X's limit is stated.
+  readonly photos: Count | null;
+  // Threads' first post and Facebook: the files the post carries, which the section may not show again.
+  readonly pages: { readonly n: number; readonly images: boolean } | null;
+  // Only where the platform limits hashtags; on Threads only when the text has one.
   readonly hashtags: Limited | null;
+  // Threads makes one hashtag of a post its topic; set when the text has more.
+  readonly warning: "one-topic" | null;
 };
 
 // `n` follows the manifest's order of works; `file` is the work's first own image, null when it has none. A note on the
@@ -26,7 +30,8 @@ export type CardWork = { readonly n: number; readonly work: Work; readonly file:
 
 export type CardSection = {
   readonly platform: EntryPlatform;
-  // In posting order. On X, only the files the works above do not show.
+  // In posting order. On X, only the files the works above do not show; on Threads, Facebook and Bluesky, only the
+  // files nothing above shows, since they post the pages of the section before them.
   readonly pages: readonly ContentFile[];
   readonly title: CardText | null;
   readonly text: CardText;
@@ -38,7 +43,8 @@ export type CardSection = {
 // among the posted videos, when there are several.
 export type AltName = { readonly role: FileRole | "video"; readonly n: number | null; readonly part: number | null };
 
-export type CardAlt = { readonly name: AltName; readonly networks: readonly Network[]; readonly field: CardText };
+// `others`: the card's networks that do not post the file.
+export type CardAlt = { readonly name: AltName; readonly networks: readonly Network[]; readonly others: readonly Network[]; readonly field: CardText };
 
 export type Card = {
   readonly works: readonly CardWork[];
@@ -56,7 +62,7 @@ export type TargetPlace =
   | { readonly kind: "work"; readonly n: number }
   | { readonly kind: "title" | "text"; readonly platform: EntryPlatform }
   | { readonly kind: "reply"; readonly platform: EntryPlatform; readonly reply: number }
-  | { readonly kind: "alt"; readonly name: AltName; readonly networks: readonly Network[] };
+  | { readonly kind: "alt"; readonly name: AltName; readonly networks: readonly Network[]; readonly others: readonly Network[] };
 
 export type TargetOption = { readonly target: NoteTarget; readonly place: TargetPlace };
 
@@ -70,7 +76,7 @@ export function noteTargets(card: Card, skipped: readonly EntryPlatform[]): read
       { target: s.text.target, place: { kind: "text", platform: s.platform } },
       ...s.replies.map((r, i): TargetOption => ({ target: r.target, place: { kind: "reply", platform: s.platform, reply: i } })),
     ]),
-    ...card.alts.map((a): TargetOption => ({ target: a.field.target, place: { kind: "alt", name: a.name, networks: a.networks } })),
+    ...card.alts.map((a): TargetOption => ({ target: a.field.target, place: { kind: "alt", name: a.name, networks: a.networks, others: a.others } })),
   ];
 }
 
@@ -89,32 +95,40 @@ export const canSkip = (card: Card, skipped: readonly EntryPlatform[], platform:
 
 // A long video's description and hashtags fall under the same pages as a Short's.
 const rulesOf = (p: EntryPlatform) => PLATFORM_RULES[p === "youtube" ? "youtube-shorts" : p];
-const limitOf = (p: EntryPlatform, measure: "text" | "hashtags") => rulesOf(p).limits.find((l) => l.measure === measure)?.max ?? null;
+const limitOf = (p: EntryPlatform, measure: "text" | "hashtags") => rulesOf(p).limits.find((l) => l.measure === measure);
 
-// `files`: an X post's or reply's own files; X takes up to four photos or one video, and a video has no photo count.
-function field(p: EntryPlatform, target: NoteTarget, text: string, files: readonly ContentFile[] | null): CardText {
+// `files`: the post's or reply's own files. X takes up to four photos or one video, and a video has no photo count.
+function field(p: EntryPlatform, target: NoteTarget, text: string, files: readonly ContentFile[]): CardText {
   const tags = limitOf(p, "hashtags");
+  const n = hashtagCount(text);
+  const oneTopic = tags?.effect === "one-topic";
+  const images = files.length > 0 && files.every((f) => f.kind === "image");
+  const first = target.kind === "text";
+  const carousel = (p === "threads" && first) || p === "facebook";
   return {
     target,
     text,
-    length: { n: textLength(text, rulesOf(p).counting), max: limitOf(p, "text") },
-    photos: files && files.length > 0 && files.every((f) => f.kind === "image") ? { n: files.length, max: CARD_LIMITS.xPhotos.max } : null,
-    hashtags: tags === null ? null : { n: hashtagCount(text), max: tags },
+    length: { n: textLength(text, rulesOf(p).counting), max: limitOf(p, "text")?.max ?? null },
+    photos: !images ? null : p === "x" ? { n: files.length, max: CARD_LIMITS.xPhotos.max } : p === "bluesky" || (p === "threads" && !first) ? { n: files.length, max: null } : null,
+    pages: carousel && files.length > 0 ? { n: files.length, images } : null,
+    hashtags: tags?.max === undefined || (oneTopic && n === 0) ? null : { n, max: tags.max },
+    warning: oneTopic && tags.max !== undefined && n > tags.max ? "one-topic" : null,
   };
 }
 
-const plain = (target: NoteTarget, text: string, max: number | null): CardText => ({ target, text, length: { n: [...text].length, max }, photos: null, hashtags: null });
+const plain = (target: NoteTarget, text: string, max: number | null): CardText => ({ target, text, length: { n: [...text].length, max }, photos: null, pages: null, hashtags: null, warning: null });
 
-function section(e: PlatformEntry, shown: ReadonlySet<ContentFile>): CardSection {
+// `works`: the files the works show; `above`: those and the pages of the sections above.
+function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: ReadonlySet<ContentFile>): CardSection {
   const p = e.platform;
-  const x = p === "x";
   const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
+  const shown = p === "x" ? works : p === "threads" || p === "facebook" || p === "bluesky" ? above : null;
   return {
     platform: p,
-    pages: x ? filesOf(e).filter((f) => !shown.has(f)) : e.files,
+    pages: shown ? filesOf(e).filter((f) => !shown.has(f)) : e.files,
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
-    text: field(p, { kind: "text", platform: p }, e.text, x ? e.files : null),
-    replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, x ? r.files : null)) : [],
+    text: field(p, { kind: "text", platform: p }, e.text, e.files),
+    replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, r.files)) : [],
   };
 }
 
@@ -149,9 +163,17 @@ export function cardOf(c: Content): Card {
   });
   const shown = new Set(works.flatMap((w) => w.file ?? []));
   const nameOf = fileNamer(c);
+  const all = unique(c.entries.map((e) => entryNetwork(e.platform)));
   const alts = postedFiles(c).flatMap(([f, networks]): CardAlt[] =>
-    f.alt === undefined || f.kind !== "image" ? [] : [{ name: nameOf(f), networks, field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
+    f.alt === undefined || f.kind !== "image"
+      ? []
+      : [{ name: nameOf(f), networks, others: all.filter((n) => !networks.includes(n)), field: plain({ kind: "alt", file: f.id }, f.alt, networks.includes("x") ? CARD_LIMITS.xAlt.max : null) }],
   );
-
-  return { works, sections: c.entries.map((e) => section(e, shown)), alts, networks: unique(c.entries.map((e) => entryNetwork(e.platform))) };
+  const above = new Set(shown);
+  const sections = c.entries.map((e) => {
+    const s = section(e, shown, above);
+    for (const f of s.pages) above.add(f);
+    return s;
+  });
+  return { works, sections, alts, networks: all };
 }

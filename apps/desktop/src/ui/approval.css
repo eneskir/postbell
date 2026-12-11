@@ -200,6 +200,16 @@
   font: var(--text-label);
 }
 
+.card-over,
+.card-limit {
+  color: var(--color-danger);
+}
+
+.card-limit {
+  margin: 0;
+  font: var(--text-label);
+}
+
 .card-pages {
   display: flex;
   flex-wrap: wrap;

@@ -191,15 +191,15 @@ test("X counts photos only when every file of the post is an image", () => {
   assert.equal(cardOf(c).sections[0]?.text.photos, null);
 });
 
-test("Threads and Bluesky replies are their own note targets, counted by their own rules, with no X photo count", () => {
+test("Threads and Bluesky replies are their own note targets, counted by their own rules, their photos without X's limit", () => {
   const replied = (platform: string) => ({ platform, files: ["work-1"], text: "Two coasts.", aiLabel: false, replies: [{ text: "Where.", files: ["note-1"] }, { text: "Both." }] });
   const card = cardOf(v2({ entries: [replied("x"), replied("threads"), replied("bluesky"), { platform: "facebook", files: ["cover"], text: "Two coasts.", aiLabel: false }] }));
   assert.deepEqual(
     card.sections.map((s) => [s.platform, s.replies.map((r) => r.target), s.replies[0]?.length.max ?? null, s.replies[0]?.photos ?? null]),
     [
       ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4 }],
-      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, null],
-      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, null],
+      ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: null }],
+      ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: null }],
       ["facebook", [], null, null],
     ],
   );
@@ -208,6 +208,57 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
   assert.deepEqual(bluesky?.text.length, { n: 300, max: 300 }, "Bluesky counts a family emoji as one character");
   const keys = noteTargets(card, []).map((o) => JSON.stringify(o.target));
   assert.equal(new Set(keys).size, keys.length, "no two fields share a target");
+});
+
+const FIVE = [
+  { platform: "x", files: ["work-1", "work-2"], text: "Two coasts. #art", aiLabel: false },
+  { platform: "instagram-post", files: ["cover", "work-1", "work-2", "note-1"], text: "Swipe. #art #coast", aiLabel: false },
+  { platform: "threads", files: ["cover", "work-1", "work-2"], text: "Two coasts. #art #coast", aiLabel: false, replies: [{ text: "Where. #sea" }, { text: "Both.", files: ["note-1"] }] },
+  { platform: "facebook", files: ["cover", "work-1", "work-2", "note-1"], text: "Two coasts. #art #coast", aiLabel: false },
+  { platform: "bluesky", files: ["work-1", "work-2"], text: "Two coasts. #art #coast", aiLabel: false, replies: [{ text: "Where.", files: ["note-1"] }] },
+];
+
+test("Threads, Facebook and Bluesky show no page a section above shows, and their first text counts the files", () => {
+  const ids = (card: ReturnType<typeof cardOf>) => card.sections.map((s) => [s.platform, s.pages.map((f) => f.id)]);
+  assert.deepEqual(ids(cardOf(v2({ entries: FIVE }))), [["x", []], ["instagram-post", ["cover", "work-1", "work-2", "note-1"]], ["threads", []], ["facebook", []], ["bluesky", []]]);
+  assert.deepEqual(
+    ids(cardOf(v2({ entries: [FIVE[0], FIVE[2], FIVE[3], FIVE[4]] }))),
+    [["x", []], ["threads", ["cover", "note-1"]], ["facebook", []], ["bluesky", []]],
+    "without Instagram, Threads shows what the works do not, and Facebook nothing again",
+  );
+  const [, , threads, facebook, bluesky] = cardOf(v2({ entries: FIVE })).sections;
+  const media = (t: CardText | undefined) => [t?.pages ?? null, t?.photos ?? null];
+  assert.deepEqual(
+    [media(threads?.text), media(threads?.replies[0]), media(threads?.replies[1]), media(facebook?.text), media(bluesky?.text), media(bluesky?.replies[0])],
+    [[{ n: 3, images: true }, null], [null, null], [null, { n: 1, max: null }], [{ n: 4, images: true }, null], [null, { n: 2, max: null }], [null, { n: 1, max: null }]],
+  );
+  const video = { id: "clip", kind: "video", role: "main", path: "clip.mp4", width: 1080, height: 1920, durationSec: 12 };
+  const mixed = cardOf(v2({ files: [video, image("cover", "cover", { alt: "Title page." })], works: [], entries: [{ platform: "facebook", files: ["clip", "cover"], text: "Clip.", aiLabel: false }] }));
+  assert.deepEqual(mixed.sections[0]?.text.pages, { n: 2, images: false }, "a video among them makes them files, not pages");
+});
+
+test("Threads makes one hashtag a topic: a text with more is warned, one without any shows no hashtag count", () => {
+  const [, instagram, threads, facebook, bluesky] = cardOf(v2({ entries: FIVE })).sections;
+  const tags = (t: CardText | undefined) => [t?.hashtags ?? null, t?.warning ?? null];
+  assert.deepEqual(
+    [tags(threads?.text), tags(threads?.replies[0]), tags(threads?.replies[1]), tags(instagram?.text), tags(facebook?.text), tags(bluesky?.text)],
+    [[{ n: 2, max: 1 }, "one-topic"], [{ n: 1, max: 1 }, null], [null, null], [{ n: 2, max: 5 }, null], [null, null], [null, null]],
+  );
+});
+
+test("an alt text knows the card's networks that do not post its picture", () => {
+  const card = cardOf(v2({ entries: FIVE }));
+  assert.deepEqual(
+    card.alts.map((a) => [a.field.target.kind === "alt" && a.field.target.file, a.networks, a.others]),
+    [
+      ["cover", ["instagram", "threads", "facebook"], ["x", "bluesky"]],
+      ["note-1", ["instagram", "threads", "facebook", "bluesky"], ["x"]],
+      ["work-1", ["x", "instagram", "threads", "facebook", "bluesky"], []],
+      ["work-2", ["x", "instagram", "threads", "facebook", "bluesky"], []],
+    ],
+  );
+  const alt = noteTargets(card, []).find((o) => o.place.kind === "alt");
+  assert.deepEqual(alt?.place.kind === "alt" && alt.place.others, ["x", "bluesky"]);
 });
 
 test("note targets follow the card: the whole content, each work's picture, each platform's texts, each posted alt text", () => {

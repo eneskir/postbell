@@ -168,6 +168,30 @@ const ALT_ROLES = {
 // «Cover», «Note page 2», «Video 2», a work's second picture «Image 1b».
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
+// A Threads thread is written in one window as «Post 1», «Post 2»; X and Bluesky take a post and its replies.
+const postName = (p: EntryPlatform) => (p === "threads" ? "Post 1" : p === "x" || p === "bluesky" ? "Post" : "Caption");
+const replyName = (p: EntryPlatform, i: number) => (p === "threads" ? `Post ${i + 2}` : `Reply ${i + 1}`);
+
+// The networks a file is posted on: by name, as «every platform» when three or more all post it, or by the few that do not.
+const postedOn = (networks: readonly Network[], others: readonly Network[]) => {
+  const names = (list: readonly Network[]) => list.map((n) => NETWORK_NAMES[n]);
+  if (others.length === 0) return networks.length > 2 ? "every platform" : andList(names(networks));
+  return others.length < networks.length ? `not on ${orList(names(others))}` : andList(names(networks));
+};
+const orList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}`);
+
+// A text's counts in the card's order, each with whether it is over its limit.
+function counts(f: CardText): readonly (readonly [string, boolean])[] {
+  const of = (c: { n: number; max: number | null }, one: string): readonly [string, boolean] =>
+    c.max === null ? [plural(c.n, one), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${one}s`, c.n > c.max];
+  return [
+    ...(f.pages ? [[plural(f.pages.n, f.pages.images ? "page" : "file"), false] as const] : []),
+    ...(f.photos ? [of(f.photos, "image")] : []),
+    ...(f.hashtags ? [of(f.hashtags, "hashtag")] : []),
+    f.length.max === null ? ([plural(f.length.n, "character"), false] as const) : ([`${count.format(f.length.n)} / ${count.format(f.length.max)}`, f.length.n > f.length.max] as const),
+  ];
+}
+
 const RIGHTS_NAMES = { "public-domain": "Public domain", own: "Own work", recent: "Recent work" } satisfies Record<Rights, string>;
 // «1 own work», «2 recent works»; public domain takes no plural.
 const MIX_WORDS = { "public-domain": () => "public domain", own: (n: number) => (n === 1 ? "own work" : "own works"), recent: (n: number) => (n === 1 ? "recent work" : "recent works") } satisfies Record<Rights, (n: number) => string>;
@@ -214,6 +238,7 @@ function ratio(value: number): string {
 const MEASURES = { text: "text", hashtags: "hashtags", duration: "length", ratio: "aspect ratio", "short-side": "resolution", size: "size" } satisfies Record<Measure, string>;
 const EFFECTS = {
   cut: "the rest is cut off",
+  "one-topic": "only one becomes a topic",
   "extra-hidden": "the rest aren't shown",
   "all-ignored": "none of them count",
   "not-short": "it won't count as a Short",
@@ -620,24 +645,20 @@ function english(locale: "en-US" | "en-GB") {
         work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
         credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
         section: sectionName,
-        post: (p: EntryPlatform) => (p === "x" ? "Post" : "Caption"),
-        reply: (i: number) => `Reply ${i + 1}`,
+        post: postName,
+        reply: replyName,
         title: "Title",
         // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
         pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
         pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
         alts: "Alt text",
         // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
-        alt: (name: AltName, networks: readonly Network[]) => `${fileName(name)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`,
-        // «3 / 4 images · 113 / 280», «5 / 5 hashtags · 590 / 2,200», «96 characters».
-        count: (f: CardText) => {
-          const of = (c: Limited, unit: string) => `${count.format(c.n)} / ${count.format(c.max)} ${unit}`;
-          return [
-            ...(f.photos ? [of(f.photos, "images")] : []),
-            ...(f.hashtags ? [of(f.hashtags, "hashtags")] : []),
-            f.length.max === null ? plural(f.length.n, "character") : `${count.format(f.length.n)} / ${count.format(f.length.max)}`,
-          ].join(" · ");
-        },
+        alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
+        // «3 / 4 images · 113 / 280», «5 / 5 hashtags · 590 / 2,200», «11 pages · 96 characters».
+        count: (f: CardText) => counts(f).map(([part]) => part).join(" · "),
+        // The counts over their limit, as `count` writes them.
+        over: (f: CardText) => counts(f).flatMap(([part, over]) => (over ? [part] : [])),
+        oneTopic: (tags: Limited) => `Only ${count.format(tags.max)} of the ${count.format(tags.n)} hashtags becomes a topic on Threads.`,
         copy: "Copy",
       },
       // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
@@ -693,11 +714,11 @@ function english(locale: "en-US" | "en-GB") {
             case "title":
               return `${sectionName(p.platform)} · Title`;
             case "text":
-              return `${sectionName(p.platform)} · ${p.platform === "x" ? "Post" : "Caption"}`;
+              return `${sectionName(p.platform)} · ${postName(p.platform)}`;
             case "reply":
-              return `${sectionName(p.platform)} · Reply ${p.reply + 1}`;
+              return `${sectionName(p.platform)} · ${replyName(p.platform, p.reply)}`;
             case "alt":
-              return `Alt text · ${fileName(p.name)} · ${andList(p.networks.map((n) => NETWORK_NAMES[n]))}`;
+              return `Alt text · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
           }
         },
         field: "Note",

@@ -13,7 +13,7 @@ export type Measure = "text" | "hashtags" | "duration" | "ratio" | "short-side" 
 export type Counting = "chars" | "emoji-bytes" | "graphemes" | "x-weighted";
 // What the platform does with a share past the limit, as its page says. `may-refuse`: the page gives the limit but
 // not what happens past it.
-export type Effect = "cut" | "extra-hidden" | "all-ignored" | "not-short" | "refused" | "may-refuse";
+export type Effect = "cut" | "extra-hidden" | "one-topic" | "all-ignored" | "not-short" | "refused" | "may-refuse";
 type Limit = {
   readonly measure: Measure;
   // Media limits apply only to that kind of file.
@@ -111,10 +111,13 @@ export const PLATFORM_RULES: Readonly<Record<Platform, PlatformRules>> = {
     ],
     aiSwitch: IG_AI_SWITCH,
   },
-  // "Emojis are counted as the number of UTF-8 bytes."
+  // "Emojis are counted as the number of UTF-8 bytes." "Only one topic tag is allowed per post."
   threads: {
     counting: "emoji-bytes",
-    limits: [{ measure: "text", max: 500, effect: "may-refuse", source: THREADS_POSTS }],
+    limits: [
+      { measure: "text", max: 500, effect: "may-refuse", source: THREADS_POSTS },
+      { measure: "hashtags", max: 1, effect: "one-topic", source: THREADS_POSTS },
+    ],
     aiSwitch: null,
   },
   // A Page post's limits are on no official page.
