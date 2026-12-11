@@ -112,6 +112,9 @@ function check(names, label, content) {
 // account line, «@initech · Instagram Reels», ends in an ellipsis.
 export const ALLOWED = [
   { lang: "en-US", finding: "cut: span.share-mini-name «@initech · Instagram Reels» by span.share-mini-name" },
+  // Hesaplar beside an open panel: a Bluesky handle is longer than the username column, so it ends in an ellipsis, as
+  // in the `accounts/V1 · facebook-page` frame; the cell's tooltip and the account's panel show it whole.
+  ...["en-US", "en-GB", "tr"].map((lang) => ({ lang, finding: "cut: span.account-handle «@initech.bsky.social» by span.account-handle" })),
 ];
 
 export const layoutCheck = () => `(${check})(${JSON.stringify(NAMES)}, ${LABEL}, ${JSON.stringify(CONTENT)})`;

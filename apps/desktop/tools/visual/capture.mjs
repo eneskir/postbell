@@ -534,6 +534,9 @@ const scenes = [
   ["app--home-partial-error", "?packages=mixed", async () => { await ungroup(); await noDump(); await away(); }],
   ["app--home-partial-error-panel", "?packages=mixed", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await sleep(300); await away(); }],
   ["accounts_v1--default", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
+  // `accounts/V1 · facebook-page` and `· add-facebook-page`.
+  ["accounts_v1--facebook-page", "", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap('[data-account="initech-facebook"]'); await away(); }],
+  ["accounts_v1--add-facebook-page", "?store=no-page", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".button", t.accounts.add); await pick(t.accounts.fieldNetwork, "facebook"); await away(); }],
   ["app--accounts-threads", "?store=threads", async () => { await ungroup(); await open("Initech", t.page.accounts); await away(); }],
   ["accounts_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],
   ["accounts_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Globex", t.page.accounts); await away(); }],

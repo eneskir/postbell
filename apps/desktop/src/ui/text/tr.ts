@@ -206,7 +206,9 @@ const ALT_ROLES = {
 // «Kapak», «Not sayfası 2», «Video 2», a work's second picture «Görsel 1b».
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
-const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n][0]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n][0]);
+// What Hesaplar calls an account on the network: on Facebook it is a Page.
+const accountName = (n: Network) => (n === "facebook" ? "Facebook Sayfası" : NETWORK_NAMES[n][0]);
+const accountLabel = (n: Network, language: Language | null) => (language ? `${accountName(n)} (${LANGUAGE_NAMES[language]})` : accountName(n));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
 const SIZE_UNITS = [
@@ -407,7 +409,7 @@ export const tr = {
       missing === 0 ? `${total} hesap.` : missing === total ? `${total} hesap eklenmedi.` : `${total} hesap, ${missing}'${possessive(missing)} eklenmedi.`,
     loading: "Hesaplar yükleniyor…",
     head: { network: "Platform", handle: "Kullanıcı adı", email: "E-posta", passwordLabel: "Şifre", twoStep: "2 adımlı" },
-    network: (n: Network) => NETWORK_NAMES[n][0],
+    network: accountName,
     language: (l: Language) => LANGUAGE_NAMES[l],
     label: accountLabel,
     none: "–",
@@ -416,7 +418,10 @@ export const tr = {
     twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
     twoStepUnset: "Belirtilmedi",
     passwordHidden: "••••••••",
-    withInstagram: "Instagram ile",
+    via: (n: "instagram" | "facebook") => `${NETWORK_NAMES[n][0]} ile`,
+    viaProfile: "Facebook profilinle",
+    openPage: "Sayfayı aç",
+    pageHint: "Sayfanın kendi şifresi yok. Facebook profilinle giriş yap, sonra Sayfaya geç.",
     unreadable: "Okunamadı",
     codesStored: (n: number) => `${n} kod, kasada`,
     vaultError: (code: string) => coded("Şifre kasası açılamıyor. Hesaplar görünür, şifreler okunamıyor.", code),
@@ -440,13 +445,18 @@ export const tr = {
     eyebrowNew: "Hesap ekle",
     eyebrowEdit: "Hesabı düzenle",
     eyebrowView: "Hesap",
-    detail: { language: "Dil", email: "E-posta", passwordLabel: "Şifre", twoStep: "2 adımlı", codes: "Yedek kod", recoveryEmail: "Kurtarma", note: "Not" },
+    detail: { language: "Dil", pageLink: "Bağlantı", email: "E-posta", passwordLabel: "Şifre", twoStep: "2 adımlı", codes: "Yedek kod", recoveryEmail: "Kurtarma", note: "Not" },
     editDetails: "Bilgileri düzenle",
     openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n][0]} ${handle}`,
-    newTitle: (n: Network, language: Language | null) => `${accountLabel(n, language)} hesabı ekle`,
-    editTitle: (handle: string, n: Network) => `${handle} · ${NETWORK_NAMES[n][0]}`,
+    newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `${accountLabel(n, language)} ekle` : `${accountLabel(n, language)} hesabı ekle`),
+    // `name`: the handle, or a Page's name.
+    editTitle: (name: string, n: Network) => `${name} · ${accountName(n)}`,
     fieldNetwork: "Platform",
     fieldHandle: "Kullanıcı adı",
+    fieldPageName: "Sayfa adı",
+    fieldPageLink: "Sayfa bağlantısı",
+    pageLinkEmpty: "Sayfanın bağlantısını yaz; Sayfa açıkken adres çubuğunda gördüğün adres.",
+    pageNote: "Sayfanın kendi şifresi yok: Facebook profilinden açılır.",
     fieldLanguage: "İçerik dili",
     fieldEmail: "E-posta",
     fieldPassword: "Şifre",

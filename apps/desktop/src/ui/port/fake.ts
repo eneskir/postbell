@@ -84,16 +84,19 @@ let store: StoreFile = {
       note: "Creator hesabı; Threads buna bağlı",
     }),
     account("instagram", { "instagram-reels": T("14:45") }, "tr"),
+    account("threads", { threads: T("17:00") }, "en", { email: "initech@example.com", twoStep: "app" }),
+    { ...account("facebook", { facebook: T("17:30") }), name: "Initech" },
+    { ...account("bluesky", { bluesky: T("18:00") }, "en", { email: "initech@example.com", twoStep: "app" }), handle: "@initech.bsky.social" },
     account("tiktok", { tiktok: T("18:30") }, "en", { email: "video@example.com", twoStep: "sms" }),
     account("youtube", { "youtube-shorts": T("19:00") }, "en", { email: "video@example.com", twoStep: "app" }),
     account("pinterest", { pinterest: T("20:00") }, "en", { email: "initech@example.com", twoStep: "none" }),
   ],
 };
 
-// Made-up passwords only; every fake account except Instagram (Türkçe) has one, and Instagram has 8 backup codes.
+// Made-up passwords only; every fake account except Instagram (Türkçe), Threads and the Facebook Page has one, and Instagram has 8 backup codes.
 const FAKE_PASSWORD = "ornek-sifre-123";
 const vault = new Map<string, { readonly password: string | null; readonly codes: readonly string[] }>(
-  ["initech-x", "initech-instagram", "initech-tiktok", "initech-youtube", "initech-pinterest"].map((id) => [
+  ["initech-x", "initech-instagram", "initech-bluesky", "initech-tiktok", "initech-youtube", "initech-pinterest"].map((id) => [
     id,
     { password: FAKE_PASSWORD, codes: id === "initech-instagram" ? ["1111 2222", "3333 4444", "5555 6666", "7777 8888", "9999 0000", "1212 3434", "5656 7878", "9090 1212"] : [] },
   ]),
@@ -349,6 +352,7 @@ export const fakePort: Port = {
       if (scenario === "missing") store = emptyStore();
       if (scenario === "backup" && store.backup.last === undefined) store = { ...store, backup: { last: at(parseDate("2026-11-03") as LocalDate, T("10:00")), pending: "new-account" } };
       if (scenario === "threads" && !store.accounts.some((a) => a.network === "threads")) store = { ...store, accounts: [...store.accounts, account("threads", {})] };
+      if (scenario === "no-page") store = { ...store, accounts: store.accounts.filter((a) => a.network !== "facebook") };
       if (scenario === "groups" && !store.groups.some((g) => g.id === "musteri-b"))
         store = { ...store, groups: [...store.groups, { id: "musteri-b", name: "Müşteri B", open: false, brands: [] }] };
       if ((scenario === "finished" || scenario === "history") && store.records.length === 0) {

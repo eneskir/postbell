@@ -143,7 +143,9 @@ const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
 // «an X account», «a TikTok account»: the article follows the name's first sound.
 const ARTICLES = { x: "an", instagram: "an", threads: "a", facebook: "a", bluesky: "a", tiktok: "a", youtube: "a", pinterest: "a" } satisfies Record<Network, "a" | "an">;
 const anAccount = (n: Network) => `${ARTICLES[n]} ${NETWORK_NAMES[n]} account`;
-const accountLabel = (n: Network, language: Language | null) => (language ? `${NETWORK_NAMES[n]} (${LANGUAGE_NAMES[language]})` : NETWORK_NAMES[n]);
+// What Hesaplar calls an account on the network: on Facebook it is a Page.
+const ACCOUNT_NAMES = { ...NETWORK_NAMES, facebook: "Facebook Page" } satisfies Record<Network, string>;
+const accountLabel = (n: Network, language: Language | null) => (language ? `${ACCOUNT_NAMES[n]} (${LANGUAGE_NAMES[language]})` : ACCOUNT_NAMES[n]);
 
 // A card section's name: the format's short name, and YouTube for a long video.
 const sectionName = (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]);
@@ -357,7 +359,7 @@ function english(locale: "en-US" | "en-GB") {
         missing === 0 ? `${plural(total, "account")}.` : missing === total ? `${plural(total, "account")} to add.` : `${plural(total, "account")}, ${count.format(missing)} still to add.`,
       loading: "Loading accounts…",
       head: { network: "Platform", handle: "Username", email: "Email", passwordLabel: "Password", twoStep: "2-step" },
-      network: (n: Network) => NETWORK_NAMES[n],
+      network: (n: Network) => ACCOUNT_NAMES[n],
       language: (l: Language) => LANGUAGE_NAMES[l],
       label: accountLabel,
       none: "–",
@@ -366,7 +368,10 @@ function english(locale: "en-US" | "en-GB") {
       twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
       twoStepUnset: "Not set",
       passwordHidden: "••••••••",
-      withInstagram: "Via Instagram",
+      via: (n: "instagram" | "facebook") => `Via ${NETWORK_NAMES[n]}`,
+      viaProfile: "Via your Facebook profile",
+      openPage: "Open the Page",
+      pageHint: "The Page has no password of its own. Sign in with your Facebook profile, then switch to the Page.",
       unreadable: "Couldn't read",
       codesStored: (n: number) => `${plural(n, "code")} in the vault`,
       vaultError: (code: string) => coded("Can't open the password vault. You can still see your accounts, but not their passwords.", code),
@@ -390,13 +395,18 @@ function english(locale: "en-US" | "en-GB") {
       eyebrowNew: "Add account",
       eyebrowEdit: "Edit account",
       eyebrowView: "Account",
-      detail: { language: "Language", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
+      detail: { language: "Language", pageLink: "Page link", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
       editDetails: "Edit details",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
-      newTitle: (n: Network, language: Language | null) => `Add ${accountLabel(n, language)} account`,
-      editTitle: (handle: string, n: Network) => `${handle} · ${NETWORK_NAMES[n]}`,
+      newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `Add ${accountLabel(n, language)}` : `Add ${accountLabel(n, language)} account`),
+      // `name`: the handle, or a Page's name.
+      editTitle: (name: string, n: Network) => `${name} · ${ACCOUNT_NAMES[n]}`,
       fieldNetwork: "Platform",
       fieldHandle: "Username",
+      fieldPageName: "Page name",
+      fieldPageLink: "Page link",
+      pageLinkEmpty: "Enter the Page's link. It's the address you see when the Page is open.",
+      pageNote: "A Page has no password of its own: you open it from your Facebook profile.",
       fieldLanguage: "Content language",
       fieldEmail: "Email",
       fieldPassword: "Password",

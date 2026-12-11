@@ -33,7 +33,10 @@ export function vaultChangeOf(d: VaultDraft, isNew: boolean): VaultChange | null
 export const hasSecrets = (c: VaultChange) => c.password !== null || (c.codes?.length ?? 0) > 0;
 
 // Threads signs in with the Instagram account, so a Threads account without its own password says so.
-export const signsInWithInstagram = (n: Network, status: VaultStatus | undefined) => n === "threads" && !status?.password;
+// The network whose sign-in opens the account when it has no password of its own: a Facebook Page is opened from a
+// profile, and a Threads account without a password signs in with Instagram.
+export const signsInWith = (n: Network, status: VaultStatus | undefined): "instagram" | "facebook" | null =>
+  n === "facebook" ? "facebook" : n === "threads" && !status?.password ? "instagram" : null;
 
 export function parseVaultStatus(raw: unknown): VaultStatus[] | null {
   if (!Array.isArray(raw)) return null;

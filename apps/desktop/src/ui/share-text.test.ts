@@ -60,6 +60,14 @@ test("panel bar: handle, short platform name and time on every platform", () => 
   for (const p of FORMATS) assert.equal(text.share.eyebrow(shareOf(p)), bar[p], p);
 });
 
+test("a Facebook account is called a Page in Hesaplar, and opened with the profile", () => {
+  const a = text.accounts;
+  assert.deepEqual(
+    [a.network("facebook"), a.label("facebook", "en"), a.newTitle("facebook", null), a.newTitle("x", null), a.editTitle("Initech", "facebook"), a.via("facebook"), a.via("instagram")],
+    ["Facebook Sayfası", "Facebook Sayfası (İngilizce)", "Facebook Sayfası ekle", "X hesabı ekle", "Initech · Facebook Sayfası", "Facebook ile", "Instagram ile"],
+  );
+});
+
 test("dropped text: the network takes its own dative suffix", () => {
   assert.deepEqual(
     (["x", "threads", "bluesky"] as const).map((n) => text.toast.textDropped(n)),
