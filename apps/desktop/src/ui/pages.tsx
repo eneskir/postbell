@@ -101,7 +101,7 @@ export function RejectedNotice({ reading, reread }: { reading: BrandReading; rer
     <Notice
       tone="danger"
       action={{ label: text.folder.retry, onClick: reread }}
-      details={reading.rejected.map((x) => text.folder.rejectedItem(x.dir, x.why))}
+      details={[...reading.rejected.map((x) => text.folder.rejectedItem(x.dir, x.why)), text.folder.rejectedHelp]}
     >
       {text.folder.rejected(reading.rejected.length)}
     </Notice>

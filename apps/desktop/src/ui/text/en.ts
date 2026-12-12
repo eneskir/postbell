@@ -5,7 +5,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
-import type { ContentFile, EntryPlatform, Language, Platform, Rights, Work } from "../../core/manifest.ts";
+import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
 import type { HistoryFilter } from "../../core/history.ts";
@@ -596,7 +596,8 @@ function english(locale: "en-US" | "en-GB") {
       settings: "Open brand settings",
       emptyTitle: "Waiting for content",
       emptyBody: "Content you approve shows up here.",
-      rejected: (n: number) => `Couldn't load ${plural(n, "package")}.`,
+      rejected: (n: number) => `${plural(n, "package")} not loaded.`,
+      rejectedHelp: "Fix or replace these packages in the brand's folder, then choose Try again.",
       rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
     },
     today: {
@@ -879,8 +880,7 @@ function english(locale: "en-US" | "en-GB") {
       emptyTitle: "No posts today",
       emptyBody: "Open a brand's calendar to see the week.",
       problems: (items: readonly NamedProblem[]) => {
-        const [only] = items;
-        return items.length === 1 && only ? `${only[0]}: ${problemText(only[1])}.` : `Postbell can't show ${plural(items.length, "brand")}: ${items.map(([n]) => n).join(", ")}.`;
+        return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
       },
       // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
       problemsDetail: (items: readonly NamedProblem[]): string[] => {
@@ -1082,12 +1082,23 @@ type NamedProblem = readonly [name: string, problem: BrandProblem];
 
 const problemText = (p: BrandProblem) => (p.kind === "missing" ? "folder not found" : p.kind === "unreadable" ? "couldn't read the folder" : `${plural(p.packages.length, "package")} not loaded`);
 
+function manifestErrorText(e: ManifestError): string {
+  switch (e.code) {
+    case "invalid-json":
+      return "the package info isn't valid JSON";
+    case "unknown-version":
+      return "the package info has a version Postbell doesn't know";
+    case "invalid-shape":
+      return `the package info has a problem at ${e.path}`;
+  }
+}
+
 function rejectionText(r: PackageRejection): string {
   switch (r.code) {
     case "manifest-unreadable":
       return "couldn't read the package info";
     case "manifest":
-      return "the package info is missing or damaged";
+      return manifestErrorText(r.error);
     case "newer-version":
       return "the package needs a newer version of Postbell";
     case "brand-mismatch":

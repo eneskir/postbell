@@ -27,7 +27,7 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, rerea
   const problems = view.problems.map((p) => [brandOf(p.brand).name, p] as const);
   const notice =
     problems.length > 0 ? (
-      <Notice tone="danger" action={{ label: text.folder.retry, onClick: reread }} details={text.home.problemsDetail(problems)}>
+      <Notice tone="danger" action={{ label: text.folder.retry, onClick: reread }} details={problemDetails(problems)}>
         {text.home.problems(problems)}
       </Notice>
     ) : null;
@@ -45,4 +45,10 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, rerea
       <ShareGroups groups={view.groups} selected={selected} openPanel={openPanel} undo={undo} brandOf={brandOf} />
     </div>
   );
+}
+
+// A rejected package is fixed in the folder, so its lines end with how to do that.
+function problemDetails(problems: Parameters<typeof text.home.problemsDetail>[0]): readonly string[] {
+  const lines = text.home.problemsDetail(problems);
+  return problems.some(([, p]) => p.kind === "rejected") ? [...lines, text.folder.rejectedHelp] : lines;
 }
