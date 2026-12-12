@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalView, moveDays, movedView, storedDay, type ApprovalView } from "./approval.ts";
+import { approvalView, moveDays, movedView, storedDay, waitingIn, type ApprovalView } from "./approval.ts";
 import type { Rights } from "./manifest.ts";
 import type { PackageDecision, Review, ReviewedPackage } from "./packages.ts";
 import type { BrandId } from "./shares.ts";
@@ -187,4 +187,19 @@ test("a move back to the manifest's day stores no day; any other day is stored",
   const p = pkg({ id: "a", date: "2026-11-13", day: "2026-11-16" });
   assert.equal(storedDay(p, D("2026-11-13")), null);
   assert.equal(storedDay(p, D("2026-11-17")), "2026-11-17");
+});
+
+test("the calendar's week leaves out every package not approved, on its moved day, of this brand only", () => {
+  const week = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"].map(D);
+  const packages = [
+    pkg({ id: "approved", date: "2026-11-16", review: "approved" }),
+    pkg({ id: "pending", date: "2026-11-17" }),
+    pkg({ id: "revision", date: "2026-11-18", review: "revision" }),
+    pkg({ id: "changed", date: "2026-11-19", review: "changed" }),
+    pkg({ id: "moved-out", date: "2026-11-20", day: "2026-11-24" }),
+    pkg({ id: "moved-in", date: "2026-11-25", day: "2026-11-21" }),
+    pkg({ id: "other", date: "2026-11-17", brand: "globex" as BrandId }),
+  ];
+  assert.equal(waitingIn(packages, P, week), 4);
+  assert.equal(waitingIn([], P, week), 0);
 });

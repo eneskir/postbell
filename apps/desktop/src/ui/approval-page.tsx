@@ -165,8 +165,9 @@ function Status({ review }: { review: Review }) {
     case "changed":
     case "unchecked":
       return <span className="approval-status-text approval-status-warning">{word}</span>;
-    case "approved":
     case "pending":
+      return <span className="approval-status-text approval-status-pending">{word}</span>;
+    case "approved":
       return <span className="approval-status-text">{word}</span>;
     default:
       return assertNever(review);

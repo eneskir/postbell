@@ -642,6 +642,7 @@ function english(locale: "en-US" | "en-GB") {
     calendar: {
       summary: (total: number, finished: number) => `${plural(total, "post")} this week, ${finished ? `${count.format(finished)} done` : "none done yet"}.`,
       loading: "Loading calendar…",
+      waiting: (n: number) => `${plural(n, "item")} this week ${n === 1 ? "isn't" : "aren't"} shown until you approve ${n === 1 ? "it" : "them"} on the Approval page.`,
       range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
       day: (date: LocalDate) => {
         const d = utc(date);

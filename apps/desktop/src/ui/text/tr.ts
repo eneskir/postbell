@@ -696,6 +696,7 @@ export const tr = {
   calendar: {
     summary: (total: number, finished: number) => `Bu hafta ${total} paylaşım, ${finished}'${possessive(finished)} tamam.`,
     loading: "Takvim yükleniyor…",
+    waiting: (n: number) => `Bu hafta ${n} içerik, Onay sayfasında onaylayana kadar burada görünmez.`,
     range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
     day: (date: LocalDate) => {
       const d = new Date(`${date}T00:00:00Z`);

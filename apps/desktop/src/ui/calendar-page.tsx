@@ -1,5 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
+import { waitingIn } from "../core/approval.ts";
 import { weekStart, weekView } from "../core/calendar.ts";
+import type { ReviewedPackage } from "../core/packages.ts";
 import type { BrandId, Share, ShareId } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
@@ -12,6 +14,7 @@ type Props = {
   readonly brand: BrandId;
   readonly reading: BrandReading | null;
   readonly shares: readonly Share[];
+  readonly packages: readonly ReviewedPackage[];
   readonly today: LocalDate;
   readonly selected: ShareId | null;
   // With the panel open the columns narrow and cards drop to their short form.
@@ -24,13 +27,14 @@ type Props = {
 const SKELETON_DAYS = 5;
 const SKELETON_CARDS = 3;
 
-export function CalendarPage({ brand, reading, shares, today, selected, compact, openPanel, go, reread }: Props) {
+export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, go, reread }: Props) {
   const [weeks, setWeeks] = useState(0);
   const block = reading && folderBlock(brand, reading, go, reread);
   if (block) return block;
   const view = weekView(shares, brand, weekStart(today, weeks));
   const loading = reading === null;
   const empty = !loading && view.total === 0;
+  const waiting = loading ? 0 : waitingIn(packages, brand, view.days.map((d) => d.date));
   return (
     <div className={`calendar${compact ? " calendar-compact" : ""}`}>
       {reading && <RejectedNotice reading={reading} reread={reread} />}
@@ -39,6 +43,7 @@ export function CalendarPage({ brand, reading, shares, today, selected, compact,
           {loading ? text.calendar.loading : text.calendar.summary(view.total, view.finished)}
         </p>
       )}
+      {waiting > 0 && <p className="page-summary">{text.calendar.waiting(waiting)}</p>}
       <div className="calendar-bar">
         <h2 className="calendar-range">{text.calendar.range(view.days[0]!.date, view.days[6]!.date)}</h2>
         <div className="calendar-nav">

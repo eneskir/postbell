@@ -144,6 +144,11 @@
   color: var(--color-warning);
 }
 
+/* Still to decide: read in the text color, apart from the muted «Approved». */
+.approval-status-pending {
+  color: var(--color-text);
+}
+
 .approval-row-selected .content-thumb {
   background: var(--color-surface-raised);
 }

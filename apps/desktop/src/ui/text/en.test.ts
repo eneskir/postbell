@@ -120,6 +120,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "contents.goLate": [["instagram-post"]],
   "contents.goNext": [["youtube-shorts"]],
   "calendar.summary": [[1, 0], [8, 3]],
+  "calendar.waiting": [[1], [7]],
   "calendar.range": [
     [D("2026-11-09"), D("2026-11-15")],
     [D("2026-11-30"), D("2026-12-06")],

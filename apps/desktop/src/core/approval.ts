@@ -73,6 +73,11 @@ const byDay = (a: ApprovalRow, b: ApprovalRow) =>
   a.day.localeCompare(b.day) || a.pkg.content.id.localeCompare(b.pkg.content.id) || a.pkg.dir.localeCompare(b.pkg.dir);
 
 // The brand's packages from this week's Monday on; days before it are past and are not decided here.
+// Packages of these days the calendar leaves out: anything not approved is not shared yet.
+export function waitingIn(packages: readonly ReviewedPackage[], brand: BrandId, days: readonly LocalDate[]): number {
+  return packages.filter((p) => p.brand === brand && p.review.kind !== "approved" && days.includes(dayOf(p))).length;
+}
+
 export function approvalView(packages: readonly ReviewedPackage[], brand: BrandId, today: LocalDate): ApprovalView {
   const monday = weekOf(today)[0]!;
   return viewOf(
