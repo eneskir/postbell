@@ -71,6 +71,6 @@ test("a Facebook account is called a Page in Hesaplar, and opened with the profi
 test("dropped text: the network takes its own dative suffix", () => {
   assert.deepEqual(
     (["x", "threads", "bluesky"] as const).map((n) => text.toast.textDropped(n)),
-    ["Metin uzun olduğu için X'e eklenmedi; kopyalayıp yapıştır.", "Metin uzun olduğu için Threads'e eklenmedi; kopyalayıp yapıştır.", "Metin uzun olduğu için Bluesky'a eklenmedi; kopyalayıp yapıştır."],
+    ["Metin uzun olduğu için X'e eklenmedi. Kopyalayıp yapıştır.", "Metin uzun olduğu için Threads'e eklenmedi. Kopyalayıp yapıştır.", "Metin uzun olduğu için Bluesky'a eklenmedi. Kopyalayıp yapıştır."],
   );
 });

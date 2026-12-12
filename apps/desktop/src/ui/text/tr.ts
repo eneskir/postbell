@@ -5,7 +5,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
-import type { ContentFile, EntryPlatform, Language, Platform, Rights, Work } from "../../core/manifest.ts";
+import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
@@ -79,8 +79,8 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
   SETUP_APP_RUNNING: ["Postbell kapanmadı", "Postbell'i kapatıp yeniden dene."],
   SETUP_WRITE_FAILED: ["Dosyalar yazılamadı", "Diskte yer olduğuna bak, sonra yeniden dene."],
   SETUP_DATA_MOVE_FAILED: ["Postbell'in verisi taşınamadı", "Klasörü açık tutan pencereyi kapatıp yeniden dene."],
-  SETUP_SHORTCUT_FAILED: ["Kısayol oluşturulamadı", "Yeniden dene; sürerse bilgisayarı yeniden başlat."],
-  SETUP_REGISTRY_FAILED: ["Windows kaydı yazılamadı", "Yeniden dene; sürerse bilgisayarı yeniden başlat."],
+  SETUP_SHORTCUT_FAILED: ["Kısayol oluşturulamadı", "Yeniden dene. Sürerse bilgisayarı yeniden başlat."],
+  SETUP_REGISTRY_FAILED: ["Windows kaydı yazılamadı", "Yeniden dene. Sürerse bilgisayarı yeniden başlat."],
   SETUP_OPEN_FAILED: ["Postbell açılmadı", "Postbell'i Başlat menüsünden aç."],
   UNINSTALL_DIR_LOCKED: ["Kurulum klasörü silinemedi", "Klasörü açık tutan pencereyi kapatıp yeniden dene."],
   UNINSTALL_DATA_LOCKED: ["Postbell'in verisi silinemedi", "Klasörü açık tutan pencereyi kapatıp yeniden dene."],
@@ -423,7 +423,7 @@ export const tr = {
     moveToGroup: "Gruba taşı",
     ungroup: "Gruptan çıkar",
     removeBrand: "Markayı kaldır…",
-    saveError: (code: string) => coded("Değişiklik kaydedilemedi; Postbell kapanınca kaybolur.", code),
+    saveError: (code: string) => coded("Değişiklik kaydedilemedi. Postbell kapanınca kaybolur.", code),
   },
   crumbs: "Konum",
   window: { minimize: "Küçült", maximize: "Büyüt", close: "Kapat" },
@@ -435,12 +435,12 @@ export const tr = {
   store: {
     errorTag: "Yüklenemedi",
     errorTitle: "Paylaşım kayıtları açılamıyor",
-    errorBody: (code: string) => coded("Postbell'in kayıt dosyası okunamadı. Yeniden dene; sürerse Postbell'i kapatıp aç.", code),
+    errorBody: (code: string) => coded("Postbell'in kayıt dosyası okunamadı. Yeniden dene. Sürerse Postbell'i kapatıp aç.", code),
     newerBody: coded("Kayıt dosyasını Postbell'in daha yeni bir sürümü yazmış. Postbell'i güncelleyip yeniden aç.", "store-newer-version"),
     retry: "Yeniden dene",
     openSettings: "Ayarlar'ı aç",
     emptyTitle: "Henüz marka yok",
-    emptyBody: "Marka ekle ve içerik klasörünü seç; paylaşımlar burada görünür.",
+    emptyBody: "Marka ekle ve içerik klasörünü seç. Paylaşımlar burada görünür.",
   },
   brandForm: {
     groupBrand: "Marka",
@@ -508,15 +508,15 @@ export const tr = {
     show: "Şifreyi göster",
     hide: "Şifreyi gizle",
     openNetwork: (n: Network) => `${NETWORK_NAMES[n][0]}'${NETWORK_ACCUSATIVE[n]} aç`,
-    revealNote: "30 sn sonra gizlenir; kopya da panodan silinir.",
+    revealNote: "30 sn sonra gizlenir. Kopya da panodan silinir.",
     vaultErrorNote: "Kasa açılınca şifre yeniden kopyalanabilir. Platformu\u00a0şifresiz açabilirsin.",
-    copied: "Şifre kopyalandı; 30 sn sonra panodan silinir.",
+    copied: "Şifre kopyalandı. 30 sn sonra panodan silinir.",
     copyFailed: (code: string) => coded("Şifre kopyalanamadı.", code),
     revealFailed: (code: string) => coded("Şifre okunamadı.", code),
     openFailed: (code: string) => coded("Platform açılamadı.", code),
     add: "Hesap ekle",
     emptyTitle: "İlk hesabını ekle",
-    emptyBody: "İlk hesabı ekle; paylaşımlar hesaplarına düşer.",
+    emptyBody: "İlk hesabı ekle. Paylaşımlar hesaplarına düşer.",
     eyebrowNew: "Hesap ekle",
     eyebrowEdit: "Hesabı düzenle",
     eyebrowView: "Hesap",
@@ -530,7 +530,7 @@ export const tr = {
     fieldHandle: "Kullanıcı adı",
     fieldPageName: "Sayfa adı",
     fieldPageLink: "Sayfa bağlantısı",
-    pageLinkEmpty: "Sayfanın bağlantısını yaz; Sayfa açıkken adres çubuğunda gördüğün adres.",
+    pageLinkEmpty: "Sayfanın bağlantısını yaz. Sayfa açıkken adres çubuğunda gördüğün adrestir.",
     pageNote: "Sayfanın kendi şifresi yok: Facebook profilinden açılır.",
     fieldLanguage: "İçerik dili",
     fieldEmail: "E-posta",
@@ -540,16 +540,16 @@ export const tr = {
     codesKeep: (n: number) => `${n} kod kasada. Değiştirmek için yenilerini yaz.`,
     codesPlaceholder: "Her satıra bir kod",
     vaultNote: "Şifre ve kodlar bu bilgisayarın kasasında durur.",
-    vaultWriteFailed: (code: string) => coded("Şifre kasaya yazılamadı; hesap kaydedilmedi.", code),
-    vaultTooLarge: "Şifre ve kodlar kasaya sığmıyor; bazı kodları sil.",
+    vaultWriteFailed: (code: string) => coded("Şifre kasaya yazılamadı. Hesap kaydedilmedi.", code),
+    vaultTooLarge: "Şifre ve kodlar kasaya sığmıyor. Bazı kodları sil.",
     vaultRemoveFailed: (code: string) => coded("Hesap kaldırıldı ama kasadaki şifresi silinemedi.", code),
     fieldTwoStep: "2 adımlı doğrulama",
     fieldRecoveryEmail: "Kurtarma e-postası",
     fieldNote: "Not",
     optional: "İsteğe bağlı",
-    handleEmpty: "Kullanıcı adını yaz; hesabı Postbell'de bu adla görürsün.",
+    handleEmpty: "Kullanıcı adını yaz. Hesabı Postbell'de bu adla görürsün.",
     handleTaken: "Bu hesap zaten ekli.",
-    languageTaken: (n: Network, by: string) => `${networkAtOf(n)} bu dilde ${by} var; her dilde tek hesap olur.`,
+    languageTaken: (n: Network, by: string) => `${networkAtOf(n)} bu dilde ${by} var. Her dilde tek hesap olur.`,
     save: "Hesabı kaydet",
     saveEdit: "Kaydet",
     cancel: "Vazgeç",
@@ -584,7 +584,7 @@ export const tr = {
     recovery: "Kayıt dosyası okunamadı. Dışa aktardığın dosyayı içe aktarınca öteki ayarlar da açılır.",
     dataGroup: "Veriler",
     data: "Markalar, hesaplar, saatler ve Geçmiş",
-    dataNote: "Şifreler girmez; dosya şifresiz kaydedilir.",
+    dataNote: "Şifreler girmez. Dosya şifresiz kaydedilir.",
     export: "Dışa aktar",
     import: "İçe aktar",
     exported: (name: string) => `Veriler kaydedildi: ${name}`,
@@ -616,7 +616,7 @@ export const tr = {
     save: "Yedek al",
     restore: "Yedekten yükle",
     saveTitle: "Kasanın yedeğini al",
-    saveBody: "Parolayı unutursan yedek açılmaz; Postbell onu saklamaz.",
+    saveBody: "Parolayı unutursan yedek açılmaz. Postbell\u00a0parolayı saklamaz.",
     passphrase: "Yedek parolası",
     passphraseHint: "En az 12 karakter.",
     passphraseAgain: "Parolayı yeniden yaz",
@@ -630,8 +630,8 @@ export const tr = {
     file: "Yedek dosyası",
     restoreButton: "Yükle",
     unreadable: "Yedek açılamadı: parola yanlış ya da dosya bozuk. Kasada hiçbir şey değişmedi.",
-    restored: (n: number, skipped: number) => `${n} hesabın şifresi yüklendi${skipped > 0 ? `; ${skipped} hesap bu bilgisayarda yok` : ""}.`,
-    restoreFailed: (code: string) => coded("Yedek yüklenemedi; kasada hiçbir şey değişmedi.", code),
+    restored: (n: number, skipped: number) => `${n} hesabın şifresi yüklendi.${skipped > 0 ? ` ${skipped} hesap bu bilgisayarda yok.` : ""}`,
+    restoreFailed: (code: string) => coded("Yedek yüklenemedi. Kasada hiçbir şey değişmedi.", code),
     restorePartial: "Yedek yüklenemedi ve bazı hesaplarda artık yedeğin şifreleri olabilir. Hesaplar sayfasından denetle.",
     pickFailed: (code: string) => coded("Yedek dosyası seçilemedi.", code),
     cancel: "Vazgeç",
@@ -646,12 +646,13 @@ export const tr = {
     missingTitle: "İçerik klasörüne ulaşılamıyor",
     missingBody: "Klasör taşınmış ya da disk bağlı değil.",
     unreadableTitle: "İçerik klasörü okunamıyor",
-    unreadableBody: (code: string) => coded("Postbell klasörü açamadı; klasörün Windows izinlerine bak ya da başka klasör seç.", code),
+    unreadableBody: (code: string) => coded("Postbell klasörü açamadı. Klasörün Windows izinlerine bak ya da başka klasör seç.", code),
     retry: "Yeniden dene",
     settings: "Marka ayarlarını aç",
     emptyTitle: "İçerik bekleniyor",
     emptyBody: "Onayladığın içerikler buraya düşer.",
     rejected: (count: number) => (count === 1 ? "Bir paket alınmadı." : `${count} paket alınmadı.`),
+    rejectedHelp: "Bu paketleri markanın klasöründe düzelt ya da yenisiyle değiştir, sonra «Yeniden dene»yi seç.",
     rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
   },
   today: {
@@ -664,7 +665,7 @@ export const tr = {
     undoLabel: (title: string, format: string) => `Geri al: ${title}, ${format}`,
     emptyTitle: "Bugün boş",
     next: (at: LocalMs, today: LocalDate) => `Sıradaki ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
-    later: (contents: number, first: LocalDate, today: LocalDate) => `Klasörde ${contents} içerik var; ilki ${dayAfter(first, today)}.`,
+    later: (contents: number, first: LocalDate, today: LocalDate) => `Klasörde ${contents} içerik var. İlki ${dayAfter(first, today)}.`,
     noNext: "Planlanmış başka paylaşım yok.",
     openCalendar: "Takvimi aç",
     setupNotice: "Bildirim için hesap ve paylaşım saati gerekiyor.",
@@ -778,7 +779,7 @@ export const tr = {
           case "profile":
             return `İlk sayfa profil ızgarasında 3:4 kırpılır, sabitlenen gönderiler önde kalır; ${may}`;
           case "row":
-            return "Threads sayfaları yan yana dizer, gerisi yana kaydırılarak görülür; gerçek boyut farklı olabilir.";
+            return "Threads sayfaları yan yana dizer, gerisi yana kaydırılarak görülür. Gerçek boyut farklı olabilir.";
           case "grid": {
             const name = NETWORK_NAMES[p.network][0];
             if (p.count === 1) return `${name} tek görseli kendi oranına yakın gösterir; ${may}`;
@@ -926,7 +927,7 @@ export const tr = {
       const d = new Date(at);
       return `${status === "done" ? "Paylaşıldı" : "Atlandı"} olarak işaretlendi: ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${formatTime(timeOf(at))}`;
     },
-    gone: "İçerik klasörde yok; geri alınamaz.",
+    gone: "İçerik klasörde yok, bu yüzden geri alınamaz.",
     undone: "Geri alındı.",
     post: "Gönderi",
     postLabel: (title: string, format: string) => `Gönderiyi aç: ${title}, ${format}`,
@@ -945,8 +946,7 @@ export const tr = {
     emptyTitle: "Bugün paylaşım yok",
     emptyBody: "Haftaya bakmak için markanın takvimini aç.",
     problems: (items: readonly NamedProblem[]) => {
-      const [only] = items;
-      return items.length === 1 && only ? `${only[0]}: ${problemText(only[1])}.` : `${items.length} marka gösterilemiyor: ${items.map(([n]) => n).join(", ")}.`;
+      return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
     },
     // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
     problemsDetail: (items: readonly NamedProblem[]): string[] => {
@@ -1052,7 +1052,7 @@ export const tr = {
     fileMissing: "Dosya bulunamadı.",
     revealFailed: "Gezgin açılamadı.",
     openFailed: "Tarayıcı açılamadı.",
-    textDropped: (n: Network) => `Metin uzun olduğu için ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} eklenmedi; kopyalayıp yapıştır.`,
+    textDropped: (n: Network) => `Metin uzun olduğu için ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} eklenmedi. Kopyalayıp yapıştır.`,
     restored: "Dosya paketin klasörüne kopyalandı.",
     present: "Dosya yerinde.",
     fileType: (ext: string) => `Dosya türü farklı: ${ext} seçilmeli.`,
@@ -1101,7 +1101,7 @@ export const tr = {
     sameTitle: (v: string) => `Postbell ${v} zaten kurulu`,
     reinstall: "Yeniden kur",
     newerTitle: "Daha yeni bir Postbell kurulu",
-    newerLine: (installed: string, file: string) => `Kurulu sürüm ${installed}; bu dosya ${file}.`,
+    newerLine: (installed: string, file: string) => `Kurulu sürüm ${installed}. Bu dosya ${file}.`,
     installed: "Postbell kuruldu",
     updated: "Postbell güncellendi",
     open: "Postbell'i aç",
@@ -1113,7 +1113,7 @@ export const tr = {
     removing: "Kaldırılıyor…",
     cancel: "Vazgeç",
     removed: "Postbell kaldırıldı",
-    removedLine: (dataRemoved: boolean) => (dataRemoved ? "Markaların, hesapların ve kayıtların da silindi." : "Markaların, hesapların ve kayıtların yerinde kaldı; yeniden kurunca geri gelir."),
+    removedLine: (dataRemoved: boolean) => (dataRemoved ? "Markaların, hesapların ve kayıtların da silindi." : "Markaların, hesapların ve kayıtların yerinde kaldı. Yeniden kurunca geri gelir."),
     retry: "Yeniden dene",
     forceClose: "Postbell'i kapat",
     progress: "İlerleme",
@@ -1121,7 +1121,7 @@ export const tr = {
     stateCode: "SETUP_STATE_INVALID",
     stateTitle: "Kurulum başlamadı",
     error: (uninstall: boolean, code: string) => {
-      const [title, fix] = SETUP_ERRORS[code] ?? (uninstall ? ["Kaldırma tamamlanmadı", "Yeniden dene."] : ["Kurulum tamamlanmadı", "Yeniden dene; sürerse kurulum dosyasını yeniden indir."]);
+      const [title, fix] = SETUP_ERRORS[code] ?? (uninstall ? ["Kaldırma tamamlanmadı", "Yeniden dene."] : ["Kurulum tamamlanmadı", "Yeniden dene. Sürerse kurulum dosyasını yeniden indir."]);
       return { title, line: coded(fix, code) };
     },
     stateLine: (code: string) => coded("Kurulum dosyasını yeniden indir.", code),
@@ -1149,12 +1149,23 @@ type NamedProblem = readonly [name: string, problem: BrandProblem];
 
 const problemText = (p: BrandProblem) => (p.kind === "missing" ? "klasör bulunamadı" : p.kind === "unreadable" ? "klasör okunamadı" : `${p.packages.length} paket alınmadı`);
 
+function manifestErrorText(e: ManifestError): string {
+  switch (e.code) {
+    case "invalid-json":
+      return "paket bilgisi geçerli JSON değil";
+    case "unknown-version":
+      return "paket bilgisinin sürümünü Postbell tanımıyor";
+    case "invalid-shape":
+      return `paket bilgisinde sorun var: ${e.path}`;
+  }
+}
+
 function rejectionText(r: PackageRejection): string {
   switch (r.code) {
     case "manifest-unreadable":
       return "paket bilgisi okunamadı";
     case "manifest":
-      return "paket bilgisi eksik ya da bozuk";
+      return manifestErrorText(r.error);
     case "newer-version":
       return "paket yeni bir Postbell sürümü istiyor";
     case "brand-mismatch":

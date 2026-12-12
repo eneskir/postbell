@@ -328,7 +328,7 @@ test("counts: one is singular, thousands get a comma", () => {
   assert.equal(en.settings.reminderOption(120), "After 2 hours");
   assert.equal(en.backup.restored(4, 1), "Passwords for 4 accounts restored. 1 account in the backup isn't on this computer.");
   assert.equal(en.backup.restored(4, 2), "Passwords for 4 accounts restored. 2 accounts in the backup aren't on this computer.");
-  assert.equal(en.folder.rejected(1), "Couldn't load 1 package.");
+  assert.equal(en.folder.rejected(1), "1 package not loaded.");
 });
 
 test("lists end with «and», without a comma before it", () => {
@@ -438,14 +438,14 @@ test("a package's rejection reads as a reason after its folder", () => {
     WHYS.map((w) => en.folder.rejectedItem("2026-11-12-dog", w)),
     [
       "2026-11-12-dog: couldn't read the package info",
-      "2026-11-12-dog: the package info is missing or damaged",
+      "2026-11-12-dog: the package info isn't valid JSON",
       "2026-11-12-dog: the package needs a newer version of Postbell",
       "2026-11-12-dog: made for another brand (ID globex)",
       "2026-11-12-dog: another package has the same content ID (dog)",
     ],
   );
   assert.equal(en.home.problems(named.slice(0, 1)), "Brand 1: folder not found.");
-  assert.equal(en.home.problems(named), "Postbell can't show 3 brands: Brand 1, Brand 2, Brand 3.");
+  assert.equal(en.home.problems(named), "Brand 1: folder not found. Brand 2: couldn't read the folder. Brand 3: 5 packages not loaded.");
 });
 
 test("approval reads in English order: weeks, days, decisions", () => {
