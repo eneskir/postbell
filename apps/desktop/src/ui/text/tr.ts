@@ -1,4 +1,5 @@
 import type { FileLabel } from "../../core/panel-steps.ts";
+import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -714,6 +715,27 @@ export const tr = {
       title: "Başlık",
       // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
       pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Dosya" : carousel(p, files) ? "Sayfalar" : "Dosyalar"),
+      preview: "Yaklaşık görünüm",
+      previewHint: (p: Preview) => {
+        const may = "gerçek kırpma farklı olabilir.";
+        switch (p.kind) {
+          case "profile":
+            return `İlk sayfa profil ızgarasında 3:4 kırpılır, sabitlenen gönderiler önde kalır; ${may}`;
+          case "row":
+            return "Threads sayfaları yan yana dizer, gerisi yana kaydırılarak görülür; gerçek boyut farklı olabilir.";
+          case "grid": {
+            const name = NETWORK_NAMES[p.network][0];
+            if (p.count === 1) return `${name} tek görseli kendi oranına yakın gösterir; ${may}`;
+            if (p.network === "facebook") {
+              if (p.count === 2) return `Facebook iki görseli yan yana dizer; ${may}`;
+              if (p.count < 5) return `Facebook ilk görseli üstte, öbür ${p.count === 3 ? "ikisini" : "üçünü"} altta gösterir; ${may}`;
+              return p.count === 5 ? `Facebook beş görseli ikisi üstte, üçü altta gösterir; ${may}` : `Facebook ilk beş görseli ikisi üstte, üçü altta gösterir ve beşincinin üstüne +${p.more ?? 0} yazar; ${may}`;
+            }
+            if (p.count === 2) return `${name} iki görseli yan yana dizer ve kırpar; ${may}`;
+            return p.count === 3 ? `${name} ilk görseli solda, öbür ikisini sağda üst üste gösterir ve kırpar; ${may}` : `${name} dört görseli 2×2 dizer ve kırpar; ${may}`;
+          }
+        }
+      },
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       odd: (pages: readonly number[]) =>
         `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu sayfa" : "bu sayfalar"} kırpılır.`,

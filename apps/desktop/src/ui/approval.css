@@ -398,3 +398,76 @@
 .share-caption.card-before {
   color: var(--color-text-muted);
 }
+
+/* Approximate previews: the grid at its box's ratio, Threads' row at a fixed height, Instagram's profile row. */
+.card-preview-grid {
+  display: grid;
+  gap: var(--space-2xs);
+  width: var(--size-preview);
+  aspect-ratio: var(--preview-ratio);
+}
+
+.card-preview-row {
+  display: flex;
+  gap: var(--space-2xs);
+  overflow-x: auto;
+}
+
+.card-preview-profile {
+  display: flex;
+  gap: var(--space-2xs);
+}
+
+.card-preview-cell,
+.card-preview-page,
+.card-preview-post {
+  position: relative;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background: var(--color-surface-raised);
+}
+
+.card-preview-page {
+  flex: none;
+  height: var(--size-preview-row);
+  aspect-ratio: var(--page-ratio);
+}
+
+.card-preview-post {
+  flex: none;
+  width: var(--size-preview-post);
+  aspect-ratio: 3 / 4;
+}
+
+.card-preview-earlier {
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  background: none;
+}
+
+.card-preview-media {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+
+.card-preview-number {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-s);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--text-label);
+  transform: translate(-50%, -50%);
+}
+
+.card-preview-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}

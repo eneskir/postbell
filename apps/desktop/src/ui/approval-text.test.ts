@@ -5,6 +5,8 @@ import type { EntryPlatform } from "../core/manifest.ts";
 import { parseLocal, type LocalDate } from "../core/time.ts";
 import { setLanguage, text } from "./text.ts";
 import { genitive } from "./text/tr.ts";
+import type { Preview } from "../core/preview.ts";
+const grid = (network: "x" | "bluesky" | "facebook", count: number): Preview => ({ kind: "grid", network, count, ratio: 1, columns: 1, rows: [1], cells: [], more: count > 5 ? count - 4 : null });
 
 setLanguage("tr");
 
@@ -227,5 +229,19 @@ test("share steps: Threads' posts under the one before, the genitive by how the 
   assert.deepEqual(
     [s.item({ kind: "image", n: 5 }), s.item({ kind: "page", n: 11 }), s.item({ kind: "video-cover", n: null }), s.missingFiles([{ kind: "page", n: 2 }, { kind: "page", n: 3 }]), s.missingFiles([{ kind: "video", n: null }, { kind: "video-cover", n: null }]), s.openPage("Initech")],
     ["Görsel 5", "Sayfa 11", "Video kapağı", "Sayfa 2 ve 3 taşınmış ya da silinmiş.", "Video ve Video kapağı taşınmış ya da silinmiş.", "Initech Sayfasını aç"],
+  );
+});
+
+test("approximate previews in Turkish", () => {
+  const h = text.approval.card.previewHint;
+  assert.deepEqual(
+    [h(grid("x", 4)), h(grid("x", 2)), h(grid("facebook", 3)), h(grid("facebook", 5)), h(grid("facebook", 7))],
+    [
+      "X dört görseli 2×2 dizer ve kırpar; gerçek kırpma farklı olabilir.",
+      "X iki görseli yan yana dizer ve kırpar; gerçek kırpma farklı olabilir.",
+      "Facebook ilk görseli üstte, öbür ikisini altta gösterir; gerçek kırpma farklı olabilir.",
+      "Facebook beş görseli ikisi üstte, üçü altta gösterir; gerçek kırpma farklı olabilir.",
+      "Facebook ilk beş görseli ikisi üstte, üçü altta gösterir ve beşincinin üstüne +3 yazar; gerçek kırpma farklı olabilir.",
+    ],
   );
 });

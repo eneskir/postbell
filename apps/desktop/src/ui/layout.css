@@ -44,6 +44,9 @@
   --size-credit-thumb-width: 36px;
   --size-credit-thumb-height: 48px;
   --size-page-thumb: 48px;
+  --size-preview: 260px;
+  --size-preview-row: 172px;
+  --size-preview-post: 72px;
   --size-empty-art: 960px;
   --size-tile: 40px;
   --size-field-name: 320px;

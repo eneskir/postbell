@@ -1,6 +1,7 @@
 import type { NoteTarget } from "./decision.ts";
 import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Rights, type Work } from "./manifest.ts";
 import { CARD_LIMITS, hashtagCount, overAt, PLATFORM_RULES, textLength } from "./platform-rules.ts";
+import { previewOf, type Preview } from "./preview.ts";
 import { networkOf, type Network } from "./shares.ts";
 
 // The content card: what the designer reads before deciding, top to bottom.
@@ -56,6 +57,7 @@ export type CardSection = {
   readonly title: CardText | null;
   readonly text: CardText;
   readonly replies: readonly CardText[];
+  readonly preview: Preview | null;
 };
 
 // A work's picture is named by the work's number, and by its order among that work's pictures when the work has
@@ -177,6 +179,7 @@ function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: Reado
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
     text: field(p, { kind: "text", platform: p }, e.text, e.files),
     replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, r.files)) : [],
+    preview: previewOf(e),
   };
 }
 

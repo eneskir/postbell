@@ -324,13 +324,14 @@ const scenes = [
   ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],
   // The decision bar under the card: undecided, reading the files (the fake shell's fourth hash never answers), a failed write, a decision given.
-  // `approval/V1 · card-threads`, `· card-facebook`, `· card-bluesky`: one card on five platforms, scrolled to each section.
-  ...["threads", "facebook", "bluesky"].map((p, i) => [
-    `approval_v1--card-${p}`,
+  // `approval/V1 · preview-x`, `· preview-instagram`, `· card-threads`, `· card-facebook`, `· card-bluesky`: one card on five
+  // platforms, scrolled to each section, with its approximate preview.
+  ...["preview-x", "preview-instagram", "card-threads", "card-facebook", "card-bluesky"].map((p, i) => [
+    `approval_v1--${p}`,
     "?packages=card-five",
     async () => {
       await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972");
-      await ev(`(() => { const c = document.querySelector(".panel-content"); c.scrollTop += document.querySelectorAll("aside.panel .card-section-head")[${i + 2}].getBoundingClientRect().top - c.getBoundingClientRect().top - 24; })()`);
+      await ev(`(() => { const c = document.querySelector(".panel-content"); c.scrollTop += document.querySelectorAll("aside.panel .card-section-head")[${i}].getBoundingClientRect().top - c.getBoundingClientRect().top - 24; })()`);
       await away();
     },
   ]),
