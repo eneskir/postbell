@@ -41,6 +41,12 @@ function dayWord(day: LocalDate, today: LocalDate): string {
   return diff > 1 && diff < 7 ? (DAYS[d.getUTCDay()] ?? "") : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 
+// «19 Kasım Perşembe».
+function longDay(day: LocalDate): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${DAYS[d.getUTCDay()]}`;
+}
+
 // Possessive suffix after a number, by how its last word is read: «1'i», «2'si», «6'sı», «10'u», «100'ü».
 const UNITS = ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"];
 const TENS = ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"];
@@ -343,6 +349,33 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
 
 const DECIDED = { approved: "Onayladın", revision: "Değişsin dedin", held: "Beklettin" } as const;
 const WRITE_FAILED = "İçerik klasörüne yazılamıyor. Klasörün diski takılı ve\u00a0yazılabilir olmalı.";
+
+// What is wrong with a decision file write and how to fix it; the code line follows.
+function decisionWhy(code: WriteFailure): string {
+  switch (code) {
+    case "decision-read-only":
+      return "Karar dosyasına yazılamıyor. Dosya başka bir programda açık olmamalı, dosya ve klasör salt okunur olmamalı.";
+    case "decision-disk-full":
+      return "Diskte yer kalmadı. Yer açıp yeniden dene.";
+    case "decision-changed":
+      return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
+    case "package-changed":
+      return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
+    case "credit-missing":
+      return "Künyede eksik var, içerik şimdilik onaylanamaz.";
+    case "decision-nothing-to-undo":
+      return "Geri alınacak bir karar yok.";
+    case "decision-invalid":
+      return "Karar dosyası hazırlanamadı.";
+    case "folder-read":
+      return "İçerikteki dosyalar okunamadı. Başka bir programda açıksalar kapat.";
+    case "decision-rows":
+    case "decision-size":
+      return "Bu içeriğin karar geçmişi dolu.";
+    default:
+      return WRITE_FAILED;
+  }
+}
 
 
 export const tr = {
@@ -696,6 +729,28 @@ export const tr = {
     status: STATUS,
     emptyTitle: "Önümüzdeki haftalar boş",
     emptyBody: "Klasöre gelen yeni içerikler onayın için burada sıralanır.",
+    // Moving an item to another day: the row's menu, its day grid, the box beside a dragged row and the toast.
+    move: {
+      menu: "Başka güne taşı…",
+      // «Pzt 23'e taşı».
+      to: (day: LocalDate) => {
+        const d = new Date(`${day}T00:00:00Z`);
+        return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}'${dative(d.getUTCDate())} taşı`;
+      },
+      // «Kasım-Aralık»; a grid within one month names it alone.
+      months: (first: LocalDate, last: LocalDate) => {
+        const [a, b] = [MONTHS[new Date(`${first}T00:00:00Z`).getUTCMonth()] ?? "", MONTHS[new Date(`${last}T00:00:00Z`).getUTCMonth()] ?? ""];
+        return a === b ? a : `${a}-${b}`;
+      },
+      weekdays: ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"],
+      day: (day: LocalDate, current: boolean) => `${longDay(day)}${current ? ", şimdiki gün" : ""}`,
+      // «19 Kasım Perşembe gününe taşındı.»: «gününe» spares the weekday's own suffix.
+      moved: (day: LocalDate) => `${longDay(day)} gününe taşındı.`,
+      // The card may not be open, so a change from outside says what to do on the list.
+      failed: (code: WriteFailure) =>
+        coded(`İçerik taşınamadı. ${code === "decision-changed" || code === "package-changed" ? "Bu pencerenin dışında değişti. Liste güncel, yeniden taşı." : decisionWhy(code)}`, code),
+      undo: "Geri al",
+    },
     card: {
       // «Paz 22 Kasım · X ve Instagram».
       eyebrow: (day: LocalDate, networks: readonly Network[]) => {
@@ -843,32 +898,7 @@ export const tr = {
       reading: (done: number, total: number) => `Dosyalar okunuyor: ${done} / ${total}`,
       decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]}, ${decidedAt(at, today)}.`,
       failed: { approved: "Onay kaydedilemedi.", revision: "Karar kaydedilemedi.", held: "Karar kaydedilemedi.", undo: "Karar geri alınamadı." },
-      // What is wrong and how to fix it; the code line follows.
-      why: (code: WriteFailure) => {
-        switch (code) {
-          case "decision-read-only":
-            return "Karar dosyasına yazılamıyor. Dosya başka bir programda açık olmamalı, dosya ve klasör salt okunur olmamalı.";
-          case "decision-disk-full":
-            return "Diskte yer kalmadı. Yer açıp yeniden dene.";
-          case "decision-changed":
-            return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
-          case "package-changed":
-            return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
-          case "credit-missing":
-            return "Künyede eksik var, içerik şimdilik onaylanamaz.";
-          case "decision-nothing-to-undo":
-            return "Geri alınacak bir karar yok.";
-          case "decision-invalid":
-            return "Karar dosyası hazırlanamadı.";
-          case "folder-read":
-            return "İçerikteki dosyalar okunamadı. Başka bir programda açıksalar kapat.";
-          case "decision-rows":
-          case "decision-size":
-            return "Bu içeriğin karar geçmişi dolu.";
-          default:
-            return WRITE_FAILED;
-        }
-      },
+      why: decisionWhy,
       newer: "Bu içeriğin kararı Postbell'in daha yeni bir sürümüyle verilmiş. Burada değiştirilemez.",
     },
   },

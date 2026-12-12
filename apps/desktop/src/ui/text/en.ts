@@ -222,6 +222,33 @@ const STATUS = {
 const DECIDED = { approved: "You approved it", revision: "You requested changes", held: "You put it on hold" } as const;
 const WRITE_FAILED = "Can't write to the content folder. Make sure its drive is\u00a0connected and the folder isn't read-only.";
 
+// What is wrong with a decision file write and how to fix it; the code line follows.
+function decisionWhy(code: WriteFailure): string {
+  switch (code) {
+    case "decision-read-only":
+      return "Can't write to the decision file in the item's folder. Make sure no other program has it open, and that the file and the folder aren't read-only.";
+    case "decision-disk-full":
+      return "The disk is full. Free up some space and try again.";
+    case "decision-changed":
+      return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
+    case "package-changed":
+      return "The content changed while you had it open. The card is up to date now, so check it again.";
+    case "credit-missing":
+      return "Some credit details are missing, so the content can't be approved yet.";
+    case "decision-nothing-to-undo":
+      return "There's no decision to undo.";
+    case "decision-invalid":
+      return "Couldn't prepare your decision for saving.";
+    case "folder-read":
+      return "Couldn't read the item's files. If another program has them open, close it.";
+    case "decision-rows":
+    case "decision-size":
+      return "The decision history for this item is full, so no more decisions can be saved for it.";
+    default:
+      return WRITE_FAILED;
+  }
+}
+
 const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
@@ -648,6 +675,26 @@ function english(locale: "en-US" | "en-GB") {
       status: STATUS,
       emptyTitle: "Nothing in the coming weeks",
       emptyBody: "New content that arrives in the folder lines up here for your approval.",
+      // Moving an item to another day: the row's menu, its day grid, the box beside a dragged row and the toast.
+      move: {
+        menu: "Move to another day…",
+        to: (day: LocalDate) => {
+          const d = utc(day);
+          return `Move to ${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
+        },
+        // «November-December»; a grid within one month names it alone.
+        months: (first: LocalDate, last: LocalDate) => {
+          const [a, b] = [MONTHS[utc(first).getUTCMonth()] ?? "", MONTHS[utc(last).getUTCMonth()] ?? ""];
+          return a === b ? a : `${a}-${b}`;
+        },
+        weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        day: (day: LocalDate, current: boolean) => (current ? `${fullDay(utc(day))}, current day` : fullDay(utc(day))),
+        moved: (day: LocalDate) => `Moved to ${fullDay(utc(day))}.`,
+        // The card may not be open, so a change from outside says what to do on the list.
+        failed: (code: WriteFailure) =>
+          coded(`Couldn't move the item. ${code === "decision-changed" || code === "package-changed" ? "It changed outside this window. The list is up to date now, so move it again." : decisionWhy(code)}`, code),
+        undo: "Undo",
+      },
       card: {
         // «Sun, Nov 22 · X and Instagram».
         eyebrow: (day: LocalDate, networks: readonly Network[]) => {
@@ -793,32 +840,7 @@ function english(locale: "en-US" | "en-GB") {
         reading: (done: number, total: number) => `Reading files: ${count.format(done)} / ${count.format(total)}`,
         decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]} ${decidedOn(at, today)}.`,
         failed: { approved: "Couldn't save the approval.", revision: "Couldn't save the decision.", held: "Couldn't save the decision.", undo: "Couldn't undo the decision." },
-        // What is wrong and how to fix it; the code line follows.
-        why: (code: WriteFailure) => {
-          switch (code) {
-            case "decision-read-only":
-              return "Can't write to the decision file in the item's folder. Make sure no other program has it open, and that the file and the folder aren't read-only.";
-            case "decision-disk-full":
-              return "The disk is full. Free up some space and try again.";
-            case "decision-changed":
-              return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
-            case "package-changed":
-              return "The content changed while you had it open. The card is up to date now, so check it again.";
-            case "credit-missing":
-              return "Some credit details are missing, so the content can't be approved yet.";
-            case "decision-nothing-to-undo":
-              return "There's no decision to undo.";
-            case "decision-invalid":
-              return "Couldn't prepare your decision for saving.";
-            case "folder-read":
-              return "Couldn't read the item's files. If another program has them open, close it.";
-            case "decision-rows":
-            case "decision-size":
-              return "The decision history for this item is full, so no more decisions can be saved for it.";
-            default:
-              return WRITE_FAILED;
-          }
-        },
+        why: decisionWhy,
         newer: "This item's decision was made in a newer version of Postbell, so it can't be changed here.",
       },
     },

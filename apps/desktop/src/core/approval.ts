@@ -44,6 +44,8 @@ export type ApprovalWeek = {
 };
 
 export type ApprovalView = {
+  // This week's Monday.
+  readonly monday: LocalDate;
   // This week and the later ones that hold a package; a week with none is left out.
   readonly weeks: readonly ApprovalWeek[];
   readonly total: number;
@@ -73,11 +75,25 @@ const byDay = (a: ApprovalRow, b: ApprovalRow) =>
 // The brand's packages from this week's Monday on; days before it are past and are not decided here.
 export function approvalView(packages: readonly ReviewedPackage[], brand: BrandId, today: LocalDate): ApprovalView {
   const monday = weekOf(today)[0]!;
-  const rows = packages
-    .filter((p) => p.brand === brand)
-    .map((pkg) => ({ pkg, day: dayOf(pkg), file: mainFile(pkg.content) }))
-    .filter((r) => r.day >= monday)
-    .sort(byDay);
+  return viewOf(
+    packages.filter((p) => p.brand === brand).map((pkg) => ({ pkg, day: dayOf(pkg), file: mainFile(pkg.content) })),
+    monday,
+  );
+}
+
+// The view as it would be with one package on another day: the weeks' counts while a row is dragged. A week the move
+// empties stays, with nothing in it, so its label can say so before the drop.
+export function movedView(view: ApprovalView, dir: string, day: LocalDate): ApprovalView {
+  const moved = viewOf(
+    view.weeks.flatMap((w) => w.rows).map((r) => (r.pkg.dir === dir ? { ...r, day } : r)),
+    view.monday,
+  );
+  const emptied = view.weeks.filter((w) => !moved.weeks.some((m) => m.start === w.start)).map((w) => ({ ...w, rows: [], ...count([]) }));
+  return { ...moved, weeks: [...moved.weeks, ...emptied].sort((a, b) => a.start.localeCompare(b.start)) };
+}
+
+function viewOf(all: readonly ApprovalRow[], monday: LocalDate): ApprovalView {
+  const rows = all.filter((r) => r.day >= monday).sort(byDay);
   const byWeek = new Map<LocalDate, ApprovalRow[]>();
   for (const r of rows) {
     const start = weekOf(r.day)[0]!;
@@ -91,5 +107,20 @@ export function approvalView(packages: readonly ReviewedPackage[], brand: BrandI
     rows: list,
     ...count(list),
   }));
-  return { weeks, total: rows.length, tally: count(rows).tally };
+  return { monday, weeks, total: rows.length, tally: count(rows).tally };
 }
+
+// The days a content can move to: every week the list shows, from this week's Monday to the last week's Sunday. A day
+// before today, or the content's own day, cannot be picked.
+export type MoveDay = { readonly day: LocalDate; readonly open: boolean; readonly current: boolean };
+export function moveDays(view: ApprovalView, today: LocalDate, current: LocalDate): readonly MoveDay[] {
+  const monday = Date.parse(`${view.monday}T00:00:00Z`);
+  const last = Date.parse(`${view.weeks.at(-1)?.start ?? view.monday}T00:00:00Z`);
+  return Array.from({ length: Math.round((last - monday) / DAY) + 7 }, (_, i) => {
+    const day = new Date(monday + i * DAY).toISOString().slice(0, 10) as LocalDate;
+    return { day, open: day >= today && day !== current, current: day === current };
+  });
+}
+
+// A move back to the manifest's own day leaves the decision file with no day of its own.
+export const storedDay = (p: ReviewedPackage, day: LocalDate): LocalDate | null => (day === p.content.date ? null : day);

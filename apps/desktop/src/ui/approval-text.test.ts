@@ -245,3 +245,16 @@ test("approximate previews in Turkish", () => {
     ],
   );
 });
+
+test("moving an item to another day in Turkish", () => {
+  const m = text.approval.move;
+  const D = (s: string) => s as LocalDate;
+  assert.deepEqual(
+    [m.to(D("2026-11-23")), m.to(D("2026-11-20")), m.to(D("2026-11-30")), m.months(D("2026-11-09"), D("2026-12-06")), m.months(D("2026-02-02"), D("2026-02-22")), m.day(D("2026-11-20"), true), m.day(D("2026-11-23"), false), m.moved(D("2026-11-23"))],
+    ["Pzt 23'e taşı", "Cum 20'ye taşı", "Pzt 30'a taşı", "Kasım-Aralık", "Şubat", "20 Kasım Cuma, şimdiki gün", "23 Kasım Pazartesi", "23 Kasım Pazartesi gününe taşındı."],
+  );
+  assert.deepEqual(m.weekdays, ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"]);
+  const failed = m.failed("decision-read-only");
+  assert.deepEqual([typeof failed === "string" ? failed : failed.text.slice(0, 19), typeof failed === "string" ? null : failed.code], ["İçerik taşınamadı. ", "decision-read-only"]);
+  assert.deepEqual(m.failed("package-changed"), { text: "İçerik taşınamadı. Bu pencerenin dışında değişti. Liste güncel, yeniden taşı.", code: "package-changed" });
+});

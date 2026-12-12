@@ -4,13 +4,13 @@ import { alarmsOf } from "../core/alarms.ts";
 import type { AppInfo, ParseResult } from "../core/app-info.ts";
 import { addBrand, removeBrand, type BrandDraft } from "../core/brands.ts";
 import type { Port, PortError, PortErrorCode } from "../core/port.ts";
-import { dateOf } from "../core/time.ts";
+import { dateOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
-import { approvalView } from "../core/approval.ts";
+import { approvalView, type ApprovalRow } from "../core/approval.ts";
 import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import type { Note } from "../core/decision.ts";
-import { decidable, readsAgain, skippedOf, standingDecision, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
@@ -171,14 +171,18 @@ export function App({ port }: { port: Port }) {
   // One decision file write at a time: a second one would find the file changed under it. The bar and the skip buttons
   // wait while it runs.
   const [writing, setWriting] = useState(false);
+  // The write under way, for an Undo pressed while it runs: the bar and the page wait on `writing`, a toast cannot.
+  const lastWrite = useRef<Promise<unknown>>(Promise.resolve());
   // Resolves once the packages are read again, so the bar never shows the decision before the card does.
   const writeFile = useCallback(
     async (pkg: DecidablePackage, write: (folder: string) => Promise<WriteOutcome>): Promise<WriteOutcome> => {
       const folder = storeRef.current?.brands.find((b) => b.id === pkg.brand)?.folder;
       if (folder === undefined) return { ok: false, code: "folder-not-registered" };
       setWriting(true);
+      const run = write(folder);
+      lastWrite.current = run;
       try {
-        const r = await write(folder);
+        const r = await run;
         if (r.ok || readsAgain(r.code)) await reloadPackages();
         return r;
       } finally {
@@ -196,6 +200,20 @@ export function App({ port }: { port: Port }) {
     });
   const skip = (pkg: DecidablePackage, platform: EntryPlatform, skipIt: boolean) =>
     writeFile(pkg, (folder) => writeSkip({ write: port.decisions.write }, folder, pkg, platform, skipIt));
+  // The packages as last read, for an undo that runs after the move's own reread.
+  const packagesNow = useRef(packages);
+  packagesNow.current = packages;
+  const moveTo = async (brand: BrandId, dir: string, day: LocalDate, undo: LocalDate | null) => {
+    await lastWrite.current.catch(() => undefined);
+    await latestRead.current;
+    const found = packagesNow.current?.packages.packages.find((p) => p.brand === brand && p.dir === dir);
+    const pkg = found && decidable(found);
+    if (!pkg) return say(text.approval.move.failed("package-changed"));
+    const r = await writeFile(pkg, (folder) => writeDay({ write: port.decisions.write }, folder, pkg, day));
+    if (!r.ok) return say(text.approval.move.failed(r.code));
+    say(text.approval.move.moved(day), undo === null ? undefined : { label: text.approval.move.undo, onClick: () => void moveTo(brand, dir, undo, null) });
+  };
+  const moveRow = (row: ApprovalRow, day: LocalDate) => moveTo(row.pkg.brand, row.pkg.dir, day, row.day);
 
   useEffect(() => {
     const onFocus = () => void reloadPackages();
@@ -680,6 +698,8 @@ export function App({ port }: { port: Port }) {
         thumbUrl={(r) => urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path))}
         selected={panel.kind === "approval" ? panel.dir : null}
         openPanel={(dir) => pickRow({ kind: "approval", brand: route.brand, dir })}
+        move={moveRow}
+        writing={writing}
         go={go}
         reread={() => void reloadPackages()}
       />

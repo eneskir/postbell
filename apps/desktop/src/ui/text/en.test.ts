@@ -141,6 +141,11 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.week": [[D("2026-11-09"), 0, today], [D("2026-11-16"), 1, today], [D("2026-11-23"), 2, today], [D("2026-12-28"), 7, today]],
   "approval.tally": [[{ approved: 2, pending: 1, revision: 1, held: 1 }], [{ approved: 0, pending: 3, revision: 2, held: 0 }]],
   "approval.mix": [[{ "public-domain": 3, own: 1, recent: 0 }], [{ "public-domain": 0, own: 0, recent: 2 }]],
+  "approval.move.to": [[D("2026-11-23")]],
+  "approval.move.months": [[D("2026-11-09"), D("2026-12-06")], [D("2026-02-02"), D("2026-02-22")]],
+  "approval.move.day": [[D("2026-11-20"), true], [D("2026-11-23"), false]],
+  "approval.move.moved": [[D("2026-11-23")]],
+  "approval.move.failed": [["decision-changed"], ["folder-write"]],
   "approval.card.eyebrow": [[D("2026-11-22"), ["x", "instagram"]], [D("2026-11-22"), ["x", "instagram", "tiktok"]]],
   "approval.card.meta": [["public-domain", { kind: "approved" }], [null, { kind: "revision" }], ["recent", { kind: "unchecked", code: "folder-read" }]],
   "approval.card.work": [[1, { title: "Entrance Ticket (Mz 456)", year: 1922 }], [2, { title: "Untitled" }]],
@@ -563,4 +568,19 @@ test("approximate previews in English say how each network lays the files out", 
       "Facebook shows the first five images, two above three, and puts +7 on the fifth; the actual crop may differ.",
     ],
   );
+});
+
+test("moving an item to another day in both Englishes", () => {
+  const [us, gb] = [en.approval.move, enGB.approval.move];
+  assert.deepEqual(
+    [us.to(D("2026-11-23")), us.months(D("2026-11-09"), D("2026-12-06")), us.months(D("2026-02-02"), D("2026-02-22")), us.day(D("2026-11-20"), true), us.day(D("2026-11-23"), false), us.moved(D("2026-11-23"))],
+    ["Move to Mon 23", "November-December", "February", "Friday, November 20, current day", "Monday, November 23", "Moved to Monday, November 23."],
+  );
+  assert.deepEqual([gb.day(D("2026-11-20"), true), gb.moved(D("2026-11-23"))], ["Friday 20 November, current day", "Moved to Monday 23 November."]);
+  assert.deepEqual(us.failed("decision-changed"), {
+    text: "Couldn't move the item. It changed outside this window. The list is up to date now, so move it again.",
+    code: "decision-changed",
+  });
+  assert.deepEqual(us.failed("decision-read-only").text.slice(24, 60), "Can't write to the decision file in ");
+  assert.equal(us.failed("package-changed").text, "Couldn't move the item. It changed outside this window. The list is up to date now, so move it again.");
 });

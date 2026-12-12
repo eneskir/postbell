@@ -38,6 +38,67 @@
   font: var(--text-caption);
 }
 
+.share-row[data-dragging] {
+  opacity: var(--opacity-drag-source);
+}
+
+.move-box {
+  position: fixed;
+  pointer-events: none;
+}
+
+.move-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+}
+
+.move-grid {
+  width: auto;
+  padding: var(--space-xs);
+}
+
+.move-grid-title {
+  margin: 0;
+  padding: 0 var(--space-2xs) var(--space-xs);
+  font: var(--text-label);
+}
+
+.move-grid-days {
+  display: grid;
+  grid-template-columns: repeat(7, var(--size-control));
+  grid-auto-rows: var(--size-control);
+}
+
+.move-grid-weekday,
+.move-grid-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-s);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.move-grid-weekday {
+  color: var(--color-text-muted);
+}
+
+.move-grid-day {
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.move-grid-day[data-highlighted] {
+  background: var(--color-selected);
+}
+
+.move-grid-day[data-disabled] {
+  color: var(--color-text-muted);
+  opacity: var(--opacity-disabled);
+}
+
 .approval-row-done .share-title {
   color: var(--color-text-muted);
 }
