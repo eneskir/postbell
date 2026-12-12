@@ -6,9 +6,11 @@ import { historyOf } from "../core/decision-history.ts";
 import { instantOf, targetKey, type DecisionFile, type Note, type NoteTarget } from "../core/decision.ts";
 import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform } from "../core/manifest.ts";
+import type { Preview } from "../core/preview.ts";
 import type { LocalDate } from "../core/time.ts";
 import { localNow } from "./clock.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
+import { assertNever } from "./route.ts";
 import { text } from "./text.ts";
 
 // The notes added since the last decision, each shown under its target with «Sil».
@@ -117,8 +119,10 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
               </div>
             )}
             {s.pages.length === 0 && changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
+            {s.preview?.kind === "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} />}
             {s.title && field(t.title, s.title)}
             {field(t.post(s.platform), s.text)}
+            {s.preview && s.preview.kind !== "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} />}
             {s.replies.map((r, i) => (
               <Fragment key={i}>{field(t.reply(s.platform, i), r)}</Fragment>
             ))}
@@ -188,6 +192,69 @@ function DecisionHistory({ card, file, today }: { card: Card; file: DecisionFile
         </ol>
       </section>
     </>
+  );
+}
+
+// A file in the preview shows itself with its number, so the order can be read; Facebook's last cell shows the count of
+// the files it hides instead.
+function PreviewFile({ file, label, url, more, className, style }: { file: ContentFile; label: string; url: string | null; more: number | null; className: string; style?: CSSProperties }) {
+  return (
+    <div className={className} style={style}>
+      <Thumb file={file} url={url} className="card-preview-media" />
+      <span className="card-preview-number">{more !== null ? `+${more}` : label}</span>
+    </div>
+  );
+}
+
+function PreviewBox({ preview: p, urlOf }: { preview: Preview; urlOf: (f: ContentFile) => string | null }) {
+  const t = text.approval.card;
+  const body = (() => {
+    switch (p.kind) {
+      case "grid":
+        return (
+          <div
+            className="card-preview-grid"
+            style={{ "--preview-ratio": p.ratio, gridTemplateColumns: `repeat(${p.columns}, 1fr)`, gridTemplateRows: p.rows.map((r) => `${r}fr`).join(" ") } as CSSProperties}
+          >
+            {p.cells.map((c) => (
+              <PreviewFile
+                key={c.file.id}
+                file={c.file}
+                label={String(c.n)}
+                url={urlOf(c.file)}
+                more={c.more}
+                className="card-preview-cell"
+                style={{ gridColumn: `${c.col} / span ${c.cols}`, gridRow: `${c.row} / span ${c.rowSpan}` }}
+              />
+            ))}
+          </div>
+        );
+      case "row":
+        return (
+          <div className="card-preview-row">
+            {p.files.map((f, i) => (
+              <PreviewFile key={f.id} file={f} label={String(i + 1)} url={urlOf(f)} more={null} className="card-preview-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
+            ))}
+          </div>
+        );
+      case "profile":
+        return (
+          <div className="card-preview-profile">
+            <PreviewFile file={p.first} label="1" url={urlOf(p.first)} more={null} className="card-preview-post" />
+            <span className="card-preview-post card-preview-earlier" />
+            <span className="card-preview-post card-preview-earlier" />
+          </div>
+        );
+      default:
+        return assertNever(p);
+    }
+  })();
+  return (
+    <div className="card-field" aria-hidden="true">
+      <span className="card-field-name">{t.preview}</span>
+      {body}
+      <p className="card-preview-hint">{t.previewHint(p)}</p>
+    </div>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { FileLabel } from "../../core/panel-steps.ts";
+import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -666,6 +667,27 @@ function english(locale: "en-US" | "en-GB") {
         title: "Title",
         // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
         pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "File" : carousel(p, files) ? "Pages" : "Files"),
+        preview: "Approximate preview",
+        previewHint: (p: Preview) => {
+          const may = "the actual crop may differ.";
+          switch (p.kind) {
+            case "profile":
+              return `The first page is cropped to 3:4 in the profile grid, and pinned posts stay in front; ${may}`;
+            case "row":
+              return "Threads lines up the pages in a row and you scroll sideways for the rest; the actual size may differ.";
+            case "grid": {
+              const name = NETWORK_NAMES[p.network];
+              if (p.count === 1) return `${name} shows one image at about its own shape; ${may}`;
+              if (p.network === "facebook") {
+                if (p.count === 2) return `Facebook puts the two images side by side; ${may}`;
+                if (p.count < 5) return `Facebook shows the first image above the other ${p.count === 3 ? "two" : "three"}; ${may}`;
+                return p.count === 5 ? `Facebook shows the five images, two above three; ${may}` : `Facebook shows the first five images, two above three, and puts +${p.more ?? 0} on the fifth; ${may}`;
+              }
+              if (p.count === 2) return `${name} puts the two images side by side and crops them; ${may}`;
+              return p.count === 3 ? `${name} shows the first image on the left and the other two stacked on the right, cropped; ${may}` : `${name} arranges four images in a 2×2 grid and crops them; ${may}`;
+            }
+          }
+        },
         pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "file")),
         odd: (pages: readonly number[]) =>
           pages.length === 1

@@ -7,6 +7,8 @@ import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../
 import type { BrandProblem } from "../../core/today.ts";
 import { setLanguage, text } from "../text.ts";
 import { en, enGB } from "./en.ts";
+import type { Preview } from "../../core/preview.ts";
+const grid = (network: "x" | "bluesky" | "facebook", count: number): Preview => ({ kind: "grid", network, count, ratio: 1, columns: 1, rows: [1], cells: [], more: count > 5 ? count - 4 : null });
 
 const D = (s: string) => parseDate(s) as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;
@@ -150,6 +152,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.card.pageCount": [["instagram-post", [still, still], 20], ["x", [still, still], null], ["tiktok", [video], null], ["instagram-post", Array(21).fill(still), 20]],
   "approval.card.missing": [[["source"]], [["year", "source"]], [["maker", "title", "year", "source"]]],
   "approval.card.odd": [[[4]], [[4, 7]]],
+  "approval.card.previewHint": [[grid("x", 1)], [grid("x", 2)], [grid("x", 3)], [grid("bluesky", 4)], [grid("facebook", 2)], [grid("facebook", 3)], [grid("facebook", 4)], [grid("facebook", 5)], [grid("facebook", 11)], [{ kind: "row", files: [] }], [{ kind: "profile", first: still }]],
   "approval.card.alt": [
     [{ role: "cover", n: null, part: null }, ["instagram"], ["x"]],
     [{ role: "work", n: 1, part: 2 }, ["x", "instagram"], []],
@@ -543,6 +546,21 @@ test("share steps in English: where each post and reply goes, what each file is,
       'Turn on "AI label", and turn off "Share to story" and "Boost".',
       "Set the language of the post and each reply to English.",
       "Set the language of the post to English.",
+    ],
+  );
+});
+
+test("approximate previews in English say how each network lays the files out", () => {
+  const h = en.approval.card.previewHint;
+  assert.deepEqual(
+    [h(grid("x", 1)), h(grid("x", 3)), h(grid("bluesky", 4)), h(grid("facebook", 4)), h(grid("facebook", 5)), h(grid("facebook", 11))],
+    [
+      "X shows one image at about its own shape; the actual crop may differ.",
+      "X shows the first image on the left and the other two stacked on the right, cropped; the actual crop may differ.",
+      "Bluesky arranges four images in a 2×2 grid and crops them; the actual crop may differ.",
+      "Facebook shows the first image above the other three; the actual crop may differ.",
+      "Facebook shows the five images, two above three; the actual crop may differ.",
+      "Facebook shows the first five images, two above three, and puts +7 on the fifth; the actual crop may differ.",
     ],
   );
 });
