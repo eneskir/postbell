@@ -61,7 +61,7 @@ export interface Port extends ReadyPort {
     set(plan: AlarmPlan): Promise<PortResult<void>>;
     onOpen(open: (target: AlarmTarget | null) => void): () => void;
   };
-  // The first call creates the tray icon, later calls update it. While it exists and `hideOnClose` is on («Kapatınca simgeye küçül»),
+  // The first call creates the tray icon, later calls update it. While it exists and `hideOnClose` is on («Kapatınca bildirim alanına küçült»),
   // closing hides the window and the app keeps running; off, closing quits (`src-tauri/src/tray.rs`).
   readonly tray: {
     set(texts: TrayTexts, hideOnClose: boolean): Promise<PortResult<void>>;
