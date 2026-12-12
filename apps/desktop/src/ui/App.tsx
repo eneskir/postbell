@@ -730,6 +730,7 @@ export function App({ port }: { port: Port }) {
         brand={route.brand}
         reading={brandReading(route.brand)}
         shares={shares}
+        packages={packages?.packages.packages ?? []}
         today={dateOf(now)}
         selected={panel.kind === "share" ? panel.share : null}
         compact={panel.kind !== "closed"}
