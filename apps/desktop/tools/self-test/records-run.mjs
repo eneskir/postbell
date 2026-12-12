@@ -147,7 +147,10 @@ try {
   check(records().length === 1 && records()[0].status === "done", "mark: one done record");
   await press(a, t.share.undo);
   check(records().length === 0, "undo: the record is gone");
+  // A post link typed as a person would: React reads the field from its input event.
+  await a.ev(`(() => { const i = document.querySelector('aside.panel input[inputmode="url"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, " https://x.com/initech/status/1 "); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await press(a, t.share.mark);
+  check(records()[0]?.link === "https://x.com/initech/status/1", "mark with a post link: the record keeps the trimmed link (store version 9)");
   const first = records()[0]?.share;
   await a.ev(`${xRow(0)}.click()`);
   await press(a, t.share.skip);

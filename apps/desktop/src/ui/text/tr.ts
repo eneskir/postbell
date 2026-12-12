@@ -10,6 +10,7 @@ import type { SetupStep } from "../../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
 import type { HistoryFilter } from "../../core/history.ts";
+import type { LinkProblem } from "../../core/post-link.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
@@ -927,6 +928,17 @@ export const tr = {
     },
     gone: "İçerik klasörde yok; geri alınamaz.",
     undone: "Geri alındı.",
+    post: "Gönderi",
+    postLabel: (title: string, format: string) => `Gönderiyi aç: ${title}, ${format}`,
+    menuLabel: (title: string, format: string) => `Diğer: ${title}, ${format}`,
+    openPost: "Gönderiyi aç",
+    noRepost: "Tekrar paylaşma diye işaretle",
+    clearMark: "İşareti kaldır",
+    tag: "Tekrar paylaşma",
+    markedNote: "Tekrar paylaşma diye işaretli. Geri almak için işareti kaldır.",
+    repostMarked: "Tekrar paylaşma diye işaretlendi.",
+    repostCleared: "İşaret kaldırıldı.",
+    openFailed: "Gönderi açılamadı.",
     more: (hidden: number) => `Daha eskileri göster (${hidden.toLocaleString("tr-TR")} kayıt)`,
   },
   home: {
@@ -1015,6 +1027,12 @@ export const tr = {
     missingNotice: "Dosya taşınmış ya da silinmiş.",
     restore: "Dosyayı seç",
     mark: "Paylaşıldı olarak işaretle",
+    link: "Gönderi bağlantısı (isteğe bağlı)",
+    linkProblem: (platform: Platform, problem: LinkProblem) => {
+      const n = networkOf(platform);
+      const what = problem === "other-site" ? `Bu bağlantı ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} ait değil.` : problem === "too-long" ? "Bu bağlantı çok uzun." : "Bu bir https bağlantısı değil.";
+      return `${what} Boş bırakabilirsin.`;
+    },
     // The ablative is the locative plus «n»: «X'ten», «Instagram'dan».
     returned: (platform: Platform) => `${networkAtOf(networkOf(platform))}n döndün. Paylaştın mı?`,
     shared: "Paylaşıldı",

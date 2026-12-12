@@ -218,6 +218,12 @@ export const fakePort: Port = {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       return { ok: true, value: openScenario() === "long" ? "text-dropped" : "opened" };
     },
+    // The last post opened is kept in `window.postbellPost`.
+    async openPost(platform, url) {
+      (window as { postbellPost?: { platform: string; url: string } }).postbellPost = { platform, url };
+      if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
+      return { ok: true, value: undefined };
+    },
   },
   // `?folder=`: cancel, error (dialog fails).
   dialogs: {
@@ -362,7 +368,7 @@ export const fakePort: Port = {
       if ((scenario === "finished" || scenario === "history") && store.records.length === 0) {
         const day = parseDate("2026-11-12") as LocalDate;
         const id = (p: string) => `initech/initech-2026-11-12-hidden-dog/${p}` as ShareId;
-        store = withRecord(store, { share: id("instagram-reels"), status: "done", at: at(day, T("09:05")) });
+        store = withRecord(store, { share: id("instagram-reels"), status: "done", at: at(day, T("09:05")), link: "https://www.instagram.com/reel/ABC123/" });
         store = withRecord(store, { share: id("tiktok"), status: "skipped", at: at(day, T("10:00")) });
       }
       // `many`: 5,000 records of old contents over 100 days, for the history timing.

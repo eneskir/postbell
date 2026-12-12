@@ -277,6 +277,11 @@
   width: var(--radix-dropdown-menu-trigger-width);
 }
 
+.menu-grow {
+  width: max-content;
+  min-width: var(--size-menu);
+}
+
 .menu-item {
   display: flex;
   align-items: center;

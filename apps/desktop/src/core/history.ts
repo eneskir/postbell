@@ -20,6 +20,8 @@ export type HistoryRow = {
   // The planned day and time; a gone package's come from its record, else the day it was marked, with no time.
   readonly day: LocalDate;
   readonly time: TimeOfDay | null;
+  readonly link: string | null;
+  readonly noRepost: boolean;
 };
 
 export type HistoryDay = { readonly date: LocalDate; readonly rows: readonly HistoryRow[] };
@@ -38,7 +40,7 @@ function rowOf(r: ShareRecord, share: Share | undefined): HistoryRow {
   const planned = share?.plannedAt ?? r.planned;
   const day = planned === undefined ? dateOf(r.at) : planned.kind === "at" ? dateOf(planned.at) : planned.date;
   const time = planned?.kind === "at" ? timeOf(planned.at) : null;
-  return { ...base, gone: !share, title: share?.content.title ?? r.title ?? null, day, time };
+  return { ...base, gone: !share, title: share?.content.title ?? r.title ?? null, day, time, link: r.link ?? null, noRepost: r.noRepost === true };
 }
 
 const order = (p: Platform | null) => (p === null ? FORMATS.length : FORMATS.indexOf(p));

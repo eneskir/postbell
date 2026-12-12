@@ -79,6 +79,10 @@ export type ShareRecord = {
   readonly at: LocalMs;
   readonly title?: string;
   readonly planned?: PlannedAt;
+  // The post's address, typed when it was marked shared; checked by `postLinkOf`.
+  readonly link?: string;
+  // Taken down after a complaint: the share is not offered again, so it cannot be undone while marked.
+  readonly noRepost?: true;
 };
 
 export type PlannedAt = { readonly kind: "at"; readonly at: LocalMs } | { readonly kind: "unscheduled"; readonly date: LocalDate };
@@ -114,7 +118,14 @@ export type DeriveInput = {
   readonly lateAfterMin?: number;
 };
 
-export const recordOf = (s: Share, status: ShareRecord["status"], at: LocalMs): ShareRecord => ({ share: s.id, status, at, title: s.content.title, planned: s.plannedAt });
+export const recordOf = (s: Share, status: ShareRecord["status"], at: LocalMs, link?: string): ShareRecord => ({
+  share: s.id,
+  status,
+  at,
+  title: s.content.title,
+  planned: s.plannedAt,
+  ...(link === undefined ? {} : { link }),
+});
 
 export function statusOf(planned: PlannedAt, record: ShareRecord | undefined, now: LocalMs, lateAfterMin: number): ShareStatus {
   if (record) return { kind: record.status, at: record.at };

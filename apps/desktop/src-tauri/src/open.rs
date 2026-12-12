@@ -34,6 +34,39 @@ pub fn share_url(platform: &str, text: &str, page: Option<&str>) -> Option<(Stri
     Some(if url.len() <= URL_MAX { (url, false) } else { (base.to_string(), true) })
 }
 
+/// The sites each network's posts live on, as `src/core/post-link.ts` lists them; a subdomain counts.
+fn post_hosts(platform: &str) -> Option<&'static [&'static str]> {
+    Some(match platform {
+        "x" => &["x.com", "twitter.com"],
+        "instagram-reels" | "instagram-post" => &["instagram.com"],
+        "threads" => &["threads.com", "threads.net"],
+        "facebook" => &["facebook.com"],
+        "bluesky" => &["bsky.app"],
+        "tiktok" => &["tiktok.com"],
+        "youtube-shorts" => &["youtube.com", "youtu.be"],
+        "pinterest" => &["pinterest.com", "pin.it"],
+        _ => return None,
+    })
+}
+
+/// Must stay equal to `LINK_MAX` in `src/core/post-link.ts`.
+const LINK_MAX: usize = 500;
+
+/// A post link the store holds, checked again before the browser gets it: https, no user or port, the platform's own
+/// site, and only the printable ASCII a parsed URL keeps, so the URL handler gets nothing it could read as more.
+pub fn post_url(platform: &str, url: &str) -> Option<String> {
+    let hosts = post_hosts(platform)?;
+    let rest = url.strip_prefix("https://")?;
+    let safe = |b: u8| (0x21..=0x7e).contains(&b) && !matches!(b, b'"' | b'<' | b'>' | b'`' | b'{' | b'}' | b'\\');
+    if url.len() > LINK_MAX || !url.bytes().all(safe) {
+        return None;
+    }
+    let host = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let plain = !host.is_empty() && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-');
+    let own = hosts.iter().any(|h| host == *h || host.strip_suffix(h).is_some_and(|sub| sub.ends_with('.')));
+    (plain && own).then(|| url.to_string())
+}
+
 /// A Page's username or number holds only letters, digits and periods (facebook.com/help/105399436216001), so it needs no
 /// encoding; anything else falls back to Facebook's home page.
 fn page_url(page: &str) -> Option<String> {
@@ -159,6 +192,59 @@ mod tests {
         }
         assert_eq!(share_url("x", "a", Some("initech")).unwrap().0, "https://x.com/intent/tweet?text=a", "only a Page takes a page");
         assert_eq!(share_url("youtube", "text", None), None);
+    }
+
+    #[test]
+    fn post_links_open_only_on_the_platform_s_own_site() {
+        for (p, url) in [
+            ("x", "https://x.com/initech/status/1"),
+            ("x", "https://mobile.twitter.com/initech/status/1"),
+            ("instagram-post", "https://www.instagram.com/p/ABC123/"),
+            ("threads", "https://www.threads.net/@initech/post/ABC"),
+            ("facebook", "https://m.facebook.com/story.php?id=1&x=%C3%B6"),
+            ("bluesky", "https://bsky.app/profile/initech.bsky.social/post/3k"),
+            ("youtube-shorts", "https://youtu.be/abc"),
+            ("pinterest", "https://pin.it/abc"),
+        ] {
+            assert_eq!(post_url(p, url).as_deref(), Some(url), "{p} {url}");
+        }
+        for (p, url) in [
+            ("x", "https://instagram.com/p/1"),
+            ("x", "https://evilx.com/a"),
+            ("x", "https://x.com.example.com/a"),
+            ("x", "http://x.com/a"),
+            ("x", "https://name:@x.com/a"),
+            ("x", "https://x.com:8443/a"),
+            ("x", "https://X.com/a"),
+            ("x", "https://x.com/a b"),
+            ("x", "https://x.com/a?q={1}"),
+            ("x", "https://x.com/a\"b"),
+            ("x", "https://x.com/ş"),
+            ("x", "https://"),
+            ("youtube", "https://youtube.com/a"),
+        ] {
+            assert_eq!(post_url(p, url), None, "{p} {url}");
+        }
+        let at = format!("https://x.com/{}", "a".repeat(LINK_MAX - "https://x.com/".len()));
+        assert!(post_url("x", &at).is_some());
+        assert_eq!(post_url("x", &format!("{at}a")), None);
+    }
+
+    /// `src/core/post-link.ts` checks a link when it is typed; both must take the same sites and length.
+    #[test]
+    fn post_hosts_match_the_typescript_check() {
+        let ts = include_str!("../../src/core/post-link.ts");
+        let list = |hosts: &[&str]| format!("[{}]", hosts.iter().map(|h| format!("\"{h}\"")).collect::<Vec<_>>().join(", "));
+        let platforms = ["x", "instagram-reels", "instagram-post", "threads", "facebook", "bluesky", "tiktok", "youtube-shorts", "pinterest"];
+        let mut lists: Vec<String> = platforms.iter().map(|p| list(post_hosts(p).unwrap_or_else(|| panic!("{p}")))).collect();
+        lists.dedup();
+        for l in &lists {
+            assert!(ts.contains(&format!(": {l},")), "{l} is not in post-link.ts");
+        }
+        let start = ts.find("const HOSTS").unwrap();
+        let table = &ts[start..start + ts[start..].find("};").unwrap()];
+        assert_eq!(table.matches(": [").count(), lists.len(), "post-link.ts lists another site");
+        assert!(ts.contains(&format!("export const LINK_MAX = {LINK_MAX};")));
     }
 
     #[test]

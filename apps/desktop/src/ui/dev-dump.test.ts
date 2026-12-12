@@ -22,7 +22,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
     },
     decisions: { write: async () => ({ ok: true, value: { size: 0, modifiedMs: 0 } }) },
     files: { url: (folder, path) => `${folder}/${path}`, reveal: async () => ({ ok: true, value: undefined }), restore: async () => ({ ok: true, value: "cancelled" }) },
-    links: { openSharePage: async () => ({ ok: true, value: "opened" }) },
+    links: { openSharePage: async () => ({ ok: true, value: "opened" }), openPost: async () => ({ ok: true, value: undefined }) },
     dialogs: { pickFolder: async () => ({ ok: true, value: null }) },
     window: { minimize: async () => {}, toggleMaximize: async () => {}, close: async () => {} },
     alarms: { set: async () => ({ ok: true, value: undefined }), onOpen: () => () => {} },

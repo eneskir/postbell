@@ -43,6 +43,8 @@ export interface Port extends ReadyPort {
   // `page`: a Facebook Page's handle, whose own page opens, as Facebook has no share page that takes text.
   readonly links: {
     openSharePage(platform: Platform, text: string, page?: string): Promise<PortResult<ShareOpenResult>>;
+    // A post link from the store; the shell opens it only on the platform's own site (`post_url` in `src-tauri/src/open.rs`).
+    openPost(platform: Platform, url: string): Promise<PortResult<void>>;
   };
   // The OS folder picker; null when cancelled. The picked folder stays unreadable until it is in the store (`packages.read` allow list).
   readonly dialogs: {

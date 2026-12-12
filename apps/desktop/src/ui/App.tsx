@@ -17,7 +17,7 @@ import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account,
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
-import { dataFileName, importedStore, parseStoreText, serializeStore, withoutRecord, withRecord, type Sidebar as SidebarState, type StoreFile } from "../core/store.ts";
+import { dataFileName, importedStore, parseStoreText, serializeStore, withNoRepost, withoutRecord, withRecord, type Sidebar as SidebarState, type StoreFile } from "../core/store.ts";
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
 import { backupAccountsOf, reminderOf, withBackupSaved, withReminderLater, withVaultChange } from "../core/backup.ts";
 import { RestoreDialog, SaveDialog, type DialogResult } from "./backup.tsx";
@@ -656,7 +656,7 @@ export function App({ port }: { port: Port }) {
         now={now}
         selected={panel.kind === "share" ? panel.share : null}
         openPanel={pickShare}
-        undo={(id) => update((s) => withoutRecord(s, id))}
+        undo={(id) => (marked(id) ? say(text.history.markedNote) : update((s) => withoutRecord(s, id)))}
         reread={() => void reloadPackages()}
         brandOf={brandOf}
       />
@@ -710,8 +710,18 @@ export function App({ port }: { port: Port }) {
         today={dateOf(now)}
         brandOf={brandOf}
         undo={(id) => {
+          if (marked(id)) return say(text.history.markedNote);
           update((st) => withoutRecord(st, id));
           say(text.history.undone);
+        }}
+        openPost={(platform, url) =>
+          void port.links.openPost(platform, url).then((r) => {
+            if (!r.ok) say(text.history.openFailed);
+          })
+        }
+        markNoRepost={(id, on) => {
+          update((st) => withNoRepost(st, id, on));
+          say(on ? text.history.repostMarked : text.history.repostCleared);
         }}
       />
     ) : route.kind === "brand" && route.page === "calendar" ? (
@@ -736,18 +746,23 @@ export function App({ port }: { port: Port }) {
         now={now}
         selected={panel.kind === "share" ? panel.share : null}
         openPanel={pickShare}
-        undo={(id) => update((s) => withoutRecord(s, id))}
+        undo={(id) => (marked(id) ? say(text.history.markedNote) : update((s) => withoutRecord(s, id)))}
         go={go}
         reread={() => void reloadPackages()}
       />
     ) : null;
+  // Read when pressed: a toast's Undo was made with an older store.
+  const storeNow = useRef(store);
+  storeNow.current = store;
+  const marked = (id: ShareId) => storeNow.current?.records.some((r) => r.share === id && r.noRepost) === true;
   const unrecord = (id: ShareId) => {
+    if (marked(id)) return say(text.history.markedNote);
     update((st) => withoutRecord(st, id));
     setToast(null);
   };
-  const record = (s: Share, status: ShareRecord["status"]) => {
+  const record = (s: Share, status: ShareRecord["status"], link?: string) => {
     // The mark time is the current whole minute (`localNow`), not `now`, which waits for the clock to advance.
-    const r = markShare(s, status, localNow());
+    const r = markShare(s, status, localNow(), link);
     if (!r.ok) return;
     update((st) => withRecord(st, r.record));
     say(status === "done" ? text.toast.done : text.toast.skipped, { label: text.toast.undo, onClick: () => unrecord(s.id) });
@@ -792,7 +807,7 @@ export function App({ port }: { port: Port }) {
         if (!r.ok) say(text.toast.openFailed);
         else if (r.value === "text-dropped") say(text.toast.textDropped(networkOf(s.platform)));
       }),
-    mark: () => record(s, "done"),
+    mark: (link) => record(s, "done", link),
     skip: () => record(s, "skipped"),
     undo: () => unrecord(s.id),
     addAccount: () => addAccountFor(s),

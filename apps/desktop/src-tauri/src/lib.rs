@@ -211,6 +211,13 @@ fn share_page_open(platform: String, text: String, page: Option<String>) -> Resu
     Ok(if dropped { "text-dropped" } else { "opened" })
 }
 
+/// Opens a post link from the store; one not on the platform's own site is refused, not opened.
+#[tauri::command]
+fn post_open(platform: String, url: String) -> Result<(), PortErr> {
+    let url = open::post_url(&platform, &url).ok_or_else(|| PortErr::new("OPEN_FAILED", "not a post link of this platform"))?;
+    open::open_url(&url)
+}
+
 /// Parses a command's JSON text argument. Errors name only the kind and position: serde's own message can quote values, which must not reach the log.
 fn parse_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, String> {
     serde_json::from_str(text).map_err(|e| format!("{:?}, line {}, column {}", e.classify(), e.line(), e.column()))
@@ -680,7 +687,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

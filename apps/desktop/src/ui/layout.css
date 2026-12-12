@@ -13,6 +13,7 @@
   --size-cell-platform: 124px;
   --size-cell-status: 104px;
   --size-cell-action: 56px;
+  --size-cell-post: 84px;
   --size-cell-brand: 136px;
   --size-cell-network: 128px;
   --size-cell-email: 152px;
@@ -89,10 +90,11 @@
 }
 
 /* Measured in the label style: «Wednesday 04:44» is 115px and «Wednesday 10:44 AM» 136px, «10:44 AM» 59px, «Backup codes» 88px;
-   in Turkish «30 Temmuz 04:44» is 115px. */
+   in Turkish «30 Temmuz 04:44» is 115px. «Gönderi ↗» needs more than 56px, «Post ↗» fits in it. */
 :root:lang(en) {
   --size-detail-label: 92px;
   --size-cell-next: 120px;
+  --size-cell-post: var(--size-cell-action);
 }
 
 :root:lang(en-US) {

@@ -20,12 +20,14 @@ type ContentProps = {
   readonly align?: "start" | "end";
   // As wide as its trigger, for a select field.
   readonly fit?: boolean;
+  // As wide as its longest item, never narrower than a menu.
+  readonly grow?: boolean;
 };
 
-export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus, side = "bottom", align = "end", fit = false }: ContentProps) {
+export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus, side = "bottom", align = "end", fit = false, grow = false }: ContentProps) {
   return (
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className={fit ? "menu menu-fit" : "menu"} side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus}>
+      <DropdownMenu.Content className={fit ? "menu menu-fit" : grow ? "menu menu-grow" : "menu"} side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus}>
         {children}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

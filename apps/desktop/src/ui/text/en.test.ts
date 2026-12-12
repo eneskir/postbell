@@ -130,6 +130,9 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "history.day": [[today, today], [D("2026-11-11"), today], [D("2026-11-09"), today]],
   "history.marked": [["done", mid], ["skipped", mid]],
   "history.more": [[1], [1204]],
+  "history.postLabel": [["The dog that should not be there", "X"]],
+  "history.menuLabel": [["The dog that should not be there", "X"]],
+  "share.linkProblem": [["x", "other-site"], ["threads", "not-link"], ["facebook", "too-long"]],
   "home.problems": [[named.slice(0, 1)], [named.slice(2)], [named]],
   "home.problemsDetail": [[named.slice(0, 1)], [named.slice(2)], [named]],
   "toast.skippedMany": [[2]],
@@ -583,4 +586,10 @@ test("moving an item to another day in both Englishes", () => {
   });
   assert.deepEqual(us.failed("decision-read-only").text.slice(24, 60), "Can't write to the decision file in ");
   assert.equal(us.failed("package-changed").text, "Couldn't move the item. It changed outside this window. The list is up to date now, so move it again.");
+});
+
+test("a wrong post link says why, naming the platform's site", () => {
+  assert.equal(en.share.linkProblem("x", "other-site"), "This link isn't from X. You can leave it empty.");
+  assert.equal(en.share.linkProblem("threads", "not-link"), "This isn't an https link. You can leave it empty.");
+  assert.equal(en.share.linkProblem("facebook", "too-long"), "This link is too long. You can leave it empty.");
 });

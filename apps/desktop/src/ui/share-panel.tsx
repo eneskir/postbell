@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState, type CSSProperties, type React
 import type { ContentFile } from "../core/manifest.ts";
 import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, type StepPost } from "../core/panel-steps.ts";
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
+import { LINK_MAX, postLinkOf, type LinkProblem } from "../core/post-link.ts";
 import type { Share } from "../core/shares.ts";
 import { timeOf } from "../core/time.ts";
 import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
@@ -14,7 +15,8 @@ export type ShareActions = {
   readonly reveal: (file: ContentFile) => void;
   readonly open: () => void;
   readonly restore: (file: ContentFile) => void;
-  readonly mark: () => void;
+  // `link`: a checked post link, or none.
+  readonly mark: (link?: string) => void;
   readonly skip: () => void;
   readonly undo: () => void;
   readonly addAccount: () => void;
@@ -60,9 +62,23 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
     actions.open();
     move("opened");
   };
+  const [link, setLink] = useState("");
+  const [problem, setProblem] = useState<LinkProblem | null>(null);
+  const linkField = useRef<HTMLInputElement>(null);
+  // A wrong link holds the mark: it shows why and keeps the field focused.
+  const markShared = () => {
+    const l = postLinkOf(s.platform, link);
+    if (l.kind === "wrong") {
+      setProblem(l.problem);
+      linkField.current?.focus();
+      return false;
+    }
+    actions.mark(l.kind === "link" ? l.url : undefined);
+    return true;
+  };
   const answer = (shared: boolean) => {
+    if (shared && !markShared()) return;
     focusMark.current = true;
-    if (shared) actions.mark();
     move("answered");
   };
   const shareButton = useRef<HTMLButtonElement>(null);
@@ -103,6 +119,38 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
             <p className={asking ? "share-question" : "visually-hidden"} role="status">
               {asking ? text.share.returned(s.platform) : ""}
             </p>
+            {!finished && (
+              <div className="form-field">
+                <input
+                  ref={linkField}
+                  className="field field-block"
+                  type="text"
+                  inputMode="url"
+                  value={link}
+                  maxLength={LINK_MAX * 2}
+                  placeholder={text.share.link}
+                  aria-label={text.share.link}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={problem ? true : undefined}
+                  aria-describedby={problem ? `${s.id}-link-note` : undefined}
+                  onChange={(e) => {
+                    setLink(e.target.value);
+                    setProblem(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    if (asking) return answer(true);
+                    focusMark.current = markShared();
+                  }}
+                />
+                {problem && (
+                  <span className="form-field-error" id={`${s.id}-link-note`} role="alert">
+                    {text.share.linkProblem(s.platform, problem)}
+                  </span>
+                )}
+              </div>
+            )}
             {asking ? (
               <div className="share-actions">
                 <Button variant="primary" onClick={() => answer(true)}>
@@ -113,7 +161,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
                 </Button>
               </div>
             ) : (
-              <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : actions.mark}>
+              <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : markShared}>
                 {finished ? text.share.undo : text.share.mark}
               </Button>
             )}
