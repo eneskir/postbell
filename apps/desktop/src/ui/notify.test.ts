@@ -60,7 +60,7 @@ test("tray texts use the shell's format", () => {
   // Must match `texts_parse_the_ui_contract` in `src-tauri/src/tray.rs`.
   assert.equal(
     JSON.stringify(text.tray),
-    `{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için simgedeki menüden Çık'ı seç."}`,
+    `{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için bildirim alanındaki Postbell simgesine sağ tıkla ve Çık'ı seç."}`,
   );
 });
 

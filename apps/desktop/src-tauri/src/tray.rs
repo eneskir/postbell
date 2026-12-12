@@ -23,7 +23,7 @@ pub struct Texts {
     pub hidden_body: String,
 }
 
-/// `texts` is `None` until the tray icon exists. `hide_on_close` is «Kapatınca simgeye küçül»; off, closing quits.
+/// `texts` is `None` until the tray icon exists. `hide_on_close` is «Kapatınca bildirim alanına küçült»; off, closing quits.
 pub struct Tray {
     texts: Mutex<Option<Texts>>,
     hide_on_close: AtomicBool,
