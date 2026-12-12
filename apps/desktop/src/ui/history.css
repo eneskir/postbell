@@ -44,3 +44,30 @@
   transform: translateY(calc(-100% - var(--space-2xs)));
   pointer-events: none;
 }
+
+/* The post link and ⋯ keep their place on every row, so rows line up whether they have one or not. */
+.history-post {
+  flex: none;
+  width: var(--size-cell-post);
+  height: 100%;
+}
+
+.history-post .share-undo {
+  width: 100%;
+  white-space: nowrap;
+}
+
+.history-row-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-nav-action);
+  opacity: 0;
+}
+
+.history-row:hover .history-row-more,
+.history-row:has(:focus-visible) .history-row-more,
+.history-row-more:has([data-state="open"]) {
+  opacity: 1;
+}

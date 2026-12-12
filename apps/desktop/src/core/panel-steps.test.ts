@@ -34,6 +34,13 @@ test("unblocked share: every step ready, marking works", () => {
   assert.deepEqual(markShare(s, "done", NOW), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt } });
 });
 
+test("a post link is kept only on a share marked shared", () => {
+  const s = share("x");
+  const url = "https://x.com/initech/status/1";
+  assert.deepEqual(markShare(s, "done", NOW, url), { ok: true, record: { share: s.id, status: "done", at: NOW, title: s.content.title, planned: s.plannedAt, link: url } });
+  assert.deepEqual(markShare(s, "skipped", NOW, url), { ok: true, record: { share: s.id, status: "skipped", at: NOW, title: s.content.title, planned: s.plannedAt } });
+});
+
 test("missing file: share blocked; marking and skipping still write the same record", () => {
   const s = share("x", { missing: true });
   assert.deepEqual(panelSteps(s), { share: { kind: "blocked", reason: "file-missing" }, mark: { kind: "ready" }, skip: true });

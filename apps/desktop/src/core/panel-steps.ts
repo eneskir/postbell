@@ -86,7 +86,8 @@ export const nextReturnStep = (step: ReturnStep, event: ReturnEvent): ReturnStep
 
 export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: "finished" };
 
-export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs): MarkResult {
+// `link`: a checked post link (`postLinkOf`), only for a share marked done.
+export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs, link?: string): MarkResult {
   if (finished(s)) return { ok: false, why: "finished" };
-  return { ok: true, record: recordOf(s, status, at) };
+  return { ok: true, record: recordOf(s, status, at, status === "done" ? link : undefined) };
 }

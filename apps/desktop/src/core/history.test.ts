@@ -132,3 +132,12 @@ test("no records gives no days", () => {
   const v = view([]);
   assert.deepEqual([v.days.length, v.total, v.skipped], [0, 0, 0]);
 });
+
+test("a row carries its post link and the «do not share again» mark", () => {
+  const url = "https://x.com/initech/status/1";
+  const [first, second] = [{ ...records[0]!, link: url, noRepost: true as const }, records[2]!];
+  const rows = view([first, second]).days.flatMap((d) => d.rows);
+  const of = (share: ShareId) => rows.find((r) => r.share === share);
+  assert.deepEqual([of(first.share)?.link, of(first.share)?.noRepost], [url, true]);
+  assert.deepEqual([of(second.share)?.link, of(second.share)?.noRepost], [null, false]);
+});

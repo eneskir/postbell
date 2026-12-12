@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { firstDays, HISTORY_FILTERS, historyView, type HistoryFilter, type HistoryRow } from "../core/history.ts";
+import type { Platform } from "../core/manifest.ts";
 import type { BrandId, Share, ShareId, ShareRecord } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import { stickers } from "./assets.gen.ts";
 import { Button, EmptyState, SkeletonList, Tag } from "./components.tsx";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
 import type { BrandLabel } from "./share-list.tsx";
 import { text } from "./text.ts";
 
@@ -15,6 +16,16 @@ type Props = {
   readonly today: LocalDate;
   readonly brandOf: (brand: BrandId) => BrandLabel;
   readonly undo: (share: ShareId) => void;
+  readonly openPost: (platform: Platform, url: string) => void;
+  readonly markNoRepost: (share: ShareId, on: boolean) => void;
+};
+
+type RowActions = {
+  readonly undo: (id: ShareId) => void;
+  readonly openPost: (platform: Platform, url: string) => void;
+  readonly markNoRepost: (share: ShareId, on: boolean) => void;
+  readonly menu: ShareId | null;
+  readonly setMenu: (id: ShareId | null) => void;
 };
 
 const TIP_DELAY = 500;
@@ -24,8 +35,10 @@ const PAGE = 200;
 
 type Tip = { readonly text: string; readonly left: number; readonly top: number };
 
-export function HistoryPage({ records, shares, today, brandOf, undo }: Props) {
+export function HistoryPage({ records, shares, today, brandOf, undo, openPost, markNoRepost }: Props) {
   const [filter, setFilter] = useState<HistoryFilter>("all");
+  // The row whose menu is open: one at a time, opened by ⋯, a right click or the menu key.
+  const [menu, setMenu] = useState<ShareId | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const [tip, setTip] = useState<Tip | null>(null);
   const tipTimer = useRef<number | undefined>(undefined);
@@ -44,7 +57,8 @@ export function HistoryPage({ records, shares, today, brandOf, undo }: Props) {
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
   const undoAndFocus = (id: ShareId) => {
     const i = rows.findIndex((r) => r.share === id);
-    const next = rows.slice(i + 1).find((r) => !r.gone) ?? rows.slice(0, i).reverse().find((r) => !r.gone);
+    const undoable = (r: HistoryRow) => !r.gone && !r.noRepost;
+    const next = rows.slice(i + 1).find(undoable) ?? rows.slice(0, i).reverse().find(undoable);
     focusAfter.current = next?.share ?? null;
     setTip(null);
     undo(id);
@@ -117,7 +131,7 @@ export function HistoryPage({ records, shares, today, brandOf, undo }: Props) {
               </h2>
               <ul className="share-list">
                 {d.rows.map((r) => (
-                  <Row key={r.share} row={r} brand={brandOf(r.brand)} undo={undoAndFocus} />
+                  <Row key={r.share} row={r} brand={brandOf(r.brand)} actions={{ undo: undoAndFocus, openPost, markNoRepost, menu, setMenu }} />
                 ))}
               </ul>
             </section>
@@ -140,12 +154,28 @@ export function HistoryPage({ records, shares, today, brandOf, undo }: Props) {
   );
 }
 
-function Row({ row: r, brand, undo }: { row: HistoryRow; brand: BrandLabel; undo: (id: ShareId) => void }) {
+function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; actions: RowActions }) {
   const format = r.platform === null ? (r.share.split("/").at(-1) ?? "") : text.formats[r.platform];
+  const title = r.title ?? r.content;
   const marked = text.history.marked(r.status, r.markedAt);
-  const note = r.gone ? `${marked}. ${text.history.gone}` : marked;
+  const note = r.gone ? `${marked}. ${text.history.gone}` : r.noRepost ? `${marked}. ${text.history.markedNote}` : marked;
+  const { platform, link } = r;
+  // A skipped share has nothing to open or mark.
+  const hasMenu = r.status === "done" && platform !== null;
+  const open = () => hasMenu && actions.setMenu(r.share);
+  const onContextMenu = (e: MouseEvent) => {
+    if (!hasMenu) return;
+    e.preventDefault();
+    open();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      e.preventDefault();
+      open();
+    }
+  };
   return (
-    <li className="share-row share-row-finished" data-tip={note}>
+    <li className="share-row share-row-finished history-row" data-tip={note} data-share={r.share} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
       <div className="share-row-main">
         <span className="share-time">{r.time === null ? text.today.noTime : text.time(r.time)}</span>
         <span className="share-platform">{format}</span>
@@ -154,19 +184,44 @@ function Row({ row: r, brand, undo }: { row: HistoryRow; brand: BrandLabel; undo
           <span className="share-brand-name">{brand.name}</span>
         </span>
         <span className="share-title">{r.title ?? r.content}</span>
-        <span className="share-status">{r.status === "skipped" && <Tag tone="neutral">{text.today.skipped}</Tag>}</span>
+        <span className="share-status">
+          {r.status === "skipped" && <Tag tone="neutral">{text.today.skipped}</Tag>}
+          {r.noRepost && <Tag tone="danger">{text.history.tag}</Tag>}
+        </span>
       </div>
+      <span className="history-post">
+        {link !== null && platform !== null && (
+          <button type="button" className="share-undo" aria-label={text.history.postLabel(title, format)} onClick={() => actions.openPost(platform, link)}>
+            {text.history.post} <span aria-hidden="true">↗</span>
+          </button>
+        )}
+      </span>
       <button
         type="button"
         className="share-undo"
         data-undo={r.share}
-        disabled={r.gone}
-        aria-label={text.today.undoLabel(r.title ?? r.content, format)}
+        disabled={r.gone || r.noRepost}
+        aria-label={text.today.undoLabel(title, format)}
         aria-description={note}
-        onClick={() => undo(r.share)}
+        onClick={() => actions.undo(r.share)}
       >
         {text.today.undo}
       </button>
+      <span className="history-row-more">
+        {hasMenu && (
+          <Menu open={actions.menu === r.share} onOpenChange={(o) => actions.setMenu(o ? r.share : null)}>
+            <MenuTrigger asChild>
+              <button type="button" className="nav-action" aria-label={text.history.menuLabel(title, format)}>
+                <span aria-hidden="true">⋯</span>
+              </button>
+            </MenuTrigger>
+            <MenuContent sideOffset={MENU_SIDE} alignOffset={0} grow>
+              {link !== null && <MenuItem onSelect={() => actions.openPost(platform, link)}>{text.history.openPost}</MenuItem>}
+              <MenuItem onSelect={() => actions.markNoRepost(r.share, !r.noRepost)}>{r.noRepost ? text.history.clearMark : text.history.noRepost}</MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+      </span>
     </li>
   );
 }

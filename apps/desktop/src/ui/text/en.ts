@@ -9,6 +9,7 @@ import type { ContentFile, EntryPlatform, Language, Platform, Rights, Work } fro
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
 import type { HistoryFilter } from "../../core/history.ts";
+import type { LinkProblem } from "../../core/post-link.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
@@ -861,6 +862,17 @@ function english(locale: "en-US" | "en-GB") {
       marked: (status: ShareRecord["status"], at: LocalMs) => `Marked as ${status === "done" ? "shared" : "skipped"} on ${monthDay(new Date(at))} at ${clock(timeOf(at))}`,
       gone: "The content is no longer in the folder, so this can't be undone.",
       undone: "Undone.",
+      post: "Post",
+      postLabel: (title: string, format: string) => `Open the post of "${title}" (${format})`,
+      menuLabel: (title: string, format: string) => `More for "${title}" (${format})`,
+      openPost: "Open post",
+      noRepost: "Mark as don't repost",
+      clearMark: "Remove mark",
+      tag: "Don't repost",
+      markedNote: "Marked don't repost. Remove the mark to undo it.",
+      repostMarked: "Marked don't repost.",
+      repostCleared: "Mark removed.",
+      openFailed: "Couldn't open the post.",
       more: (hidden: number) => `Show older (${plural(hidden, "entry", "entries")})`,
     },
     home: {
@@ -946,6 +958,9 @@ function english(locale: "en-US" | "en-GB") {
       missingNotice: "The file was moved or deleted.",
       restore: "Choose file",
       mark: "Mark as shared",
+      link: "Post link (optional)",
+      linkProblem: (platform: Platform, problem: LinkProblem) =>
+        `${problem === "other-site" ? `This link isn't from ${NETWORK_NAMES[networkOf(platform)]}.` : problem === "too-long" ? "This link is too long." : "This isn't an https link."} You can leave it empty.`,
       returned: (platform: Platform) => `You're back from ${NETWORK_NAMES[networkOf(platform)]}. Did you share it?`,
       shared: "Yes, shared",
       notYet: "Not yet",

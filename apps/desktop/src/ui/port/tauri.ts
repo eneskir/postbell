@@ -71,6 +71,7 @@ export const tauriPort: Port = {
       const v = SHARE_OPEN_RESULTS.find((x) => x === r.value);
       return v ? { ok: true, value: v } : { ok: false, error: { code: "shell-unavailable", detail: `share_page_open: ${JSON.stringify(r.value)}` } };
     },
+    openPost: (platform, url) => call<void>("post_open", { platform, url }),
   },
   dialogs: {
     async pickFolder() {

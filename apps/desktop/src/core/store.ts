@@ -1,5 +1,6 @@
 import { LANGUAGES, type Platform } from "./manifest.ts";
 import { validate, type Schema } from "./schema.ts";
+import { LINK_MAX, postLinkOf } from "./post-link.ts";
 import { LANGUAGE_SETTINGS } from "./language.ts";
 import { BRAND_PAGES, DEFAULT_SETTINGS, HOME, REMINDER_INTERVALS, START_SCREENS, type BrandPage, type Place, type Settings } from "./settings.ts";
 import { FORMATS, formatsOf, isPage, NETWORKS, TWO_STEP, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type PlannedAt, type ShareId, type ShareRecord, type Times, type TwoStep } from "./shares.ts";
@@ -10,7 +11,7 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // page as a last page; version 6 the interface language; version 7 the Facebook and Bluesky networks and the Threads,
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's). An older file reads as version 8
 // with the newer fields at their defaults; the next save writes version 8.
-export const STORE_VERSION = 8;
+export const STORE_VERSION = 9;
 
 export type Brand = {
   readonly id: BrandId;
@@ -88,8 +89,9 @@ const recordV1: Record<string, Schema> = {
   at: { type: "string", pattern: LOCAL_MINUTE },
 };
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
+const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -124,7 +126,7 @@ const storeSchema = (version: Version): Schema => {
     items: obj({ id: str(40, { pattern: SLUG }), name: str(80), open: { type: "boolean" }, brands: { type: "array", items: str(40, { pattern: SLUG }) } }),
   },
   accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(version >= 8 ? accountV8 : accountV2, Object.keys(accountV1)) },
-  records: { type: "array", items: version === 1 ? obj(recordV1) : obj(recordV2, Object.keys(recordV1)) },
+  records: { type: "array", items: version === 1 ? obj(recordV1) : obj(version >= 9 ? recordV9 : recordV2, Object.keys(recordV1)) },
   settings: version >= 4 ? settingsSchema(version) : obj({}, []),
   sidebar: obj({
     collapsed: { type: "boolean" },
@@ -155,7 +157,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 ? version : STORE_VERSION), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -164,7 +166,20 @@ export function parseStoreText(text: string | null): StoreState {
     if (at === null) return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].at`, rule: "calendar" };
     const planned = rec.planned === undefined ? undefined : parsePlanned(rec.planned);
     if (planned === null) return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].planned`, rule: "calendar" };
-    records.push({ share: rec.share as ShareId, status: rec.status, at, ...(rec.title === undefined ? {} : { title: rec.title }), ...(planned ? { planned } : {}) });
+    // A link is checked against its share's platform, as when it was typed; only a shared post has a link or a mark.
+    const platform = FORMATS.find((p) => p === rec.share.split("/")[2]);
+    const link = rec.link === undefined ? null : platform && rec.status === "done" ? postLinkOf(platform, rec.link) : undefined;
+    if (link !== null && (link?.kind !== "link" || link.url !== rec.link)) return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].link`, rule: "link" };
+    if (rec.noRepost && rec.status !== "done") return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].noRepost`, rule: "status" };
+    records.push({
+      share: rec.share as ShareId,
+      status: rec.status,
+      at,
+      ...(rec.title === undefined ? {} : { title: rec.title }),
+      ...(planned ? { planned } : {}),
+      ...(rec.link === undefined ? {} : { link: rec.link }),
+      ...(rec.noRepost ? { noRepost: true as const } : {}),
+    });
   }
   const brands: Brand[] = [];
   for (const [i, b] of r.brands.entries()) {
@@ -223,7 +238,7 @@ type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
-  records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string }[];
+  records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true }[];
   settings: Partial<Settings>;
   sidebar: { collapsed: boolean; width: number; openBrands: string[] };
   backup?: { last?: string; pending?: BackupPending; later?: true };
@@ -284,6 +299,8 @@ export function serializeStore(s: StoreFile): string {
       at: formatLocal(r.at),
       ...(r.title === undefined ? {} : { title: r.title }),
       ...(r.planned === undefined ? {} : { planned: plannedText(r.planned) }),
+      ...(r.link === undefined ? {} : { link: r.link }),
+      ...(r.noRepost ? { noRepost: true } : {}),
     })),
     settings: {
       notifyOnTime: s.settings.notifyOnTime,
@@ -319,5 +336,16 @@ export const withRecord = (s: StoreFile, r: ShareRecord): StoreFile => ({
   records: [...s.records.filter((x) => x.share !== r.share), r],
 });
 
+// Marks a share «do not share again», or clears the mark; a share with no record is left as it is.
+export const withNoRepost = (s: StoreFile, share: ShareId, on: boolean): StoreFile => ({
+  ...s,
+  records: s.records.map((r) => {
+    if (r.share !== share) return r;
+    const { noRepost: _, ...rest } = r;
+    return on ? { ...rest, noRepost: true } : rest;
+  }),
+});
+
+// A share marked «do not share again» keeps its record until the mark is cleared.
 export const withoutRecord = (s: StoreFile, share: ShareId): StoreFile =>
-  s.records.some((x) => x.share === share) ? { ...s, records: s.records.filter((x) => x.share !== share) } : s;
+  s.records.some((x) => x.share === share && !x.noRepost) ? { ...s, records: s.records.filter((x) => x.share !== share) } : s;

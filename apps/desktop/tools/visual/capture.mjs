@@ -510,6 +510,44 @@ const scenes = [
     say("  enter:", await ev(`document.querySelector("aside.panel h2")?.innerText ?? "no panel"`));
   }],
   ["history_v1--default", "?store=history", async () => { await tap(".nav-row", t.page.history); await away(); }],
+  // The ⋯ of a shared row with a post link: «Open post», then «Mark as don't repost».
+  ["history_v1--row-menu", "?store=history", async () => {
+    await tap(".nav-row", t.page.history);
+    await away();
+    await hover(".share-row-main", "The dog hiding in the corner");
+    await tap(".history-row-more button");
+    const items = await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((e) => e.innerText.trim())`);
+    if (JSON.stringify(items) !== JSON.stringify([t.history.openPost, t.history.noRepost])) throw new Error("menu: " + JSON.stringify(items));
+  }],
+  // Marked: the red tag shows, Undo waits, and the menu offers to remove the mark; the menu key opens it.
+  ["history_v1--no-repost", "?store=history", async () => {
+    await tap(".nav-row", t.page.history);
+    await away();
+    await hover(".share-row-main", "The dog hiding in the corner");
+    await tap(".history-row-more button");
+    await tap('[role="menuitem"]', t.history.noRepost);
+    await sleep(300);
+    const state = await ev(`(() => { const r = document.querySelector('.history-row[data-share$="/instagram-reels"]'); return [r.querySelector(".tag")?.innerText.trim(), r.querySelector("[data-undo]").disabled]; })()`);
+    if (state[0] !== t.history.tag || state[1] !== true) throw new Error("marked: " + JSON.stringify(state));
+    await ev(`document.querySelector('.history-row[data-share$="/instagram-reels"] .share-undo').focus()`);
+    await key("ContextMenu", "ContextMenu", 93);
+    const items = await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((e) => e.innerText.trim())`);
+    if (!items.includes(t.history.clearMark)) throw new Error("menu key: " + JSON.stringify(items));
+    await esc();
+    await rightClick(await at(".share-row-main", "The dog hiding in the corner"));
+    const right = await ev(`document.querySelectorAll('[role="menuitem"]').length`);
+    if (right !== 2) throw new Error("right click: " + right);
+    await esc();
+    await away();
+  }],
+  // «Post ↗» hands the stored link to the shell.
+  ["app--history-post", "?store=history", async () => {
+    await tap(".nav-row", t.page.history);
+    await away();
+    await tap(".history-post button");
+    const opened = await ev(`JSON.stringify(window.postbellPost ?? null)`);
+    if (opened !== JSON.stringify({ platform: "instagram-reels", url: "https://www.instagram.com/reel/ABC123/" })) throw new Error("opened: " + opened);
+  }],
   ["history_v1--empty", "", async () => { await tap(".nav-row", t.page.history); await away(); }],
   ["history_v1--loading", "?store=history&packages=wait", async () => { await tap(".nav-row", t.page.history); await away(); }],
   ["history_v1--error", "?store=corrupt", async () => { await tap(".nav-row", t.page.history); await away(); }],
@@ -642,6 +680,35 @@ const scenes = [
   ["today_v2--checks", "?packages=over", async () => { await open(); await ungroup(); await row("Instagram Reels"); await away(); }],
   ["today_v2--checks-ok", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel .check", t.share.accountCheck("@initech", "x")); await away(); }],
   // Back from the platform: the window's focus event, which the browser taking focus away and giving it back would send.
+  // A link from another site holds the mark and says why.
+  ["today_v2--mark-link-error", "", async () => {
+    await open();
+    await ungroup();
+    await row(NINE);
+    await ev(`document.querySelector('aside.panel input[inputmode="url"]').focus()`);
+    await retype("https://www.instagram.com/p/ABC123/");
+    await tap("aside.panel button", t.share.mark);
+    const state = await ev(`[document.querySelector("aside.panel .form-field-error")?.innerText ?? "none", document.activeElement?.getAttribute("inputmode")]`);
+    if (state[0] !== t.share.linkProblem("x", "other-site") || state[1] !== "url") throw new Error("link error: " + JSON.stringify(state));
+    await away();
+  }],
+  // A good link is stored with the mark and opens from History.
+  ["app--mark-link", "", async () => {
+    await open();
+    await ungroup();
+    await row(NINE);
+    await ev(`document.querySelector('aside.panel input[inputmode="url"]').focus()`);
+    await retype("  https://x.com/initech/status/1  ");
+    await enter();
+    const focused = await ev(`document.activeElement?.innerText.trim() ?? "none"`);
+    if (focused !== t.share.undo) throw new Error("focus after Enter: " + focused);
+    await esc();
+    await tap(".nav-row", t.page.history);
+    await away();
+    await tap(".history-post button");
+    const opened = await ev(`JSON.stringify(window.postbellPost ?? null)`);
+    if (opened !== JSON.stringify({ platform: "x", url: "https://x.com/initech/status/1" })) throw new Error("opened: " + opened);
+  }],
   ["today_v2--returned", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel button", t.share.open("@initech", "x")); await ev(`window.dispatchEvent(new Event("focus"))`); await away(); }],
   // The narrowest window: the open menu yields to the panel, comes back when it closes, and stays open once the user expands it.
   ["app--narrow-panel", "", async () => { await open(); await ungroup(); await row(NINE); await mouse("mouseMoved", 600, 700); }, NARROW],
