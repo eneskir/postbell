@@ -285,7 +285,7 @@ export function Thumb({ file, url, className = "content-thumb", style }: { file:
     <span ref={box} className={className} style={style} aria-hidden="true">
       {show &&
         (file.kind === "image" ? (
-          <img className="content-thumb-media" src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
+          <img className="content-thumb-media" src={url} alt="" loading="lazy" draggable={false} onError={() => setFailed(url)} />
         ) : (
           <video className="content-thumb-media" src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
         ))}

@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECISION_FILE, parseDecisionText, parseMoment, type Moment } from "./decision.ts";
-import { canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
+import { canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
 import { loadPackages, type FileStamp, type LoadedPackages, type PackageDir, type ScannedDecision } from "./packages.ts";
 import type { DecisionWrite } from "./port.ts";
 import { sha256Hex } from "./sha256.ts";
-import type { BrandId } from "./shares.ts";
+import { deriveShares, networkOf, NETWORKS, type AccountId, type BrandId } from "./shares.ts";
+import type { Platform } from "./manifest.ts";
+import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
 
 const FOLDER = "D:/brand";
 const DIR = "2026-11-16/a";
@@ -76,9 +78,10 @@ function folder(decision: ScannedDecision = { kind: "none" }, decisionStamp: Fil
   const steps: [number, number][] = [];
   const act = async (action: DecisionAction, at = AT) => writeDecision(io, FOLDER, await pkg(), action, at, (done, total) => steps.push([done, total]));
   const skip = async (skipIt: boolean) => writeSkip(io, FOLDER, await pkg(), "instagram-post", skipIt);
+  const move = async (day: string) => writeDay(io, FOLDER, await pkg(), parseDate(day) as LocalDate);
   const file = () => (onDisk.decision.kind === "text" ? parseDecisionText(onDisk.decision.text, "a") : assert.fail("no decision file"));
   return {
-    io, disk, asked, writes, steps, load, act, skip, pkg, file,
+    io, disk, asked, writes, steps, load, act, skip, move, pkg, file,
     setManifest: (t: string) => (text = t),
     failHash: () => (hashFails = true),
     failWrite: () => (writeFails = true),
@@ -280,4 +283,62 @@ test("a skip over a broken decision file sets it aside; a stale scan or a write 
   const h = folder();
   h.failWrite();
   assert.deepEqual(await h.skip(true), { ok: false, code: "decision-read-only" });
+});
+
+const SHARED: readonly Platform[] = ["x", "instagram-post", "threads", "facebook", "bluesky"];
+const everywhere = () =>
+  manifest().replace(
+    /"entries":\[.*?\],"sources"/,
+    `"entries":${JSON.stringify(SHARED.map((platform) => ({ platform, files: ["cover"], text: "text", aiLabel: false })))},"sources"`,
+  );
+const accounts = NETWORKS.map((network) => ({
+  id: `initech-${network}` as AccountId,
+  brand: B,
+  network,
+  handle: "@initech",
+  language: "en" as const,
+  times: Object.fromEntries(SHARED.filter((p) => networkOf(p) === network).map((p) => [p, parseTime("09:30") as TimeOfDay])),
+}));
+
+test("a moved package is shared on its new day on every platform, keeps its decision, and moves back with no day of its own", async () => {
+  const f = folder();
+  f.setManifest(everywhere());
+  assert.deepEqual(await f.act(approve), { ok: true });
+  assert.deepEqual(await f.move("2026-11-19"), { ok: true });
+  let read = f.file();
+  assert.ok(read.ok);
+  assert.deepEqual([read.file.day, read.file.history.map((r) => r.state)], ["2026-11-19", ["approved"]]);
+
+  const loaded = await f.load();
+  assert.deepEqual(loaded.packages[0]?.review, { kind: "approved" });
+  const shares = deriveShares({ contents: loaded.contents, accounts, records: [], missingFiles: new Set(), now: at(parseDate("2026-11-10") as LocalDate, parseTime("08:00") as TimeOfDay) });
+  const planned = at(parseDate("2026-11-19") as LocalDate, parseTime("09:30") as TimeOfDay);
+  assert.deepEqual(
+    shares.map((s) => [s.platform, s.plannedAt]),
+    SHARED.map((p) => [p, { kind: "at", at: planned }]),
+  );
+
+  assert.deepEqual(await f.move("2026-11-16"), { ok: true });
+  read = f.file();
+  assert.ok(read.ok);
+  assert.deepEqual([read.file.day, read.file.history.length], [null, 1]);
+  assert.equal(f.writes.at(-1)?.text.includes('"day"'), false);
+  assert.deepEqual((await f.load()).contents.map((c) => c.date), ["2026-11-16"]);
+});
+
+test("a move over a broken decision file sets it aside; a stale scan or a write error comes back as its code", async () => {
+  const stamp = { size: 1, modifiedMs: T0 + 9 };
+  const f = folder({ kind: "text", text: "{" }, stamp);
+  assert.deepEqual(await f.move("2026-11-18"), { ok: true });
+  assert.deepEqual(f.writes.map((w) => [w.previous, w.setAside]), [[stamp, true]]);
+
+  const g = folder();
+  const stale = await g.pkg();
+  await g.act(approve);
+  assert.deepEqual(await writeDay(g.io, FOLDER, stale, parseDate("2026-11-18") as LocalDate), { ok: false, code: "decision-changed" });
+
+  const h = folder();
+  h.failWrite();
+  assert.deepEqual(await h.move("2026-11-18"), { ok: false, code: "decision-read-only" });
+  assert.deepEqual(h.asked, []);
 });

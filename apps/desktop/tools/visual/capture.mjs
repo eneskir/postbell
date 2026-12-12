@@ -108,6 +108,13 @@ const cancelDrag = async () => {
   await mouse("mouseReleased", WIDTH - 140, 600);
 };
 
+// The right button's press and release: Chromium fires contextmenu between them.
+const rightClick = async (p) => {
+  await mouse("mouseMoved", p.x, p.y);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", x: p.x, y: p.y, button: "right", buttons: 2, clickCount: 1 });
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: p.x, y: p.y, button: "right", buttons: 0, clickCount: 1 });
+  await sleep(300);
+};
 const open = async (brand = "Initech", page = t.page.today) => {
   await tap(".nav-brand", brand);
   await tap(".nav-row", page);
@@ -122,6 +129,14 @@ const ungroup = async () => {
 };
 const collapse = () => tap(".nav-row", t.nav.collapse);
 const away = () => mouse("mouseMoved", WIDTH - 140, 600);
+// Onay with Fri 20 in the middle of the screen, so Mon 23 shows below it.
+const toMove = async () => {
+  await ungroup();
+  await open("Initech", t.page.approval);
+  await ev(`document.querySelector('[data-move-day="2026-11-20"]').scrollIntoView({ block: "center" })`);
+  await sleep(200);
+};
+const moveRows = () => Promise.all([at(".share-row-main", "The model who never sat"), at(".share-row-main", "The window bricked up later")]);
 // Picks a note target in the bar's menu, types the note and adds it.
 const addNote = async (target, note) => {
   await tap(".note-target");
@@ -317,6 +332,79 @@ const scenes = [
     await away();
   }],
   ["approval_v1--week", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  // «The model who never sat» (Fri 20) dragged onto Mon 23, as in `approval/V1 · drag`; its menu's day grid; the drop.
+  ["approval_v1--drag", "?packages=weeks", async () => { await toMove(); const [p, q] = await moveRows(); await dragTo(p, q.x, q.y); return cancelDrag; }],
+  ["approval_v1--move-day", "?packages=weeks", async () => { await toMove(); const [p] = await moveRows(); await rightClick(p); await tap(".menu-item", t.approval.move.menu); await hover(".move-grid-day", "23"); }],
+  ["approval_v1--moved", "?packages=weeks", async () => {
+    await toMove();
+    const [p, q] = await moveRows();
+    await dragTo(p, q.x, q.y);
+    await mouse("mouseReleased", q.x, q.y, false);
+    await sleep(800);
+    const day = await ev(`[...document.querySelectorAll(".share-row")].find((r) => r.querySelector(".share-title")?.textContent === "The model who never sat")?.dataset.moveDay`);
+    if (day !== "2026-11-23") throw new Error("not moved: " + day);
+    await sleep(200);
+    const focused = await ev(`document.activeElement?.closest("[data-move-dir]")?.querySelector(".share-title")?.textContent ?? null`);
+    if (focused !== "The model who never sat") throw new Error("focus not on the moved row: " + focused);
+    await away();
+  }],
+  // The toast's Undo puts the content back on Fri 20.
+  ["approval_v1--move-undo", "?packages=weeks", async () => {
+    await toMove();
+    const [p, q] = await moveRows();
+    await dragTo(p, q.x, q.y);
+    await mouse("mouseReleased", q.x, q.y, false);
+    await sleep(800);
+    await tap(".toast button", t.approval.move.undo);
+    await sleep(800);
+    const day = await ev(`[...document.querySelectorAll(".share-row")].find((r) => r.querySelector(".share-title")?.textContent === "The model who never sat")?.dataset.moveDay`);
+    if (day !== "2026-11-20") throw new Error("undo: " + day);
+    await away();
+  }],
+  // Escape during a drag drops nothing and opens no card.
+  ["approval_v1--drag-cancel", "?packages=weeks", async () => {
+    await toMove();
+    const [p, q] = await moveRows();
+    await dragTo(p, q.x, q.y);
+    await cancelDrag();
+    await sleep(300);
+    const state = await ev(`[[...document.querySelectorAll(".share-row")].find((r) => r.querySelector(".share-title")?.textContent === "The model who never sat")?.dataset.moveDay, document.querySelectorAll(".approval-row-selected, .share-row[data-dragging]").length]`);
+    if (state[0] !== "2026-11-20" || state[1] !== 0) throw new Error("cancel: " + JSON.stringify(state));
+    await away();
+  }],
+  // An approved content dropped on Mon 23 has its posts there in the calendar, none left on Thu 19; a pending one has none.
+  ["approval_v1--moved-calendar", "?packages=weeks", async () => {
+    await toMove();
+    const [p, q] = await Promise.all([at(".share-row-main", "Gold leaf over a mistake"), at(".share-row-main", "The window bricked up later")]);
+    await dragTo(p, q.x, q.y);
+    await mouse("mouseReleased", q.x, q.y, false);
+    await sleep(800);
+    await tap(".nav-row", t.page.calendar);
+    const posts = (d) => ev(`[...document.querySelectorAll('section[aria-label="${t.calendar.day(d)}"] .chip')].filter((c) => c.getAttribute("aria-label").includes("Gold leaf over a mistake")).length`);
+    await tap("button", t.calendar.next);
+    const off = await posts("2026-11-19");
+    await tap("button", t.calendar.next);
+    const on = await posts("2026-11-23");
+    if (on === 0 || off !== 0) throw new Error(`calendar: ${on} on Mon 23, ${off} on Thu 19`);
+    await away();
+  }],
+  // The same by keyboard: the menu key, into the grid, a week down from the first open day, past the content's own day.
+  ["approval_v1--move-keys", "?packages=weeks", async () => {
+    await toMove();
+    await ev(`[...document.querySelectorAll(".share-row-main")].find((b) => b.querySelector(".share-title")?.textContent === "The model who never sat").focus()`);
+    await key("ContextMenu", "ContextMenu", 93);
+    await key("ArrowDown", "ArrowDown", 40);
+    await key("ArrowRight", "ArrowRight", 39);
+    await key("ArrowDown", "ArrowDown", 40);
+    await key("ArrowRight", "ArrowRight", 39);
+    const label = await ev(`document.activeElement?.getAttribute("aria-label")`);
+    if (label !== t.approval.move.day("2026-11-21", false)) throw new Error("grid focus: " + label);
+    await enter();
+    await sleep(800);
+    const day = await ev(`[...document.querySelectorAll(".share-row")].find((r) => r.querySelector(".share-title")?.textContent === "The model who never sat")?.dataset.moveDay`);
+    if (day !== "2026-11-21") throw new Error("not moved: " + day);
+    await away();
+  }],
   ["approval_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
   ["approval_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
   ["approval_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],

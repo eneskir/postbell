@@ -90,7 +90,7 @@ export function useSidebarDrag(store: StoreFile | null, enabled: boolean, update
 }
 
 // The browser dispatches the click in the same task as pointerup; swallow only that task so a later real click survives.
-function swallowNextClick() {
+export function swallowNextClick() {
   const swallow = (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();

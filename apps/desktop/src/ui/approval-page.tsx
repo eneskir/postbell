@@ -1,9 +1,12 @@
-import type { ApprovalRow, ApprovalView } from "../core/approval.ts";
+import { useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { movedView, type ApprovalRow, type ApprovalView } from "../core/approval.ts";
+import { decidable } from "../core/decision-write.ts";
 import type { Review } from "../core/packages.ts";
 import type { BrandId } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { EmptyState, Tag, Thumb } from "./components.tsx";
+import { MoveBox, MoveMenu, useRowDrag, type MenuAt } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
@@ -18,11 +21,20 @@ type PageProps = {
   // The open card's package folder.
   readonly selected: string | null;
   readonly openPanel: (dir: string) => void;
+  // Moves a row's content to another day, by drag or by the row's menu.
+  readonly move: (row: ApprovalRow, day: LocalDate) => Promise<void>;
+  // A decision file is being written: no drag starts and the menu's item waits.
+  readonly writing: boolean;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
 };
 
-export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, openPanel, go, reread }: PageProps) {
+export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, openPanel, move, writing, go, reread }: PageProps) {
+  // The moved row is drawn again in its new place; focus follows it there.
+  const moveRow = (row: ApprovalRow, day: LocalDate) =>
+    void move(row, day).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(row.pkg.dir)}"] .share-row-main`)?.focus()));
+  const drag = useRowDrag(today, moveRow);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   if (!reading || !view) return <ApprovalSkeleton />;
   // An empty folder is an empty Onay: the next step is the producer's, so it offers no button.
   const block = reading.folder.kind === "empty" ? null : folderBlock(brand, reading, go, reread);
@@ -38,41 +50,97 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
         <EmptyState drawing="whirl-3" title={text.approval.emptyTitle} body={text.approval.emptyBody} />
       </>
     );
+  // While a row is dragged over a day, the weeks count it there.
+  const counted = drag.active?.day ? movedView(view, drag.active.dir, drag.active.day) : view;
   return (
     <div className="contents">
       <RejectedNotice reading={reading} reread={reread} />
       <p className="page-summary">{text.approval.summary(view.total, view.tally.pending, view.tally.revision)}</p>
       <div className="today-groups">
-        {view.weeks.map((w) => (
+        {view.weeks.map((w) => {
+          const c = counted.weeks.find((x) => x.start === w.start) ?? w;
+          return (
           <section key={w.start} aria-labelledby={`approval-${w.start}`}>
             <div className="week-label">
               <div className="week-label-main">
                 <h2 id={`approval-${w.start}`} className="week-label-name">
                   {text.approval.week(w.start, w.offset, today)}
                 </h2>
-                <span className="week-label-tally">{text.approval.tally(w.tally)}</span>
+                <span className="week-label-tally">{text.approval.tally(c.tally)}</span>
               </div>
-              {text.approval.mix(w.mix) && <p className="week-label-mix">{text.approval.mix(w.mix)}</p>}
+              {text.approval.mix(c.mix) && <p className="week-label-mix">{text.approval.mix(c.mix)}</p>}
             </div>
             <ul className="share-list">
-              {w.rows.map((r) => (
-                <ApprovalRowView key={r.pkg.dir} row={r} url={thumbUrl(r)} selected={r.pkg.dir === selected} openPanel={openPanel} />
-              ))}
+              {w.rows.map((r) => {
+                const movable = decidable(r.pkg) !== null;
+                const dragging = drag.active?.dir === r.pkg.dir;
+                return (
+                  <ApprovalRowView
+                    key={r.pkg.dir}
+                    row={r}
+                    url={thumbUrl(r)}
+                    selected={r.pkg.dir === selected}
+                    dragging={dragging}
+                    lit={(!dragging && drag.active?.day === r.day) || menu?.row.pkg.dir === r.pkg.dir}
+                    openPanel={openPanel}
+                    onPointerDown={movable && !writing ? drag.start(r) : undefined}
+                    openMenu={movable ? (x, y) => setMenu({ row: r, x, y }) : undefined}
+                  />
+                );
+              })}
             </ul>
           </section>
-        ))}
+          );
+        })}
       </div>
+      <MoveBox drag={drag.active} />
+      <MoveMenu at={menu} view={view} today={today} ready={!writing} close={() => setMenu(null)} pick={moveRow} />
     </div>
   );
 }
 
-type RowProps = { row: ApprovalRow; url: string | null; selected: boolean; openPanel: (dir: string) => void };
+type RowProps = {
+  readonly row: ApprovalRow;
+  readonly url: string | null;
+  readonly selected: boolean;
+  readonly dragging: boolean;
+  // A dragged row would land on this row's day, or this row's menu is open.
+  readonly lit: boolean;
+  readonly openPanel: (dir: string) => void;
+  readonly onPointerDown: ((e: PointerEvent<HTMLElement>) => void) | undefined;
+  readonly openMenu: ((x: number, y: number) => void) | undefined;
+};
 
-function ApprovalRowView({ row: r, url, selected, openPanel }: RowProps) {
+function ApprovalRowView({ row: r, url, selected, dragging, lit, openPanel, onPointerDown, openMenu }: RowProps) {
   const { content, review } = r.pkg;
+  // Under the title when no pointer places it.
+  const underTitle = (li: HTMLElement) => {
+    const box = li.getBoundingClientRect();
+    openMenu?.(li.querySelector(".share-title")?.getBoundingClientRect().left ?? box.left, box.bottom);
+  };
+  const onContextMenu = (e: MouseEvent<HTMLLIElement>) => {
+    if (!openMenu) return;
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    if (e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) openMenu(e.clientX, e.clientY);
+    else underTitle(e.currentTarget);
+  };
+  // Prevented here, the menu key and Shift+F10 fire no contextmenu of their own.
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!openMenu || !(e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) return;
+    e.preventDefault();
+    const li = e.currentTarget.closest("li");
+    if (li) underTitle(li);
+  };
   return (
-    <li className={`share-row${review.kind === "approved" ? " approval-row-done" : ""}${selected ? " share-row-selected approval-row-selected" : ""}`}>
-      <button type="button" className="share-row-main" aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.pkg.dir)}>
+    <li
+      className={`share-row${review.kind === "approved" ? " approval-row-done" : ""}${selected || lit ? " share-row-selected" : ""}${selected ? " approval-row-selected" : ""}`}
+      data-move-day={r.day}
+      data-move-dir={r.pkg.dir}
+      data-dragging={dragging || undefined}
+      onContextMenu={onContextMenu}
+    >
+      <button type="button" className="share-row-main" aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.pkg.dir)} onPointerDown={onPointerDown} onKeyDown={onKeyDown}>
         <span className="approval-day">{text.calendar.day(r.day)}</span>
         <Thumb file={r.file} url={url} />
         <span className="share-title">{content.title}</span>

@@ -1,9 +1,11 @@
-import { currentOf, decide, decisionsInEffect, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
+import { currentOf, decide, decisionsInEffect, moveDay, serializeDecision, skipPlatform, undo, type ActionResult, type Moment, type Note, type Row } from "./decision.ts";
 import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
+import { storedDay } from "./approval.ts";
 import { creditGap } from "./approval-card.ts";
 import type { EntryPlatform } from "./manifest.ts";
 import type { PackageDecision, ReviewedPackage } from "./packages.ts";
 import type { Port, PortErrorCode } from "./port.ts";
+import type { LocalDate } from "./time.ts";
 
 export type DecisionAction =
   | { readonly kind: "decide"; readonly state: "approved" | "revision" | "held"; readonly notes: readonly Note[] }
@@ -78,6 +80,11 @@ export async function writeDecision(io: DecisionIo, folder: string, pkg: Decidab
 // hashed: a skip covers no files.
 export async function writeSkip(io: Pick<DecisionIo, "write">, folder: string, pkg: DecidablePackage, platform: EntryPlatform, skip: boolean): Promise<WriteOutcome> {
   return save(io, folder, pkg, skipPlatform(pkg.decision.kind === "read" ? pkg.decision.file : null, pkg.content.id, platform, skip));
+}
+
+// Moves the package to another day in the decision file the scan listed, or back to its manifest's day; nothing is hashed.
+export async function writeDay(io: Pick<DecisionIo, "write">, folder: string, pkg: DecidablePackage, day: LocalDate): Promise<WriteOutcome> {
+  return save(io, folder, pkg, moveDay(pkg.decision.kind === "read" ? pkg.decision.file : null, pkg.content.id, storedDay(pkg, day)));
 }
 
 async function save(io: Pick<DecisionIo, "write">, folder: string, pkg: DecidablePackage, result: ActionResult): Promise<WriteOutcome> {

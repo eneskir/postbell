@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalView, type ApprovalView } from "./approval.ts";
+import { approvalView, moveDays, movedView, storedDay, type ApprovalView } from "./approval.ts";
 import type { Rights } from "./manifest.ts";
 import type { PackageDecision, Review, ReviewedPackage } from "./packages.ts";
 import type { BrandId } from "./shares.ts";
@@ -46,7 +46,7 @@ test("weeks start on Monday, begin with this week, and leave out a week with no 
 
 test("no package from this week on gives no weeks", () => {
   const v = approvalView([pkg({ id: "last-week", date: "2026-11-06" })], P, TODAY);
-  assert.deepEqual(v, { weeks: [], total: 0, tally: { approved: 0, pending: 0, revision: 0, held: 0 } });
+  assert.deepEqual(v, { monday: "2026-11-09", weeks: [], total: 0, tally: { approved: 0, pending: 0, revision: 0, held: 0 } });
 });
 
 test("the tally counts the four states; a changed or unchecked package waits for the designer", () => {
@@ -136,4 +136,55 @@ test("the row's picture is the main file, as in İçerikler, even when a still i
   const p = pkg({ id: "video", date: "2026-11-12" });
   const v = approvalView([{ ...p, content: { ...p.content, files: [card, ...video.files] } }], P, TODAY);
   assert.equal(v.weeks[0]?.rows[0]?.file.path, "main.mp4");
+});
+
+test("a dragged row shows both weeks as they would be after the drop; a second content on a day sits beside the first", () => {
+  const v = approvalView(
+    [
+      pkg({ id: "fri", date: "2026-11-13", review: "approved" }),
+      pkg({ id: "mon", date: "2026-11-16" }),
+      pkg({ id: "tue", date: "2026-11-17", rights: "recent" }),
+    ],
+    P,
+    TODAY,
+  );
+  const moved = movedView(v, "fri", D("2026-11-16"));
+  assert.deepEqual(weeksOf(moved), [
+    ["2026-11-09", 0, []],
+    ["2026-11-16", 1, ["fri", "mon", "tue"]],
+  ]);
+  assert.deepEqual([moved.weeks[0]?.tally, moved.weeks[0]?.mix], [{ approved: 0, pending: 0, revision: 0, held: 0 }, { "public-domain": 0, own: 0, recent: 0 }]);
+  assert.deepEqual(moved.weeks[1]?.tally, { approved: 1, pending: 2, revision: 0, held: 0 });
+  assert.deepEqual(moved.weeks[1]?.mix, { "public-domain": 2, own: 0, recent: 1 });
+  assert.equal(moved.weeks[1]?.rows[0]?.day, "2026-11-16");
+  assert.deepEqual([moved.total, moved.tally, moved.monday], [3, v.tally, v.monday]);
+
+  const later = movedView(v, "tue", D("2026-11-25"));
+  assert.deepEqual(weeksOf(later), [
+    ["2026-11-09", 0, ["fri"]],
+    ["2026-11-16", 1, ["mon"]],
+    ["2026-11-23", 2, ["tue"]],
+  ]);
+  assert.deepEqual(movedView(v, "none", D("2026-11-25")), v);
+});
+
+test("the move grid holds every week the list shows, gaps too; past days and the content's own day cannot be picked", () => {
+  const v = approvalView([pkg({ id: "fri", date: "2026-11-20" }), pkg({ id: "later", date: "2026-12-03" })], P, TODAY);
+  assert.deepEqual(v.weeks.map((w) => w.start), ["2026-11-16", "2026-11-30"]);
+  const days = moveDays(v, TODAY, D("2026-11-20"));
+  assert.equal(days.length, 4 * 7);
+  assert.deepEqual([days[0]?.day, days.at(-1)?.day], ["2026-11-09", "2026-12-06"]);
+  assert.equal(moveDays(approvalView([pkg({ id: "thu", date: "2026-11-12" })], P, TODAY), TODAY, D("2026-11-12")).length, 7);
+  assert.deepEqual(
+    days.filter((d) => !d.open).map((d) => d.day),
+    ["2026-11-09", "2026-11-10", "2026-11-20"],
+  );
+  assert.deepEqual(days.filter((d) => d.current).map((d) => d.day), ["2026-11-20"]);
+  assert.equal(days.find((d) => d.day === TODAY)?.open, true);
+});
+
+test("a move back to the manifest's day stores no day; any other day is stored", () => {
+  const p = pkg({ id: "a", date: "2026-11-13", day: "2026-11-16" });
+  assert.equal(storedDay(p, D("2026-11-13")), null);
+  assert.equal(storedDay(p, D("2026-11-17")), "2026-11-17");
 });
