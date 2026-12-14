@@ -108,7 +108,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
         return (
           <section key="share" className="share-step">
             <h3 className="share-step-title">{text.share.steps.share(st.at)}</h3>
-            {shareStep(s, sizeOf, steps.share, open, asking ? "secondary" : "primary", actions.addAccount, shareButton)}
+            {shareStep(s, sizeOf, steps.share, open, asking || finished ? "secondary" : "primary", actions.addAccount, shareButton)}
           </section>
         );
       case "mark":
