@@ -9,6 +9,7 @@ mod language;
 mod log;
 mod media;
 mod open;
+mod packaging;
 mod packages;
 mod restore;
 #[cfg(windows)]
@@ -564,7 +565,7 @@ pub fn run() {
     {
         let release = !cfg!(debug_assertions);
         let at_install = args.len() > 1 || !release || setup::at_install_path(&context.config().identifier);
-        match setup::mode_of(&args, at_install, release) {
+        match setup::mode_of(&args, packaging::current(), at_install, release) {
             setup::Mode::UninstallRelaunch => setup::relaunch_from_temp(&args, &context.config().identifier),
             mode @ (setup::Mode::Setup | setup::Mode::Uninstall) => return run_setup(&args, options, context, mode),
             setup::Mode::Quit => return run_app(options, context, true),

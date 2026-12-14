@@ -1,4 +1,5 @@
 use crate::language::{self, Language};
+use crate::packaging::Install;
 use crate::setup_win::{self as win, RegValue};
 use crate::store::PortErr;
 use serde::Serialize;
@@ -32,10 +33,13 @@ pub enum Mode {
 }
 
 /// Any launch with flags is the app; a debug build never opens setup on its own.
-pub fn mode_of(args: &[String], at_install_path: bool, release: bool) -> Mode {
+/// A packaged install is set up and removed by Windows, so it never runs Postbell's own setup or uninstall.
+pub fn mode_of(args: &[String], install: Install, at_install_path: bool, release: bool) -> Mode {
     let has = |flag: &str| args.iter().skip(1).any(|a| a == flag);
     if has("--quit") {
         Mode::Quit
+    } else if install == Install::Packaged {
+        Mode::App
     } else if has("--uninstall-ui") {
         Mode::Uninstall
     } else if has("--uninstall") {
@@ -606,16 +610,24 @@ mod tests {
 
     #[test]
     fn mode_follows_flags_then_place() {
-        assert_eq!(mode_of(&args(&["x"]), false, true), Mode::Setup);
-        assert_eq!(mode_of(&args(&["x"]), true, true), Mode::App);
+        assert_eq!(mode_of(&args(&["x"]), Install::Unpackaged, false, true), Mode::Setup);
+        assert_eq!(mode_of(&args(&["x"]), Install::Unpackaged, true, true), Mode::App);
         // A debug build launched without flags is the app, not setup.
-        assert_eq!(mode_of(&args(&["x"]), false, false), Mode::App);
+        assert_eq!(mode_of(&args(&["x"]), Install::Unpackaged, false, false), Mode::App);
         // A launch with flags (self-test, data folder) is the app anywhere.
-        assert_eq!(mode_of(&args(&["x", "--self-test", "r.json"]), false, true), Mode::App);
-        assert_eq!(mode_of(&args(&["x", "--setup"]), true, false), Mode::Setup);
-        assert_eq!(mode_of(&args(&["x", "--uninstall"]), true, true), Mode::UninstallRelaunch);
-        assert_eq!(mode_of(&args(&["x", "--uninstall-ui"]), false, true), Mode::Uninstall);
-        assert_eq!(mode_of(&args(&["x", "--quit"]), true, true), Mode::Quit);
+        assert_eq!(mode_of(&args(&["x", "--self-test", "r.json"]), Install::Unpackaged, false, true), Mode::App);
+        assert_eq!(mode_of(&args(&["x", "--setup"]), Install::Unpackaged, true, false), Mode::Setup);
+        assert_eq!(mode_of(&args(&["x", "--uninstall"]), Install::Unpackaged, true, true), Mode::UninstallRelaunch);
+        assert_eq!(mode_of(&args(&["x", "--uninstall-ui"]), Install::Unpackaged, false, true), Mode::Uninstall);
+        assert_eq!(mode_of(&args(&["x", "--quit"]), Install::Unpackaged, true, true), Mode::Quit);
+    }
+
+    #[test]
+    fn a_package_always_opens_the_app() {
+        for flags in [&["x"][..], &["x", "--setup"], &["x", "--uninstall"], &["x", "--uninstall-ui"]] {
+            assert_eq!(mode_of(&args(flags), Install::Packaged, false, true), Mode::App, "{flags:?}");
+        }
+        assert_eq!(mode_of(&args(&["x", "--quit"]), Install::Packaged, false, true), Mode::Quit);
     }
 
     #[test]
