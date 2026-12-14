@@ -39,6 +39,7 @@ type BarState =
 // «Kararı geri al».
 export function DecisionBar({ pkg, today, targets, shared, locked, blocked, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
+  const [draft, setDraft] = useState<Draft>({ key: targetKey({ kind: "content" }), text: "" });
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
   const readingId = useId();
@@ -54,14 +55,17 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
       if (active && active !== document.body && !bar.current?.contains(active)) return;
       bar.current?.querySelector<HTMLButtonElement>(".decision-actions button:enabled, .decision-decided button:enabled")?.focus();
     });
-  // A retry takes the notes as they are now, with any added after the failure.
+  // A retry takes the notes as they are now, with any added after the failure. A note typed but not added goes with the
+  // decision, so pressing a decision button never drops it.
   const act = async (verb: Verb) => {
-    const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes };
+    const typed = typedNote(draft, targets, notes);
+    const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes: typed ? [...notes, typed] : notes };
     setState({ kind: "busy", verb, done: 0, total: 0 });
     let next: BarState = { kind: "idle" };
     try {
       const r = await run(action, (done, total) => setState({ kind: "busy", verb, done, total }));
       if (!r.ok) next = { kind: "failed", verb, code: r.code };
+      else if (typed) setDraft((d) => ({ ...d, text: "" }));
     } finally {
       setState(next);
       focusBar();
@@ -102,7 +106,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
     );
   }
 
-  const compose = <NoteCompose targets={targets} notes={notes} addNote={addNote} disabled={busy !== null} />;
+  const compose = <NoteCompose targets={targets} notes={notes} addNote={addNote} draft={draft} setDraft={setDraft} disabled={busy !== null} />;
 
   if (state.kind === "failed") {
     const retry = canRetry(state.code);
@@ -172,20 +176,18 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
 
 // The target and «Notu ekle» beside it, the note field under them. The menu opens upward: the bar is the window's
 // bottom. A note is added only with text, and only while the decision file takes more notes.
-function NoteCompose({ targets, notes, addNote, disabled }: { targets: readonly TargetOption[]; notes: readonly Note[]; addNote: (note: Note) => void; disabled: boolean }) {
-  const [key, setKey] = useState(() => targetKey({ kind: "content" }));
-  const [draft, setDraft] = useState("");
+function NoteCompose({ targets, notes, addNote, draft, setDraft, disabled }: { targets: readonly TargetOption[]; notes: readonly Note[]; addNote: (note: Note) => void; draft: Draft; setDraft: (change: (d: Draft) => Draft) => void; disabled: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const fullId = useId();
   const n = text.approval.notes;
-  const chosen = targets.find((o) => targetKey(o.target) === key) ?? targets[0];
+  const chosen = chosenTarget(draft, targets);
   const name = chosen ? n.place(chosen.place) : "";
   const full = notes.length >= NOTE_LIMITS.count;
   const add = () => {
-    const body = draft.trim();
-    if (!chosen || body === "" || full) return;
-    addNote({ text: body, target: chosen.target });
-    setDraft("");
+    const note = typedNote(draft, targets, notes);
+    if (!note) return;
+    addNote(note);
+    setDraft((d) => ({ ...d, text: "" }));
     // «Notu ekle» turns off with the empty field, so the next note is typed where the last one was.
     field.current?.focus();
   };
@@ -200,16 +202,16 @@ function NoteCompose({ targets, notes, addNote, disabled }: { targets: readonly 
             </button>
           </MenuTrigger>
           <MenuContent side="top" align="start" fit sideOffset={MENU_GAP} alignOffset={0}>
-            <MenuRadioGroup value={chosen ? targetKey(chosen.target) : key}>
+            <MenuRadioGroup value={chosen ? targetKey(chosen.target) : draft.key}>
               {targets.map((o) => (
-                <MenuRadioItem key={targetKey(o.target)} value={targetKey(o.target)} onSelect={() => setKey(targetKey(o.target))}>
+                <MenuRadioItem key={targetKey(o.target)} value={targetKey(o.target)} onSelect={() => setDraft((d) => ({ ...d, key: targetKey(o.target) }))}>
                   {n.place(o.place)}
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
           </MenuContent>
         </Menu>
-        <Button variant="tertiary" disabled={disabled || full || draft.trim() === ""} describedBy={full ? fullId : undefined} onClick={add}>
+        <Button variant="tertiary" disabled={disabled || full || draft.text.trim() === ""} describedBy={full ? fullId : undefined} onClick={add}>
           {n.add}
         </Button>
       </div>
@@ -217,13 +219,16 @@ function NoteCompose({ targets, notes, addNote, disabled }: { targets: readonly 
         ref={field}
         className="field note-field"
         rows={1}
-        value={draft}
+        value={draft.text}
         maxLength={NOTE_LIMITS.text}
         placeholder={n.placeholder}
         aria-label={n.field}
         aria-describedby={full ? fullId : undefined}
         disabled={disabled}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          const value = e.target.value;
+          setDraft((d) => ({ ...d, text: value }));
+        }}
       />
       {full && (
         <p className="decision-info" id={fullId}>
@@ -232,6 +237,18 @@ function NoteCompose({ targets, notes, addNote, disabled }: { targets: readonly 
       )}
     </div>
   );
+}
+
+// The note field's text and the target picked for it.
+type Draft = { readonly key: string; readonly text: string };
+
+const chosenTarget = (draft: Draft, targets: readonly TargetOption[]) => targets.find((o) => targetKey(o.target) === draft.key) ?? targets[0];
+
+// The note the field holds: only with text, and only while the decision file takes more notes.
+function typedNote(draft: Draft, targets: readonly TargetOption[], notes: readonly Note[]): Note | null {
+  const chosen = chosenTarget(draft, targets);
+  const body = draft.text.trim();
+  return chosen && body !== "" && notes.length < NOTE_LIMITS.count ? { text: body, target: chosen.target } : null;
 }
 
 // The menu opens 4 px from its trigger (popover rule 26).
