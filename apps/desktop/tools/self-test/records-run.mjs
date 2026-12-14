@@ -226,7 +226,7 @@ try {
   d.close();
   await sleep(1500);
 
-  say("5. undo, skip X, approve with a note");
+  say("5. undo, skip X, approve with an added note and a typed one");
   const e = await launch(9345, join(base, "r5.json"));
   await openCard(e);
   await decide(e, t.approval.decision.undo, 4);
@@ -242,9 +242,14 @@ try {
   await e.send("Input.insertText", { text: NOTE });
   await e.waitFor(`!!__panel(${L(t.approval.notes.add)}) && !__panel(${L(t.approval.decision.approve)}).getAttribute("aria-disabled")`, `«${t.approval.notes.add}», the skip written`);
   await e.ev(`__panel(${L(t.approval.notes.add)}).click()`);
+  // A second note is typed but not added: the decision takes it too.
+  const TYPED = "Başlık iyi.";
+  await e.waitFor(`document.querySelector(".note-field").value === ""`, "the note field emptied");
+  await e.ev(`document.querySelector(".note-field").focus()`);
+  await e.send("Input.insertText", { text: TYPED });
   await decide(e, t.approval.decision.approve, 5);
   const withNote = decision()?.history[4];
-  check(withNote?.state === "approved" && JSON.stringify(withNote.notes) === JSON.stringify([{ text: NOTE, target: { kind: "content" } }]), "approve: the row carries the note on the whole content");
+  check(withNote?.state === "approved" && JSON.stringify(withNote.notes) === JSON.stringify([{ text: NOTE, target: { kind: "content" } }, { text: TYPED, target: { kind: "content" } }]), "approve: the row carries the added note and the typed one, both on the whole content");
   check(JSON.stringify(decision()?.skipped) === JSON.stringify(["x"]), "approve: X stays skipped");
   await e.waitFor(`document.querySelectorAll(".card-history li").length === 5`, "five history lines");
   const lines = await e.ev(`[...document.querySelectorAll(".card-history li")].map((l) => l.innerText.replace(/\\s+/g, " "))`);
