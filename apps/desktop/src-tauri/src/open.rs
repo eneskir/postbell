@@ -134,18 +134,20 @@ pub fn reveal(file: &Path) -> Result<(), PortErr> {
     .map_err(|e| PortErr::new("OPEN_FAILED", e))
 }
 
-/// Opens the default browser through the Windows URL handler; unlike `cmd /c start`, it does not interpret `&`.
+/// Opens the default browser through the Shell, in-process: no helper program starts (Windows in S mode blocks some), and `&` is not interpreted as it is by `cmd /c start`.
 #[cfg(windows)]
 pub fn open_url(url: &str) -> Result<(), PortErr> {
-    let mut command = url_command(url).ok_or_else(|| PortErr::new("OPEN_FAILED", "no system folder"))?;
-    command.spawn().map(|_| ()).map_err(|e| PortErr::new("OPEN_FAILED", e))
-}
-
-#[cfg(windows)]
-fn url_command(url: &str) -> Option<std::process::Command> {
-    let mut command = std::process::Command::new(crate::setup_win::system_exe("rundll32.exe")?);
-    command.args(["url.dll,FileProtocolHandler", url]);
-    Some(command)
+    use windows::core::{w, HSTRING};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let url = HSTRING::from(url);
+    crate::setup_win::com(|| {
+        // SAFETY: both strings outlive the call, and no window handle is passed.
+        let code = unsafe { ShellExecuteW(None, w!("open"), &url, None, None, SW_SHOWNORMAL) }.0 as isize;
+        // ShellExecute reports success as a value above 32.
+        if code > 32 { Ok(()) } else { Err(windows::core::Error::from_thread()) }
+    })
+    .map_err(|e| PortErr::new("OPEN_FAILED", e))
 }
 
 #[cfg(not(windows))]
@@ -262,12 +264,10 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn helpers_start_from_the_system_folder() {
-        let url = url_command("https://example.com").unwrap();
         let delete = crate::setup_win::delete_command(&[], &[]).unwrap();
         let in_system32 = |d: Option<&Path>| d.and_then(|d| d.file_name()).is_some_and(|n| n.eq_ignore_ascii_case("system32"));
-        for p in [Path::new(url.get_program()), Path::new(delete.get_program())] {
-            assert!(p.is_absolute() && p.is_file() && in_system32(p.parent()), "{}", p.display());
-        }
+        let p = Path::new(delete.get_program());
+        assert!(p.is_absolute() && p.is_file() && in_system32(p.parent()), "{}", p.display());
         // The cleanup line runs `ping`, which cmd looks for in its working folder first.
         let dir = delete.get_current_dir().unwrap();
         assert!(dir.is_absolute() && in_system32(Some(dir)) && dir.join("PING.EXE").is_file(), "{}", dir.display());
