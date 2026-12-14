@@ -34,8 +34,37 @@ pub fn keep(dir: &Path, unix_secs: u64) -> Result<(), PortErr> {
     std::fs::copy(&from, dir.join(format!("store.before-import-{unix_secs}.json"))).map(|_| ()).map_err(|e| PortErr::new("STORE_BACKUP", e))
 }
 
+/// Removes every file and folder in the data folder except `logs`, whose file stays open while the app runs; returns the count.
+pub fn remove_all(dir: &Path) -> Result<usize, PortErr> {
+    let fail = |e: std::io::Error| PortErr::new("DATA_WRITE", e);
+    let mut n = 0;
+    for entry in std::fs::read_dir(dir).map_err(fail)? {
+        let entry = entry.map_err(fail)?;
+        if entry.file_name() == "logs" {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type().map_err(fail)?.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) }.map_err(fail)?;
+        n += 1;
+    }
+    Ok(n)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn remove_all_keeps_only_the_log_folder() {
+        let d = crate::test_dir::TestDir::new("data-remove-all");
+        std::fs::create_dir_all(d.join("logs")).unwrap();
+        std::fs::write(d.join("logs").join("postbell.log"), "x").unwrap();
+        std::fs::write(d.join("store.json"), "{}").unwrap();
+        std::fs::write(d.join("store.v8.json"), "{}").unwrap();
+        std::fs::create_dir_all(d.join("other").join("deep")).unwrap();
+        assert_eq!(super::remove_all(&d).unwrap(), 3);
+        let left: Vec<_> = std::fs::read_dir(&*d).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, ["logs"]);
+        assert!(d.join("logs").join("postbell.log").is_file());
+    }
     use super::*;
     use crate::test_dir::TestDir;
     use std::fs;

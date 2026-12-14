@@ -151,7 +151,8 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
 
 export const fakePort: Port = {
   async appInfo() {
-    return parseAppInfo({ name: "Postbell", version: "0.0.0-fake" });
+    // `?packaged`: a Store install, which offers «Tüm verileri sil».
+    return parseAppInfo({ name: "Postbell", version: "0.0.0-fake", packaged: new URLSearchParams(location.search).has("packaged") });
   },
   async ready() {},
   async selfTest() {
@@ -290,6 +291,11 @@ export const fakePort: Port = {
     },
     async keep() {
       (window as { postbellKept?: number }).postbellKept = ((window as { postbellKept?: number }).postbellKept ?? 0) + 1;
+      return { ok: true, value: undefined };
+    },
+    // The real shell quits; the fake one only marks it in `window.postbellRemovedAll`.
+    async removeAll() {
+      (window as { postbellRemovedAll?: boolean }).postbellRemovedAll = true;
       return { ok: true, value: undefined };
     },
   },

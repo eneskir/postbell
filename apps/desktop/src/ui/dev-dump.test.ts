@@ -13,7 +13,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
   const saved: StoreFile[] = [];
   let backups = 0;
   const port: Port = {
-    appInfo: async () => ({ ok: true, value: { name: "Postbell", version: "0.1.0" } }),
+    appInfo: async () => ({ ok: true, value: { name: "Postbell", version: "0.1.0", packaged: false } }),
     ready: async () => {},
     selfTest: async () => ({ active: true, addRecord: true }),
     packages: {
@@ -28,7 +28,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
     alarms: { set: async () => ({ ok: true, value: undefined }), onOpen: () => () => {} },
     tray: { set: async () => ({ ok: true, value: undefined }) },
     autostart: { set: async () => ({ ok: true, value: undefined }) },
-    data: { save: async () => ({ ok: true, value: null }), open: async () => ({ ok: true, value: null }), keep: async () => ({ ok: true, value: undefined }) },
+    data: { save: async () => ({ ok: true, value: null }), open: async () => ({ ok: true, value: null }), keep: async () => ({ ok: true, value: undefined }), removeAll: async () => ({ ok: true, value: undefined }) },
     vault: {
       status: async () => ({ ok: true, value: [] }),
       write: async () => ({ ok: true, value: undefined }),

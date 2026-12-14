@@ -73,6 +73,7 @@ export function App({ port }: { port: Port }) {
   const [vault, setVault] = useState<VaultView>({ kind: "loading" });
   const [vaultAttempt, setVaultAttempt] = useState(0);
   const [dev, setDev] = useState<Dev | null>(null);
+  const [packaged, setPackaged] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const autostartSynced = useRef(false);
   const [route, setRoute] = useState<Route>(HOME);
@@ -375,6 +376,11 @@ export function App({ port }: { port: Port }) {
     if (r.value !== null) say(text.settings.exported(r.value));
     return null;
   };
+  // The shell quits after deleting, so only a failure comes back.
+  const removeAll = async (): Promise<Message | null> => {
+    const r = await port.data.removeAll();
+    return r.ok ? null : text.settings.removeAllFailed(r.error.code);
+  };
   // Nothing changes until the file reads as a store and the user confirms.
   const importData = async (): Promise<Message | null> => {
     const back = activeBack();
@@ -410,6 +416,15 @@ export function App({ port }: { port: Port }) {
     },
     [port, changeSettings, update],
   );
+
+  // A Store package offers «Tüm verileri sil», since uninstalling it keeps the passwords.
+  useEffect(() => {
+    let live = true;
+    void port.appInfo().then((r) => live && r.ok && setPackaged(r.value.packaged));
+    return () => {
+      live = false;
+    };
+  }, [port]);
 
   useEffect(
     () =>
@@ -648,7 +663,7 @@ export function App({ port }: { port: Port }) {
       <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={update} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
-        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
+        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
       ) : (
         <RecoverySettings importData={importData} />
       )
