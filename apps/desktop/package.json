@@ -19,7 +19,8 @@
     "contract": "node tools/contract.mjs",
     "packages": "node tools/manifest-report.mjs",
     "check": "node tools/check.mjs",
-    "package": "node tools/package.mjs"
+    "package": "node tools/package.mjs",
+    "msix": "node tools/msix.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
