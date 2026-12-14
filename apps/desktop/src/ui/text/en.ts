@@ -524,6 +524,7 @@ function english(locale: "en-US" | "en-GB") {
       launchAtLogin: "Open when Windows starts",
       launchAtLoginNote: "Opens in the background.",
       launchAtLoginFailed: (code: string) => coded("Couldn't save the startup setting.", code),
+      launchAtLoginBlocked: "Postbell is turned off in Windows startup apps. Turn it on in Settings > Apps > Startup.",
       recovery: "Couldn't read your records, so the rest of Settings is off. If you exported your records before, import that file to turn it back on.",
       dataGroup: "Data",
       data: "Brands, accounts, posting times and History",

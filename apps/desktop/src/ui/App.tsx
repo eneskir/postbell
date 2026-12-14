@@ -124,10 +124,13 @@ export function App({ port }: { port: Port }) {
       setStore(r.store);
       storeRef.current = r.store;
       if (attempt === 0 && r.store?.settings.startScreen === "last") setRoute(r.store.lastPage);
-      // The Run value follows the saved setting once per start, so a moved exe or a value removed elsewhere is written again.
+      // Windows startup follows the saved setting once per start, so a moved exe or a value removed elsewhere is written again;
+      // a Store package's startup task turned off in Windows wins over the setting instead.
       if (r.store && !autostartSynced.current) {
         autostartSynced.current = true;
-        void port.autostart.set(r.store.settings.launchAtLogin);
+        void port.autostart.set(r.store.settings.launchAtLogin).then((a) => {
+          if (!a.ok && a.error.code === "autostart-blocked") update((s) => ({ ...s, settings: { ...s.settings, launchAtLogin: false } }));
+        });
       }
       if (r.store) {
         const n = ++reading.current;

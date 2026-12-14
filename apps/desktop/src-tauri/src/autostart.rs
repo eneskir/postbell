@@ -1,4 +1,5 @@
-//! «Bilgisayar açılınca başlat»: a "Postbell" value in the user's Run key starts the app at sign-in, hidden in the tray.
+//! «Bilgisayar açılınca başlat»: starts the app at sign-in, hidden in the tray. Postbell's own install writes a "Postbell"
+//! value in the user's Run key; a Store package has no Run key of its own and uses its manifest's startup task instead.
 use crate::store::PortErr;
 use std::path::Path;
 
@@ -8,6 +9,8 @@ pub const VALUE: &str = "Postbell";
 pub const TEST_PREFIX: &str = r"Software\Postbell autostart test\";
 /// The Run value passes this flag; the app then starts without showing its window.
 pub const BACKGROUND: &str = "--background";
+/// The startup task's id in the package manifest (`msix/AppxManifest.template.xml`).
+pub const TASK_ID: &str = "PostbellStartup";
 
 pub fn key(test: bool) -> String {
     format!("{}{RUN_KEY}", if test { TEST_PREFIX } else { "" })
@@ -24,6 +27,33 @@ pub fn set(on: bool, test: bool, exe: &Path) -> Result<(), PortErr> {
     let key = key(test);
     let r = if on { reg_write(&key, &[(VALUE, RegValue::Str(command(exe)))]) } else { reg_delete_value(&key, VALUE) };
     r.map_err(|e| PortErr::new("AUTOSTART_FAILED", e))
+}
+
+/// Windows does not let an app turn on a startup task the user or a policy turned off; that is `AUTOSTART_BLOCKED`.
+#[cfg(windows)]
+pub fn set_task(on: bool) -> Result<(), PortErr> {
+    use windows::ApplicationModel::{StartupTask, StartupTaskState};
+    use windows::core::HSTRING;
+    // WinRT calls need an initialized thread, and the window thread is single-threaded, so a short worker thread runs them.
+    std::thread::spawn(move || {
+        crate::alarms::init_thread();
+        let fail = |e: windows::core::Error| PortErr::new("AUTOSTART_FAILED", e.message());
+        let task = StartupTask::GetAsync(&HSTRING::from(TASK_ID)).and_then(|a| a.join()).map_err(fail)?;
+        if !on {
+            return task.Disable().map_err(fail);
+        }
+        match task.RequestEnableAsync().and_then(|a| a.join()).map_err(fail)? {
+            StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
+            state => Err(PortErr::new("AUTOSTART_BLOCKED", format!("startup task state {}", state.0))),
+        }
+    })
+    .join()
+    .unwrap_or_else(|_| Err(PortErr::new("AUTOSTART_FAILED", "startup task thread panicked")))
+}
+
+#[cfg(not(windows))]
+pub fn set_task(_on: bool) -> Result<(), PortErr> {
+    Err(PortErr::new("AUTOSTART_FAILED", "Windows only"))
 }
 
 #[cfg(not(windows))]

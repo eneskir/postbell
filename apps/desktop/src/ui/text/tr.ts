@@ -581,6 +581,7 @@ export const tr = {
     launchAtLogin: "Bilgisayar açılınca başlat",
     launchAtLoginNote: "Arka planda açılır.",
     launchAtLoginFailed: (code: string) => coded("Açılış kaydı yazılamadı.", code),
+    launchAtLoginBlocked: "Postbell, Windows'un başlangıç uygulamalarında kapalı. Ayarlar > Uygulamalar > Başlangıç'tan aç.",
     recovery: "Kayıt dosyası okunamadı. Dışa aktardığın dosyayı içe aktarınca öteki ayarlar da açılır.",
     dataGroup: "Veriler",
     data: "Markalar, hesaplar, saatler ve Geçmiş",
