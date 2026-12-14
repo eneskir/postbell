@@ -9,7 +9,11 @@ test("Windows' first language picks the interface language", () => {
   assert.equal(resolveLanguage("system", ["en-gb"]), "en-GB");
   assert.equal(resolveLanguage("system", ["en-US"]), "en-US");
   assert.equal(resolveLanguage("system", ["en"]), "en-US");
-  assert.equal(resolveLanguage("system", ["de-DE", "tr"]), "en-US");
+  assert.equal(resolveLanguage("system", ["de-DE", "tr"]), "de");
+  assert.equal(resolveLanguage("system", ["es-MX"]), "es");
+  assert.equal(resolveLanguage("system", ["fr-CA"]), "fr");
+  assert.equal(resolveLanguage("system", ["pt-PT"]), "pt-BR");
+  assert.equal(resolveLanguage("system", ["it-IT", "de"]), "en-US");
   assert.equal(resolveLanguage("system", []), "en-US");
 });
 
@@ -19,5 +23,5 @@ test("a chosen language holds whatever Windows says", () => {
     assert.equal(resolveLanguage("en-GB", windows), "en-GB");
     assert.equal(resolveLanguage("en-US", windows), "en-US");
   }
-  assert.deepEqual(LANGUAGE_SETTINGS, ["system", "en-US", "en-GB", "tr"]);
+  assert.deepEqual(LANGUAGE_SETTINGS, ["system", "en-US", "en-GB", "tr", "de", "es", "fr", "pt-BR"]);
 });

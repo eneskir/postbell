@@ -1,5 +1,5 @@
 // Captures the fake shell's screens in headless Edge over CDP, with no window: run `npm run dev`, then
-// `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px>]`; `--lang`
+// `node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB | de | es | fr | pt-BR>] [--width <px>]`; `--lang`
 // stands in for Windows' language, Turkish by default; `--width` is the window's width, 1440 px by default.
 // Under each scene's log line come the layout findings of `layout-check.mjs`: cut, wrapped or badly broken text. A finding
 // that is not in its ALLOWED list fails the run.
@@ -18,7 +18,7 @@ const only = args.includes("--only") ? new RegExp(args[args.indexOf("--only") + 
 const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "tr";
 // The Figma frames are 1440 px wide; the window can be as narrow as 1248 px (`tauri.conf.json`).
 const WIDTH = args.includes("--width") ? Number(args[args.indexOf("--width") + 1]) : 1440;
-if (!out || !(WIDTH >= 1248)) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB>] [--width <px, 1248 or more>]");
+if (!out || !(WIDTH >= 1248)) throw new Error("usage: node tools/visual/capture.mjs <out folder> [--only <regex>] [--lang <tr | en-US | en-GB | de | es | fr | pt-BR>] [--width <px, 1248 or more>]");
 // The scenes click the labels the app shows in that language.
 const ui = await import("../../src/ui/text.ts");
 ui.setLanguage(lang);
