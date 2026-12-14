@@ -25,6 +25,24 @@ pub fn current() -> Install {
     Install::Unpackaged
 }
 
+/// The app id Windows gives a packaged app; a package cannot choose its own, so its toasts must use this one.
+#[cfg(windows)]
+pub fn package_app_id() -> Option<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Storage::Packaging::Appx::GetCurrentApplicationUserModelId;
+    let mut len = 0u32;
+    // SAFETY: with no buffer the call only reports the length it needs, counting the final NUL.
+    let _ = unsafe { GetCurrentApplicationUserModelId(&mut len, None) };
+    if len == 0 {
+        return None;
+    }
+    let mut buf = vec![0u16; len as usize];
+    // SAFETY: the buffer holds `len` characters, as the first call asked for.
+    let result = unsafe { GetCurrentApplicationUserModelId(&mut len, Some(PWSTR(buf.as_mut_ptr()))) };
+    (result == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]))
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -32,5 +50,6 @@ mod tests {
     #[test]
     fn a_test_run_has_no_package() {
         assert_eq!(current(), Install::Unpackaged);
+        assert_eq!(package_app_id(), None);
     }
 }
