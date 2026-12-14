@@ -9,9 +9,12 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // Version 2 added the account details (e-mail, 2-step type, recovery e-mail, note) and the title and planned time on
 // records; version 3 the vault backup state; version 4 the app settings and the last open page; version 5 the Onay
 // page as a last page; version 6 the interface language; version 7 the Facebook and Bluesky networks and the Threads,
-// Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's). An older file reads as version 8
-// with the newer fields at their defaults; the next save writes version 8.
-export const STORE_VERSION = 9;
+// Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
+// French and Portuguese as interface languages. An older file reads with the newer fields at their defaults; the next
+// save writes the current version.
+export const STORE_VERSION = 10;
+// The interface languages before version 10.
+const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
 
 export type Brand = {
   readonly id: BrandId;
@@ -91,7 +94,7 @@ const recordV1: Record<string, Schema> = {
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -101,7 +104,7 @@ const settingsSchema = (version: Version): Schema => obj(
     startScreen: { type: "string", enum: START_SCREENS },
     launchAtLogin: { type: "boolean" },
     closeToTray: { type: "boolean" },
-    ...(version >= 6 ? { language: { type: "string", enum: LANGUAGE_SETTINGS } } : {}),
+    ...(version >= 6 ? { language: { type: "string", enum: version >= 10 ? LANGUAGE_SETTINGS : LANGUAGE_SETTINGS_V6 } } : {}),
   },
   [],
 );
@@ -157,7 +160,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 ? version : STORE_VERSION), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];

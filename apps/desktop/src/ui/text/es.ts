@@ -1,0 +1,1130 @@
+import type { FileLabel } from "../../core/panel-steps.ts";
+import type { Preview } from "../../core/preview.ts";
+import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import { NOTE_LIMITS } from "../../core/decision.ts";
+import type { HistoryLine } from "../../core/decision-history.ts";
+import type { CardChanges } from "../../core/card-changes.ts";
+import type { WriteFailure } from "../../core/decision-write.ts";
+import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
+import type { SetupStep } from "../../core/accounts.ts";
+import type { ContentGroup, ContentTag } from "../../core/contents.ts";
+import type { HistoryFilter } from "../../core/history.ts";
+import type { LinkProblem } from "../../core/post-link.ts";
+import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
+import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
+import type { PackageRejection, Review } from "../../core/packages.ts";
+import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
+import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
+import type { BrandProblem } from "../../core/today.ts";
+import type { StickerName } from "../assets.gen.ts";
+import { coded } from "./coded.ts";
+import { duration } from "./tr.ts";
+
+const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const SHORT_DAYS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+const utc = (day: LocalDate) => new Date(`${day}T00:00:00Z`);
+const daysFrom = (today: LocalDate, day: LocalDate) => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// «a las 14:20», but «a la 01:20».
+const atTime = (t: TimeOfDay) => `${t >= 60 && t < 120 ? "a la" : "a las"} ${formatTime(t)}`;
+
+// «jueves, 12 de noviembre»; a day in a sentence keeps the lowercase weekday, a title takes `capitalize`.
+const clock = formatTime;
+// «12 de noviembre».
+const monthDay = (d: Date) => `${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]}`;
+// «24 nov».
+const shortMonthDay = (d: Date) => `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
+// «jueves, 12 de noviembre».
+const fullDay = (d: Date) => `${DAYS[d.getUTCDay()]}, ${monthDay(d)}`;
+// «dom, 22 nov».
+const shortDay = (d: Date) => `${SHORT_DAYS[d.getUTCDay()]}, ${shortMonthDay(d)}`;
+// «3 de noviembre de 2025».
+const withYear = (date: string, year: number | string) => `${date} de ${year}`;
+
+// «mañana», else «el jueves, 12 de noviembre».
+const dayAfter = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "mañana" : `el ${fullDay(utc(day))}`);
+// «a partir de mañana», else «a partir del jueves, 12 de noviembre».
+const dayFrom = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "a partir de mañana" : `a partir del ${fullDay(utc(day))}`);
+
+// The day of a content's next post, short for its narrow cell: «Hoy» for today, «Ayer», «Mañana», the weekday within the
+// next week, else «24 nov».
+function dayWord(day: LocalDate, today: LocalDate): string {
+  const diff = daysFrom(today, day);
+  const d = utc(day);
+  if (diff === 0) return "Hoy";
+  if (diff === -1) return "Ayer";
+  if (diff === 1) return "Mañana";
+  return diff > 1 && diff < 7 ? capitalize(DAYS[d.getUTCDay()] ?? "") : shortMonthDay(d);
+}
+
+// «9-15 de noviembre de 2026», «30 de noviembre-6 de diciembre de 2026»; `year` false leaves the year out, but a range
+// across two years names both.
+function dateRange(first: LocalDate, last: LocalDate, year: boolean): string {
+  const [a, b] = [utc(first), utc(last)];
+  const [ay, by] = [a.getUTCFullYear(), b.getUTCFullYear()];
+  if (ay !== by) return `${withYear(monthDay(a), ay)}-${withYear(monthDay(b), by)}`;
+  const range = a.getUTCMonth() !== b.getUTCMonth() ? `${monthDay(a)}-${monthDay(b)}` : `${a.getUTCDate()}-${monthDay(b)}`;
+  return year ? withYear(range, by) : range;
+}
+
+// When a decision was given: «hoy a las 14:20», «ayer a las 21:40», else «5 de diciembre a las 21:40»; another year adds it.
+function decidedAt(at: LocalMs, today: LocalDate): string {
+  const day = dateOf(at);
+  const diff = daysFrom(day, today);
+  const date = diff === 0 ? "hoy" : diff === 1 ? "ayer" : day.slice(0, 4) === today.slice(0, 4) ? monthDay(new Date(at)) : withYear(monthDay(new Date(at)), day.slice(0, 4));
+  return `${date} ${atTime(timeOf(at))}`;
+}
+// The same in a sentence: a date takes «el».
+const decidedOn = (at: LocalMs, today: LocalDate) => {
+  const when = decidedAt(at, today);
+  return when.startsWith("hoy") || when.startsWith("ayer") ? when : `el ${when}`;
+};
+
+const count = new Intl.NumberFormat("es");
+// «1 publicación», «1204 publicaciones».
+const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)} ${n === 1 ? one : many}`;
+const POSTS = (n: number) => plural(n, "publicación", "publicaciones");
+const ITEMS = (n: number) => plural(n, "contenido");
+const PACKAGES = (n: number) => plural(n, "paquete");
+const ACCOUNTS = (n: number) => plural(n, "cuenta");
+const CODES = (n: number) => plural(n, "código");
+// «atrasada», «atrasadas».
+const late = (n: number) => (n === 1 ? "atrasada" : "atrasadas");
+
+const NO_TIME = "--:--";
+const TAGS = { due: "Toca ahora", skipped: "Omitida", fileMissing: "Falta el archivo" } as const;
+
+function delay(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+const FORMATS = {
+  x: "X",
+  "instagram-reels": "Instagram Reels",
+  "instagram-post": "Instagram Post",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
+  tiktok: "TikTok",
+  "youtube-shorts": "YouTube Shorts",
+  pinterest: "Pinterest",
+} satisfies Record<Platform, string>;
+// Where room is short (the calendar's compact card, the panel bar); each name still tells the platform.
+const SHORT_FORMATS = {
+  x: "X",
+  "instagram-reels": "Reels",
+  "instagram-post": "Instagram",
+  threads: "Threads",
+  facebook: "Facebook",
+  bluesky: "Bluesky",
+  tiktok: "TikTok",
+  "youtube-shorts": "Shorts",
+  pinterest: "Pinterest",
+} satisfies Record<Platform, string>;
+
+const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
+const LANGUAGE_NAMES = { en: "inglés", tr: "turco" } satisfies Record<Language, string>;
+const FILE_LABELS = { image: "Imagen", page: "Página", video: "Video", "video-cover": "Portada del video" } satisfies Record<FileLabel["kind"], string>;
+const FILE_LABELS_PLURAL = { image: "Imágenes", page: "Páginas", video: "Videos", "video-cover": "Portadas del video" } satisfies Record<FileLabel["kind"], string>;
+const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
+// «Imagen 3 se movió…», «Imágenes 2 y 3 se movieron…», «Video y Portada del video se movieron…».
+function missingLabels(labels: readonly FileLabel[]): string {
+  const [first, ...rest] = labels;
+  if (first === undefined) return "";
+  if (rest.length === 0) return `${fileLabel(first)} se movió o se eliminó.`;
+  const same = first.n !== null && rest.every((l) => l.kind === first.kind);
+  return `${same ? `${FILE_LABELS_PLURAL[first.kind]} ${andList(labels.map((l) => String(l.n)))}` : andList(labels.map(fileLabel))} se movieron o se eliminaron.`;
+}
+const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Ninguno", app: "App de autenticación", sms: "SMS", email: "Correo", key: "Llave de seguridad" };
+
+// «X», «X y TikTok», «X, TikTok e Instagram»: «y» becomes «e» before a word that starts with i.
+const andList = (parts: readonly string[]) => {
+  const last = parts.at(-1) ?? "";
+  return parts.length < 2 ? last : `${parts.slice(0, -1).join(", ")} ${/^(i(?![aeou])|hi(?![aeou]))/i.test(last) ? "e" : "y"} ${last}`;
+};
+// «X ni Instagram», «X, Threads ni Instagram».
+const norList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} ni ${parts.at(-1)}`);
+
+const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) =>
+  andList([
+    "Esta cuenta",
+    ...(hasTimes ? ["sus horarios de publicación"] : []),
+    ...(secret ? [secret === "password" ? "su contraseña en la bóveda" : "sus códigos de respaldo en la bóveda"] : []),
+  ]);
+
+// What an account on the network is called: on Facebook it is a Page. Both nouns are feminine («una cuenta», «una Página»).
+const ACCOUNT_NAMES = { ...NETWORK_NAMES, facebook: "Página de Facebook" } satisfies Record<Network, string>;
+const accountNoun = (n: Network) => (n === "facebook" ? ACCOUNT_NAMES[n] : `cuenta de ${NETWORK_NAMES[n]}`);
+const anAccount = (n: Network) => `una ${accountNoun(n)}`;
+const accountLabel = (n: Network, language: Language | null) => (language ? `${ACCOUNT_NAMES[n]} (${LANGUAGE_NAMES[language]})` : ACCOUNT_NAMES[n]);
+
+// A card section's name: the format's short name, and YouTube for a long video.
+const sectionName = (p: EntryPlatform) => (p === "youtube" ? "YouTube" : SHORT_FORMATS[p]);
+
+const carousel = (p: EntryPlatform, files: readonly ContentFile[]) => p !== "x" && files.every((f) => f.kind === "image");
+
+// A file's name on the content card, by its role in the package.
+const ALT_ROLES = {
+  work: "Imagen",
+  cover: "Portada",
+  note: "Página de notas",
+  main: "Imagen principal",
+  detail: "Detalle",
+  card: "Tarjeta",
+  thumbnail: "Portada del video",
+  video: "Video",
+} satisfies Record<AltName["role"], string>;
+
+// «Portada», «Página de notas 2», «Video 2», a work's second picture «Imagen 1b».
+const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
+
+// A Threads thread is written in one window as «Publicación 1», «Publicación 2»; X and Bluesky take a post and its replies.
+const postName = (p: EntryPlatform) => (p === "threads" ? "Post 1" : p === "x" || p === "bluesky" ? "Post" : "Descripción");
+const replyName = (p: EntryPlatform, i: number) => (p === "threads" ? `Post ${i + 2}` : `Respuesta ${i + 1}`);
+
+// The networks a file is posted on: by name, as «todas las plataformas» when three or more all post it, or by the few that do not.
+const postedOn = (networks: readonly Network[], others: readonly Network[]) => {
+  const names = (list: readonly Network[]) => list.map((n) => NETWORK_NAMES[n]);
+  if (others.length === 0) return networks.length > 2 ? "todas las plataformas" : andList(names(networks));
+  return others.length < networks.length ? `sin ${norList(names(others))}` : names(networks).join(" + ");
+};
+
+// A text's counts in the card's order, each with whether it is over its limit.
+function counts(f: CardText): readonly (readonly [string, boolean])[] {
+  const of = (c: { n: number; max: number | null; quiet?: boolean }, one: string, many: string): readonly [string, boolean] =>
+    c.max === null || (c.quiet === true && c.n <= c.max) ? [plural(c.n, one, many), false] : [`${count.format(c.n)} / ${count.format(c.max)} ${many}`, c.n > c.max];
+  return [
+    ...(f.pages
+      ? [[!f.pages.images ? plural(f.pages.n, "archivo") : f.pages.n === 1 ? plural(f.pages.n, "imagen", "imágenes") : plural(f.pages.n, "página"), false] as const]
+      : []),
+    ...(f.photos ? [of(f.photos, "imagen", "imágenes")] : []),
+    ...(f.hashtags ? [of(f.hashtags, "hashtag", "hashtags")] : []),
+    f.length.max === null ? ([plural(f.length.n, "carácter", "caracteres"), false] as const) : ([`${count.format(f.length.n)} / ${count.format(f.length.max)}`, f.length.n > f.length.max] as const),
+  ];
+}
+
+const RIGHTS_NAMES = { "public-domain": "Público", own: "Obra propia", recent: "Obra reciente" } satisfies Record<Rights, string>;
+const CREDIT_FIELDS = { maker: "autor", title: "título", year: "año", source: "fuente" } satisfies Record<CreditField, string>;
+// «1 obra propia», «2 obras recientes»; public domain takes no plural.
+const MIX_WORDS = { "public-domain": () => "dominio público", own: (n: number) => (n === 1 ? "obra propia" : "obras propias"), recent: (n: number) => (n === 1 ? "obra reciente" : "obras recientes") } satisfies Record<Rights, (n: number) => string>;
+const TALLY_WORDS = {
+  approved: (n: number) => (n === 1 ? "aprobado" : "aprobados"),
+  pending: (n: number) => (n === 1 ? "pendiente de aprobación" : "pendientes de aprobación"),
+  revision: () => "con cambios solicitados",
+  held: () => "en espera",
+} satisfies Record<Standing, (n: number) => string>;
+const STATUS = {
+  approved: "Aprobado",
+  pending: "Pendiente",
+  changed: "Modificado",
+  unchecked: "No se pudo leer",
+  revision: "Cambios solicitados",
+  held: "En espera",
+} satisfies Record<Review["kind"], string>;
+
+const DECIDED = { approved: "Lo aprobaste", revision: "Pediste cambios", held: "Lo pusiste en espera" } as const;
+const WRITE_FAILED = "No se puede escribir en la\u00a0carpeta de contenido. Comprueba que su unidad esté conectada y que la\u00a0carpeta no sea de solo lectura.";
+
+// What is wrong with a decision file write and how to fix it; the code line follows.
+function decisionWhy(code: WriteFailure): string {
+  switch (code) {
+    case "decision-read-only":
+      return "No se puede escribir en el archivo de decisión de la carpeta del contenido. Comprueba que ningún otro programa lo tenga abierto y que el archivo y la carpeta no sean de solo lectura.";
+    case "decision-disk-full":
+      return "El disco está lleno. Libera espacio e inténtalo de nuevo.";
+    case "decision-changed":
+      return "La decisión de este contenido se cambió desde fuera de esta ventana mientras lo tenías abierto. La tarjeta ya está actualizada, así que revísala de nuevo.";
+    case "package-changed":
+      return "El contenido cambió mientras lo tenías abierto. La tarjeta ya está actualizada, así que revísala de nuevo.";
+    case "credit-missing":
+      return "Faltan algunos datos de crédito, así que el contenido aún no se puede aprobar.";
+    case "decision-nothing-to-undo":
+      return "No hay ninguna decisión que deshacer.";
+    case "decision-invalid":
+      return "No se pudo preparar tu decisión para guardarla.";
+    case "folder-read":
+      return "No se pudieron leer los archivos del contenido. Si otro programa los tiene abiertos, ciérralo.";
+    case "decision-rows":
+    case "decision-size":
+      return "El historial de decisiones de este contenido está lleno, así que no se pueden guardar más decisiones.";
+    default:
+      return WRITE_FAILED;
+  }
+}
+
+const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hora") : plural(minutes, "minuto"));
+
+// File size in base 1024 like Windows Explorer; one decimal below 10.
+const SIZE_UNITS = [
+  ["GB", 1024 ** 3],
+  ["MB", 1024 ** 2],
+  ["KB", 1024],
+] as const;
+function fileSize(bytes: number): string {
+  for (const [unit, factor] of SIZE_UNITS) {
+    if (bytes < factor) continue;
+    const v = bytes / factor;
+    return `${v < 10 ? count.format(Math.round(v * 10) / 10) : Math.round(v)} ${unit}`;
+  }
+  return plural(bytes, "byte");
+}
+
+// Width / height as the platforms write it: «9:16» when it is a ratio of small whole numbers, else «1,91:1» or «1:2,35».
+function ratio(value: number): string {
+  for (let d = 1; d <= 32; d++) {
+    const n = Math.round(value * d);
+    if (n >= 1 && n <= 32 && Math.abs(value * d - n) < 1e-9) return `${n}:${d}`;
+  }
+  const two = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
+  return value >= 1 ? `${two(value)}:1` : `1:${two(1 / value)}`;
+}
+
+const MEASURES = { text: "texto", hashtags: "hashtags", duration: "duración", ratio: "relación de aspecto", "short-side": "resolución", size: "tamaño" } satisfies Record<Measure, string>;
+const EFFECTS = {
+  cut: "el resto se corta",
+  "one-topic": "solo uno se convierte en tema",
+  "extra-hidden": "el resto no se muestra",
+  "all-ignored": "ninguno cuenta",
+  "not-short": "no contará como Short",
+  refused: "no se subirá",
+  "may-refuse": "puede que no se suba",
+} satisfies Record<Effect, string>;
+const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : m === "short-side" ? `${v}p` : count.format(v));
+
+// «Hashtags 7 / 5: el resto no se muestra.» The bound is the end the value is past; a ratio shows its whole range, «3:1 (permitido de 1:2 a 1,91:1)».
+function failedCheck(f: Failed): string {
+  const label = capitalize(MEASURES[f.measure]);
+  if (f.measure === "ratio" && f.effect === "not-short") return `${label} ${ratio(f.value)}: un video horizontal no contará como Short.`;
+  const fmt = (v: number) => measureValue(f.measure, v);
+  if (f.measure === "ratio" && f.min !== undefined && f.max !== undefined) return `${label} ${fmt(f.value)} (permitido de ${ratio(f.min)} a ${ratio(f.max)}): ${EFFECTS[f.effect]}.`;
+  const bound = f.min !== undefined && f.value < f.min ? `mínimo ${fmt(f.min)}` : fmt(f.max ?? 0);
+  return `${label} ${fmt(f.value)} / ${bound}: ${EFFECTS[f.effect]}.`;
+}
+
+// The creator's AI control, by its name on the platform.
+const AI_CONTROLS = {
+  setting: (name: string) => `Activa el ajuste "${name}"`,
+  question: (name: string) => `Responde "Sí" a "${name}"`,
+  toggle: (name: string) => `Activa "${name}"`,
+} satisfies Record<AiSwitch["control"], (name: string) => string>;
+
+const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string]>> = {
+  SETUP_APP_RUNNING: ["Postbell sigue abierto", "Cierra Postbell e inténtalo de nuevo."],
+  SETUP_WRITE_FAILED: ["No se pudieron escribir los archivos", "Comprueba que el disco tenga espacio libre e inténtalo de nuevo."],
+  SETUP_DATA_MOVE_FAILED: ["No se pudieron mover los datos de Postbell", "Cierra las ventanas que tengan la carpeta abierta e inténtalo de nuevo."],
+  SETUP_SHORTCUT_FAILED: ["No se pudo crear el acceso directo", "Inténtalo de nuevo. Si sigue pasando, reinicia el equipo."],
+  SETUP_REGISTRY_FAILED: ["No se pudo escribir en el registro de Windows", "Inténtalo de nuevo. Si sigue pasando, reinicia el equipo."],
+  SETUP_OPEN_FAILED: ["Postbell no se abrió", "Abre Postbell desde el menú Inicio."],
+  UNINSTALL_DIR_LOCKED: ["No se pudo borrar la carpeta de instalación", "Cierra las ventanas que tengan la carpeta abierta e inténtalo de nuevo."],
+  UNINSTALL_DATA_LOCKED: ["No se pudieron borrar los datos de Postbell", "Cierra las ventanas que tengan la carpeta abierta e inténtalo de nuevo."],
+  UNINSTALL_VAULT_FAILED: ["No se pudieron borrar las contraseñas guardadas", "Inténtalo de nuevo."],
+  UNINSTALL_SHORTCUT_FAILED: ["No se pudo borrar el acceso directo", "Inténtalo de nuevo."],
+  UNINSTALL_REGISTRY_FAILED: ["No se pudo quitar Postbell del registro de Windows", "Inténtalo de nuevo."],
+};
+
+// Spanish (neutral, for Spain and Latin America): informal «tú», 24-hour clock, day before month.
+function spanish() {
+  return {
+    locale: "es",
+    // A time of day as this language writes it, and whether its time field reads AM and PM.
+    time: clock,
+    meridiem: false,
+    codeLine: (code: string) => `Código de error: ${code.toLowerCase().replaceAll("_", "-")}`,
+    loading: "Cargando",
+    sharesLoading: "Cargando publicaciones…",
+    version: (v: string) => `Versión ${v}`,
+    appInfoError: (code: string) => coded("No se pudo leer la versión. Cierra la app y ábrela de nuevo.", code),
+    delay,
+    lateBadge: (n: number) => `${n} ${late(n)}`,
+    todaySummary: (total: number, lateCount: number, unscheduled = 0) => {
+      const parts = [POSTS(total)];
+      if (lateCount) parts.push(`${count.format(lateCount)} ${late(lateCount)}`);
+      if (unscheduled) parts.push(`${count.format(unscheduled)} sin hora`);
+      return `${parts.join(", ")}.`;
+    },
+    page: {
+      home: "Inicio",
+      today: "Hoy",
+      contents: "Contenidos",
+      calendar: "Calendario",
+      approval: "Aprobación",
+      accounts: "Cuentas",
+      history: "Historial",
+      settings: "Ajustes",
+      brandNew: "Agregar marca",
+      brandSettings: "Ajustes de la marca",
+    },
+    nav: {
+      label: "Navegación",
+      collapse: "Contraer",
+      expand: "Expandir",
+      resize: "Ancho del menú",
+      groupAdd: (group: string) => `Agregar una marca a ${group}`,
+      groupMenu: (group: string) => `Menú del grupo ${group}`,
+      brandMenu: (brand: string) => `Menú de ${brand}`,
+      groupName: "Nombre del grupo",
+      rename: "Renombrar",
+      newGroup: "Nuevo grupo",
+      removeGroup: "Eliminar grupo",
+      moveToGroup: "Mover al grupo",
+      ungroup: "Quitar del grupo",
+      removeBrand: "Quitar marca…",
+      saveError: (code: string) => coded("No se pudo guardar el cambio. Se perderá al cerrar Postbell.", code),
+    },
+    crumbs: "Ruta de navegación",
+    window: { minimize: "Minimizar", maximize: "Maximizar", close: "Cerrar" },
+    panel: { label: "Detalles", close: "Cerrar panel" },
+    nowLine: (ms: LocalMs) => `${capitalize(fullDay(new Date(ms)))} · ${clock(timeOf(ms))}`,
+    store: {
+      errorTag: "No se pudo cargar",
+      errorTitle: "No se pueden abrir tus registros de publicaciones",
+      errorBody: (code: string) => coded("Postbell no pudo leer el archivo donde los guarda. Inténtalo de nuevo o reinicia la app si sigue pasando.", code),
+      newerBody: coded("Una versión más reciente de\u00a0Postbell escribió estos registros. Actualiza la app y reiníciala.", "store-newer-version"),
+      retry: "Reintentar",
+      openSettings: "Abrir Ajustes",
+      emptyTitle: "Aún no hay marcas",
+      emptyBody: "Agrega una marca y elige su carpeta de contenido. Sus publicaciones aparecerán aquí.",
+    },
+    brandForm: {
+      groupBrand: "Marca",
+      name: "Nombre",
+      sticker: "Sticker",
+      stickerCurrent: (name: string) => `Sticker actual: ${name}`,
+      stickerPick: "Elegir otro",
+      stickerMenu: "Stickers",
+      folder: "Carpeta de contenido",
+      folderHelp: "La carpeta con el contenido listo para publicar. Sin ella no puedes crear la marca.",
+      folderNone: "Ninguna elegida",
+      folderPick: "Elegir carpeta",
+      folderChange: "Cambiar",
+      groupAccounts: "Cuentas",
+      accountsLater: "Puedes agregar cuentas más tarde.",
+      create: "Crear marca",
+      cancel: "Cancelar",
+      nameTaken: "Ya existe una marca con este nombre.",
+      folderTaken: (brand: string) => `${brand} ya usa esta carpeta.`,
+      dialogError: (code: string) => coded("No se pudo abrir el selector de carpetas. Inténtalo de nuevo.", code),
+      folderHelpSettings: "La carpeta con el contenido listo para publicar.",
+      groupTimes: "Horarios de publicación",
+      timeRow: (handle: string, format: string) => `${handle} · ${format}`,
+      timeEmpty: NO_TIME,
+      timeInvalid: "Escribe una hora entre 00:00 y 23:59.",
+      timesNoAccounts: "Agrega una cuenta para fijar aquí sus horarios de publicación.",
+      groupRemove: "Quitar",
+      remove: "Quitar marca",
+      removeHelp: "Quita la marca y sus registros de Postbell. Su carpeta de contenido y sus archivos no se tocan.",
+      removeOpen: "Quitar…",
+    },
+    removeBrand: {
+      title: (brand: string) => `¿Quitar ${brand}?`,
+      body: (accounts: number) =>
+        `${accounts > 0 ? `La marca, ${accounts === 1 ? "su cuenta" : `sus ${ACCOUNTS(accounts)}`} y sus registros de publicaciones` : "La marca y sus registros de publicaciones"} se eliminarán de Postbell de forma permanente. La carpeta de contenido y los archivos de la marca no se tocarán.`,
+      confirm: "Quitar marca",
+      cancel: "Cancelar",
+    },
+    accounts: {
+      summary: (total: number, missing: number) =>
+        missing === 0 ? `${ACCOUNTS(total)}.` : missing === total ? `${ACCOUNTS(total)} por agregar.` : `${ACCOUNTS(total)}, ${count.format(missing)} por agregar.`,
+      loading: "Cargando cuentas…",
+      head: { network: "Plataforma", handle: "Usuario", email: "Correo", passwordLabel: "Contraseña", twoStep: "2 pasos" },
+      network: (n: Network) => ACCOUNT_NAMES[n],
+      language: (l: Language) => capitalize(LANGUAGE_NAMES[l]),
+      label: accountLabel,
+      none: "–",
+      // Table cell: whether the account has 2-step verification; empty when the user has not said.
+      twoStepShort: (t: TwoStep | undefined) => (t === undefined ? "–" : t === "none" ? "No" : "Sí"),
+      twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
+      twoStepUnset: "Sin definir",
+      passwordHidden: "••••••••",
+      via: (n: "instagram" | "facebook") => `Vía ${NETWORK_NAMES[n]}`,
+      viaProfile: "Vía tu perfil de Facebook",
+      openPage: "Abrir la Página",
+      pageHint: "La Página no tiene contraseña propia. Inicia sesión con tu\u00a0perfil de Facebook y luego cambia a la Página.",
+      unreadable: "Ilegible",
+      codesStored: (n: number) => `${CODES(n)} en la bóveda`,
+      vaultError: (code: string) => coded("No se puede abrir la bóveda de contraseñas. Aún puedes ver tus cuentas, pero no\u00a0sus contraseñas.", code),
+      retry: "Reintentar",
+      stepPassword: "1 · Obtén la contraseña",
+      stepOpen: "2 · Abre la plataforma",
+      open: "Abrir plataforma",
+      copy: "Copiar contraseña",
+      show: "Mostrar contraseña",
+      hide: "Ocultar contraseña",
+      openNetwork: (n: Network) => `Abrir ${NETWORK_NAMES[n]}`,
+      revealNote: "La contraseña se vuelve a ocultar a los 30 segundos. Una\u00a0contraseña copiada también se borra del portapapeles.",
+      vaultErrorNote: "Para copiar la contraseña hace falta la bóveda. Aún puedes abrir la plataforma sin ella.",
+      copied: "Contraseña copiada. Se borrará del portapapeles en 30 segundos.",
+      copyFailed: (code: string) => coded("No se pudo copiar la contraseña.", code),
+      revealFailed: (code: string) => coded("No se pudo leer la contraseña.", code),
+      openFailed: (code: string) => coded("No se pudo abrir la plataforma.", code),
+      add: "Nueva cuenta",
+      emptyTitle: "Agrega tu primera cuenta",
+      emptyBody: "Cada publicación aparece en la cuenta a la que pertenece.",
+      eyebrowNew: "Agregar cuenta",
+      eyebrowEdit: "Editar cuenta",
+      eyebrowView: "Cuenta",
+      detail: { language: "Idioma", pageLink: "Enlace", email: "Correo", passwordLabel: "Clave", twoStep: "2 pasos", codes: "Códigos", recoveryEmail: "Alterno", note: "Nota" },
+      editDetails: "Editar datos",
+      openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
+      newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `Agregar ${accountLabel(n, language)}` : `Agregar cuenta de ${accountLabel(n, language)}`),
+      // `name`: the handle, or a Page's name.
+      editTitle: (name: string, n: Network) => `${name} · ${ACCOUNT_NAMES[n]}`,
+      fieldNetwork: "Plataforma",
+      fieldHandle: "Usuario",
+      fieldPageName: "Nombre de la Página",
+      fieldPageLink: "Enlace de la Página",
+      pageLinkEmpty: "Escribe el enlace de la Página. Es la dirección que ves al abrirla.",
+      pageNote: "Una Página no tiene contraseña propia: la abres desde tu\u00a0perfil de Facebook.",
+      fieldLanguage: "Idioma del contenido",
+      fieldEmail: "Correo",
+      fieldPassword: "Contraseña",
+      fieldCodes: "Códigos de respaldo",
+      passwordKeep: "Escribe una nueva para cambiarla",
+      codesKeep: (n: number) => `${CODES(n)} en la bóveda. Escribe otros para reemplazarlos.`,
+      codesPlaceholder: "Un código por línea",
+      vaultNote: "La contraseña y los códigos se quedan en la bóveda de\u00a0este equipo.",
+      vaultWriteFailed: (code: string) => coded("No se pudo guardar la contraseña en la bóveda, así que la cuenta no se guardó.", code),
+      vaultTooLarge: "La contraseña y los códigos no caben en la bóveda. Quita algunos códigos.",
+      vaultRemoveFailed: (code: string) => coded("Se quitó la cuenta, pero no se pudo borrar su contraseña de la bóveda.", code),
+      fieldTwoStep: "Verificación en 2 pasos",
+      fieldRecoveryEmail: "Correo de recuperación",
+      fieldNote: "Nota",
+      optional: "Opcional",
+      handleEmpty: "Escribe el usuario. Es el nombre con el que verás esta cuenta.",
+      handleTaken: "Esta cuenta ya está agregada.",
+      languageTaken: (n: Network, by: string) => `${by} ya es tu ${accountNoun(n)} para este idioma. Solo puedes agregar una ${accountNoun(n)} por idioma.`,
+      save: "Guardar cuenta",
+      saveEdit: "Guardar",
+      cancel: "Cancelar",
+      removeOpen: "Quitar cuenta…",
+      added: (handle: string) => `${handle} agregada.`,
+      removed: (handle: string) => `${handle} quitada.`,
+    },
+    removeAccount: {
+      title: (handle: string, n: Network) => `¿Quitar ${handle} · ${ACCOUNT_NAMES[n]}?`,
+      body: (n: Network, hasTimes: boolean, secret: "password" | "codes" | null) =>
+        `${removedParts(hasTimes, secret)} ${hasTimes || secret ? "se eliminarán" : "se eliminará"} de Postbell de forma permanente. No cambia nada en ${NETWORK_NAMES[n]}.`,
+      confirm: "Quitar cuenta",
+      cancel: "Cancelar",
+    },
+    // Settings › Notifications and App.
+    settings: {
+      notifyGroup: "Notificaciones",
+      notifyOnTime: "Avisarme cuando sea hora de publicar",
+      reminder: "Recordarme las publicaciones atrasadas",
+      reminderNote: "Postbell te avisa cuando una publicación lleva este retraso.",
+      reminderOption: (min: ReminderInterval) => (min < 60 ? `Después de ${min} minutos` : `Después de ${plural(min / 60, "hora")}`),
+      appGroup: "App",
+      language: "Idioma",
+      languageSystem: "Igual que Windows",
+      startScreen: "Página de inicio",
+      startScreenOption: { home: "Inicio", last: "Donde lo dejaste" } satisfies Record<StartScreen, string>,
+      closeToTray: "Minimizar a la bandeja al cerrar",
+      closeToTrayNote: "Las notificaciones siguen llegando.",
+      launchAtLogin: "Abrir al iniciar Windows",
+      launchAtLoginNote: "Se abre en segundo plano.",
+      launchAtLoginFailed: (code: string) => coded("No se pudo guardar el ajuste de inicio.", code),
+      launchAtLoginBlocked: "Postbell está desactivado en las apps de inicio de Windows. Actívalo en Configuración > Aplicaciones > Inicio.",
+      removeAll: "Borrar todos los datos",
+      removeAllNote: "Al desinstalar Postbell desde Windows, las contraseñas guardadas se conservan. Bórralas antes desde aquí.",
+      removeAllButton: "Borrar todo",
+      removeAllTitle: "¿Borrar todos los datos?",
+      removeAllBody: "Se\u00a0borrarán de este equipo las marcas, las cuentas, las contraseñas guardadas y el Historial, y Postbell se\u00a0cerrará. Las carpetas de contenido no se tocan. Esta acción no se puede deshacer.",
+      removeAllFailed: (code: string) => coded("No se pudieron borrar todos los datos.", code),
+      recovery: "No se pudieron leer tus registros, así que el resto de Ajustes está desactivado. Si exportaste tus registros antes, importa ese archivo para reactivarlo.",
+      dataGroup: "Datos",
+      data: "Marcas, cuentas, horarios de publicación e Historial",
+      dataNote: "Las contraseñas no se incluyen. El archivo se guarda sin cifrar.",
+      export: "Exportar",
+      import: "Importar",
+      exported: (name: string) => `Datos guardados: ${name}`,
+      exportFailed: (code: string) => coded("No se pudo guardar el archivo.", code),
+      importFailed: (code: string) => coded("No se pudo abrir el archivo.", code),
+      importNotData: "Este archivo no contiene datos de Postbell.",
+      importNewer: "Este archivo es de una versión más reciente de\u00a0Postbell. Actualiza Postbell primero.",
+      importTitle: "¿Importar datos?",
+      importBody: "Tus marcas, cuentas, horarios de publicación, Historial y\u00a0ajustes se reemplazarán por los del archivo. Las\u00a0contraseñas y la copia de la bóveda no cambian.",
+      importConfirm: "Importar",
+      importCancel: "Cancelar",
+      imported: "Datos importados.",
+      on: "Activado",
+      off: "Desactivado",
+    },
+    // Settings › Password vault and its two dialogs.
+    backup: {
+      group: "Bóveda de contraseñas",
+      row: "Bóveda",
+      rowNote: "Las contraseñas se quedan solo en este equipo.",
+      // «Última copia: 3 de noviembre»; another year adds it.
+      last: (at: LocalMs, today: LocalDate) => {
+        const day = dateOf(at);
+        const date = monthDay(utc(day));
+        return `Última copia: ${day.slice(0, 4) === today.slice(0, 4) ? date : withYear(date, day.slice(0, 4))}`;
+      },
+      never: "Aún sin copia",
+      save: "Hacer copia",
+      restore: "Restaurar copia",
+      saveTitle: "Copia de seguridad de la bóveda",
+      saveBody: "Si olvidas la frase de contraseña, no podrás abrir la copia. Postbell no la guarda.",
+      passphrase: "Frase de contraseña de la copia",
+      passphraseHint: "Mínimo 12 caracteres.",
+      passphraseAgain: "Repite la frase de contraseña",
+      mismatch: "Las frases de contraseña no coinciden.",
+      empty: "La bóveda no tiene contraseñas para copiar.",
+      saveButton: "Guardar copia…",
+      saved: (n: number) => `Se copiaron las contraseñas de ${ACCOUNTS(n)}.`,
+      saveFailed: (code: string) => coded("No se pudo guardar la copia.", code),
+      restoreTitle: "Restaurar copia",
+      restoreBody: "En las cuentas que estén en ambos lados, las contraseñas de la copia reemplazarán a las de este equipo.",
+      file: "Archivo de la copia",
+      restoreButton: "Restaurar",
+      unreadable: "No se pudo abrir la copia. La frase de contraseña es incorrecta o\u00a0el\u00a0archivo está dañado. No cambió nada en la bóveda.",
+      restored: (n: number, skipped: number) =>
+        `Se restauraron las contraseñas de ${ACCOUNTS(n)}.${skipped > 0 ? ` ${ACCOUNTS(skipped)} de la copia ${skipped === 1 ? "no está" : "no están"} en este equipo.` : ""}`,
+      restoreFailed: (code: string) => coded("No se pudo restaurar la copia. No cambió nada en la bóveda.", code),
+      restorePartial: "No se pudo restaurar la copia y es posible que algunas cuentas ya\u00a0tengan las contraseñas de la\u00a0copia. Revísalas en la página Cuentas.",
+      pickFailed: (code: string) => coded("No se pudo abrir el selector de archivos.", code),
+      cancel: "Cancelar",
+      reminder: (kind: "new-account" | "changed-password") =>
+        kind === "new-account"
+          ? "La contraseña de la cuenta nueva no está en la copia. Se perderá si cambias de equipo."
+          : "Esta contraseña cambió desde tu última copia, así que la copia no la tiene. Se perderá si cambias de equipo.",
+      later: "Más tarde",
+    },
+    notice: { details: "Detalles", hideDetails: "Ocultar detalles" },
+    folder: {
+      tag: "No se pudo cargar",
+      missingTitle: "No se puede acceder a la carpeta de contenido",
+      missingBody: "Puede que la carpeta se haya movido o que su unidad no esté conectada.",
+      unreadableTitle: "No se puede leer la carpeta de contenido",
+      unreadableBody: (code: string) => coded("Revisa los permisos de Windows de la carpeta o elige otra.", code),
+      retry: "Reintentar",
+      settings: "Abrir ajustes de la marca",
+      emptyTitle: "Esperando contenido",
+      emptyBody: "El contenido que apruebes aparece aquí.",
+      rejected: (n: number) => `${PACKAGES(n)} sin cargar.`,
+      rejectedHelp: "Corrige o reemplaza estos paquetes en la carpeta de la marca y elige Reintentar.",
+      rejectedItem: (dir: string, why: PackageRejection) => `${dir}: ${rejectionText(why)}`,
+    },
+    today: {
+      groups: { late: "Atrasadas", upcoming: "Próximas", unscheduled: "Sin hora", finished: "Hechas" } satisfies Record<keyof TodayGroups, string>,
+      noTime: NO_TIME,
+      due: TAGS.due,
+      skipped: TAGS.skipped,
+      fileMissing: TAGS.fileMissing,
+      undo: "Anular",
+      undoLabel: (title: string, format: string) => `Deshacer "${title}" (${format})`,
+      emptyTitle: "Nada para hoy",
+      next: (at: LocalMs, today: LocalDate) => `La próxima publicación es ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
+      later: (contents: number, first: LocalDate, today: LocalDate) =>
+        contents === 1 ? `La carpeta tiene 1 contenido, previsto para ${dayAfter(first, today)}.` : `La carpeta tiene ${ITEMS(contents)}, ${dayFrom(first, today)}.`,
+      noNext: "No hay más publicaciones previstas.",
+      openCalendar: "Abrir calendario",
+      setupNotice: "Las notificaciones necesitan una cuenta y un horario de publicación.",
+      setupAction: { "add-account": "Agregar cuenta", "enter-times": "Fijar horarios" } satisfies Record<SetupStep, string>,
+    },
+    contents: {
+      summary: (total: number, today: number) => (today ? `${ITEMS(total)}, ${count.format(today)} hoy.` : `${ITEMS(total)}.`),
+      loading: "Cargando contenidos…",
+      groups: { today: "Hoy", planned: "Planificados", done: "Hechos" } satisfies Record<ContentGroup, string>,
+      shared: (done: number, total: number) => `${done} / ${total} compartidas`,
+      next: (s: Share, today: LocalDate) => {
+        const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        return `${dayWord(plannedDate(s), today)} ${time}`;
+      },
+      none: "–",
+      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} ${late(t.count)}` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+      eyebrow: (file: ContentFile) =>
+        file.kind === "video" ? ["Contenido", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenido · Imagen",
+      sharesTitle: (done: number, total: number) => `Publicaciones · ${done} / ${total}`,
+      shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · sin cuenta`),
+      late: "Atrasada",
+      done: "Compartida",
+      goLate: (p: Platform) => `Ir a la publicación atrasada (${FORMATS[p]})`,
+      goNext: (p: Platform) => `Ir a la próxima publicación (${FORMATS[p]})`,
+      skipLeft: "Omitir las publicaciones restantes",
+      skipLeftNote: "Anular\u00a0en\u00a0Historial.",
+    },
+    calendar: {
+      summary: (total: number, finished: number) => `${POSTS(total)} esta semana, ${finished ? `${count.format(finished)} ${finished === 1 ? "hecha" : "hechas"}` : "ninguna hecha aún"}.`,
+      loading: "Cargando calendario…",
+      waiting: (n: number) => `${ITEMS(n)} de esta semana no se ${n === 1 ? "muestra" : "muestran"} hasta que ${n === 1 ? "lo" : "los"} apruebes en la página Aprobación.`,
+      range: (first: LocalDate, last: LocalDate) => dateRange(first, last, true),
+      day: (date: LocalDate) => {
+        const d = utc(date);
+        return `${capitalize(SHORT_DAYS[d.getUTCDay()] ?? "")} ${d.getUTCDate()}`;
+      },
+      today: "hoy",
+      previous: "Semana anterior",
+      next: "Semana siguiente",
+      thisWeek: "Hoy",
+      emptyTitle: "Nada esta semana",
+      emptyBody: "Usa las flechas para ir a otra semana.",
+      noTime: "Sin hora",
+      status: { late: "atrasada", due: "toca ahora", done: "compartida", skipped: "omitida" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+    },
+    approval: {
+      summary: (total: number, pending: number, revision: number) => {
+        const parts = [ITEMS(total)];
+        if (pending) parts.push(`${count.format(pending)} ${TALLY_WORDS.pending(pending)}`);
+        if (revision) parts.push(`${count.format(revision)} ${TALLY_WORDS.revision()}`);
+        return `${parts.join(", ")}.`;
+      },
+      loading: "Cargando semanas…",
+      // «Esta semana · 9-15 de noviembre», «Próxima semana · 16-22 de noviembre», then «23-29 de noviembre»; another year adds it.
+      week: (start: LocalDate, offset: number, today: LocalDate) => {
+        const range = dateRange(start, weekOf(start)[6]!, start.slice(0, 4) !== today.slice(0, 4));
+        return offset === 0 ? `Esta semana · ${range}` : offset === 1 ? `Próxima semana · ${range}` : range;
+      },
+      // Zeros are left out.
+      tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k](t[k])}`).join(", "),
+      mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
+      rights: RIGHTS_NAMES,
+      risk: "Riesgo",
+      status: STATUS,
+      emptyTitle: "Nada en las próximas semanas",
+      emptyBody: "El contenido nuevo que llegue a la carpeta aparecerá aquí para que lo apruebes.",
+      // Moving an item to another day: the row's menu, its day grid, the box beside a dragged row and the toast.
+      move: {
+        menu: "Mover a otro día…",
+        to: (day: LocalDate) => {
+          const d = utc(day);
+          return `Mover a ${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
+        },
+        // «noviembre-diciembre»; a grid within one month names it alone.
+        months: (first: LocalDate, last: LocalDate) => {
+          const [a, b] = [MONTHS[utc(first).getUTCMonth()] ?? "", MONTHS[utc(last).getUTCMonth()] ?? ""];
+          return a === b ? a : `${a}-${b}`;
+        },
+        weekdays: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+        day: (day: LocalDate, current: boolean) => (current ? `${capitalize(fullDay(utc(day)))}, día actual` : capitalize(fullDay(utc(day)))),
+        moved: (day: LocalDate) => `Movido al ${fullDay(utc(day))}.`,
+        // The card may not be open, so a change from outside says what to do on the list.
+        failed: (code: WriteFailure) =>
+          coded(`No se pudo mover el contenido. ${code === "decision-changed" || code === "package-changed" ? "Cambió fuera de esta ventana. La lista ya está actualizada, así que muévelo otra vez." : decisionWhy(code)}`, code),
+        undo: "Anular",
+      },
+      card: {
+        // «Dom, 22 nov · X e Instagram».
+        eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+          const d = utc(day);
+          return `${capitalize(shortDay(d))} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+        },
+        meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
+        works: "Imágenes",
+        // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
+        work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+        credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
+        // «Falta fuente», «Faltan año y fuente».
+        missing: (fields: readonly CreditField[]) => capitalize(`${fields.length === 1 ? "falta" : "faltan"} ${andList(fields.map((f) => CREDIT_FIELDS[f]))}`),
+        section: sectionName,
+        post: postName,
+        reply: replyName,
+        title: "Título",
+        // Only an image carousel has pages; X's own files, a video with its cover or one file do not.
+        pages: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "Archivo" : carousel(p, files) ? "Páginas" : "Archivos"),
+        preview: "Vista previa aproximada",
+        previewHint: (p: Preview) => {
+          const may = "el recorte real puede variar.";
+          switch (p.kind) {
+            case "profile":
+              return `La primera página se recorta a 3:4 en la cuadrícula del perfil y las publicaciones fijadas van delante; ${may}`;
+            case "row":
+              return "Threads alinea las páginas en una fila y se desliza hacia un lado para ver el resto; el tamaño real puede variar.";
+            case "grid": {
+              const name = NETWORK_NAMES[p.network];
+              if (p.count === 1) return `${name} muestra una imagen con una forma parecida a la suya; ${may}`;
+              if (p.network === "facebook") {
+                if (p.count === 2) return `Facebook coloca las dos imágenes una al lado de la otra; ${may}`;
+                if (p.count < 5) return `Facebook muestra la primera imagen sobre ${p.count === 3 ? "las otras dos" : "las otras tres"}; ${may}`;
+                return p.count === 5 ? `Facebook muestra las cinco imágenes, dos arriba y tres abajo; ${may}` : `Facebook muestra las cinco primeras imágenes, dos arriba y tres abajo, y pone +${p.more ?? 0} sobre la quinta; ${may}`;
+              }
+              if (p.count === 2) return `${name} coloca las dos imágenes una al lado de la otra y las recorta; ${may}`;
+              return p.count === 3
+                ? `${name} muestra la primera imagen a la izquierda y las otras dos apiladas a la derecha, recortadas; ${may}`
+                : `${name} organiza cuatro imágenes en una cuadrícula de 2×2 y las recorta; ${may}`;
+            }
+          }
+        },
+        pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "página" : "archivo")),
+        odd: (pages: readonly number[]) =>
+          pages.length === 1
+            ? `La página ${pages[0]} tiene una forma distinta. Instagram\u00a0da\u00a0a\u00a0todas las páginas la orientación que elijas, así que se\u00a0recortará.`
+            : `Las páginas ${andList(pages.map(String))} tienen una forma distinta. Instagram\u00a0da\u00a0a\u00a0todas las páginas la orientación que elijas, así que se\u00a0recortarán.`,
+        alts: "Texto alternativo",
+        // «Portada · Instagram», «Imagen 1 · X e Instagram», a work's second picture «Imagen 1b · X».
+        alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
+        // «3 / 4 imágenes · 113 / 280», «5 / 5 hashtags · 590 / 2200», «11 páginas · 96 caracteres».
+        count: (f: CardText) => counts(f).map(([part]) => part).join(" · "),
+        // The counts over their limit, as `count` writes them.
+        over: (f: CardText) => counts(f).flatMap(([part, over]) => (over ? [part] : [])),
+        oneTopic: (tags: Limited) => `Solo ${count.format(tags.max)} de los ${count.format(tags.n)} hashtags ${tags.max === 1 ? "se convierte" : "se convierten"} en tema en Threads.`,
+        copy: "Copiar",
+      },
+      // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
+      skip: {
+        skip: (p: EntryPlatform) => `Omitir ${sectionName(p)}`,
+        undo: "Anular",
+        line: (p: EntryPlatform) => `Este contenido no se compartirá en ${sectionName(p)}.`,
+        // «Si lo apruebas, solo se compartirá en X e Instagram.»
+        only: (shared: readonly EntryPlatform[]) => `Si lo apruebas, solo se compartirá en ${andList(shared.map(sectionName))}.`,
+        failed: (p: EntryPlatform, skip: boolean) => (skip ? `No se pudo omitir ${sectionName(p)}.` : "No se pudo deshacer la omisión."),
+      },
+      // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
+      changed: {
+        title: (since: CardChanges["since"]) => (since === "approved" ? "Cambió después de que lo aprobaras" : "Cambió después de que pidieras cambios"),
+        // «El productor cambió 1 imagen, 2 textos y otros detalles.»; without the manifest before, only that it changed.
+        body: ({ since, summary }: CardChanges) => {
+          const parts = summary
+            ? [
+                ...(summary.pictures ? [plural(summary.pictures, "imagen", "imágenes")] : []),
+                ...(summary.videos ? [plural(summary.videos, "video")] : []),
+                ...(summary.texts ? [plural(summary.texts, "texto")] : []),
+                ...(summary.other ? ["otros detalles"] : []),
+              ]
+            : [];
+          const what = parts.length > 0 ? `El productor cambió ${andList(parts)}.` : "El productor cambió el contenido.";
+          return since === "approved" ? `${what} No se compartirá hasta que lo apruebes de\u00a0nuevo.` : what;
+        },
+        file: "Archivo cambiado",
+        // «Cambiaron: Portada y Página de notas 2.»
+        pages: (names: readonly AltName[]) => `Cambiaron: ${andList(names.map(fileName))}.`,
+        before: (since: CardChanges["since"]) => (since === "approved" ? "La versión que aprobaste" : "La versión en la que pediste cambios"),
+      },
+      // «Historial de decisiones» at the card's end, newest first.
+      history: {
+        title: "Historial de decisiones",
+        line: (kind: HistoryLine["kind"]) => (kind === "undo" ? "Deshiciste la decisión" : DECIDED[kind]),
+        // «hoy a las 14:20 · versión 2»; an undo has only its time.
+        meta: (at: LocalMs, today: LocalDate, version: number | null) => (version === null ? decidedAt(at, today) : `${decidedAt(at, today)} · versión ${version}`),
+        // A note whose part is no longer on the card, as when the producer removed a picture.
+        gone: "Una parte que ya no está en la tarjeta",
+        note: (place: string, body: string) => `${place}: ${body}`,
+      },
+      // A note tied to a part of the card, written with the next decision.
+      notes: {
+        target: "Nota sobre",
+        // The card's own names, the platform first: «Imagen 2», «X · Respuesta 1», «Texto alternativo · Portada · Instagram».
+        place: (p: TargetPlace): string => {
+          switch (p.kind) {
+            case "content":
+              return "Todo el contenido";
+            case "work":
+              return `${ALT_ROLES.work} ${p.n}`;
+            case "title":
+              return `${sectionName(p.platform)} · Título`;
+            case "text":
+              return `${sectionName(p.platform)} · ${postName(p.platform)}`;
+            case "reply":
+              return `${sectionName(p.platform)} · ${replyName(p.platform, p.reply)}`;
+            case "alt":
+              return `Alt · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
+          }
+        },
+        field: "Nota",
+        placeholder: "Nota (opcional)",
+        add: "Agregar nota",
+        pending: (n: number) => `${plural(n, "nota")} se ${n === 1 ? "guardará" : "guardarán"} con tu decisión.`,
+        // The way out: a decision takes no more notes once it is given.
+        full: `Llegaste al límite de ${NOTE_LIMITS.count} notas. Elimina una para agregar otra.`,
+        label: "Tu nota",
+        remove: "Eliminar",
+      },
+      decision: {
+        approve: "Aprobar",
+        // A package changed since its approval.
+        reapprove: "Aprobar otra vez",
+        // Why Approve stays closed: the credit check (`contracts/README.md`).
+        blocked: (gap: CreditGap) => {
+          if (gap.kind === "no-works") return "El contenido no indica obras a las que dar crédito. Aprobar se habilita cuando el productor las agregue.";
+          const [one] = gap.works;
+          if (gap.works.length === 1 && one)
+            return `A la imagen ${one.n} le ${one.fields.length === 1 ? "falta" : "faltan"} ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))}. Aprobar se habilita cuando se ${one.fields.length === 1 ? "agregue" : "agreguen"}.`;
+          return `A las imágenes ${andList(gap.works.map((w) => String(w.n)))} les faltan datos de crédito. Aprobar se habilita cuando se agreguen.`;
+        },
+        revise: "Pedir cambios",
+        hold: "Poner en espera",
+        undo: "Deshacer decisión",
+        retry: "Reintentar",
+        cancel: "Cancelar",
+        busy: { approved: "Aprobando", revision: "Guardando", held: "Guardando", undo: "Deshaciendo" },
+        // While the files' fingerprint is taken.
+        reading: (done: number, total: number) => `Leyendo archivos: ${count.format(done)} / ${count.format(total)}`,
+        decided: (state: keyof typeof DECIDED, at: LocalMs, today: LocalDate) => `${DECIDED[state]} ${decidedOn(at, today)}.`,
+        failed: { approved: "No se pudo guardar la aprobación.", revision: "No se pudo guardar la decisión.", held: "No se pudo guardar la decisión.", undo: "No se pudo deshacer la decisión." },
+        why: decisionWhy,
+        newer: "La decisión de este contenido se tomó en una versión más reciente de\u00a0Postbell, así que no se puede cambiar aquí.",
+      },
+    },
+    history: {
+      summary: (total: number, skipped: number) => (skipped ? `${POSTS(total)}, ${count.format(skipped)} ${skipped === 1 ? "omitida" : "omitidas"}.` : `${POSTS(total)}.`),
+      loading: "Cargando historial…",
+      emptyTitle: "Aún no hay historial",
+      emptyBody: "Las publicaciones que compartas u omitas aparecen aquí.",
+      filterLabel: "Estado",
+      filters: { all: "Todos los estados", done: "Compartidas", skipped: "Omitidas" } satisfies Record<HistoryFilter, string>,
+      noMatch: { all: "", done: "Aún no has compartido nada.", skipped: "Aún no has omitido nada." } satisfies Record<HistoryFilter, string>,
+      // «Hoy», «Ayer · martes, 10 de noviembre», else «Lunes, 9 de noviembre».
+      day: (day: LocalDate, today: LocalDate) => {
+        const diff = daysFrom(today, day);
+        const full = fullDay(utc(day));
+        return diff === 0 ? "Hoy" : diff === -1 ? `Ayer · ${full}` : capitalize(full);
+      },
+      marked: (status: ShareRecord["status"], at: LocalMs) => `Marcada como ${status === "done" ? "compartida" : "omitida"} el ${monthDay(new Date(at))} ${atTime(timeOf(at))}`,
+      gone: "El contenido ya no está en la carpeta, así que no se puede deshacer.",
+      undone: "Deshecho.",
+      post: "Publicación",
+      postLabel: (title: string, format: string) => `Abrir la publicación de "${title}" (${format})`,
+      menuLabel: (title: string, format: string) => `Más opciones de "${title}" (${format})`,
+      openPost: "Abrir publicación",
+      noRepost: `Marcar como "No republicar"`,
+      clearMark: "Quitar marca",
+      tag: "No republicar",
+      markedNote: `Marcada como "No republicar". Quita la marca para deshacerlo.`,
+      repostMarked: `Marcada como "No republicar".`,
+      repostCleared: "Marca quitada.",
+      openFailed: "No se pudo abrir la publicación.",
+      more: (hidden: number) => `Mostrar anteriores (${plural(hidden, "entrada")})`,
+    },
+    home: {
+      emptyTitle: "No hay publicaciones hoy",
+      emptyBody: "Abre el calendario de una marca para ver la semana.",
+      problems: (items: readonly NamedProblem[]) => {
+        return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
+      },
+      // One line per package, or per brand whose folder cannot be read; none when the summary already says it all.
+      problemsDetail: (items: readonly NamedProblem[]): string[] => {
+        const lines = items.flatMap(([n, p]) => (p.kind === "rejected" ? p.packages.map((x) => `${n} · ${x.dir}: ${rejectionText(x.why)}`) : [`${n}: ${problemText(p)}`]));
+        return items.length === 1 && items[0]?.[1].kind !== "rejected" ? [] : lines;
+      },
+    },
+    notify: {
+      due: (handle: string, platform: Platform) => `Hora de publicar: ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} de retraso: ${handle} · ${FORMATS[platform]}`,
+      format: (platform: Platform) => FORMATS[platform],
+      open: "Abrir",
+      openHome: "Abrir Inicio",
+      many: "Es hora de {n} publicaciones",
+    },
+    tray: {
+      open: "Abrir Postbell",
+      quit: "Salir",
+      tooltip: "Postbell",
+      hiddenTitle: "Postbell se está ejecutando en segundo plano",
+      hiddenBody: "Seguirás recibiendo notificaciones. Para salir, haz clic con el botón derecho en el icono de Postbell de la bandeja del sistema y elige Salir.",
+    },
+    share: {
+      eyebrow: (s: Share) =>
+        [
+          ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "sin cuenta"]),
+          s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : "sin hora",
+        ].join(" · "),
+      late: (minutes: number) => `${delay(minutes)} de retraso`,
+      noTime: "Sin hora",
+      done: (t: TimeOfDay) => `Compartida · ${clock(t)}`,
+      skipped: (t: TimeOfDay) => `Omitida · ${clock(t)}`,
+      noTimeNotice: (platform: Platform) => `${FORMATS[platform]} no tiene hora fijada.`,
+      addTime: "Fijar hora",
+      fileLine: (file: ContentFile, size: number | null) => {
+        const name = file.path.slice(file.path.lastIndexOf("/") + 1);
+        if (size === null) return `${name} · no encontrado`;
+        const shape = file.kind === "video" && file.durationSec !== undefined ? duration(file.durationSec) : `${file.width} x ${file.height}`;
+        return [name, shape, fileSize(size)].join(" · ");
+      },
+      steps: {
+        prepare: (n: number) => `${n} · Preparar`,
+        post: (n: number, post: number) => `${n} · Publicación ${post}`,
+        reply: (n: number, reply: number) => `${n} · Respuesta ${reply}`,
+        share: (n: number) => `${n} · Compartir`,
+        mark: (n: number) => `${n} · Marcar`,
+      },
+      // Threads takes every post in one window; X and Bluesky take each reply under the one before.
+      threadHint: (post: number, posts: number) =>
+        post < posts
+          ? `Agrégala debajo de la Publicación ${post - 1}, en la misma ventana.`
+          : `Agrégala debajo de la Publicación ${post - 1} y comparte ${posts === 2 ? "las dos" : posts === 3 ? "las tres" : "todas"} a\u00a0la vez.`,
+      replyHint: (reply: number) => (reply === 1 ? "Publícala como respuesta debajo de la publicación." : `Publícala como respuesta debajo de Respuesta ${reply - 1}.`),
+      copy: "Copiar descripción",
+      reveal: "Mostrar en carpeta",
+      revealMany: "Mostrar en carpeta",
+      item: fileLabel,
+      copyAlt: "Copiar",
+      missingFiles: missingLabels,
+      openPage: (name: string) => `Abrir la Página de ${name}`,
+      open: (handle: string, platform: Platform) => `Abrir ${NETWORK_NAMES[networkOf(platform)]} como ${handle}`,
+      accountCheck: (handle: string, platform: Platform) => `Comprueba que iniciaste sesión en ${NETWORK_NAMES[networkOf(platform)]} como ${handle}.`,
+      checks: {
+        failed: failedCheck,
+        passed: (measures: readonly Measure[]) => `${capitalize(andList(measures.map((m) => MEASURES[m])))} ${measures.length === 1 ? "está dentro del límite" : "están dentro de los límites"}.`,
+        aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (solo en la app del teléfono)" : ""),
+        page: (name: string) => `Publica como ${name}, no como tu perfil.`,
+        pageSwitches: (aiLabel: boolean) =>
+          aiLabel ? 'Activa "Etiqueta de IA" y desactiva "Compartir en\u00a0tu\u00a0historia" y "Promocionar".' : 'Desactiva "Etiqueta de IA", "Compartir en\u00a0tu\u00a0historia" y "Promocionar".',
+        noCrosspost: (platform: Platform) => (platform === "threads" ? "No lo compartas también en\u00a0Instagram ni\u00a0en\u00a0Facebook." : 'Desactiva "Compartir en Facebook" y "Compartir en Threads".'),
+        linkPreview: "Quita la vista previa del enlace.",
+        uploaded: (video: boolean) => `Espera a que se ${video ? "haya subido cada archivo" : "hayan subido todas las imágenes"}.`,
+        language: (l: Language, replies: boolean) => `Pon el idioma de la publicación${replies ? " y de cada respuesta" : ""} en ${LANGUAGE_NAMES[l]}.`,
+      },
+      addAccount: (platform: Platform) => `Agregar ${anAccount(networkOf(platform))}`,
+      noAccount: (platform: Platform) => `Esta marca no tiene una cuenta de ${NETWORK_NAMES[networkOf(platform)]}.`,
+      fileWait: "Elige primero el archivo.",
+      missingNotice: "El archivo se movió o se eliminó.",
+      restore: "Elegir archivo",
+      mark: "Marcar como compartida",
+      link: "Enlace de la publicación (opcional)",
+      linkProblem: (platform: Platform, problem: LinkProblem) =>
+        `${problem === "other-site" ? `Este enlace no es de ${NETWORK_NAMES[networkOf(platform)]}.` : problem === "too-long" ? "Este enlace es demasiado largo." : "Esto no es un enlace https."} Puedes dejarlo vacío.`,
+      returned: (platform: Platform) => `Volviste de ${NETWORK_NAMES[networkOf(platform)]}. ¿La compartiste?`,
+      shared: "Sí, compartida",
+      notYet: "Todavía no",
+      undo: "Anular",
+      skip: "Omitir esta publicación",
+      skipNote: "Anular\u00a0en\u00a0Historial.",
+    },
+    toast: {
+      copied: "Descripción copiada.",
+      altCopied: "Texto alternativo copiado.",
+      copyFailed: "No se pudo copiar la descripción.",
+      altCopyFailed: "No se pudo copiar el texto alternativo.",
+      done: "Marcada como compartida.",
+      skipped: "Publicación omitida.",
+      skippedMany: (n: number) => `${POSTS(n)} ${n === 1 ? "omitida" : "omitidas"}.`,
+      fileMissing: "Archivo no encontrado.",
+      revealFailed: "No se pudo abrir el Explorador de archivos.",
+      openFailed: "No se pudo abrir el navegador.",
+      textDropped: (n: Network) => `La descripción es demasiado larga para rellenarla automáticamente en ${NETWORK_NAMES[n]}. Cópiala y pégala allí manualmente.`,
+      restored: "Archivo copiado a la carpeta del paquete.",
+      present: "El archivo ya está en su sitio.",
+      fileType: (ext: string) => `Tipo de archivo incorrecto. Elige un archivo que termine en ${ext}.`,
+      restoreFailed: "No se pudo copiar el archivo.",
+      undo: "Anular",
+    },
+    formats: FORMATS,
+    shortFormats: SHORT_FORMATS,
+    // Sticker names: not shown; used by screen readers and the picker tooltip.
+    stickerNames: {
+      camera: "Cámara",
+      night: "Luna",
+      crown: "Corona",
+      guitar: "Guitarra",
+      "movie-clapper": "Claqueta",
+      "paint-brush": "Pincel",
+      balloon: "Globo",
+      anchor: "Ancla",
+      tv: "TV",
+      flashlight: "Linterna",
+      frame: "Marco",
+      rocket: "Cohete",
+      fire: "Fuego",
+      trophy: "Trofeo",
+      bot: "Robot",
+      plane: "Avión",
+      "coffee-cup-1": "Café",
+      "hot-air-balloon": "Globo aerostático",
+      pizza: "Pizza",
+      "ice-cream": "Helado",
+      cake: "Pastel",
+      sunny: "Sol",
+      snowflake: "Copo de nieve",
+      thunderstorm: "Tormenta",
+    } satisfies Record<StickerName, string>,
+    setup: {
+      welcome: "Instalar Postbell",
+      version: (v: string) => `Versión ${v}`,
+      desktop: "Crear un acceso directo en el escritorio",
+      install: "Instalar",
+      installing: "Instalando…",
+      updateTitle: (from: string) => (from ? `Postbell ${from} está instalado` : "Hay una versión anterior de Postbell instalada"),
+      updateLine: (to: string) => `Se actualizará a ${to}. Tus marcas, cuentas y registros se quedan como están.`,
+      update: "Actualizar",
+      updating: "Actualizando…",
+      sameTitle: (v: string) => `Postbell ${v} ya está instalado`,
+      reinstall: "Reinstalar",
+      newerTitle: "Hay una versión más reciente de\u00a0Postbell instalada",
+      newerLine: (installed: string, file: string) => `La versión instalada es la ${installed}. Este instalador es la versión ${file}.`,
+      installed: "Postbell está instalado",
+      updated: "Postbell se actualizó",
+      open: "Abrir Postbell",
+      close: "Cerrar",
+      confirmTitle: "¿Desinstalar Postbell?",
+      confirmLine: "Los archivos de las carpetas de tus marcas no se borrarán.",
+      removeData: "Borrar también marcas, cuentas y registros",
+      remove: "Desinstalar",
+      removing: "Desinstalando…",
+      cancel: "Cancelar",
+      removed: "Postbell se desinstaló",
+      removedLine: (dataRemoved: boolean) =>
+        dataRemoved ? "También se borraron tus marcas, cuentas y registros." : "Se conservaron tus marcas, cuentas y registros. Volverán si instalas Postbell otra vez.",
+      retry: "Reintentar",
+      forceClose: "Ciérralo por mí",
+      progress: "Progreso",
+      tag: { install: "No se pudo instalar", update: "No se pudo actualizar", uninstall: "No se pudo desinstalar", open: "No se pudo abrir" },
+      stateCode: "SETUP_STATE_INVALID",
+      stateTitle: "La instalación no se inició",
+      error: (uninstall: boolean, code: string) => {
+        const [title, fix] =
+          SETUP_ERRORS[code] ??
+          (uninstall ? ["La desinstalación no terminó", "Inténtalo de nuevo."] : ["La instalación no terminó", "Inténtalo de nuevo. Si sigue pasando, descarga una copia nueva del instalador."]);
+        return { title, line: coded(fix, code) };
+      },
+      stateLine: (code: string) => coded("Descarga una copia nueva del instalador.", code),
+    },
+    placeholder: {
+      body: "Esta página aún no está lista.",
+    },
+    dev: {
+      app: "App",
+      language: "Idioma",
+      store: "Archivo de registros",
+      state: "Registros",
+      contents: "Contenidos",
+      backup: "Copia de los registros ilegibles",
+      outside: "Lee fuera de la carpeta",
+      preview: "Vista previa",
+      previewOutside: "Vistas previas fuera de la carpeta",
+      languageLine: (language: string, windows: readonly string[]) => `${language} · Windows: ${windows.join(", ")}`,
+      stateLine: (state: string, records: number) => `${state}, ${plural(records, "registro")}`,
+      contentsLine: (contents: number, rejected: number, ms: number) => `${PACKAGES(contents)}, ${count.format(rejected)} rechazados, ${ms} ms`,
+    },
+  } as const;
+}
+
+export const es = spanish();
+
+type NamedProblem = readonly [name: string, problem: BrandProblem];
+
+const problemText = (p: BrandProblem) => (p.kind === "missing" ? "carpeta no encontrada" : p.kind === "unreadable" ? "no se pudo leer la carpeta" : `${PACKAGES(p.packages.length)} sin cargar`);
+
+function manifestErrorText(e: ManifestError): string {
+  switch (e.code) {
+    case "invalid-json":
+      return "la información del paquete no es un JSON válido";
+    case "unknown-version":
+      return "la información del paquete tiene una versión que Postbell no conoce";
+    case "invalid-shape":
+      return `la información del paquete tiene un problema en ${e.path}`;
+  }
+}
+
+function rejectionText(r: PackageRejection): string {
+  switch (r.code) {
+    case "manifest-unreadable":
+      return "no se pudo leer la información del paquete";
+    case "manifest":
+      return manifestErrorText(r.error);
+    case "newer-version":
+      return "el paquete necesita una versión más reciente de\u00a0Postbell";
+    case "brand-mismatch":
+      return `hecho para otra marca (ID ${r.brand})`;
+    case "duplicate-id":
+      return `otro paquete tiene el mismo ID de contenido (${r.id})`;
+  }
+}
