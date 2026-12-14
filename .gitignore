@@ -5,6 +5,7 @@ apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
 __pycache__/
 *.log
+*.tsbuildinfo
 
 # Credential files
 .env
@@ -19,6 +20,7 @@ key.properties
 *.keystore
 *.pem
 *.p12
+*.pfx
 *.key
 id_rsa*
 id_ed25519*
