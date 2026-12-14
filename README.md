@@ -6,7 +6,7 @@ A Windows desktop app for posting the same content to several social accounts by
 
 It supports X, Instagram, TikTok, YouTube Shorts and Pinterest. Postbell is not affiliated with any of them.
 
-The app is in development and has no public release yet. [postbell.app](https://postbell.app) introduces the app; the download will be there. The interface is in English and Turkish.
+Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English and Turkish.
 
 ## How it is made
 
