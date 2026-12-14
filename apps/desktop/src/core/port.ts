@@ -77,6 +77,8 @@ export interface Port extends ReadyPort {
     save(name: string, text: string): Promise<PortResult<string | null>>;
     open(): Promise<PortResult<string | null>>;
     keep(): Promise<PortResult<void>>;
+    // Deletes the passwords and every data file, then the shell quits; only offered in a Store package.
+    removeAll(): Promise<PortResult<void>>;
   };
   // Passwords and backup codes in the Windows Credential Manager, one entry per account (`src-tauri/src/vault.rs`).
   // The UI never gets a backup code, and gets a password only from `password`; `copy` keeps it in the shell.

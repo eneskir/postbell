@@ -7,6 +7,7 @@ import type { LocalDate } from "../core/time.ts";
 import { Button } from "./components.tsx";
 import { SettingRow, SettingSelect, SettingsGroup, Switch } from "./settings.tsx";
 import { LANGUAGE_NAMES, text, type Message } from "./text.ts";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
 
 type Props = {
   readonly settings: Settings;
@@ -15,6 +16,8 @@ type Props = {
   // Each returns the row's error text, or null.
   readonly exportData: () => Promise<Message | null>;
   readonly importData: () => Promise<Message | null>;
+  // Only in a Store package, whose uninstall keeps the passwords.
+  readonly removeAll?: () => Promise<Message | null>;
   readonly backup: BackupState;
   readonly today: LocalDate;
   readonly openSave: () => void;
@@ -22,7 +25,7 @@ type Props = {
 };
 
 // `settings/V1 · default`; every value applies as soon as it changes, there is no save button.
-export function SettingsPage({ settings, change, changeLaunch, exportData, importData, backup, today, openSave, openRestore }: Props) {
+export function SettingsPage({ settings, change, changeLaunch, exportData, importData, removeAll, backup, today, openSave, openRestore }: Props) {
   const t = text.settings;
   const [launchError, setLaunchError] = useState<PortErrorCode | null>(null);
   const launch = async (on: boolean) => {
@@ -87,7 +90,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
             </Button>
           </SettingRow>
         </SettingsGroup>
-        <DataSettings exportData={exportData} importData={importData} />
+        <DataSettings exportData={exportData} importData={importData} removeAll={removeAll} />
       </div>
     </div>
   );
@@ -107,9 +110,11 @@ export function RecoverySettings({ importData }: Pick<Props, "importData">) {
 }
 
 // Without `exportData` there is nothing to export, so the row offers only the import.
-function DataSettings({ exportData, importData }: Partial<Pick<Props, "exportData">> & Pick<Props, "importData">) {
+function DataSettings({ exportData, importData, removeAll }: Partial<Pick<Props, "exportData" | "removeAll">> & Pick<Props, "importData">) {
   const t = text.settings;
   const [error, setError] = useState<Message | null>(null);
+  const [removeError, setRemoveError] = useState<Message | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const run = (fn: () => Promise<Message | null>) => async () => setError(await fn());
   return (
     <SettingsGroup label={t.dataGroup}>
@@ -123,6 +128,26 @@ function DataSettings({ exportData, importData }: Partial<Pick<Props, "exportDat
           {t.import}
         </Button>
       </SettingRow>
+      {removeAll && (
+        <SettingRow title={t.removeAll} description={t.removeAllNote} error={removeError}>
+          <Button variant="danger" onClick={() => setConfirming(true)}>
+            {t.removeAllButton}
+          </Button>
+        </SettingRow>
+      )}
+      {removeAll && confirming && (
+        <ConfirmDialog
+          title={t.removeAllTitle}
+          body={t.removeAllBody}
+          confirm={t.removeAllButton}
+          cancel={text.settings.importCancel}
+          onConfirm={() => {
+            setConfirming(false);
+            void removeAll().then(setRemoveError);
+          }}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </SettingsGroup>
   );
 }

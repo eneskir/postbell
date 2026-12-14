@@ -34,6 +34,8 @@ use tauri::{AppHandle, Manager, State};
 pub struct AppInfo {
     pub name: String,
     pub version: String,
+    /// Installed from a Store package; Windows then removes the app and its folders, but not its passwords.
+    pub packaged: bool,
 }
 
 /// Command-line flags:
@@ -110,7 +112,7 @@ struct StoreText {
 
 fn info(app: &AppHandle) -> AppInfo {
     let p = app.package_info();
-    AppInfo { name: p.name.clone(), version: p.version.to_string() }
+    AppInfo { name: p.name.clone(), version: p.version.to_string(), packaged: packaging::current() == packaging::Install::Packaged }
 }
 
 fn remember_folders(registry: &Registry, text: &str) {
@@ -416,6 +418,17 @@ async fn data_open(app: AppHandle) -> Result<Option<String>, PortErr> {
     logged(&log, done)
 }
 
+/// «Tüm verileri sil»: the passwords in the Credential Manager, which uninstalling a package leaves behind, then every file in
+/// the data folder except the open log; Postbell then quits. A test copy's vault and folder are its own.
+#[tauri::command]
+fn data_remove_all(app: AppHandle, dir: State<DataDir>, vault: State<vault::Vault>, log: State<Arc<log::Log>>) -> Result<(), PortErr> {
+    let passwords = logged(&log, vault.delete_all())?;
+    let files = logged(&log, data::remove_all(&dir.0))?;
+    log.line(&format!("data: removed all ({passwords} vault entries, {files} files and folders); quitting"));
+    app.exit(0);
+    Ok(())
+}
+
 /// Copies the store before an import replaces it.
 #[tauri::command]
 fn data_keep(dir: State<DataDir>, log: State<Arc<log::Log>>) -> Result<(), PortErr> {
@@ -695,7 +708,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.
@@ -717,8 +730,8 @@ mod tests {
     #[test]
     fn app_info_serializes_to_contract() {
         // Must match `src/core/app-info.test.ts`.
-        let v = serde_json::to_value(AppInfo { name: "Postbell".into(), version: "0.1.0".into() }).unwrap();
-        assert_eq!(v, serde_json::json!({ "name": "Postbell", "version": "0.1.0" }));
+        let v = serde_json::to_value(AppInfo { name: "Postbell".into(), version: "0.1.0".into(), packaged: false }).unwrap();
+        assert_eq!(v, serde_json::json!({ "name": "Postbell", "version": "0.1.0", "packaged": false }));
     }
 
     #[test]

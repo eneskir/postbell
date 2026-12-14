@@ -94,6 +94,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "removeAccount.body": [["x", false, null], ["instagram", true, null], ["x", false, "codes"], ["pinterest", true, "password"]],
   "settings.reminderOption": [[30], [60], [120]],
   "settings.launchAtLoginFailed": [["autostart"]],
+  "settings.removeAllFailed": [["data-write"]],
   "settings.exported": [["postbell-2026-11-12.json"]],
   "settings.exportFailed": [["write"]],
   "settings.importFailed": [["read"]],

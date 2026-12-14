@@ -100,6 +100,7 @@ export const tauriPort: Port = {
     save: (name, text) => call<string | null>("data_save", { name, text }),
     open: () => call<string | null>("data_open"),
     keep: () => call<void>("data_keep"),
+    removeAll: () => call<void>("data_remove_all"),
   },
   vault: {
     async status(accounts) {

@@ -244,6 +244,8 @@ const scenes = [
   }],
   ["settings_v1--launch-failed", "?store=backup&autostart=fail", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-launch"); await away(); }],
   ["settings_v1--launch-blocked", "?store=backup&autostart=blocked", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-launch"); await away(); }],
+  ["settings_v1--remove-all", "?store=backup&packaged", async () => { await tap(".nav-row", t.page.settings); await away(); }],
+  ["settings_v1--remove-all-confirm", "?store=backup&packaged", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.removeAllButton); }],
   ["settings_v1--import-confirm", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); }],
   ["settings_v1--import-error", "?store=backup&data=bad", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.import); await away(); }],
   ["settings_v1--recovery", "?store=corrupt", async () => { await tap("button", t.store.openSettings); await away(); }],
