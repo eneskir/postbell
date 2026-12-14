@@ -114,20 +114,26 @@ export const ALLOWED = [
   { lang: "en-US", finding: "cut: span.share-mini-name «@initech · Instagram Reels» by span.share-mini-name" },
   // Hesaplar beside an open panel: a Bluesky handle is longer than the username column, so it ends in an ellipsis, as
   // in the `accounts/V1 · facebook-page` frame; the cell's tooltip and the account's panel show it whole.
-  ...["en-US", "en-GB", "tr"].map((lang) => ({ lang, finding: "cut: span.account-handle «@initech.bsky.social» by span.account-handle" })),
+  ...["en-US", "en-GB", "tr", "de", "es", "fr", "pt-BR"].map((lang) => ({ lang, finding: "cut: span.account-handle «@initech.bsky.social» by span.account-handle" })),
   // A content on five platforms: the panel bar's day and networks end in an ellipsis, as in the frames
   // `approval/V1 · card-threads`, `· card-facebook`, `· card-bluesky`; the sections below name every platform.
   ...[
     ["en-US", "Fri, Nov 20 · X, Instagram, Threads, Facebook an"],
     ["en-GB", "Fri 20 Nov · X, Instagram, Threads, Facebook and"],
     ["tr", "Cum 20 Kasım · X, Instagram, Threads, Facebook v"],
+    ["de", "Fr, 20. Nov. · X, Instagram, Threads, Facebook u"],
+    ["fr", "ven. 20 nov. · X, Instagram, Threads, Facebook e"],
   ].map(([lang, head]) => ({ lang, finding: `outside: span.panel-eyebrow «${head}» leaves the window` })),
+  ...[
+    ["es", "Vie, 20 nov · X, Instagram, Threads, Facebook y "],
+    ["pt-BR", "sex, 20 nov · X, Instagram, Threads, Facebook e "],
+  ].map(([lang, head]) => ({ lang, finding: `cut: span.panel-eyebrow «${head}» by span.panel-eyebrow` })),
   // A Bluesky share: the panel bar's handle, network and time end in an ellipsis, as in the frame `today/V2 · bluesky`;
   // the share step names the handle whole.
   ...[
     ["en-US", "@initech.bsky.social · Bluesky · 6:00 PM"],
     ["en-GB", "@initech.bsky.social · Bluesky · 18:00"],
-    ["tr", "@initech.bsky.social · Bluesky · 18:00"],
+    ...["tr", "de", "es", "fr", "pt-BR"].map((lang) => [lang, "@initech.bsky.social · Bluesky · 18:00"]),
   ].map(([lang, head]) => ({ lang, finding: `cut: span.panel-eyebrow «${head}» by span.panel-eyebrow` })),
 ];
 

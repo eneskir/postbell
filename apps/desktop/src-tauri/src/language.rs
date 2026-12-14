@@ -7,7 +7,13 @@ pub enum Language {
     EnUs,
     EnGb,
     Tr,
+    De,
+    Es,
+    Fr,
+    PtBr,
 }
+
+const ALL: [Language; 7] = [Language::EnUs, Language::EnGb, Language::Tr, Language::De, Language::Es, Language::Fr, Language::PtBr];
 
 impl Language {
     /// `UiLanguage` in `src/core/language.ts`.
@@ -16,16 +22,20 @@ impl Language {
             Language::EnUs => "en-US",
             Language::EnGb => "en-GB",
             Language::Tr => "tr",
+            Language::De => "de",
+            Language::Es => "es",
+            Language::Fr => "fr",
+            Language::PtBr => "pt-BR",
         }
     }
 
     fn of_tag(tag: &str) -> Option<Self> {
-        [Language::EnUs, Language::EnGb, Language::Tr].into_iter().find(|l| l.tag() == tag)
+        ALL.into_iter().find(|l| l.tag() == tag)
     }
 }
 
 /// Must match `resolveLanguage` in `src/core/language.ts`: a chosen language holds; otherwise Windows' first language
-/// decides, and anything but Turkish and British English is US English.
+/// decides by its base (any Portuguese reads Brazil's), British English is the UK style, and anything else US English.
 pub fn resolve(setting: Option<&str>, windows: &[String]) -> Language {
     if let Some(chosen) = setting.and_then(Language::of_tag) {
         return chosen;
@@ -34,6 +44,10 @@ pub fn resolve(setting: Option<&str>, windows: &[String]) -> Language {
     let mut parts = first.split('-');
     match (parts.next(), parts.next()) {
         (Some("tr"), _) => Language::Tr,
+        (Some("de"), _) => Language::De,
+        (Some("es"), _) => Language::Es,
+        (Some("fr"), _) => Language::Fr,
+        (Some("pt"), _) => Language::PtBr,
         (Some("en"), Some("gb")) => Language::EnGb,
         _ => Language::EnUs,
     }
@@ -84,10 +98,46 @@ const TR: Messages = Messages {
     folders_missing: "Windows'un bilinen klasörleri okunamadı",
 };
 
+const DE: Messages = Messages {
+    setup_title: "Postbell einrichten",
+    uninstall_title: "Postbell deinstallieren",
+    relaunch_failed: "Postbell konnte nicht deinstalliert werden: Die temporäre Kopie ist nicht gestartet.",
+    webview_missing: "Postbell konnte sein Fenster nicht öffnen. Die Microsoft Edge WebView2 Runtime ist möglicherweise nicht installiert.\n\nDownloadseite öffnen?",
+    folders_missing: "Die bekannten Ordner von Windows konnten nicht gelesen werden",
+};
+
+const ES: Messages = Messages {
+    setup_title: "Instalación de Postbell",
+    uninstall_title: "Desinstalar Postbell",
+    relaunch_failed: "No se pudo desinstalar Postbell: su copia temporal no se inició.",
+    webview_missing: "Postbell no pudo abrir su ventana. Puede que Microsoft Edge WebView2 Runtime no esté instalado.\n\n¿Abrir la página de descarga?",
+    folders_missing: "No se pudieron leer las carpetas conocidas de Windows",
+};
+
+const FR: Messages = Messages {
+    setup_title: "Installation de Postbell",
+    uninstall_title: "Désinstaller Postbell",
+    relaunch_failed: "Impossible de désinstaller Postbell : sa copie temporaire n'a pas démarré.",
+    webview_missing: "Postbell n'a pas pu ouvrir sa fenêtre. Microsoft Edge WebView2 Runtime n'est peut-être pas installé.\n\nOuvrir la page de téléchargement ?",
+    folders_missing: "Impossible de lire les dossiers connus de Windows",
+};
+
+const PT_BR: Messages = Messages {
+    setup_title: "Instalação do Postbell",
+    uninstall_title: "Desinstalar o Postbell",
+    relaunch_failed: "Não foi possível desinstalar o Postbell: a cópia temporária não iniciou.",
+    webview_missing: "O Postbell não conseguiu abrir a janela. Talvez o Microsoft Edge WebView2 Runtime não esteja instalado.\n\nAbrir a página de download?",
+    folders_missing: "Não foi possível ler as pastas conhecidas do Windows",
+};
+
 /// No date or time is written here, so both Englishes share one text.
 pub fn messages(language: Language) -> &'static Messages {
     match language {
         Language::Tr => &TR,
+        Language::De => &DE,
+        Language::Es => &ES,
+        Language::Fr => &FR,
+        Language::PtBr => &PT_BR,
         Language::EnUs | Language::EnGb => &EN,
     }
 }
@@ -114,15 +164,19 @@ mod tests {
         assert_eq!(resolve(None, &list(&["en-gb"])), Language::EnGb);
         assert_eq!(resolve(None, &list(&["en-US"])), Language::EnUs);
         assert_eq!(resolve(None, &list(&["en"])), Language::EnUs);
-        assert_eq!(resolve(None, &list(&["de-DE", "tr"])), Language::EnUs);
+        assert_eq!(resolve(None, &list(&["de-DE", "tr"])), Language::De);
+        assert_eq!(resolve(None, &list(&["es-MX"])), Language::Es);
+        assert_eq!(resolve(None, &list(&["fr-CA"])), Language::Fr);
+        assert_eq!(resolve(None, &list(&["pt-PT"])), Language::PtBr);
+        assert_eq!(resolve(None, &list(&["it-IT", "de"])), Language::EnUs);
         assert_eq!(resolve(None, &[]), Language::EnUs);
         assert_eq!(resolve(Some("system"), &list(&["tr"])), Language::Tr);
-        assert_eq!(resolve(Some("fr"), &list(&["tr"])), Language::Tr);
+        assert_eq!(resolve(Some("it"), &list(&["tr"])), Language::Tr);
     }
 
     #[test]
     fn a_chosen_language_holds_whatever_windows_says() {
-        for l in [Language::EnUs, Language::EnGb, Language::Tr] {
+        for l in ALL {
             assert_eq!(resolve(Some(l.tag()), &list(&["tr"])), l);
             assert_eq!(resolve(Some(l.tag()), &list(&["en-GB"])), l);
         }
