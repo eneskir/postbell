@@ -260,13 +260,19 @@ fn tray_set(app: AppHandle, texts: String, hide_on_close: bool, tray: State<tray
     Ok(())
 }
 
-/// A debug build also writes the test key, so a development exe never starts at sign-in.
+/// A debug build also writes the test key, so a development exe never starts at sign-in. A package uses its startup task.
 #[tauri::command]
 fn autostart_set(on: bool, options: State<Options>, log: State<Arc<log::Log>>) -> Result<(), PortErr> {
+    let state = if on { "on" } else { "off" };
+    if packaging::current() == packaging::Install::Packaged && !options.test_copy() {
+        logged(&log, autostart::set_task(on))?;
+        log.line(&format!("autostart: {state} (startup task)"));
+        return Ok(());
+    }
     let test = options.test_copy() || cfg!(debug_assertions);
     let exe = std::env::current_exe().map_err(|e| PortErr::new("AUTOSTART_FAILED", e));
     logged(&log, exe.and_then(|exe| autostart::set(on, test, &exe)))?;
-    log.line(&format!("autostart: {}{}", if on { "on" } else { "off" }, if test { " (test key)" } else { "" }));
+    log.line(&format!("autostart: {state}{}", if test { " (test key)" } else { "" }));
     Ok(())
 }
 
@@ -553,7 +559,8 @@ pub fn run() {
     }
     let args: Vec<String> = std::env::args().collect();
     let options = match parse_args(&args) {
-        Ok(v) => v,
+        // A startup task passes no arguments, so a package asks Windows how it was started.
+        Ok(v) => Options { background: v.background || packaging::started_at_sign_in(), ..v },
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(2);

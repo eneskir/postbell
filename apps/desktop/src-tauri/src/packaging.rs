@@ -43,6 +43,28 @@ pub fn package_app_id() -> Option<String> {
     (result == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(buf.len())]))
 }
 
+/// True when Windows started a packaged Postbell through its startup task; false unpackaged or on any error.
+#[cfg(windows)]
+pub fn started_at_sign_in() -> bool {
+    use windows::ApplicationModel::Activation::ActivationKind;
+    use windows::ApplicationModel::AppInstance;
+    if current() == Install::Unpackaged {
+        return false;
+    }
+    // WinRT needs an initialized thread; the main thread is left for the window, which needs a single-threaded one.
+    std::thread::spawn(|| {
+        crate::alarms::init_thread();
+        AppInstance::GetActivatedEventArgs().and_then(|a| a.Kind()).is_ok_and(|k| k == ActivationKind::StartupTask)
+    })
+    .join()
+    .unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+pub fn started_at_sign_in() -> bool {
+    false
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -51,5 +73,6 @@ mod tests {
     fn a_test_run_has_no_package() {
         assert_eq!(current(), Install::Unpackaged);
         assert_eq!(package_app_id(), None);
+        assert!(!started_at_sign_in());
     }
 }

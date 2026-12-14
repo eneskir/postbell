@@ -69,7 +69,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
               onChange={(startScreen) => change({ startScreen })}
             />
           </SettingRow>
-          <SettingRow title={t.launchAtLogin} description={t.launchAtLoginNote} error={launchError && t.launchAtLoginFailed(launchError)} fieldId="setting-launch">
+          <SettingRow title={t.launchAtLogin} description={t.launchAtLoginNote} error={launchError === "autostart-blocked" ? t.launchAtLoginBlocked : launchError && t.launchAtLoginFailed(launchError)} fieldId="setting-launch">
             <Switch id="setting-launch" on={settings.launchAtLogin} onChange={(on) => void launch(on)} />
           </SettingRow>
           <SettingRow title={t.closeToTray} description={t.closeToTrayNote} fieldId="setting-tray">

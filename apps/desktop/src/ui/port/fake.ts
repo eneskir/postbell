@@ -258,10 +258,13 @@ export const fakePort: Port = {
       return { ok: true, value: undefined };
     },
   },
-  // The last value is kept in `window.postbellAutostart`. `?autostart=fail`: the Run key cannot be written.
+  // The last value is kept in `window.postbellAutostart`. `?autostart=fail`: the Run key cannot be written; `blocked`: a Store
+  // package's startup task is turned off in Windows.
   autostart: {
     async set(on) {
-      if (new URLSearchParams(location.search).get("autostart") === "fail") return { ok: false, error: { code: "autostart-failed", detail: "fake shell: ?autostart=fail" } };
+      const mode = new URLSearchParams(location.search).get("autostart");
+      if (mode === "fail") return { ok: false, error: { code: "autostart-failed", detail: "fake shell: ?autostart=fail" } };
+      if (mode === "blocked" && on) return { ok: false, error: { code: "autostart-blocked", detail: "fake shell: ?autostart=blocked" } };
       (window as { postbellAutostart?: boolean }).postbellAutostart = on;
       return { ok: true, value: undefined };
     },

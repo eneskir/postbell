@@ -66,7 +66,8 @@ export interface Port extends ReadyPort {
   readonly tray: {
     set(texts: TrayTexts, hideOnClose: boolean): Promise<PortResult<void>>;
   };
-  // «Bilgisayar açılınca başlat»: a value in the user's Run key starts the app at sign-in, hidden in the tray (`src-tauri/src/autostart.rs`).
+  // «Bilgisayar açılınca başlat»: starts the app at sign-in, hidden in the tray (`src-tauri/src/autostart.rs`). In a Store package
+  // `autostart-blocked` means the user or a policy turned Postbell off under Windows startup apps.
   readonly autostart: {
     set(on: boolean): Promise<PortResult<void>>;
   };
@@ -177,6 +178,7 @@ export type PortErrorCode =
   | "backup-failed"
   | "backup-partial"
   | "autostart-failed"
+  | "autostart-blocked"
   | "data-write"
   | "data-read"
   | "data-too-large"
@@ -186,7 +188,7 @@ export type PortError = { readonly code: PortErrorCode; readonly detail: string 
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "data-write", "data-read", "data-too-large", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };
