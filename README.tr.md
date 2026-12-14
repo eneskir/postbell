@@ -6,7 +6,7 @@ Aynı içeriği birkaç sosyal medya hesabında elle paylaşmak için Windows ma
 
 X, Instagram, TikTok, YouTube Shorts ve Pinterest destekleniyor. Postbell'in bunların hiçbiriyle ilişkisi yok.
 
-Uygulama geliştiriliyor, henüz herkese açık sürümü yok. [postbell.app](https://postbell.app) uygulamayı tanıtıyor; indirme oradan olacak. Arayüz İngilizce ve Türkçe.
+Windows 10 ve 11 için [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V)'dan ücretsiz indirebilirsin. [postbell.app](https://postbell.app) uygulamayı tanıtıyor. Arayüz İngilizce ve Türkçe.
 
 ## Nasıl yapılıyor
 
