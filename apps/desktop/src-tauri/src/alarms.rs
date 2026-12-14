@@ -252,7 +252,8 @@ mod winrt {
         show_xml(app, &toast_xml(title, body, None), move || crate::show_main(&handle))
     }
 
-    /// Windows shows toasts only for an app id carried by a Start menu shortcut; without one it may accept them silently.
+    /// Unpackaged, Windows shows toasts only for an app id carried by a Start menu shortcut and may accept others silently;
+    /// packaged, only the package's own app id works.
     fn show_xml(app: &AppHandle, xml: &str, activated: impl Fn() + Send + 'static) -> windows::core::Result<()> {
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml))?;
@@ -261,7 +262,8 @@ mod winrt {
             activated();
             Ok(())
         }))?;
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app.config().identifier.as_str()))?;
+        let id = crate::packaging::package_app_id().unwrap_or_else(|| app.config().identifier.clone());
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(id))?;
         notifier.Show(&toast)?;
         let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
         live.push_back(toast);
