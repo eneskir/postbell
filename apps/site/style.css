@@ -165,3 +165,11 @@ footer {
   color: var(--color-text-muted);
   font-size: 14px;
 }
+
+.store-badge {
+  display: inline-block;
+}
+
+.store-badge img {
+  display: block;
+}
