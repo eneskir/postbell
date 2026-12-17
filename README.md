@@ -4,7 +4,7 @@ English | [Türkçe](README.tr.md)
 
 A Windows desktop app for posting the same content to several social accounts by hand. You add a folder for each of your brands. Postbell reads the content packages in it and lists what each account should post today, with the file, the caption and the time. When it is time to post, a Windows notification reminds you. A button opens the platform's share page. You make the post yourself and mark it as shared.
 
-It supports X, Instagram, TikTok, YouTube Shorts and Pinterest. Postbell is not affiliated with any of them.
+It supports X, Instagram, Threads, Facebook, Bluesky, TikTok, YouTube Shorts and Pinterest. Postbell is not affiliated with any of them.
 
 Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English and Turkish.
 
