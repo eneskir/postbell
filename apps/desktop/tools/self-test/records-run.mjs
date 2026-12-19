@@ -306,11 +306,11 @@ try {
   const turned = await g.ev(`[${navHas(o.page.settings)}, document.activeElement?.id ?? ""]`);
   // In self-test the shell builds no tray icon and logs the menu's first text instead.
   const trayLine = () => readFileSync(join(data, "logs", "postbell.log"), "utf8").trim().split(/\r?\n/).findLast((l) => l.includes(" tray: ")) ?? "";
-  for (let ms = 0; ms < 5000 && !trayLine().endsWith(o.tray.open); ms += 100) await sleep(100);
+  for (let ms = 0; ms < 5000 && !trayLine().endsWith(o.tray.labels.open); ms += 100) await sleep(100);
   say(`  after «${ui.LANGUAGE_NAMES[other]}»: Settings row ${turned[0]}, focus ${turned[1]}, log «${trayLine()}»`);
   check(turned[0] === true, `the window turns to ${other} without a restart («${o.page.settings}»)`);
   check(turned[1] === "setting-language", "the keyboard stays on the Language row");
-  check(trayLine().endsWith(`tray: off (self-test), ${o.tray.open}`), `the tray menu gets its ${other} text («${o.tray.open}»)`);
+  check(trayLine().endsWith(`tray: off (self-test), ${o.tray.labels.open}`), `the tray menu gets its ${other} text («${o.tray.labels.open}»)`);
   for (let ms = 0; ms < 5000 && JSON.parse(readFileSync(storePath, "utf8")).settings.language !== other; ms += 100) await sleep(100);
   check(JSON.parse(readFileSync(storePath, "utf8")).settings.language === other, `the store keeps ${other}`);
   g.close();
