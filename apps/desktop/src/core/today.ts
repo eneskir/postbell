@@ -30,14 +30,17 @@ export function todayView(shares: readonly Share[], brand: BrandId, today: Local
   return { ...list, next, later };
 }
 
+// Counts only the contents still waiting after today: those already shared or skipped are not ahead.
 function laterDay(shares: readonly Share[], today: LocalDate): TodayView["later"] {
   let first: LocalDate | null = null;
+  const waiting = new Set<string>();
   for (const s of shares) {
     const d = plannedDate(s);
     if (s.status.kind !== "upcoming" || d <= today) continue;
+    waiting.add(s.content.id);
     if (first === null || d < first) first = d;
   }
-  return first === null ? null : { contents: new Set(shares.map((s) => s.content.id)).size, firstDay: first };
+  return first === null ? null : { contents: waiting.size, firstDay: first };
 }
 
 export type BrandProblem =
