@@ -296,7 +296,8 @@ try {
   await g.waitFor(`!!document.getElementById("setting-language")`, "the Language row");
   // The list opens from the keyboard: a script's click() is not the pointer press it listens for.
   await g.ev(`(() => { const b = document.getElementById("setting-language"); b.focus(); b.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); return true; })()`);
-  await g.waitFor(`document.querySelectorAll('[role="menuitemradio"]').length === 4`, "the four languages");
+  const count = 1 + Object.keys(ui.LANGUAGE_NAMES).length;
+  await g.waitFor(`document.querySelectorAll('[role="menuitemradio"]').length === ${count}`, `the ${count} language choices`);
   const options = await g.ev(`[...document.querySelectorAll('[role="menuitemradio"]')].map((e) => e.innerText.replace("✓", "").trim())`);
   check(JSON.stringify(options) === JSON.stringify([t.settings.languageSystem, ...Object.values(ui.LANGUAGE_NAMES)]), `the list: ${options.join(", ")}`);
   await g.ev(`[...document.querySelectorAll('[role="menuitemradio"]')].find((e) => e.innerText.trim() === ${L(ui.LANGUAGE_NAMES[other])}).click()`);
