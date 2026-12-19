@@ -13,8 +13,8 @@
 const NAMES = ["Instagram Reels", "Instagram Post", "YouTube Shorts", "Microsoft Edge"];
 // A text this short is a label, not a paragraph.
 const LABEL = 40;
-// Text that comes from a content package: the app does not choose its words.
-const CONTENT = ".share-caption, .share-item-alt, .chip-title";
+// Text the app does not choose the words of: a content package's, and the cards and frame names on a board.
+const CONTENT = ".share-caption, .share-item-alt, .chip-title, .board-card-text, .board-frame-name";
 
 function check(names, label, content) {
   const found = new Set();

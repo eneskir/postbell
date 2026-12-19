@@ -9,6 +9,7 @@ import "./contents.css";
 import "./calendar.css";
 import "./approval.css";
 import "./history.css";
+import "./board.css";
 import "./share-panel.css";
 import "./accounts.css";
 import { StrictMode, type ReactNode } from "react";
