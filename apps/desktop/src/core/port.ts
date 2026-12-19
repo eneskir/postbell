@@ -1,6 +1,6 @@
 import type { AppInfo, ParseResult } from "./app-info.ts";
 import type { BackupAccount, BackupSaved, Restored } from "./backup.ts";
-import type { BoardName, BoardText } from "./board.ts";
+import type { BoardName, BoardText, StoredImage } from "./board.ts";
 import type { HashedFile } from "./fingerprint.ts";
 import type { Platform } from "./manifest.ts";
 import type { FileStamp, PackageDir } from "./packages.ts";
@@ -79,6 +79,9 @@ export interface Port extends ReadyPort {
   readonly boards: {
     read(board: BoardName): Promise<PortResult<BoardText>>;
     write(board: BoardName, text: string, previous: string | null): Promise<PortResult<string>>;
+    // Keeps an image's bytes (PNG, JPEG, WebP or GIF, at most 40 MiB) under the name a board item gives as `file`.
+    putImage(bytes: Uint8Array): Promise<PortResult<StoredImage>>;
+    imageUrl(file: string): string;
   };
   readonly data: {
     save(name: string, text: string): Promise<PortResult<string | null>>;
@@ -197,13 +200,14 @@ export type PortErrorCode =
   | "board-read"
   | "board-write"
   | "board-invalid"
+  | "board-image"
   | "shell-unavailable";
 
 export type PortError = { readonly code: PortErrorCode; readonly detail: string };
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

@@ -17,7 +17,7 @@ Bilgisayarındaki bir yapay zekâ uygulaması, kendi Claude ya da ChatGPT abonel
 
 Kopyalanan satır `postbell.exe`'yi tam yoluyla verir.
 
-Aynı yapay zekâ uygulaması Postbell'in fikir alanı Tahta'yı da doldurabilir: bir genel tahta ve her marka için bir tahta; fikir kartlarını çerçevelerle gruplarsın, sen de yapay zekâ da taşıyıp düzenleyebilirsiniz. Tahtadaki hiçbir şey paylaşılmaz.
+Aynı yapay zekâ uygulaması Postbell'in fikir alanı Tahta'yı da doldurabilir: bir genel tahta ve her marka için bir tahta; fikir kartlarını ve örnek görselleri çerçevelerle gruplarsın; görselleri sürükleyip bırakır, yapıştırır, boyutlandırır ve çevirirsin; sen de yapay zekâ da taşıyıp düzenleyebilirsiniz. Tahtadaki hiçbir şey paylaşılmaz.
 
 ## Nasıl yapılıyor
 

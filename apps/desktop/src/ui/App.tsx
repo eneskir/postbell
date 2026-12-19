@@ -669,7 +669,7 @@ export function App({ port }: { port: Port }) {
   const settingsOf = route.kind === "brand-settings" ? store?.brands.find((b) => b.id === route.brand) : undefined;
   const page =
     route.kind === "board" && store ? (
-      <BoardPage brands={store.brands} read={(b) => port.boards.read(b)} write={(b, t, p) => port.boards.write(b, t, p)} />
+      <BoardPage brands={store.brands} read={(b) => port.boards.read(b)} write={(b, t, p) => port.boards.write(b, t, p)} putImage={(bytes) => port.boards.putImage(bytes)} imageUrl={(f) => port.boards.imageUrl(f)} />
     ) : route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
