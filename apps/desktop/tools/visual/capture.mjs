@@ -871,6 +871,10 @@ writeFileSync(join(out, "capture.txt"), log.join("\n") + "\n");
 ws.close();
 proc.kill();
 await sleep(500);
-// The run's own profile; Edge's helpers may still hold it for a moment.
-rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+// The run's own profile; Edge's helpers may still hold it, and then Windows' temp clean-up takes it later.
+try {
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+} catch (e) {
+  say("profile left in temp:", e.code);
+}
 process.exit(failed || findings ? 1 : 0);
