@@ -855,6 +855,7 @@ export const de = {
     imageFailed: (name: string) => `${name} konnte nicht hinzugefügt werden: nur PNG, JPEG, WebP oder GIF bis 40 MB.`,
     dropLink: "Postbell lädt keine Bilder herunter: Speichere es zuerst oder kopiere es und füge es hier mit Strg+V ein.",
     dismiss: "Schließen",
+    aiWon: "Eine KI-App hat dieses Board im selben Moment geändert, deine letzte Änderung wurde nicht übernommen. Strg+Z holt sie zurück.",
     zoomIn: "Vergrößern",
     zoomOut: "Verkleinern",
     fit: "Einpassen",

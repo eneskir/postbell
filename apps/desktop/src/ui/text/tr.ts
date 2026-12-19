@@ -931,6 +931,7 @@ export const tr = {
     imageFailed: (name: string) => `${name} eklenemedi: yalnız 40 MB'a kadar PNG, JPEG, WebP ya da GIF.`,
     dropLink: "Postbell görseli internetten indirmez: önce kaydet ya da kopyalayıp Ctrl+V ile buraya yapıştır.",
     dismiss: "Kapat",
+    aiWon: "Bir yapay zekâ uygulaması tahtayı aynı anda değiştirdi; son değişikliğin kaydedilmedi. Ctrl+Z ile geri getirebilirsin.",
     zoomIn: "Yakınlaştır",
     zoomOut: "Uzaklaştır",
     fit: "Sığdır",

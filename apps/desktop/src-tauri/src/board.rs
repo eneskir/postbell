@@ -20,7 +20,7 @@ pub const MAX_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
 const IMAGE_SIDE: (f64, f64) = (16.0, 8000.0);
 pub const FILES: &str = "files";
 /// An image file no board names is removed only after this long, so one just added before its board is written stays.
-const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(3600);
+const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 pub const MAX_TEXT: usize = 2000;
 pub const MAX_TITLE: usize = 120;
 const COORD: f64 = 100_000.0;
@@ -121,7 +121,10 @@ pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
     let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
     fs::create_dir_all(&folder).map_err(fail)?;
     let path = folder.join(&file);
-    if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64) {
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64) {
+        // Kept again: its age restarts, so a sweep cannot take it before the board that names it is written.
+        let _ = fs::OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+    } else {
         let tmp = folder.join(format!(".{file}.{}.part", std::process::id()));
         let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&tmp, &path));
         if done.is_err() {
@@ -265,7 +268,7 @@ pub fn read(dir: &Path, board: &str) -> Result<Text, PortErr> {
     Ok(Text { text: Some(text), rev: Some(r) })
 }
 
-/// One writer at a time in this process; across processes `previous` catches a board changed since it was read.
+/// One writer at a time: the mutex within this process, a lock on `boards/.lock` between the window and `postbell --mcp`.
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// Replaces the board when it is still the text named by `previous` (None: no board yet), and returns the new `rev`.
@@ -276,13 +279,15 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
     parse(text).map_err(|e| PortErr::new("BOARD_INVALID", e))?;
     let path = file(dir, board)?;
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
+    let folder = dir.join(DIR);
+    fs::create_dir_all(&folder).map_err(fail)?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(folder.join(".lock")).map_err(fail)?;
+    lock.lock().map_err(fail)?;
     let now = read(dir, board)?.rev;
     if now.as_deref() != previous {
         return Err(PortErr::new("BOARD_CHANGED", "the board changed since it was read"));
     }
-    let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
-    let folder = dir.join(DIR);
-    fs::create_dir_all(&folder).map_err(fail)?;
     let tmp = folder.join(format!(".{board}.{}.part", std::process::id()));
     let done = fs::OpenOptions::new()
         .write(true)
@@ -430,19 +435,22 @@ mod tests {
     }
 
     #[test]
-    fn unused_images_go_only_after_an_hour() {
+    fn unused_images_go_only_after_a_day() {
         let d = TestDir::new("board-sweep");
         let kept = put_image(&d, &png(10, 10)).unwrap().file;
         let gone = put_image(&d, &png(20, 20)).unwrap().file;
         let fresh = put_image(&d, &png(30, 30)).unwrap().file;
         let files = d.join("boards").join("files");
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
-        for f in [&kept, &gone] {
+        let back = put_image(&d, &png(40, 40)).unwrap().file;
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+        for f in [&kept, &gone, &back] {
             fs::File::options().write(true).open(files.join(f)).unwrap().set_modified(old).unwrap();
         }
+        // Stored again, as when a dropped image is dropped once more: its day starts over.
+        assert_eq!(put_image(&d, &png(40, 40)).unwrap().file, back);
         let b = Board { images: vec![Image { id: "i".into(), x: 0.0, y: 0.0, w: 10.0 + 6.0, h: 16.0, file: kept.clone(), flip: false, by: By::User }], ..Board::default() };
         write(&d, "general", &serde_json::to_string(&b).unwrap(), None).unwrap();
-        assert!(files.join(&kept).is_file() && files.join(&fresh).is_file());
+        assert!(files.join(&kept).is_file() && files.join(&fresh).is_file() && files.join(&back).is_file());
         assert!(!files.join(&gone).exists());
     }
 

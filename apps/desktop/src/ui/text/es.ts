@@ -883,6 +883,7 @@ function spanish() {
       imageFailed: (name: string) => `No se pudo añadir ${name}: solo PNG, JPEG, WebP o GIF de hasta 40 MB.`,
       dropLink: "Postbell no descarga imágenes: guárdala primero, o cópiala y pégala aquí con Ctrl+V.",
       dismiss: "Cerrar",
+      aiWon: "Una app de IA cambió este tablero en el mismo momento y tu último cambio no se guardó. Ctrl+Z lo recupera.",
       zoomIn: "Acercar",
       zoomOut: "Alejar",
       fit: "Ajustar",

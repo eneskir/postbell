@@ -888,6 +888,7 @@ function french() {
       imageFailed: (name: string) => `Impossible d'ajouter ${name}\u00a0: uniquement PNG, JPEG, WebP ou GIF jusqu'à 40\u00a0Mo.`,
       dropLink: "Postbell ne télécharge pas les images\u00a0: enregistrez-la d'abord, ou copiez-la et collez-la ici avec Ctrl+V.",
       dismiss: "Fermer",
+      aiWon: "Une app d'IA a modifié ce tableau au même moment\u00a0: votre dernière modification n'a pas été gardée. Ctrl+Z la rétablit.",
       zoomIn: "Zoom avant",
       zoomOut: "Zoom arrière",
       fit: "Ajuster",
