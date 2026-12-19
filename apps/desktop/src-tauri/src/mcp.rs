@@ -15,6 +15,11 @@ const TITLED: [&str; 2] = ["youtube", "youtube-shorts"];
 const REPLIES: [&str; 3] = ["x", "threads", "bluesky"];
 const ROLES: [&str; 7] = ["main", "detail", "card", "cover", "work", "note", "thumbnail"];
 const DECISION: &str = "postbell-decision.json";
+/// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
+/// which would otherwise make the whole brand unreadable once AI posts piled up.
+const MAX_AI_POSTS: usize = 500;
+/// Enough for any image header, EXIF and colour profile included; the rest of the file is never read to measure it.
+const IMAGE_HEAD: u64 = 1 << 20;
 
 /// Reads one JSON-RPC message per line until stdin closes.
 pub fn serve(data_dir: &Path) {
@@ -233,8 +238,9 @@ pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
     let mut kinds = std::collections::HashMap::new();
     for (i, f) in files_in.iter().enumerate() {
         let fid = str_arg(f, "id").map_err(|e| format!("files[{i}].{e}"))?;
-        if !is_key(fid, 40) || kinds.contains_key(fid) {
-            return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters"));
+        // `postbell-` names are Postbell's own files in a package, which its parser refuses as content.
+        if !is_key(fid, 40) || kinds.contains_key(fid) || fid.starts_with("postbell") {
+            return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters, not starting with postbell"));
         }
         let source = PathBuf::from(str_arg(f, "source").map_err(|e| format!("files[{i}].{e}"))?);
         if !crate::packages::is_local(&source) {
@@ -361,6 +367,12 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     if !exists && replace {
         return Err(format!("no post {id}: use create_post"));
     }
+    if !exists {
+        let posts = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).map_or(0, |l| l.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
+        if posts >= MAX_AI_POSTS {
+            return Err(format!("this brand already has {posts} AI posts, the most Postbell keeps: withdraw posts that were shared or dropped first"));
+        }
+    }
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
@@ -448,7 +460,9 @@ fn withdraw(data_dir: &Path, args: &Value) -> Result<Value, String> {
 
 /// Width and height from a PNG, GIF, JPEG or WebP header.
 pub fn image_size(path: &Path) -> Option<(u64, u64)> {
-    let b = fs::read(path).ok()?;
+    use std::io::Read;
+    let mut b = Vec::new();
+    fs::File::open(path).ok()?.take(IMAGE_HEAD).read_to_end(&mut b).ok()?;
     let be16 = |i: usize| Some(u64::from(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?])));
     let le16 = |i: usize| Some(u64::from(u16::from_le_bytes([*b.get(i)?, *b.get(i + 1)?])));
     let le24 = |i: usize| Some(u64::from(*b.get(i)?) | u64::from(*b.get(i + 1)?) << 8 | u64::from(*b.get(i + 2)?) << 16);
@@ -656,10 +670,31 @@ mod tests {
     }
 
     #[test]
+    fn postbell_file_ids_are_refused_and_ai_posts_are_capped() {
+        let (d, data, brand) = setup("mcp-cap");
+        let mut named = post(&d);
+        named["files"][0]["id"] = json!("postbell-x");
+        named["entries"] = json!([{"platform": "x", "files": ["postbell-x"], "text": "Hello"}]);
+        assert!(tool(&data, "create_post", named).1.contains("not starting with postbell"));
+        for i in 0..MAX_AI_POSTS {
+            fs::create_dir_all(brand.join("ai").join(format!("old-{i}"))).unwrap();
+        }
+        let (err, msg) = tool(&data, "create_post", post(&d));
+        assert!(err && msg.contains("withdraw"), "{msg}");
+        fs::remove_dir(brand.join("ai").join("old-0")).unwrap();
+        assert!(!tool(&data, "create_post", post(&d)).0, "one under the cap is written");
+        assert!(!tool(&data, "update_post", post(&d)).0, "an update never counts as a new post");
+    }
+
+    #[test]
     fn image_sizes_and_dates() {
         let d = TestDir::new("mcp-images");
         png(&d.join("a.png"), 3, 2);
         assert_eq!(image_size(&d.join("a.png")), Some((3, 2)));
+        let mut big = fs::read(d.join("a.png")).unwrap();
+        big.resize(3 * IMAGE_HEAD as usize, 0);
+        fs::write(d.join("big.png"), big).unwrap();
+        assert_eq!(image_size(&d.join("big.png")), Some((3, 2)), "only the head is needed");
         fs::write(d.join("a.gif"), b"GIF89a\x05\x00\x07\x00").unwrap();
         assert_eq!(image_size(&d.join("a.gif")), Some((5, 7)));
         fs::write(d.join("a.jpg"), b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00").unwrap();
