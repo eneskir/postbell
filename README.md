@@ -15,6 +15,8 @@ An AI app on your computer can prepare posts for you in Postbell, on your own Cl
 - Claude Desktop: Settings > Developer > Edit Config, and paste the line under `"mcpServers"`.
 - Claude Code and Codex: run the copied command in a terminal.
 
+The same AI app can fill a Board, Postbell's space for ideas: a general board and one per brand, with idea cards grouped in frames that you and the AI move and edit. Nothing on a board is shared.
+
 ## How it is made
 
 Enes Kır designs Postbell and approves every change. The code is written with Claude Code.

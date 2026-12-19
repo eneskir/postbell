@@ -31,6 +31,7 @@ import { DecisionBar } from "./approval-decision.tsx";
 import { ApprovalPage } from "./approval-page.tsx";
 import { ContentPanel, ContentsPage, type ContentActions } from "./contents-page.tsx";
 import { brandStatesOf, loadBrandPackages, readingOf, sharesOf, type BrandPackages } from "./brand-data.ts";
+import { BoardPage } from "./board-page.tsx";
 import { BrandNewPage } from "./brand-new.tsx";
 import { BrandSettingsPage } from "./brand-settings.tsx";
 import { instantOf, localNow, momentNow, useNow } from "./clock.ts";
@@ -280,8 +281,8 @@ export function App({ port }: { port: Port }) {
         return r;
       });
       setPanel({ kind: "closed" });
-      // The brand form is never a last page: going back from it lands on the page it was opened from.
-      if (r.kind === "brand-new") return;
+      // The brand form is never a last page: going back from it lands on the page it was opened from. The board is none either (route.ts).
+      if (r.kind === "brand-new" || r.kind === "board") return;
       update((s) => {
         const opened = r.kind === "brand" || r.kind === "brand-settings" ? openBrand(s, r.brand) : s;
         return sameRoute(opened.lastPage, r) ? opened : { ...opened, lastPage: r };
@@ -748,7 +749,9 @@ export function App({ port }: { port: Port }) {
   const brandReading = (b: BrandId) => (packages ? readingOf(packages, b) : null);
   const settingsOf = route.kind === "brand-settings" ? store?.brands.find((b) => b.id === route.brand) : undefined;
   const page =
-    route.kind === "brand-new" && store ? (
+    route.kind === "board" && store ? (
+      <BoardPage brands={store.brands} read={(b) => port.boards.read(b)} write={(b, t, p) => port.boards.write(b, t, p)} />
+    ) : route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
       <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={updateBrand} onRemove={(back) => askRemove(settingsOf.id, back)} />

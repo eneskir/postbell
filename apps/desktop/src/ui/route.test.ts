@@ -16,6 +16,7 @@ const ALL: Route[] = [
   { kind: "settings" },
   { kind: "brand-new" },
   { kind: "brand-new", group: "musteri-a" },
+  { kind: "board" },
   ...BRAND_PAGES.map((page): Route => ({ kind: "brand", brand: initech, page })),
   { kind: "brand-settings", brand: initech },
 ];
