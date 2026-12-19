@@ -865,6 +865,9 @@ function english(locale: "en-US" | "en-GB") {
       emptyTitle: "No history yet",
       emptyBody: "Posts you share or skip show up here.",
       filterLabel: "Status",
+      searchLabel: "Search",
+      searchPlaceholder: "Search title, brand or platform",
+      noResults: (q: string) => `No posts match "${q}".`,
       filters: { all: "All statuses", done: "Shared", skipped: "Skipped" } satisfies Record<HistoryFilter, string>,
       noMatch: { all: "", done: "Nothing shared yet.", skipped: "Nothing skipped yet." } satisfies Record<HistoryFilter, string>,
       // «Today», «Yesterday · Tuesday, November 10», else «Monday, November 9».

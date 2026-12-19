@@ -875,6 +875,9 @@ function spanish() {
       emptyTitle: "Aún no hay historial",
       emptyBody: "Las publicaciones que compartas u omitas aparecen aquí.",
       filterLabel: "Estado",
+      searchLabel: "Buscar",
+      searchPlaceholder: "Buscar título, marca o plataforma",
+      noResults: (q: string) => `Ninguna publicación coincide con «${q}».`,
       filters: { all: "Todos los estados", done: "Compartidas", skipped: "Omitidas" } satisfies Record<HistoryFilter, string>,
       noMatch: { all: "", done: "Aún no has compartido nada.", skipped: "Aún no has omitido nada." } satisfies Record<HistoryFilter, string>,
       // «Hoy», «Ayer · martes, 10 de noviembre», else «Lunes, 9 de noviembre».

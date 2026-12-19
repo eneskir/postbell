@@ -880,6 +880,9 @@ function french() {
       emptyTitle: "Pas encore d'historique",
       emptyBody: "Les publications que vous partagez ou ignorez apparaissent ici.",
       filterLabel: "Statut",
+      searchLabel: "Rechercher",
+      searchPlaceholder: "Rechercher un titre, une marque ou une plateforme",
+      noResults: (q: string) => `Aucune publication ne correspond à « ${q} ».`,
       filters: { all: "Tous les statuts", done: "Partagées", skipped: "Ignorées" } satisfies Record<HistoryFilter, string>,
       noMatch: { all: "", done: "Rien n'a encore été partagé.", skipped: "Rien n'a encore été ignoré." } satisfies Record<HistoryFilter, string>,
       // «Aujourd'hui», «Hier · Mardi 10 novembre», else «Lundi 9 novembre».

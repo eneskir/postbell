@@ -926,6 +926,9 @@ export const tr = {
     emptyTitle: "Geçmiş boş",
     emptyBody: "Paylaştığın ya da atladığın paylaşımlar burada birikir.",
     filterLabel: "Durum",
+    searchLabel: "Ara",
+    searchPlaceholder: "Başlık, marka ya da platform ara",
+    noResults: (q: string) => `«${q}» ile eşleşen gönderi yok.`,
     filters: { all: "Tüm durumlar", done: "Paylaşılanlar", skipped: "Atlananlar" } satisfies Record<HistoryFilter, string>,
     noMatch: { all: "", done: "Paylaşılan yok.", skipped: "Atlanan yok." } satisfies Record<HistoryFilter, string>,
     // «Bugün», «Dün · 10 Kasım Salı», else «9 Kasım Pazartesi».

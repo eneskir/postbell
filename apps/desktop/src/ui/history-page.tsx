@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { firstDays, HISTORY_FILTERS, historyView, type HistoryFilter, type HistoryRow } from "../core/history.ts";
+import { firstDays, HISTORY_FILTERS, historyView, matcher, type HistoryFilter, type HistoryRow } from "../core/history.ts";
 import type { Platform } from "../core/manifest.ts";
 import type { BrandId, Share, ShareId, ShareRecord } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
@@ -37,6 +37,7 @@ type Tip = { readonly text: string; readonly left: number; readonly top: number 
 
 export function HistoryPage({ records, shares, today, brandOf, undo, openPost, markNoRepost }: Props) {
   const [filter, setFilter] = useState<HistoryFilter>("all");
+  const [query, setQuery] = useState("");
   // The row whose menu is open: one at a time, opened by ⋯, a right click or the menu key.
   const [menu, setMenu] = useState<ShareId | null>(null);
   const [limit, setLimit] = useState(PAGE);
@@ -44,7 +45,8 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
   const tipTimer = useRef<number | undefined>(undefined);
   const focusAfter = useRef<ShareId | null>(null);
   const loading = shares === null;
-  const view = historyView(records, shares ?? [], filter);
+  const words = (r: HistoryRow) => [r.title ?? r.content, brandOf(r.brand).name, r.platform === null ? "" : text.formats[r.platform]];
+  const view = historyView(records, shares ?? [], filter, matcher(query, words));
   const page = firstDays(view.days, limit);
   const rows = page.days.flatMap((d) => d.rows);
   // After an undo the row is gone: focus moves to the next row's button, else the previous one, else the page.
@@ -85,37 +87,56 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
         <p className="page-summary" role={loading ? "status" : undefined}>
           {loading ? text.history.loading : text.history.summary(view.total, view.skipped)}
         </p>
-        <Menu>
-          <MenuTrigger asChild>
-            <button type="button" className="button button-tertiary history-filter" disabled={loading} aria-label={`${text.history.filterLabel}: ${text.history.filters[filter]}`}>
-              {text.history.filters[filter]}
-              <span className="history-caret" aria-hidden="true">
-                ▾
-              </span>
-            </button>
-          </MenuTrigger>
-          <MenuContent sideOffset={MENU_SIDE} alignOffset={0}>
-            <MenuRadioGroup value={filter}>
-              {HISTORY_FILTERS.map((f) => (
-                <MenuRadioItem
-                  key={f}
-                  value={f}
-                  onSelect={() => {
-                    setFilter(f);
-                    setLimit(PAGE);
-                  }}
-                >
-                  {text.history.filters[f]}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </MenuContent>
-        </Menu>
+        <div className="history-tools">
+          <input
+            id="history-search"
+            className="field history-search"
+            type="search"
+            value={query}
+            disabled={loading}
+            placeholder={text.history.searchPlaceholder}
+            aria-label={text.history.searchLabel}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(PAGE);
+            }}
+          />
+          <Menu>
+            <MenuTrigger asChild>
+              <button type="button" className="button button-tertiary history-filter" disabled={loading} aria-label={`${text.history.filterLabel}: ${text.history.filters[filter]}`}>
+                {text.history.filters[filter]}
+                <span className="history-caret" aria-hidden="true">
+                  ▾
+                </span>
+              </button>
+            </MenuTrigger>
+            <MenuContent sideOffset={MENU_SIDE} alignOffset={0}>
+              <MenuRadioGroup value={filter}>
+                {HISTORY_FILTERS.map((f) => (
+                  <MenuRadioItem
+                    key={f}
+                    value={f}
+                    onSelect={() => {
+                      setFilter(f);
+                      setLimit(PAGE);
+                    }}
+                  >
+                    {text.history.filters[f]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+        </div>
       </div>
       {loading ? (
         <SkeletonList />
       ) : page.days.length === 0 ? (
-        <p className="page-summary">{text.history.noMatch[filter]}</p>
+        <p className="page-summary" role="status">
+          {query.trim() === "" ? text.history.noMatch[filter] : text.history.noResults(query.trim())}
+        </p>
       ) : (
         <div
           className="today-groups"

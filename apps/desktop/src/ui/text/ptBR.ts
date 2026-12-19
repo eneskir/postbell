@@ -872,6 +872,9 @@ function portuguese() {
       emptyTitle: "Nenhum histórico ainda",
       emptyBody: "As publicações que você compartilhar ou pular aparecem aqui.",
       filterLabel: "Status",
+      searchLabel: "Pesquisar",
+      searchPlaceholder: "Pesquisar título, marca ou plataforma",
+      noResults: (q: string) => `Nenhum post corresponde a “${q}”.`,
       filters: { all: "Todos os status", done: "Compartilhadas", skipped: "Puladas" } satisfies Record<HistoryFilter, string>,
       noMatch: { all: "", done: "Nada compartilhado ainda.", skipped: "Nada pulado ainda." } satisfies Record<HistoryFilter, string>,
       // «Hoje», «Ontem · terça-feira, 10 de novembro», else «Segunda-feira, 9 de novembro».
