@@ -8,6 +8,14 @@ X, Instagram, TikTok, YouTube Shorts ve Pinterest destekleniyor. Postbell'in bun
 
 Windows 10 ve 11 için [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V)'dan ücretsiz indirebilirsin. [postbell.app](https://postbell.app) uygulamayı tanıtıyor. Arayüz İngilizce ve Türkçe.
 
+## Gönderileri yapay zekâyla hazırlamak
+
+Bilgisayarındaki bir yapay zekâ uygulaması, kendi Claude ya da ChatGPT aboneliğinle Postbell'de gönderi hazırlayabilir. Ondan bir gönderi iste; gönderi markanın Onay sayfasına gelir, sen onaylarsın, bekletirsin ya da notla değişiklik istersin. Yapay zekâ hiçbir zaman onaylamaz ve paylaşmaz. Postbell'i uygulamaya bir kez ekle:
+
+- Claude Desktop: Ayarlar > Geliştirici > Yapılandırmayı düzenle, `"mcpServers"` altına `"postbell": { "command": "postbell.exe", "args": ["--mcp"] }` ekle.
+- Claude Code: `claude mcp add postbell -- postbell.exe --mcp`
+- Codex: `codex mcp add postbell -- postbell.exe --mcp`
+
 ## Nasıl yapılıyor
 
 Postbell'i Enes Kır tasarlıyor ve her değişikliği o onaylıyor. Kod Claude Code ile yazılıyor.

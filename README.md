@@ -8,6 +8,14 @@ It supports X, Instagram, Threads, Facebook, Bluesky, TikTok, YouTube Shorts and
 
 Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English and Turkish.
 
+## Preparing posts with AI
+
+An AI app on your computer can prepare posts for you in Postbell, on your own Claude or ChatGPT plan. Ask it for a post; it appears on the brand's Onay page, and you approve it, hold it or ask for changes with notes. The AI never approves or publishes. Add Postbell to the app once:
+
+- Claude Desktop: Settings > Developer > Edit Config, and add `"postbell": { "command": "postbell.exe", "args": ["--mcp"] }` under `"mcpServers"`.
+- Claude Code: `claude mcp add postbell -- postbell.exe --mcp`
+- Codex: `codex mcp add postbell -- postbell.exe --mcp`
+
 ## How it is made
 
 Enes Kır designs Postbell and approves every change. The code is written with Claude Code.

@@ -1,0 +1,555 @@
+//! `postbell --mcp`: a Model Context Protocol server on stdin and stdout, so an AI app (Claude, Codex) can prepare posts.
+//! It acts as a content pipeline: it writes version 2 packages under `ai/` in a brand's folder and never touches the
+//! store or a decision file, so the designer still decides every post in Postbell (`contracts/README.md`).
+
+use serde_json::{json, Map, Value};
+use std::fs;
+use std::io::{self, BufRead, Write};
+use std::path::{Path, PathBuf};
+
+const PROTOCOL: &str = "2025-06-18";
+/// The folder under a brand's folder that holds the packages this server writes, one folder per package id.
+pub const AI_DIR: &str = "ai";
+const PLATFORMS: [&str; 10] = ["x", "instagram-reels", "instagram-post", "threads", "facebook", "bluesky", "tiktok", "youtube-shorts", "youtube", "pinterest"];
+const TITLED: [&str; 2] = ["youtube", "youtube-shorts"];
+const REPLIES: [&str; 3] = ["x", "threads", "bluesky"];
+const ROLES: [&str; 7] = ["main", "detail", "card", "cover", "work", "note", "thumbnail"];
+const DECISION: &str = "postbell-decision.json";
+
+/// Reads one JSON-RPC message per line until stdin closes.
+pub fn serve(data_dir: &Path) {
+    let stdin = io::stdin();
+    let mut out = io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(reply) = handle(data_dir, &line) {
+            let _ = writeln!(out, "{reply}");
+            let _ = out.flush();
+        }
+    }
+}
+
+/// The reply to one message, or None for a notification.
+pub fn handle(data_dir: &Path, line: &str) -> Option<Value> {
+    let msg: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(e) => return Some(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": e.to_string()}})),
+    };
+    let id = msg.get("id").cloned()?;
+    let params = msg.get("params").cloned().unwrap_or(Value::Null);
+    let result = match msg.get("method").and_then(Value::as_str).unwrap_or("") {
+        "initialize" => Ok(json!({
+            "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL),
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "postbell", "version": env!("CARGO_PKG_VERSION")},
+            "instructions": INSTRUCTIONS,
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({"tools": tools()})),
+        "tools/call" => Ok(call(data_dir, &params)),
+        other => Err(json!({"code": -32601, "message": format!("unknown method {other}")})),
+    };
+    Some(match result {
+        Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
+        Err(e) => json!({"jsonrpc": "2.0", "id": id, "error": e}),
+    })
+}
+
+const INSTRUCTIONS: &str = "Postbell lists posts for the designer to share by hand. Call list_brands first. create_post puts a post on the brand's Onay (approval) page; the designer approves it, asks for changes with notes, or holds it. list_posts shows each post's decision and notes; answer notes with update_post. You never approve or publish.";
+
+fn tools() -> Value {
+    let file = json!({"type": "object", "required": ["id", "source"], "properties": {
+        "id": {"type": "string", "description": "Lowercase letters and digits joined by hyphens, unique in the post."},
+        "source": {"type": "string", "description": "Absolute path of a PNG, JPEG, WebP, GIF, MP4, MOV or WebM file on this computer; it is copied into the post."},
+        "role": {"enum": ROLES, "description": "main (default): the post's image or video; card: a still made for one platform; cover: a carousel's first page; thumbnail: a video's cover."},
+        "alt": {"type": "string", "description": "Alt text, images only."},
+        "width": {"type": "integer", "description": "Videos only: pixels. Images are measured."},
+        "height": {"type": "integer", "description": "Videos only: pixels."},
+        "durationSec": {"type": "number", "description": "Videos only."}
+    }});
+    let entry = json!({"type": "object", "required": ["platform", "files", "text"], "properties": {
+        "platform": {"enum": PLATFORMS},
+        "files": {"type": "array", "items": {"type": "string"}, "description": "File ids, in order."},
+        "text": {"type": "string", "description": "The share text, at most 5000 characters."},
+        "title": {"type": "string", "description": "Video title; required on youtube and youtube-shorts, not allowed elsewhere."},
+        "aiLabel": {"type": "boolean", "description": "Whether the platform's AI label must be turned on. Default true when the visuals or voice are AI-made."},
+        "replies": {"type": "array", "description": "x, threads and bluesky only: a thread's following posts.", "items": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}}}}
+    }});
+    let post = json!({"type": "object", "required": ["brand", "id", "date", "language", "title", "files", "entries", "aiUsage"], "properties": {
+        "brand": {"type": "string", "description": "A brand id from list_brands."},
+        "id": {"type": "string", "description": "The post id: lowercase letters and digits joined by hyphens, at most 80 characters."},
+        "date": {"type": "string", "description": "Share day, YYYY-MM-DD. The time comes from the account's schedule in Postbell."},
+        "language": {"enum": ["en", "tr"]},
+        "title": {"type": "string", "description": "The post's name in Postbell's lists."},
+        "files": {"type": "array", "items": file},
+        "entries": {"type": "array", "items": entry, "description": "One per platform."},
+        "aiUsage": {"type": "object", "required": ["voice", "visuals", "text"], "properties": {"voice": {"type": "boolean"}, "visuals": {"type": "boolean"}, "text": {"type": "boolean"}}},
+        "risk": {"type": "string", "description": "Optional note to the designer on rights or facts."}
+    }});
+    let brand_id = json!({"type": "object", "required": ["brand"], "properties": {"brand": {"type": "string"}}});
+    json!([
+        {"name": "list_brands", "description": "The brands in Postbell with their accounts (network, handle, language).", "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "create_post", "description": "Writes a new post for the designer to approve in Postbell. Fails if the id exists.", "inputSchema": post},
+        {"name": "update_post", "description": "Replaces a post this tool wrote, for example after the designer's notes; same fields as create_post.", "inputSchema": post},
+        {"name": "list_posts", "description": "The posts written for a brand, with the designer's latest decision (approved, revision, held, pending) and notes.", "inputSchema": brand_id},
+        {"name": "withdraw_post", "description": "Removes a post this tool wrote.", "inputSchema": {"type": "object", "required": ["brand", "id"], "properties": {"brand": {"type": "string"}, "id": {"type": "string"}}}}
+    ])
+}
+
+fn call(data_dir: &Path, params: &Value) -> Value {
+    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    let r = match params.get("name").and_then(Value::as_str).unwrap_or("") {
+        "list_brands" => list_brands(data_dir),
+        "create_post" => write_post(data_dir, &args, false),
+        "update_post" => write_post(data_dir, &args, true),
+        "list_posts" => list_posts(data_dir, &args),
+        "withdraw_post" => withdraw(data_dir, &args),
+        other => Err(format!("unknown tool {other}")),
+    };
+    match r {
+        Ok(v) => json!({"content": [{"type": "text", "text": v.to_string()}], "isError": false}),
+        Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
+    }
+}
+
+fn store(data_dir: &Path) -> Result<Value, String> {
+    let text = fs::read_to_string(crate::store::path(data_dir)).map_err(|_| "Postbell has no brands yet: add one in Postbell first.".to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("Postbell's data file cannot be read: {e}"))
+}
+
+fn list_brands(data_dir: &Path) -> Result<Value, String> {
+    let s = store(data_dir)?;
+    let none = vec![];
+    let accounts = s.get("accounts").and_then(Value::as_array).unwrap_or(&none);
+    let brands = s.get("brands").and_then(Value::as_array).unwrap_or(&none);
+    Ok(Value::Array(
+        brands
+            .iter()
+            .map(|b| {
+                let id = b.get("id").cloned().unwrap_or(Value::Null);
+                let own: Vec<Value> = accounts
+                    .iter()
+                    .filter(|a| a.get("brand") == Some(&id))
+                    .map(|a| json!({"network": a.get("network"), "handle": a.get("handle"), "language": a.get("language")}))
+                    .collect();
+                json!({"id": id, "name": b.get("name"), "accounts": own})
+            })
+            .collect(),
+    ))
+}
+
+/// The folder of a brand, which must be in Postbell's store.
+fn brand_folder(data_dir: &Path, brand: &str) -> Result<PathBuf, String> {
+    let s = store(data_dir)?;
+    s.get("brands")
+        .and_then(Value::as_array)
+        .and_then(|list| list.iter().find(|b| b.get("id").and_then(Value::as_str) == Some(brand)))
+        .and_then(|b| b.get("folder").and_then(Value::as_str))
+        .map(PathBuf::from)
+        .ok_or_else(|| format!("no brand {brand:?}: call list_brands"))
+}
+
+fn str_arg<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
+    v.get(key).and_then(Value::as_str).ok_or_else(|| format!("{key} is required"))
+}
+
+pub fn is_key(s: &str, max: usize) -> bool {
+    !s.is_empty() && s.len() <= max && s.split('-').all(|g| !g.is_empty() && g.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+}
+
+pub fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| s.get(r).filter(|t| t.bytes().all(|c| c.is_ascii_digit())).and_then(|t| t.parse::<u32>().ok());
+    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else { return false };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&d)
+}
+
+fn chars(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// Builds the manifest and the list of (source, name in package) copies, checking the rules Postbell's parser enforces.
+pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
+    let brand = str_arg(args, "brand")?;
+    let id = str_arg(args, "id")?;
+    if !is_key(id, 80) {
+        return Err("id: lowercase letters and digits joined by single hyphens, at most 80 characters".into());
+    }
+    let date = str_arg(args, "date")?;
+    if !is_date(date) {
+        return Err("date: a real day as YYYY-MM-DD".into());
+    }
+    let language = str_arg(args, "language")?;
+    if language != "en" && language != "tr" {
+        return Err("language: en or tr".into());
+    }
+    let title = str_arg(args, "title")?;
+    if !(1..=200).contains(&chars(title)) {
+        return Err("title: 1 to 200 characters".into());
+    }
+    let usage = args.get("aiUsage").ok_or("aiUsage is required")?;
+    let flag = |k: &str| usage.get(k).and_then(Value::as_bool).ok_or(format!("aiUsage.{k} must be true or false"));
+    let (voice, visuals, text_ai) = (flag("voice")?, flag("visuals")?, flag("text")?);
+
+    let none = vec![];
+    let files_in = args.get("files").and_then(Value::as_array).unwrap_or(&none);
+    if files_in.is_empty() || files_in.len() > 60 {
+        return Err("files: 1 to 60 files".into());
+    }
+    let mut files = vec![];
+    let mut copies = vec![];
+    let mut kinds = std::collections::HashMap::new();
+    for (i, f) in files_in.iter().enumerate() {
+        let fid = str_arg(f, "id").map_err(|e| format!("files[{i}].{e}"))?;
+        if !is_key(fid, 40) || kinds.contains_key(fid) {
+            return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters"));
+        }
+        let source = PathBuf::from(str_arg(f, "source").map_err(|e| format!("files[{i}].{e}"))?);
+        let ext = source.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        let kind = match ext.as_str() {
+            "png" | "jpg" | "jpeg" | "webp" | "gif" => "image",
+            "mp4" | "m4v" | "mov" | "webm" => "video",
+            _ => return Err(format!("files[{i}].source: a PNG, JPEG, WebP, GIF, MP4, MOV or WebM file")),
+        };
+        let role = f.get("role").and_then(Value::as_str).unwrap_or("main");
+        if !ROLES.contains(&role) || (role == "thumbnail" && kind != "image") {
+            return Err(format!("files[{i}].role: one of {ROLES:?}; a thumbnail is an image"));
+        }
+        let (width, height) = if kind == "image" {
+            image_size(&source).ok_or(format!("files[{i}].source: cannot read the image size of {}", source.display()))?
+        } else {
+            let px = |k: &str| f.get(k).and_then(Value::as_u64).filter(|v| *v >= 1).ok_or(format!("files[{i}].{k}: a video needs its {k} in pixels"));
+            (px("width")?, px("height")?)
+        };
+        let name = format!("{fid}.{ext}");
+        let mut entry = json!({"id": fid, "kind": kind, "role": role, "path": name, "width": width, "height": height});
+        if let Some(alt) = f.get("alt").and_then(Value::as_str) {
+            if kind != "image" || !(1..=2000).contains(&chars(alt)) {
+                return Err(format!("files[{i}].alt: images only, 1 to 2000 characters"));
+            }
+            entry["alt"] = json!(alt);
+        }
+        if let Some(d) = f.get("durationSec").and_then(Value::as_f64) {
+            if kind != "video" || d < 0.0 {
+                return Err(format!("files[{i}].durationSec: videos only, not negative"));
+            }
+            entry["durationSec"] = json!(d);
+        }
+        kinds.insert(fid.to_string(), (kind, role));
+        files.push(entry);
+        copies.push((source, name));
+    }
+
+    let entries_in = args.get("entries").and_then(Value::as_array).unwrap_or(&none);
+    if entries_in.is_empty() || entries_in.len() > 10 {
+        return Err("entries: 1 to 10, one per platform".into());
+    }
+    let mut seen = vec![];
+    let mut entries = vec![];
+    for (i, e) in entries_in.iter().enumerate() {
+        let platform = str_arg(e, "platform").map_err(|x| format!("entries[{i}].{x}"))?;
+        if !PLATFORMS.contains(&platform) || seen.contains(&platform) {
+            return Err(format!("entries[{i}].platform: one of {PLATFORMS:?}, once each"));
+        }
+        seen.push(platform);
+        let text = str_arg(e, "text").map_err(|x| format!("entries[{i}].{x}"))?;
+        if chars(text) > 5000 {
+            return Err(format!("entries[{i}].text: at most 5000 characters"));
+        }
+        let ids = |v: Option<&Value>, at: &str| -> Result<Vec<String>, String> {
+            let list: Vec<String> = v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            if list.iter().any(|x| !kinds.contains_key(x)) {
+                return Err(format!("{at}: every file id must be in files"));
+            }
+            Ok(list)
+        };
+        let own = ids(e.get("files"), &format!("entries[{i}].files"))?;
+        let has_video = own.iter().any(|x| kinds[x].0 == "video");
+        let thumbs = own.iter().filter(|x| kinds[*x].1 == "thumbnail").count();
+        if own.is_empty() || own.len() > 20 || thumbs > 1 || (thumbs == 1 && !has_video) {
+            return Err(format!("entries[{i}].files: 1 to 20 file ids; at most one thumbnail, only beside a video"));
+        }
+        let mut out = json!({"platform": platform, "files": own.clone(), "text": text,
+            "aiLabel": e.get("aiLabel").and_then(Value::as_bool).unwrap_or(visuals || voice)});
+        match e.get("title").and_then(Value::as_str) {
+            Some(t) if TITLED.contains(&platform) && (1..=300).contains(&chars(t)) => out["title"] = json!(t),
+            None if !TITLED.contains(&platform) => {}
+            _ => return Err(format!("entries[{i}].title: 1 to 300 characters, required on youtube and youtube-shorts and allowed nowhere else")),
+        }
+        if let Some(replies) = e.get("replies").and_then(Value::as_array) {
+            if !REPLIES.contains(&platform) || replies.len() > 25 {
+                return Err(format!("entries[{i}].replies: x, threads and bluesky only, at most 25"));
+            }
+            let mut used: Vec<String> = own.clone();
+            let mut rs = vec![];
+            for (k, r) in replies.iter().enumerate() {
+                let rt = str_arg(r, "text").map_err(|x| format!("entries[{i}].replies[{k}].{x}"))?;
+                let rf = ids(r.get("files"), &format!("entries[{i}].replies[{k}].files"))?;
+                if !(1..=5000).contains(&chars(rt)) || rf.len() > 20 || rf.iter().any(|x| used.contains(x) || kinds[x].1 == "thumbnail") {
+                    return Err(format!("entries[{i}].replies[{k}]: text 1 to 5000 characters; each file once in the entry, no thumbnail"));
+                }
+                used.extend(rf.iter().cloned());
+                rs.push(if rf.is_empty() { json!({"text": rt}) } else { json!({"text": rt, "files": rf}) });
+            }
+            out["replies"] = json!(rs);
+        }
+        entries.push(out);
+    }
+
+    let mut m = Map::new();
+    m.insert("schemaVersion".into(), json!(2));
+    m.insert("id".into(), json!(id));
+    m.insert("brand".into(), json!(brand));
+    m.insert("date".into(), json!(date));
+    m.insert("language".into(), json!(language));
+    m.insert("title".into(), json!(title));
+    m.insert("rights".into(), json!("own"));
+    if let Some(risk) = args.get("risk").and_then(Value::as_str).filter(|r| !r.trim().is_empty()) {
+        m.insert("risk".into(), json!(risk));
+    }
+    m.insert("files".into(), Value::Array(files));
+    m.insert("entries".into(), Value::Array(entries));
+    m.insert("sources".into(), json!([]));
+    m.insert("aiUsage".into(), json!({"voice": voice, "visuals": visuals, "text": text_ai}));
+    Ok((Value::Object(m), copies))
+}
+
+fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, String> {
+    let (manifest, copies) = build(args)?;
+    let brand = str_arg(args, "brand")?;
+    let id = str_arg(args, "id")?;
+    let dir = brand_folder(data_dir, brand)?.join(AI_DIR).join(id);
+    let exists = dir.join("manifest.json").exists();
+    if exists && !replace {
+        return Err(format!("post {id} exists: use update_post, or another id"));
+    }
+    if !exists && replace {
+        return Err(format!("no post {id}: use create_post"));
+    }
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
+    for (source, name) in &copies {
+        let tmp = dir.join(format!("{name}.part"));
+        fs::copy(source, &tmp).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+        fs::rename(&tmp, dir.join(name)).map_err(|e| format!("cannot write {name}: {e}"))?;
+    }
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    if text.len() > 1 << 20 {
+        return Err("the post is larger than 1 MiB of text".into());
+    }
+    let tmp = dir.join("manifest.json.part");
+    fs::write(&tmp, &text).map_err(|e| format!("cannot write the manifest: {e}"))?;
+    fs::rename(&tmp, dir.join("manifest.json")).map_err(|e| format!("cannot write the manifest: {e}"))?;
+    // Files a replaced post no longer lists are removed, so the folder holds only this version.
+    let keep: Vec<&str> = copies.iter().map(|(_, n)| n.as_str()).collect();
+    if let Ok(list) = fs::read_dir(&dir) {
+        for f in list.flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            if f.path().is_file() && name != "manifest.json" && !name.starts_with("postbell-") && !keep.contains(&name.as_str()) {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
+    Ok(json!({"written": dir.display().to_string(), "next": "The post is on the brand's Onay page in Postbell, waiting for the designer's decision."}))
+}
+
+fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
+    let root = brand_folder(data_dir, str_arg(args, "brand")?)?.join(AI_DIR);
+    let mut posts = vec![];
+    let Ok(list) = fs::read_dir(&root) else { return Ok(json!([])) };
+    let mut dirs: Vec<PathBuf> = list.flatten().map(|d| d.path()).filter(|p| p.join("manifest.json").is_file()).collect();
+    dirs.sort();
+    for d in dirs {
+        let m: Value = fs::read_to_string(d.join("manifest.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let last = fs::read_to_string(d.join(DECISION))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v.get("history").and_then(Value::as_array).and_then(|h| h.last().cloned()));
+        posts.push(json!({
+            "id": m.get("id"), "date": m.get("date"), "title": m.get("title"),
+            "decision": last.as_ref().and_then(|r| r.get("state")).cloned().unwrap_or(json!("pending")),
+            "notes": last.as_ref().and_then(|r| r.get("notes")).cloned().unwrap_or(json!([])),
+        }));
+    }
+    Ok(Value::Array(posts))
+}
+
+fn withdraw(data_dir: &Path, args: &Value) -> Result<Value, String> {
+    let id = str_arg(args, "id")?;
+    if !is_key(id, 80) {
+        return Err("id: a post id from list_posts".into());
+    }
+    let dir = brand_folder(data_dir, str_arg(args, "brand")?)?.join(AI_DIR).join(id);
+    if !dir.join("manifest.json").is_file() {
+        return Err(format!("no post {id}"));
+    }
+    fs::remove_dir_all(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
+    Ok(json!({"withdrawn": id}))
+}
+
+/// Width and height from a PNG, GIF, JPEG or WebP header.
+pub fn image_size(path: &Path) -> Option<(u64, u64)> {
+    let b = fs::read(path).ok()?;
+    let be16 = |i: usize| Some(u64::from(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?])));
+    let le16 = |i: usize| Some(u64::from(u16::from_le_bytes([*b.get(i)?, *b.get(i + 1)?])));
+    let le24 = |i: usize| Some(u64::from(*b.get(i)?) | u64::from(*b.get(i + 1)?) << 8 | u64::from(*b.get(i + 2)?) << 16);
+    let size = if b.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let be32 = |i: usize| Some(u64::from(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?)));
+        (be32(16)?, be32(20)?)
+    } else if b.starts_with(b"GIF8") {
+        (le16(6)?, le16(8)?)
+    } else if b.starts_with(b"\xff\xd8") {
+        let mut i = 2;
+        loop {
+            if *b.get(i)? != 0xff {
+                return None;
+            }
+            let marker = *b.get(i + 1)?;
+            if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
+                break (be16(i + 7)?, be16(i + 5)?);
+            }
+            i += 2 + usize::try_from(be16(i + 2)?).ok()?;
+        }
+    } else if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") {
+        match b.get(12..16)? {
+            b"VP8X" => (le24(24)? + 1, le24(27)? + 1),
+            b"VP8L" => {
+                let bits = u32::from_le_bytes(b.get(21..25)?.try_into().ok()?);
+                (u64::from(bits & 0x3fff) + 1, u64::from((bits >> 14) & 0x3fff) + 1)
+            }
+            b"VP8 " => (le16(26)? & 0x3fff, le16(28)? & 0x3fff),
+            _ => return None,
+        }
+    } else {
+        return None;
+    };
+    (size.0 > 0 && size.1 > 0).then_some(size)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_dir::TestDir;
+
+    fn png(path: &Path, w: u32, h: u32) {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        b.extend_from_slice(&w.to_be_bytes());
+        b.extend_from_slice(&h.to_be_bytes());
+        b.extend_from_slice(&[8, 6, 0, 0, 0]);
+        fs::write(path, b).unwrap();
+    }
+
+    fn setup(name: &str) -> (TestDir, PathBuf, PathBuf) {
+        let d = TestDir::new(name);
+        let data = d.join("data");
+        let brand = d.join("brand");
+        fs::create_dir_all(&data).unwrap();
+        fs::create_dir_all(&brand).unwrap();
+        let store = json!({"version": 10, "brands": [{"id": "acme", "name": "Acme", "sticker": "x", "folder": brand}],
+            "accounts": [{"id": "a1", "brand": "acme", "network": "x", "handle": "@acme", "language": "en"}]});
+        fs::write(crate::store::path(&data), store.to_string()).unwrap();
+        png(&d.join("pic.png"), 1080, 1350);
+        (d, data, brand)
+    }
+
+    fn post(d: &TestDir) -> Value {
+        json!({"brand": "acme", "id": "first-post", "date": "2026-12-25", "language": "en", "title": "First",
+            "files": [{"id": "pic", "source": d.join("pic.png"), "alt": "A bell"}],
+            "entries": [{"platform": "x", "files": ["pic"], "text": "Hello", "replies": [{"text": "More"}]}, {"platform": "instagram-post", "files": ["pic"], "text": "Hello"}],
+            "aiUsage": {"voice": false, "visuals": true, "text": true}})
+    }
+
+    fn tool(data: &Path, name: &str, args: Value) -> (bool, String) {
+        let reply = handle(data, &json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}).to_string()).unwrap();
+        let r = &reply["result"];
+        (r["isError"].as_bool().unwrap(), r["content"][0]["text"].as_str().unwrap().to_string())
+    }
+
+    #[test]
+    fn initialize_lists_tools_and_ignores_notifications() {
+        let d = TestDir::new("mcp-init");
+        let init = handle(&d, r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#).unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-03-26");
+        assert!(handle(&d, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+        let list = handle(&d, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
+        let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["list_brands", "create_post", "update_post", "list_posts", "withdraw_post"]);
+        assert_eq!(handle(&d, r#"{"jsonrpc":"2.0","id":3,"method":"nope"}"#).unwrap()["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn create_writes_a_package_postbell_reads_then_update_and_withdraw() {
+        let (d, data, brand) = setup("mcp-create");
+        let (err, brands) = tool(&data, "list_brands", json!({}));
+        assert!(!err);
+        assert!(brands.contains("\"handle\":\"@acme\""));
+        let (err, msg) = tool(&data, "create_post", post(&d));
+        assert!(!err, "{msg}");
+        let dir = brand.join("ai").join("first-post");
+        let m: Value = serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["files"][0], json!({"id": "pic", "kind": "image", "role": "main", "path": "pic.png", "width": 1080, "height": 1350, "alt": "A bell"}));
+        assert_eq!(m["entries"][0]["aiLabel"], true);
+        assert!(dir.join("pic.png").is_file());
+        assert!(tool(&data, "create_post", post(&d)).0, "a second create with the same id fails");
+
+        fs::write(dir.join(DECISION), r#"{"schemaVersion":1,"packageId":"first-post","history":[{"state":"revision","notes":[{"text":"Shorter","target":{"kind":"content"}}]}]}"#).unwrap();
+        let (_, posts) = tool(&data, "list_posts", json!({"brand": "acme"}));
+        assert!(posts.contains("\"decision\":\"revision\"") && posts.contains("Shorter"), "{posts}");
+
+        let mut changed = post(&d);
+        changed["title"] = json!("Shorter");
+        assert!(!tool(&data, "update_post", changed).0);
+        assert!(dir.join(DECISION).is_file(), "an update keeps Postbell's decision file");
+        assert!(!tool(&data, "withdraw_post", json!({"brand": "acme", "id": "first-post"})).0);
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn rules_postbell_enforces_are_refused_before_writing() {
+        let (d, data, brand) = setup("mcp-rules");
+        let bad = |f: &dyn Fn(&mut Value)| {
+            let mut p = post(&d);
+            f(&mut p);
+            tool(&data, "create_post", p).0
+        };
+        assert!(bad(&|p| p["id"] = json!("Bad Id")));
+        assert!(bad(&|p| p["id"] = json!("../up")));
+        assert!(bad(&|p| p["date"] = json!("2026-02-30")));
+        assert!(bad(&|p| p["brand"] = json!("other")));
+        assert!(bad(&|p| p["entries"][1]["platform"] = json!("x")));
+        assert!(bad(&|p| p["entries"][0]["files"] = json!(["missing"])));
+        assert!(bad(&|p| p["entries"][1]["replies"] = json!([{"text": "no"}])));
+        assert!(bad(&|p| p["entries"][1]["platform"] = json!("youtube")));
+        assert!(bad(&|p| p["files"][0]["source"] = json!(d.join("notes.txt"))));
+        assert!(!brand.join("ai").exists());
+    }
+
+    #[test]
+    fn image_sizes_and_dates() {
+        let d = TestDir::new("mcp-images");
+        png(&d.join("a.png"), 3, 2);
+        assert_eq!(image_size(&d.join("a.png")), Some((3, 2)));
+        fs::write(d.join("a.gif"), b"GIF89a\x05\x00\x07\x00").unwrap();
+        assert_eq!(image_size(&d.join("a.gif")), Some((5, 7)));
+        fs::write(d.join("a.jpg"), b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00").unwrap();
+        assert_eq!(image_size(&d.join("a.jpg")), Some((3, 2)));
+        fs::write(d.join("x.png"), b"not an image").unwrap();
+        assert_eq!(image_size(&d.join("x.png")), None);
+        assert!(is_date("2028-02-29") && !is_date("2027-02-29") && !is_date("2026-13-01") && !is_date("26-12-01"));
+        assert!(is_key("a-1", 80) && !is_key("a--1", 80) && !is_key("-a", 80) && !is_key("A", 80));
+    }
+}
