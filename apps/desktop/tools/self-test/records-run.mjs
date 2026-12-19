@@ -129,6 +129,24 @@ async function press(a, label) {
   say(`  «${label}» → records ${JSON.stringify(records().map((r) => [r.share, r.status]))}`);
 }
 
+// A mark moves the panel on to the next share and offers its undo in a notice, so each step opens its row afresh.
+async function openRow(a, n) {
+  if (await a.ev(`!!document.querySelector("aside.panel")`)) {
+    await a.ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true`);
+    await a.waitFor(`!document.querySelector("aside.panel")`, "the panel closed");
+  }
+  await a.ev(`${xRow(n)}.click()`);
+  await a.waitFor(`!!document.querySelector("aside.panel")`, "the panel");
+}
+async function undoNotice(a) {
+  const button = `[...document.querySelectorAll("[role=status] button")].find((b) => b.innerText.trim() === ${L(t.share.undo)})`;
+  await a.waitFor(`!!${button}`, `the notice's «${t.share.undo}»`);
+  const before = JSON.stringify(records());
+  await a.ev(`${button}.click()`);
+  for (let t = 0; t < 5000 && JSON.stringify(records()) === before; t += 100) await sleep(100);
+  say(`  notice «${t.share.undo}» → records ${JSON.stringify(records().map((r) => [r.share, r.status]))}`);
+}
+
 try {
   say(`exe ${EXE}; data ${data}`);
   say("1. mark, undo, mark again, skip the other X");
@@ -145,14 +163,15 @@ try {
   await a.ev(`${xRow(0)}.click()`);
   await press(a, t.share.mark);
   check(records().length === 1 && records()[0].status === "done", "mark: one done record");
-  await press(a, t.share.undo);
+  await undoNotice(a);
   check(records().length === 0, "undo: the record is gone");
+  await openRow(a, 0);
   // A post link typed as a person would: React reads the field from its input event.
   await a.ev(`(() => { const i = document.querySelector('aside.panel input[inputmode="url"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, " https://x.com/initech/status/1 "); i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
   await press(a, t.share.mark);
   check(records()[0]?.link === "https://x.com/initech/status/1", "mark with a post link: the record keeps the trimmed link (store version 9)");
   const first = records()[0]?.share;
-  await a.ev(`${xRow(0)}.click()`);
+  await openRow(a, 0);
   await press(a, t.share.skip);
   const r1 = records();
   check(r1.length === 2 && r1.some((r) => r.share === first && r.status === "done") && r1.some((r) => r.share !== first && r.status === "skipped"), "two records: the marked one done, the other skipped");
@@ -186,7 +205,8 @@ try {
   const openCard = async (a) => {
     await a.waitFor(`!!document.querySelector('.nav-row[data-brand-page="initech"]')`, "Initech's page rows");
     await a.ev(HELPERS);
-    await a.ev(`[...document.querySelectorAll('.nav-row[data-brand-page="initech"]')].find((b) => b.innerText.trim() === ${L(t.page.approval)}).click()`);
+    // The row carries a count of the contents waiting for a decision.
+    await a.ev(`[...document.querySelectorAll('.nav-row[data-brand-page="initech"]')].find((b) => b.innerText.trim().startsWith(${L(t.page.approval)})).click()`);
     await a.waitFor(`__rows().some((t) => t.includes(${JSON.stringify(TITLE)}))`, "the package's Onay row");
     await a.ev(`[...document.querySelectorAll(".share-row-main")].find((r) => r.innerText.includes(${JSON.stringify(TITLE)})).click()`);
   };
@@ -195,6 +215,11 @@ try {
     await a.ev(`__panel(${JSON.stringify(label)}).click()`);
     for (let t = 0; t < 10000 && states().length < rows; t += 100) await sleep(100);
     say(`  «${label}» → ${JSON.stringify(states())}`);
+    // A decision moves the panel on to the next item still waiting: the run goes back to its own.
+    await sleep(300);
+    const here = `document.querySelector("aside.panel")?.innerText.includes(${JSON.stringify(TITLE)})`;
+    if (!(await a.ev(here))) await a.ev(`[...document.querySelectorAll(".share-row-main")].find((r) => r.innerText.includes(${JSON.stringify(TITLE)})).click()`);
+    await a.waitFor(here, "the package's card again");
   };
   const c = await launch(9343, join(base, "r3.json"));
   await openCard(c);
