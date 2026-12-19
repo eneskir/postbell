@@ -132,7 +132,7 @@ fn tools() -> Value {
         {"name": "update_post", "description": "Replaces a post this tool wrote, for example after the designer's notes; same fields as create_post.", "inputSchema": post},
         {"name": "list_posts", "description": "The posts written for a brand, with the designer's latest decision (approved, revision, held, pending) and notes.", "inputSchema": brand_id},
         {"name": "withdraw_post", "description": "Removes a post this tool wrote.", "inputSchema": {"type": "object", "required": ["brand", "id"], "properties": {"brand": {"type": "string"}, "id": {"type": "string"}}}},
-        {"name": "read_board", "description": "A board's frames with the cards in each, then the cards in no frame.", "inputSchema": board_id},
+        {"name": "read_board", "description": "A board's frames with the cards and images in each, then those in no frame. An image's path is its file on this computer, to look at or to use in a post.", "inputSchema": board_id},
         {"name": "edit_board", "description": "Changes a board in one step: frames are added first, so new cards can name a new frame by its title. Cards you add are marked as the AI's. Returns the ids of what was added.", "inputSchema": edit}
     ])
 }
@@ -515,7 +515,8 @@ fn read_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         None => crate::board::Board::default(),
     };
     let card = |c: &crate::board::Card| json!({"id": c.id, "text": c.text, "by": c.by, "x": c.x, "y": c.y});
-    let image = |i: &crate::board::Image| json!({"id": i.id, "by": i.by, "x": i.x, "y": i.y, "w": i.w, "h": i.h, "flip": i.flip});
+    let files = data_dir.join(crate::board::DIR).join(crate::board::FILES);
+    let image = |i: &crate::board::Image| json!({"id": i.id, "by": i.by, "x": i.x, "y": i.y, "w": i.w, "h": i.h, "flip": i.flip, "path": files.join(&i.file)});
     let in_frame = |i: &crate::board::Image| crate::board::holder_at(&b, i.x, i.y, i.w).map(|f| f.id.clone());
     let frames: Vec<Value> = b
         .frames
@@ -958,6 +959,7 @@ mod tests {
         let v: Value = serde_json::from_str(&text).unwrap();
         let img = &v["frames"][0]["images"][0];
         assert_eq!((img["w"].as_f64(), img["h"].as_f64(), img["by"].as_str()), (Some(240.0), Some(300.0), Some("ai")));
+        assert!(Path::new(img["path"].as_str().unwrap()).is_file(), "{img}");
         assert!(tool(&data, "edit_board", json!({"board": "general", "add_images": [{"source": d.join("data").join("store.json")}]})).0);
         assert!(tool(&data, "edit_board", json!({"board": "general", "add_images": [{"source": r"\\host\share\a.png"}]})).0);
         drop(d);

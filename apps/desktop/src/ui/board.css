@@ -147,6 +147,14 @@
   pointer-events: none;
 }
 
+.board-image-picture[data-missing] {
+  visibility: hidden;
+}
+
+.board-image:has(.board-image-picture[data-missing]) {
+  background: var(--color-surface);
+}
+
 .board-image-picture[data-flip] {
   transform: scaleX(-1);
 }
