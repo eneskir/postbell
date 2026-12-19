@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// Returns `None` if the file is already there; the deepest existing parent must sit inside a registered folder, so a deleted package folder is refused.
 pub fn restore_target(registry: &Registry, folder: &str, path: &str) -> Result<Option<PathBuf>, PortErr> {
+    crate::packages::local_folder(folder)?;
     let rel = Path::new(path);
     if path.is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));

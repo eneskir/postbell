@@ -61,6 +61,29 @@ pub enum Failure {
     NotFile,
 }
 
+/// An absolute path on a drive letter. Network (UNC, WebDAV) and device paths are never opened: a brand folder written in
+/// an imported data file, or a file an AI app names, cannot make Postbell connect to another computer with the user's
+/// Windows sign-in. Network-share brand folders are not supported.
+#[cfg(windows)]
+pub fn is_local(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    p.is_absolute() && matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
+#[cfg(not(windows))]
+pub fn is_local(p: &Path) -> bool {
+    p.is_absolute()
+}
+
+/// Refuses a brand folder that is not on a drive of this computer, before anything opens it.
+pub(crate) fn local_folder(folder: &str) -> Result<(), PortErr> {
+    if is_local(Path::new(folder)) {
+        Ok(())
+    } else {
+        Err(PortErr::new("FOLDER_READ", format!("not a folder on this computer: {folder}")))
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct Registry {
     folders: Vec<(String, Option<PathBuf>)>,
@@ -68,7 +91,7 @@ pub struct Registry {
 
 impl Registry {
     pub fn set(&mut self, folders: Vec<String>) {
-        self.folders = folders.into_iter().map(|f| (f.clone(), fs::canonicalize(&f).ok())).collect();
+        self.folders = folders.into_iter().filter(|f| is_local(Path::new(f))).map(|f| (f.clone(), fs::canonicalize(&f).ok())).collect();
     }
 
     fn allows(&self, folder: &str, canonical: Option<&Path>) -> bool {
@@ -82,6 +105,7 @@ impl Registry {
 }
 
 pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortErr> {
+    local_folder(folder)?;
     let canonical = fs::canonicalize(folder).ok();
     if !registry.allows(folder, canonical.as_deref()) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", folder));
@@ -193,6 +217,7 @@ pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Resu
     if !(dir.is_empty() || plain_relative(dir)) {
         return Err(refused(dir));
     }
+    local_folder(folder)?;
     let canonical = fs::canonicalize(folder).ok();
     if !registry.allows(folder, canonical.as_deref()) {
         return Err(refused(folder));
@@ -608,6 +633,21 @@ mod tests {
         r.set(vec![d.join("brand").to_string_lossy().to_string()]);
         let other = format!("{}/./brand", d.to_string_lossy());
         assert_eq!(read(&r, &other).unwrap().len(), 1);
+    }
+
+    /// A network folder from a store or an imported data file is never opened, so no connection leaves the computer.
+    #[test]
+    #[cfg(windows)]
+    fn a_network_folder_is_refused_before_it_is_opened() {
+        let unc = r"\\postbell-test.invalid\share".to_string();
+        let mut r = Registry::default();
+        r.set(vec![unc.clone()]);
+        assert!(r.folders.is_empty(), "set never resolves a network folder");
+        assert_eq!(read(&r, &unc).unwrap_err().code, "FOLDER_READ");
+        assert_eq!(hash(&r, &unc, "", &paths(&["a.png"])).unwrap_err().code, "FOLDER_READ");
+        assert_eq!(crate::restore::restore_target(&r, &unc, "a.png").unwrap_err().code, "FOLDER_READ");
+        assert_eq!(crate::open::reveal_target(&r, &unc, "a.png").unwrap_err().code, "FOLDER_READ");
+        assert_eq!(crate::media::resolve(&r, "/%5C%5Cpostbell-test.invalid%5Cshare%5Ca.png"), Err(tauri::http::StatusCode::BAD_REQUEST));
     }
 
     #[test]
