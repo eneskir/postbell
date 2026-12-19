@@ -1,6 +1,6 @@
 # Postbell: notes for coding agents
 
-Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content ready to share by hand on several social accounts; its data stays on the user's computer. The interface is in English and Turkish: the first start follows Windows' language and Settings changes it. Code, comments, commits and docs are in English.
+Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content ready to share by hand on several social accounts; its data stays on the user's computer. The interface is in English, Turkish, German, Spanish, French and Portuguese (Brazil): the first start follows Windows' language and Settings changes it. Code, comments, commits and docs are in English.
 
 **Explain for a maintainer who does not read code.** Every change. Say in plain words what changed, what you ran and saw; screenshots for interface changes.
 
