@@ -849,6 +849,9 @@ export const de = {
     emptyTitle: "Noch kein Verlauf",
     emptyBody: "Beiträge, die du teilst oder überspringst, erscheinen hier.",
     filterLabel: "Status",
+    exportCsv: "Als CSV speichern",
+    // Columns of the CSV file; «;» where Excel expects it for this language.
+    csv: { header: ["Tag", "Uhrzeit", "Status", "Format", "Marke", "Titel", "Beitragslink", "Markiert am"], shared: "Geteilt", skipped: "Übersprungen", separator: ";", file: (day: LocalDate) => `postbell-verlauf-${day}.csv` },
     searchLabel: "Suchen",
     searchPlaceholder: "Titel, Marke oder Plattform suchen",
     noResults: (q: string) => `Keine Beiträge zu „${q}“.`,

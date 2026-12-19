@@ -751,6 +751,12 @@ export function App({ port }: { port: Port }) {
           update((st) => withNoRepost(st, id, on));
           say(on ? text.history.repostMarked : text.history.repostCleared);
         }}
+        exportCsv={(file) =>
+          void port.data.save(text.history.csv.file(dateOf(localNow())), file).then((r) => {
+            if (!r.ok) say(text.settings.exportFailed(r.error.code));
+            else if (r.value !== null) say(text.settings.exported(r.value));
+          })
+        }
       />
     ) : route.kind === "brand" && route.page === "calendar" ? (
       <CalendarPage

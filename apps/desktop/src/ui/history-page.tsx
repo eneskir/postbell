@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { firstDays, HISTORY_FILTERS, historyView, matcher, type HistoryFilter, type HistoryRow } from "../core/history.ts";
+import { csv, firstDays, HISTORY_FILTERS, historyView, matcher, type HistoryFilter, type HistoryRow } from "../core/history.ts";
 import type { Platform } from "../core/manifest.ts";
 import type { BrandId, Share, ShareId, ShareRecord } from "../core/shares.ts";
-import type { LocalDate } from "../core/time.ts";
+import { dateOf, formatTime, timeOf, type LocalDate } from "../core/time.ts";
 import { stickers } from "./assets.gen.ts";
 import { Button, EmptyState, SkeletonList, Tag } from "./components.tsx";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
@@ -18,6 +18,8 @@ type Props = {
   readonly undo: (share: ShareId) => void;
   readonly openPost: (platform: Platform, url: string) => void;
   readonly markNoRepost: (share: ShareId, on: boolean) => void;
+  // Saves the rows shown, as a CSV file, through a Windows dialog.
+  readonly exportCsv: (file: string) => void;
 };
 
 type RowActions = {
@@ -35,7 +37,7 @@ const PAGE = 200;
 
 type Tip = { readonly text: string; readonly left: number; readonly top: number };
 
-export function HistoryPage({ records, shares, today, brandOf, undo, openPost, markNoRepost }: Props) {
+export function HistoryPage({ records, shares, today, brandOf, undo, openPost, markNoRepost, exportCsv }: Props) {
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [query, setQuery] = useState("");
   // The row whose menu is open: one at a time, opened by ⋯, a right click or the menu key.
@@ -48,6 +50,23 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
   const words = (r: HistoryRow) => [r.title ?? r.content, brandOf(r.brand).name, r.platform === null ? "" : text.formats[r.platform]];
   const view = historyView(records, shares ?? [], filter, matcher(query, words));
   const page = firstDays(view.days, limit);
+  // Every row the filter and the search keep, not only the drawn page; dates and times as a spreadsheet sorts them.
+  const saveCsv = () => {
+    const h = text.history.csv;
+    const rows = view.days.flatMap((d) =>
+      d.rows.map((r) => [
+        r.day,
+        r.time === null ? "" : formatTime(r.time),
+        r.status === "done" ? h.shared : h.skipped,
+        r.platform === null ? "" : text.formats[r.platform],
+        brandOf(r.brand).name,
+        r.title ?? r.content,
+        r.link ?? "",
+        `${dateOf(r.markedAt)} ${formatTime(timeOf(r.markedAt))}`,
+      ]),
+    );
+    exportCsv(csv([h.header, ...rows], h.separator));
+  };
   const rows = page.days.flatMap((d) => d.rows);
   // After an undo the row is gone: focus moves to the next row's button, else the previous one, else the page.
   useEffect(() => {
@@ -139,6 +158,9 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
               </MenuRadioGroup>
             </MenuContent>
           </Menu>
+          <Button variant="tertiary" disabled={loading || view.days.length === 0} onClick={saveCsv}>
+            {text.history.exportCsv}
+          </Button>
         </div>
       </div>
       {loading ? (

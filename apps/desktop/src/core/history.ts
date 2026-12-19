@@ -66,6 +66,17 @@ export function matcher(query: string, words: (r: HistoryRow) => readonly string
   };
 }
 
+// A spreadsheet file of `rows`, the first being the header. Languages that write decimals with a comma use «;», as
+// their Excel expects. A cell starting with = + - @ gets a leading «'», so a title from a content package can never
+// run as a formula. The byte order mark tells Excel the file is UTF-8.
+export function csv(rows: readonly (readonly string[])[], separator: string): string {
+  const cell = (v: string) => {
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    return safe.includes(separator) || /["\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  };
+  return "\uFEFF" + rows.map((r) => r.map(cell).join(separator)).join("\r\n") + "\r\n";
+}
+
 // Newest day first; inside a day by planned time (no time last), then brand, content and format order.
 export function historyView(records: readonly ShareRecord[], shares: readonly Share[], filter: HistoryFilter, match: (r: HistoryRow) => boolean = () => true): HistoryView {
   const byId = new Map(shares.map((s) => [s.id, s]));

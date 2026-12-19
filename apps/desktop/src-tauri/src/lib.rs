@@ -396,7 +396,7 @@ async fn vault_restore(app: AppHandle, passphrase: vault::Secret, accounts: Vec<
 async fn data_save(app: AppHandle, name: String, text: String) -> Result<Option<String>, PortErr> {
     let log = app.state::<Arc<log::Log>>().inner().clone();
     if !data::valid_name(&name) {
-        return logged(&log, Err(PortErr::new("DATA_WRITE", "not a bare .json file name")));
+        return logged(&log, Err(PortErr::new("DATA_WRITE", "not a bare .json or .csv file name")));
     }
     let owner = dialog_owner(&app)?;
     let done = tauri::async_runtime::spawn_blocking(move || {

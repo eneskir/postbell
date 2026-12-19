@@ -882,6 +882,9 @@ function french() {
       emptyTitle: "Pas encore d'historique",
       emptyBody: "Les publications que vous partagez ou ignorez apparaissent ici.",
       filterLabel: "Statut",
+      exportCsv: "Exporter en CSV",
+      // Columns of the CSV file; «;» where Excel expects it for this language.
+      csv: { header: ["Jour", "Heure", "Statut", "Format", "Marque", "Titre", "Lien de la publication", "Marqué le"], shared: "Partagé", skipped: "Ignoré", separator: ";", file: (day: LocalDate) => `postbell-historique-${day}.csv` },
       searchLabel: "Rechercher",
       searchPlaceholder: "Rechercher un titre, une marque ou une plateforme",
       noResults: (q: string) => `Aucune publication ne correspond à « ${q} ».`,

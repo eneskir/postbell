@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstDays, historyView, matcher } from "./history.ts";
+import { csv, firstDays, historyView, matcher } from "./history.ts";
 import { deriveShares, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type ShareId, type ShareRecord } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -153,4 +153,18 @@ test("search keeps the rows whose words hold every part of the query, ignoring c
   assert.equal(found("  ").length, records.length);
   // The counts stay over every record.
   assert.equal(historyView(records, shares, "all", matcher("nothing", words)).total, records.length);
+});
+
+test("the spreadsheet file quotes what needs it and never starts a cell with a formula", () => {
+  const file = csv(
+    [
+      ["Title", "Link"],
+      ['Say "hi", then go', "=HYPERLINK(\"x\")"],
+      ["two\nlines", "+1"],
+      ["a;b", "-2"],
+    ],
+    ",",
+  );
+  assert.equal(file, '\uFEFFTitle,Link\r\n"Say ""hi"", then go","\'=HYPERLINK(""x"")"\r\n"two\nlines",\'+1\r\na;b,\'-2\r\n');
+  assert.equal(csv([["a;b", "@x"]], ";"), "\uFEFF\"a;b\";'@x\r\n");
 });

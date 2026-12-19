@@ -6,9 +6,9 @@ use std::path::Path;
 /// Far above a real store; a bigger file is not a Postbell data file.
 pub const MAX_BYTES: u64 = 8 * 1024 * 1024;
 
-/// The dialog's suggestion must be a bare `.json` file name.
+/// The dialog's suggestion must be a bare `.json` (data) or `.csv` (History) file name.
 pub fn valid_name(name: &str) -> bool {
-    name.ends_with(".json") && name.len() <= 100 && !name.contains(['/', '\\', ':'])
+    (name.ends_with(".json") || name.ends_with(".csv")) && name.len() <= 100 && !name.contains(['/', '\\', ':'])
 }
 
 pub fn write(path: &Path, text: &str) -> Result<(), PortErr> {
@@ -70,9 +70,10 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn only_a_bare_json_name_is_suggested() {
+    fn only_a_bare_json_or_csv_name_is_suggested() {
         assert!(valid_name("postbell-veriler-2026-11-23.json"));
-        for bad in ["veriler.txt", "../veriler.json", r"C:\veriler.json", "a/b.json", &format!("{}.json", "a".repeat(100))] {
+        assert!(valid_name("postbell-history-2026-12-19.csv"));
+        for bad in ["veriler.txt", "veriler.csv.exe", "../veriler.json", "../a.csv", r"C:\veriler.json", "a/b.json", &format!("{}.json", "a".repeat(100))] {
             assert!(!valid_name(bad), "{bad}");
         }
     }

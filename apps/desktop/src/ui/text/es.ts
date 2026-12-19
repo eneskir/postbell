@@ -877,6 +877,9 @@ function spanish() {
       emptyTitle: "Aún no hay historial",
       emptyBody: "Las publicaciones que compartas u omitas aparecen aquí.",
       filterLabel: "Estado",
+      exportCsv: "Exportar CSV",
+      // Columns of the CSV file; «;» where Excel expects it for this language.
+      csv: { header: ["Día", "Hora", "Estado", "Formato", "Marca", "Título", "Enlace de la publicación", "Marcado el"], shared: "Compartido", skipped: "Omitido", separator: ";", file: (day: LocalDate) => `postbell-historial-${day}.csv` },
       searchLabel: "Buscar",
       searchPlaceholder: "Buscar título, marca o plataforma",
       noResults: (q: string) => `Ninguna publicación coincide con «${q}».`,

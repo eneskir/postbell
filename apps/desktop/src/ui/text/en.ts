@@ -867,6 +867,9 @@ function english(locale: "en-US" | "en-GB") {
       emptyTitle: "No history yet",
       emptyBody: "Posts you share or skip show up here.",
       filterLabel: "Status",
+      exportCsv: "Export CSV",
+      // Columns of the CSV file; «;» where Excel expects it for this language.
+      csv: { header: ["Day", "Time", "Status", "Format", "Brand", "Title", "Post link", "Marked at"], shared: "Shared", skipped: "Skipped", separator: ",", file: (day: LocalDate) => `postbell-history-${day}.csv` },
       searchLabel: "Search",
       searchPlaceholder: "Search title, brand or platform",
       noResults: (q: string) => `No posts match "${q}".`,
