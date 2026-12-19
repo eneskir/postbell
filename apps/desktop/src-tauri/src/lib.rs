@@ -1,6 +1,7 @@
 mod alarms;
 mod autostart;
 mod backup;
+mod board;
 mod data;
 mod decision;
 mod dialog;
@@ -157,6 +158,25 @@ fn store_save(text: String, dir: State<DataDir>, registry: State<Registry>) -> R
     store::save(&dir.0, &text)?;
     remember_folders(&registry, &text);
     Ok(())
+}
+
+#[tauri::command]
+fn board_read(board: String, dir: State<DataDir>) -> Result<board::Text, PortErr> {
+    board::read(&dir.0, &board)
+}
+
+/// The image's bytes come as the raw request body: a JSON array of numbers would be four times their size.
+#[tauri::command]
+fn board_image_put(request: tauri::ipc::Request<'_>, dir: State<DataDir>) -> Result<board::Stored, PortErr> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => board::put_image(&dir.0, bytes),
+        tauri::ipc::InvokeBody::Json(_) => Err(PortErr::new("BOARD_IMAGE", "the image must come as raw bytes")),
+    }
+}
+
+#[tauri::command]
+fn board_write(board: String, text: String, previous: Option<String>, dir: State<DataDir>) -> Result<String, PortErr> {
+    board::write(&dir.0, &board, &text, previous.as_deref())
 }
 
 #[tauri::command]
@@ -726,15 +746,17 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
-                let path = match app.state::<Registry>().0.lock() {
-                    Ok(r) => media::resolve(&r, request.uri().path()),
-                    Err(_) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
+                let board = app.try_state::<DataDir>().and_then(|d| media::board_image(&d.0, request.uri().path()));
+                let path = match (board, app.state::<Registry>().0.lock()) {
+                    (Some(p), _) => p,
+                    (None, Ok(r)) => media::resolve(&r, request.uri().path()),
+                    (None, Err(_)) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
                 };
                 let range = request.headers().get(tauri::http::header::RANGE).and_then(|v| v.to_str().ok());
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_image_put, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

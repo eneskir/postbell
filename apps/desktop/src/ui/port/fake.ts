@@ -1,5 +1,6 @@
 import { parseAppInfo } from "../../core/app-info.ts";
 import { passphraseLongEnough } from "../../core/backup.ts";
+import { BOARD_SAMPLE, sampleImageUrl } from "./fake-board.ts";
 import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
@@ -149,6 +150,13 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
   return { ok: true, value: packagesOf(folder) };
 }
 
+type FakeBoards = Record<string, { text: string; rev: string }>;
+function boards(): FakeBoards {
+  const w = window as { postbellBoards?: FakeBoards };
+  w.postbellBoards ??= new URLSearchParams(location.search).get("board") === "sample" ? { general: { text: BOARD_SAMPLE, rev: "sample" } } : {};
+  return w.postbellBoards;
+}
+
 export const fakePort: Port = {
   async appInfo() {
     // `?packaged`: a Store install, which offers «Tüm verileri sil».
@@ -274,6 +282,35 @@ export const fakePort: Port = {
   // The last saved file is kept in `window.postbellData`. The opened file is this store with «Gecikeni hatırlat» at 1 hour,
   // «Son açık sayfa» and «Bilgisayar açılınca başlat» on. `?data=`: cancel, fail (the file cannot be written or read),
   // bad (not a data file), newer (from a newer Postbell).
+  // In memory, in `window.postbellBoards`; `?board=sample` starts the general board with ideas, so a test can also play an AI app by changing it.
+  boards: {
+    async read(board) {
+      const t = boards()[board];
+      return { ok: true, value: t ? { text: t.text, rev: t.rev } : { text: null, rev: null } };
+    },
+    async write(board, text, previous) {
+      const all = boards();
+      if ((all[board]?.rev ?? null) !== previous) return { ok: false, error: { code: "board-changed", detail: "fake shell: changed" } };
+      const rev = String(Date.now()) + Math.random().toString(36).slice(2, 6);
+      all[board] = { text, rev };
+      return { ok: true, value: rev };
+    },
+    // An object URL per image, kept in `window.postbellBoardImages`; a byte sum names it, enough for a test.
+    async putImage(bytes) {
+      const ext = bytes[0] === 0x89 ? "png" : bytes[0] === 0xff ? "jpg" : bytes[0] === 0x47 ? "gif" : bytes[0] === 0x52 ? "webp" : null;
+      if (!ext) return { ok: false, error: { code: "board-image", detail: "fake shell: not an image" } };
+      const blob = new Blob([bytes.slice()]);
+      const bitmap = await createImageBitmap(blob).catch(() => null);
+      if (!bitmap) return { ok: false, error: { code: "board-image", detail: "fake shell: unreadable image" } };
+      let sum = bytes.length;
+      for (let i = 0; i < bytes.length; i += 97) sum = (sum * 31 + bytes[i]!) % 0xffffffff;
+      const file = `${sum.toString(16).padStart(16, "0").slice(-16)}.${ext}`;
+      const w = window as { postbellBoardImages?: Record<string, string> };
+      (w.postbellBoardImages ??= {})[file] = URL.createObjectURL(blob);
+      return { ok: true, value: { file, width: bitmap.width, height: bitmap.height } };
+    },
+    imageUrl: (file) => (window as { postbellBoardImages?: Record<string, string> }).postbellBoardImages?.[file] ?? sampleImageUrl(file),
+  },
   data: {
     async save(name, text) {
       const scenario = dataScenario();

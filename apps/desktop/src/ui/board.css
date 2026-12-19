@@ -1,0 +1,284 @@
+.board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-m);
+  width: 100%;
+  min-height: 0;
+}
+
+.board-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+}
+
+.board-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.board-pick-sticker {
+  width: var(--space-m);
+  height: var(--space-m);
+}
+
+.board-caret {
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
+.board-tools,
+.board-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.board-zoom-value {
+  min-width: var(--space-2xl);
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+  text-align: center;
+}
+
+.board-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background-color: var(--color-bg);
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.board-viewport:active {
+  cursor: grabbing;
+}
+
+.board-viewport:focus-visible {
+  outline: 1px solid var(--color-border-strong);
+}
+
+.board-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.board-frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-l);
+  background: var(--color-surface);
+}
+
+.board-frame[data-selected] {
+  border-color: var(--color-border-strong);
+}
+
+.board-frame-title,
+.board-frame-input {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--size-control);
+  padding: 0 var(--space-s);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--color-text);
+  font: var(--text-body-strong);
+  white-space: nowrap;
+  cursor: move;
+}
+
+.board-frame-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-frame-title[data-empty] {
+  color: var(--color-text-muted);
+}
+
+.board-frame-input {
+  border: 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--color-surface-raised);
+  cursor: text;
+}
+
+.board-frame-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--space-m);
+  height: var(--space-m);
+  cursor: nwse-resize;
+}
+
+.board-image {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  cursor: move;
+}
+
+.board-image[data-selected] {
+  border-color: var(--color-border-strong);
+}
+
+.board-image-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.board-image-picture[data-missing] {
+  visibility: hidden;
+}
+
+.board-image:has(.board-image-picture[data-missing]) {
+  background: var(--color-surface);
+}
+
+.board-image-picture[data-flip] {
+  transform: scaleX(-1);
+}
+
+.board-image-resize {
+  position: absolute;
+  right: calc(var(--space-2xs) * -1);
+  bottom: calc(var(--space-2xs) * -1);
+  width: var(--space-s);
+  height: var(--space-s);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-raised);
+  cursor: nwse-resize;
+  opacity: 0;
+}
+
+.board-image:hover .board-image-resize,
+.board-image[data-selected] .board-image-resize {
+  opacity: 1;
+}
+
+.board-card {
+  position: absolute;
+  box-sizing: border-box;
+  padding: var(--space-s);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+  cursor: move;
+}
+
+.board-card[data-selected] {
+  border-color: var(--color-border-strong);
+}
+
+.board-card-text {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--text-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.board-card-input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--text-body);
+  resize: none;
+  cursor: text;
+  user-select: text;
+}
+
+.board-card-input:focus {
+  outline: none;
+}
+
+.board-ai {
+  position: absolute;
+  top: calc(var(--space-2xs) * -2);
+  right: var(--space-xs);
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-s);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font: var(--text-caption);
+}
+
+.board-note,
+.board-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: var(--size-field-name);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  text-align: center;
+}
+
+.board-note,
+.board-empty-body {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-body);
+}
+
+.board-empty-title {
+  margin: 0 0 var(--space-xs);
+  color: var(--color-text);
+  font: var(--text-title);
+}
+
+.board-hint {
+  position: absolute;
+  bottom: var(--space-xs);
+  left: var(--space-s);
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+  pointer-events: none;
+}
+
+.board-viewport[data-pan="ready"] {
+  cursor: grab;
+}
+
+.board-viewport[data-pan="active"] {
+  cursor: grabbing;
+}
+
+/* While Space is held every item shows the hand: a drag moves the board, not the item. */
+.board-viewport[data-pan] .board-world,
+.board-viewport[data-pan] .board-world * {
+  cursor: inherit;
+}
+
+.board-marquee {
+  position: absolute;
+  border: 1px solid var(--color-accent);
+  background: var(--color-selected);
+  pointer-events: none;
+}

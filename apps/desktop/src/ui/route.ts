@@ -6,7 +6,8 @@ import { text } from "./text.ts";
 
 export { BRAND_PAGES, HOME } from "../core/settings.ts";
 
-export type Route = Place | { readonly kind: "brand-new"; readonly group?: string };
+// The board is not a Place either: the store keeps no new page kind, so an older version still reads it (plan 12).
+export type Route = Place | { readonly kind: "brand-new"; readonly group?: string } | { readonly kind: "board" };
 
 export type PanelState =
   | { readonly kind: "closed" }
@@ -43,6 +44,7 @@ export function sameRoute(a: Route, b: Route): boolean {
     case "home":
     case "history":
     case "settings":
+    case "board":
       return a.kind === b.kind;
     case "brand-new":
       return b.kind === "brand-new" && a.group === b.group;
@@ -76,6 +78,8 @@ export function viewOf(route: Route, brandOf: (id: BrandId) => { readonly name: 
       return general(text.page.settings, "settings");
     case "brand-new":
       return general(text.page.brandNew, "brand-add");
+    case "board":
+      return general(text.page.board, "board");
     case "brand":
       return branded(route.brand, text.page[route.page], pageIcon[route.page], route.page === "calendar");
     case "brand-settings":
