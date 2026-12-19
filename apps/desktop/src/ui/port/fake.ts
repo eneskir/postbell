@@ -152,7 +152,8 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
 export const fakePort: Port = {
   async appInfo() {
     // `?packaged`: a Store install, which offers «Tüm verileri sil».
-    return parseAppInfo({ name: "Postbell", version: "0.0.0-fake", packaged: new URLSearchParams(location.search).has("packaged") });
+    const packaged = new URLSearchParams(location.search).has("packaged");
+  return parseAppInfo({ name: "Postbell", version: "0.0.0-fake", packaged, ...(packaged && { mcpPath: "C:\\Users\\Name\\AppData\\Local\\Microsoft\\WindowsApps\\postbell.exe" }) });
   },
   async ready() {},
   async selfTest() {

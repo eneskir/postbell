@@ -74,6 +74,7 @@ export function App({ port }: { port: Port }) {
   const [vaultAttempt, setVaultAttempt] = useState(0);
   const [dev, setDev] = useState<Dev | null>(null);
   const [packaged, setPackaged] = useState(false);
+  const [mcpPath, setMcpPath] = useState<string | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   const autostartSynced = useRef(false);
   const [route, setRoute] = useState<Route>(HOME);
@@ -421,7 +422,11 @@ export function App({ port }: { port: Port }) {
   // A Store package offers «Tüm verileri sil», since uninstalling it keeps the passwords.
   useEffect(() => {
     let live = true;
-    void port.appInfo().then((r) => live && r.ok && setPackaged(r.value.packaged));
+    void port.appInfo().then((r) => {
+      if (!live || !r.ok) return;
+      setPackaged(r.value.packaged);
+      setMcpPath(r.value.mcpPath);
+    });
     return () => {
       live = false;
     };
@@ -664,7 +669,7 @@ export function App({ port }: { port: Port }) {
       <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={update} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
-        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} copy={packaged ? (v) => copyText(v) : undefined} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
+        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} mcpPath={mcpPath} copy={(v) => copyText(v)} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
       ) : (
         <RecoverySettings importData={importData} />
       )

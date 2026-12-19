@@ -12,9 +12,10 @@ Windows 10 ve 11 için [Microsoft Store](https://apps.microsoft.com/detail/9MTRT
 
 Bilgisayarındaki bir yapay zekâ uygulaması, kendi Claude ya da ChatGPT aboneliğinle Postbell'de gönderi hazırlayabilir. Ondan bir gönderi iste; gönderi markanın Onay sayfasına gelir, sen onaylarsın, bekletirsin ya da notla değişiklik istersin. Yapay zekâ hiçbir zaman onaylamaz ve paylaşmaz. Postbell'i uygulamaya bir kez ekle:
 
-- Claude Desktop: Ayarlar > Geliştirici > Yapılandırmayı düzenle, `"mcpServers"` altına `"postbell": { "command": "postbell.exe", "args": ["--mcp"] }` ekle.
-- Claude Code: `claude mcp add postbell -- postbell.exe --mcp`
-- Codex: `codex mcp add postbell -- postbell.exe --mcp`
+- Claude Desktop: Ayarlar > Geliştirici > Yapılandırmayı düzenle, Postbell'in Ayarlar'dan kopyaladığı satırı `"mcpServers"` altına yapıştır.
+- Claude Code ve Codex: Postbell'in Ayarlar'dan kopyaladığı komutu bir terminalde çalıştır.
+
+Kopyalanan satır `postbell.exe`'yi tam yoluyla verir.
 
 ## Nasıl yapılıyor
 
