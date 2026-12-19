@@ -761,8 +761,9 @@ const scenes = [
     await ev(`document.querySelector('aside.panel input[inputmode="url"]').focus()`);
     await retype("  https://x.com/initech/status/1  ");
     await enter();
-    const focused = await ev(`document.activeElement?.innerText.trim() ?? "none"`);
-    if (focused !== t.share.undo) throw new Error("focus after Enter: " + focused);
+    // The mark opens the next post still waiting; focus goes to its row.
+    const focused = await ev(`document.activeElement?.classList.contains("share-row-main") && document.activeElement.getAttribute("aria-current") === "true"`);
+    if (!focused) throw new Error("focus after Enter: " + (await ev(`document.activeElement?.outerHTML.slice(0, 120)`)));
     await esc();
     await tap(".nav-row", t.page.history);
     await away();

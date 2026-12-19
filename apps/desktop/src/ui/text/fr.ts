@@ -860,7 +860,7 @@ function french() {
         reapprove: "Valider de nouveau",
         // Why Valider stays closed: the credit check (`contracts/README.md`).
         blocked: (gap: CreditGap) => {
-          if (gap.kind === "no-works") return "Ce contenu ne liste aucune œuvre à créditer. Vous\u00a0pourrez valider quand le producteur en aura ajouté.";
+          if (gap.kind === "no-works") return "Ce contenu ne liste aucune œuvre à créditer. Vous\u00a0pourrez valider quand le producteur en\u00a0aura ajouté.";
           const [one] = gap.works;
           if (gap.works.length === 1 && one) return `Image ${one.n} : ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))} à renseigner. Vous pourrez valider une fois cela fait.`;
           return `Images ${andList(gap.works.map((w) => String(w.n)))} : crédits à renseigner. Vous pourrez valider une fois cela fait.`;
