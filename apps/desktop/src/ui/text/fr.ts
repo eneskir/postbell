@@ -74,7 +74,7 @@ function dates() {
     const day = dateOf(at);
     const diff = daysFrom(day, today);
     const date = diff === 0 ? "aujourd'hui" : diff === 1 ? "hier" : day.slice(0, 4) === today.slice(0, 4) ? monthDay(new Date(at)) : withYear(monthDay(new Date(at)), day.slice(0, 4));
-    return `${date} à ${clock(timeOf(at))}`;
+    return `${date} à\u00a0${clock(timeOf(at))}`;
   }
   // The same in a sentence: a date takes «le».
   const decidedOn = (at: LocalMs, today: LocalDate) => {
@@ -139,12 +139,12 @@ function missingLabels(labels: readonly FileLabel[]): string {
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Aucune", app: "Application d'authentification", sms: "SMS", email: "E-mail", key: "Clé de sécurité" };
 
 // «X», «X et Instagram», «X, Instagram et TikTok».
-const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} et ${parts.at(-1)}`);
+const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} et\u00a0${parts.at(-1)}`);
 
 const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) => [
   "Ce compte",
-  ...(hasTimes ? ["ses horaires de publication"] : []),
-  ...(secret ? [secret === "password" ? "son mot de passe dans le coffre" : "ses codes de secours dans le coffre"] : []),
+  ...(hasTimes ? ["ses horaires de\u00a0publication"] : []),
+  ...(secret ? [secret === "password" ? "son mot de\u00a0passe dans le coffre" : "ses codes de\u00a0secours dans le coffre"] : []),
 ];
 
 // What an account on the network is called: on Facebook it is a Page.
@@ -162,7 +162,7 @@ const carousel = (p: EntryPlatform, files: readonly ContentFile[]) => p !== "x" 
 // A file's name on the content card, by its role in the package.
 const ALT_ROLES = {
   work: "Image",
-  cover: "Couverture",
+  cover: "Cover",
   note: "Page de note",
   main: "Image principale",
   detail: "Détail",
@@ -175,14 +175,14 @@ const ALT_ROLES = {
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
 // A Threads thread is written in one window as «Publication 1», «Publication 2»; X and Bluesky take a post and its replies.
-const postName = (p: EntryPlatform) => (p === "threads" ? "Publication 1" : p === "x" || p === "bluesky" ? "Publication" : "Légende");
+const postName = (p: EntryPlatform) => (p === "threads" ? "Post 1" : p === "x" || p === "bluesky" ? "Publication" : "Légende");
 const replyName = (p: EntryPlatform, i: number) => (p === "threads" ? `Publication ${i + 2}` : `Réponse ${i + 1}`);
 
 // The networks a file is posted on: by name, as «toutes les plateformes» when three or more all post it, or by the few that do not.
 const postedOn = (networks: readonly Network[], others: readonly Network[]) => {
   const names = (list: readonly Network[]) => list.map((n) => NETWORK_NAMES[n]);
   if (others.length === 0) return networks.length > 2 ? "toutes les plateformes" : andList(names(networks));
-  return others.length < networks.length ? `pas sur ${orList(names(others))}` : andList(names(networks));
+  return others.length < networks.length ? `sans ${orList(names(others))}` : andList(names(networks));
 };
 const orList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} ou ${parts.at(-1)}`);
 
@@ -198,7 +198,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   ];
 }
 
-const RIGHTS_NAMES = { "public-domain": "Domaine public", own: "Œuvre originale", recent: "Œuvre récente" } satisfies Record<Rights, string>;
+const RIGHTS_NAMES = { "public-domain": "Libre", own: "Original", recent: "Œuvre récente" } satisfies Record<Rights, string>;
 const CREDIT_FIELDS = { maker: "auteur", title: "titre", year: "année", source: "source" } satisfies Record<CreditField, string>;
 // «1 œuvre originale», «2 œuvres récentes»; public domain takes no plural.
 const MIX_WORDS = {
@@ -214,21 +214,21 @@ const TALLY_WORDS = {
 } satisfies Record<Standing, (n: number) => string>;
 const STATUS = {
   approved: "Validé",
-  pending: "En attente de validation",
+  pending: "À valider",
   changed: "Modifié",
   unchecked: "Illisible",
   revision: "Modifications demandées",
   held: "Suspendu",
 } satisfies Record<Review["kind"], string>;
 
-const DECIDED = { approved: "Vous l'avez validé", revision: "Vous avez demandé des modifications", held: "Vous l'avez suspendu" } as const;
-const WRITE_FAILED = "Impossible d'écrire dans le dossier de contenu. Vérifiez que son disque est connecté et que le dossier n'est pas en lecture seule.";
+const DECIDED = { approved: "Validé", revision: "Modifications demandées", held: "Mis de côté" } as const;
+const WRITE_FAILED = "Impossible d'écrire dans le dossier de contenu. Vérifiez\u00a0que son disque est connecté et que le dossier n'est pas en lecture seule.";
 
 // What is wrong with a decision file write and how to fix it; the code line follows.
 function decisionWhy(code: WriteFailure): string {
   switch (code) {
     case "decision-read-only":
-      return "Impossible d'écrire le fichier de décision dans le dossier du contenu. Vérifiez qu'aucun autre programme ne l'a ouvert, et que le fichier et le dossier ne sont pas en lecture seule.";
+      return "Impossible d'écrire le fichier de décision dans le dossier du contenu. Vérifiez\u00a0qu'aucun autre programme ne l'a ouvert, et que le fichier et le dossier ne sont pas en lecture seule.";
     case "decision-disk-full":
       return "Le disque est plein. Libérez de l'espace et réessayez.";
     case "decision-changed":
@@ -339,7 +339,7 @@ function french() {
     todaySummary: (total: number, late: number, unscheduled = 0) => {
       const parts = [plural(total, "publication")];
       if (late) parts.push(`${count.format(late)} en retard`);
-      if (unscheduled) parts.push(`${count.format(unscheduled)} sans horaire`);
+      if (unscheduled) parts.push(`${count.format(unscheduled)} sans heure`);
       return `${parts.join(", ")}.`;
     },
     page: {
@@ -409,7 +409,7 @@ function french() {
       timeRow: (handle: string, format: string) => `${handle} · ${format}`,
       timeEmpty: NO_TIME,
       timeInvalid: "Saisissez une heure entre 00:00 et 23:59.",
-      timesNoAccounts: "Ajoutez un compte pour définir ici ses horaires de publication.",
+      timesNoAccounts: "Ajoutez un compte pour définir ici ses horaires de\u00a0publication.",
       groupRemove: "Retirer",
       remove: "Retirer la marque",
       removeHelp: "Retire la marque et ses données de Postbell. Son dossier de contenu et ses fichiers ne sont pas modifiés.",
@@ -426,7 +426,7 @@ function french() {
       summary: (total: number, missing: number) =>
         missing === 0 ? `${plural(total, "compte")}.` : missing === total ? `${plural(total, "compte")} à ajouter.` : `${plural(total, "compte")}, ${count.format(missing)} à ajouter.`,
       loading: "Chargement des comptes…",
-      head: { network: "Plateforme", handle: "Identifiant", email: "E-mail", passwordLabel: "Mot de passe", twoStep: "2 étapes" },
+      head: { network: "Plateforme", handle: "Identifiant", email: "E-mail", passwordLabel: "Mdp", twoStep: "2 étapes" },
       network: (n: Network) => ACCOUNT_NAMES[n],
       language: (l: Language) => LANGUAGE_NAMES[l],
       label: accountLabel,
@@ -439,7 +439,7 @@ function french() {
       via: (n: "instagram" | "facebook") => `Via ${NETWORK_NAMES[n]}`,
       viaProfile: "Via votre profil Facebook",
       openPage: "Ouvrir la Page",
-      pageHint: "La Page n'a pas de mot de passe propre. Connectez-vous avec votre profil Facebook, puis passez à la Page.",
+      pageHint: "La Page n'a pas de mot de passe propre. Utilisez\u00a0votre profil Facebook pour vous connecter, puis passez à la Page.",
       unreadable: "Illisible",
       codesStored: (n: number) => `${plural(n, "code")} dans le coffre`,
       vaultError: (code: string) => coded("Impossible d'ouvrir le coffre des mots de passe. Vous pouvez toujours voir vos comptes, mais pas leurs mots de passe.", code),
@@ -457,13 +457,13 @@ function french() {
       copyFailed: (code: string) => coded("Impossible de copier le mot de passe.", code),
       revealFailed: (code: string) => coded("Impossible de lire le mot de passe.", code),
       openFailed: (code: string) => coded("Impossible d'ouvrir la plateforme.", code),
-      add: "Ajouter un compte",
+      add: "Ajouter",
       emptyTitle: "Ajoutez votre premier compte",
       emptyBody: "Chaque publication apparaît sous le compte auquel elle est destinée.",
       eyebrowNew: "Ajouter un compte",
       eyebrowEdit: "Modifier le compte",
       eyebrowView: "Compte",
-      detail: { language: "Langue", pageLink: "Lien de la Page", email: "E-mail", passwordLabel: "Mot de passe", twoStep: "2 étapes", codes: "Codes de secours", recoveryEmail: "Secours", note: "Note" },
+      detail: { language: "Langue", pageLink: "Page", email: "E-mail", passwordLabel: "Mdp", twoStep: "2 étapes", codes: "Secours", recoveryEmail: "Secours", note: "Note" },
       editDetails: "Modifier",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
       newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `Ajouter une ${accountLabel(n, language)}` : `Ajouter un compte ${accountLabel(n, language)}`),
@@ -482,9 +482,9 @@ function french() {
       passwordKeep: "Saisissez-en un nouveau pour le changer",
       codesKeep: (n: number) => `${plural(n, "code")} dans le coffre. Saisissez-en de nouveaux pour les remplacer.`,
       codesPlaceholder: "Un code par ligne",
-      vaultNote: "Le mot de passe et les codes restent dans le coffre de cet ordinateur.",
+      vaultNote: "Le mot de\u00a0passe et les codes restent dans le coffre de\u00a0cet ordinateur.",
       vaultWriteFailed: (code: string) => coded("Impossible d'écrire le mot de passe dans le coffre, le compte n'a donc pas été enregistré.", code),
-      vaultTooLarge: "Le mot de passe et les codes ne tiennent pas dans le coffre. Retirez quelques codes.",
+      vaultTooLarge: "Le mot de\u00a0passe et les codes ne tiennent pas dans le coffre. Retirez quelques codes.",
       vaultRemoveFailed: (code: string) => coded("Le compte a été retiré, mais son mot de passe n'a pas pu être supprimé du coffre.", code),
       fieldTwoStep: "Vérification en 2 étapes",
       fieldRecoveryEmail: "E-mail de secours",
@@ -532,7 +532,7 @@ function french() {
       removeAllNote: "Désinstaller Postbell de Windows conserve les mots de passe enregistrés. Supprimez-les d'abord ici.",
       removeAllButton: "Tout supprimer",
       removeAllTitle: "Supprimer toutes les données ?",
-      removeAllBody: "Les marques, comptes, mots de passe enregistrés et l'historique sont supprimés de cet ordinateur, et Postbell se ferme. Les dossiers de contenu ne sont pas modifiés. Cette action est irréversible.",
+      removeAllBody: "Les marques, comptes, mots de passe enregistrés et\u00a0l'historique sont supprimés de cet ordinateur, et Postbell se ferme. Les dossiers de contenu ne sont pas modifiés. Cette action est irréversible.",
       removeAllFailed: (code: string) => coded("Impossible de supprimer toutes les données.", code),
       recovery: "Impossible de lire vos données, le reste des Paramètres est donc désactivé. Si vous les avez déjà exportées, importez ce fichier pour le réactiver.",
       dataGroup: "Données",
@@ -546,7 +546,7 @@ function french() {
       importNotData: "Ce fichier ne contient pas de données Postbell.",
       importNewer: "Ce fichier vient d'une version plus récente de Postbell. Mettez d'abord Postbell à jour.",
       importTitle: "Importer les données ?",
-      importBody: "Vos marques, comptes, horaires de publication, historique et paramètres seront remplacés par ceux du fichier. Les mots de passe et la sauvegarde du coffre ne changent pas.",
+      importBody: "Vos marques, comptes, horaires de publication, historique et paramètres seront remplacés par ceux du\u00a0fichier. Les mots de passe et la sauvegarde du\u00a0coffre ne\u00a0changent pas.",
       importConfirm: "Importer",
       importCancel: "Annuler",
       imported: "Données importées.",
@@ -578,14 +578,14 @@ function french() {
       saved: (n: number) => `Mots de passe de ${plural(n, "compte")} sauvegardés.`,
       saveFailed: (code: string) => coded("Impossible d'enregistrer la sauvegarde.", code),
       restoreTitle: "Restaurer une sauvegarde",
-      restoreBody: "Pour les comptes présents aux deux endroits, les mots de passe de la sauvegarde remplaceront ceux de cet ordinateur.",
+      restoreBody: "Pour les comptes présents aux deux endroits, les\u00a0mots de\u00a0passe de\u00a0la sauvegarde remplaceront ceux de\u00a0cet ordinateur.",
       file: "Fichier de sauvegarde",
       restoreButton: "Restaurer",
       unreadable: "Impossible d'ouvrir la sauvegarde. La phrase secrète est incorrecte ou le fichier est endommagé. Le coffre n'a pas changé.",
       restored: (n: number, skipped: number) =>
         `Mots de passe de ${plural(n, "compte")} restaurés.${skipped > 0 ? ` ${plural(skipped, "compte")} de la sauvegarde ${skipped === 1 ? "n'est" : "ne sont"} pas sur cet ordinateur.` : ""}`,
       restoreFailed: (code: string) => coded("Impossible de restaurer la sauvegarde. Le coffre n'a pas changé.", code),
-      restorePartial: "Impossible de restaurer la sauvegarde, et certains comptes peuvent maintenant avoir les mots de passe de la sauvegarde. Vérifiez-les dans la page Comptes.",
+      restorePartial: "Impossible de restaurer la sauvegarde, et certains comptes peuvent maintenant avoir les mots de passe de la sauvegarde. Vérifiez\u00a0ces comptes dans la page Comptes.",
       pickFailed: (code: string) => coded("Impossible d'ouvrir le sélecteur de fichier.", code),
       cancel: "Annuler",
       // `accounts/V1 · backup-reminder`
@@ -611,7 +611,7 @@ function french() {
       rejectedItem: (dir: string, why: PackageRejection) => `${dir} : ${rejectionText(why)}`,
     },
     today: {
-      groups: { late: "En retard", upcoming: "À venir", unscheduled: "Sans horaire", finished: "Terminées" } satisfies Record<keyof TodayGroups, string>,
+      groups: { late: "En retard", upcoming: "À venir", unscheduled: "Sans heure", finished: "Terminées" } satisfies Record<keyof TodayGroups, string>,
       noTime: NO_TIME,
       due: TAGS.due,
       skipped: TAGS.skipped,
@@ -641,13 +641,13 @@ function french() {
       eyebrow: (file: ContentFile) =>
         file.kind === "video" ? ["Contenu", "Vidéo", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenu · Image",
       sharesTitle: (done: number, total: number) => `Publications · ${done} / ${total}`,
-      shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · aucun compte ajouté`),
+      shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · sans compte`),
       late: "En retard",
       done: "Partagée",
       goLate: (p: Platform) => `Aller à la publication en retard (${FORMATS[p]})`,
       goNext: (p: Platform) => `Aller à la publication suivante (${FORMATS[p]})`,
       skipLeft: "Ignorer les publications restantes",
-      skipLeftNote: "Vous pouvez annuler dans l'Historique.",
+      skipLeftNote: "Annulable ensuite.",
     },
     calendar: {
       summary: (total: number, finished: number) => `${plural(total, "publication")} cette semaine, ${finished ? `${count.format(finished)} terminée${finished > 1 ? "s" : ""}` : "aucune terminée"}.`,
@@ -664,7 +664,7 @@ function french() {
       thisWeek: "Aujourd'hui",
       emptyTitle: "Rien cette semaine",
       emptyBody: "Utilisez les flèches pour changer de semaine.",
-      noTime: "Sans horaire",
+      noTime: "Sans heure",
       status: { late: "en retard", due: "à publier", done: "partagée", skipped: "ignorée" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
     },
     approval: {
@@ -684,13 +684,13 @@ function french() {
       tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k](t[k])}`).join(", "),
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
-      risk: "Note de risque",
+      risk: "Risque",
       status: STATUS,
       emptyTitle: "Rien dans les semaines à venir",
       emptyBody: "Les nouveaux contenus ajoutés au dossier apparaissent ici, en attente de votre validation.",
       // Moving an item to another day: the row's menu, its day grid, the box beside a dragged row and the toast.
       move: {
-        menu: "Déplacer vers un autre jour…",
+        menu: "Changer de jour…",
         to: (day: LocalDate) => {
           const d = utc(day);
           return `Déplacer au ${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()}`;
@@ -755,8 +755,8 @@ function french() {
         pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : plural(files.length, carousel(p, files) ? "page" : "fichier")),
         odd: (pages: readonly number[]) =>
           pages.length === 1
-            ? `La page ${pages[0]} a une forme différente. Instagram impose à chaque page l'orientation que vous choisissez, elle sera donc recadrée.`
-            : `Les pages ${andList(pages.map(String))} ont une forme différente. Instagram impose à chaque page l'orientation que vous choisissez, elles seront donc recadrées.`,
+            ? `La page ${pages[0]} a\u00a0une forme différente. Instagram impose à\u00a0chaque page l'orientation que vous choisissez, elle sera donc recadrée.`
+            : `Les pages ${andList(pages.map(String))} ont une forme différente. Instagram impose à\u00a0chaque page l'orientation que vous choisissez, elles seront donc recadrées.`,
         alts: "Texte alternatif",
         // «Couverture · Instagram», «Image 1 · X et Instagram», a work's second picture «Image 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -798,7 +798,7 @@ function french() {
         file: "Fichier modifié",
         // «Éléments modifiés : Couverture et Page de note 2.»
         pages: (names: readonly AltName[]) => `Éléments modifiés : ${andList(names.map(fileName))}.`,
-        before: (since: CardChanges["since"]) => (since === "approved" ? "La version que vous avez validée" : "La version pour laquelle vous avez demandé des modifications"),
+        before: (since: CardChanges["since"]) => (since === "approved" ? "La version que vous avez validée" : "La version à modifier"),
       },
       // «Historique des décisions» at the card's end, newest first.
       history: {
@@ -813,7 +813,7 @@ function french() {
       // A note tied to a part of the card, written with the next decision.
       notes: {
         target: "Note sur",
-        // The card's own names, the platform first: «Image 2», «X · Réponse 1», «Texte alternatif · Couverture · Instagram».
+        // The card's own names, the platform first: «Image 2», «X · Réponse 1», «Alt · Couverture · Instagram».
         place: (p: TargetPlace): string => {
           switch (p.kind) {
             case "content":
@@ -827,7 +827,7 @@ function french() {
             case "reply":
               return `${sectionName(p.platform)} · ${replyName(p.platform, p.reply)}`;
             case "alt":
-              return `Texte alternatif · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
+              return `Alt · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
           }
         },
         field: "Note",
@@ -850,8 +850,8 @@ function french() {
           if (gap.works.length === 1 && one) return `Image ${one.n} : ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))} à renseigner. Vous pourrez valider une fois cela fait.`;
           return `Images ${andList(gap.works.map((w) => String(w.n)))} : crédits à renseigner. Vous pourrez valider une fois cela fait.`;
         },
-        revise: "Demander des modifications",
-        hold: "Suspendre",
+        revise: "À modifier",
+        hold: "Plus tard",
         undo: "Annuler la décision",
         retry: "Réessayer",
         cancel: "Annuler",
@@ -929,14 +929,14 @@ function french() {
     share: {
       eyebrow: (s: Share) =>
         [
-          ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "aucun compte ajouté"]),
-          s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : "sans horaire",
+          ...(s.account ? [s.account.handle, SHORT_FORMATS[s.platform]] : [SHORT_FORMATS[s.platform], "sans compte"]),
+          s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : "sans heure",
         ].join(" · "),
       late: (minutes: number) => `${delay(minutes)} de retard`,
-      noTime: "Sans horaire",
+      noTime: "Sans heure",
       done: (t: TimeOfDay) => `Partagée · ${clock(t)}`,
       skipped: (t: TimeOfDay) => `Ignorée · ${clock(t)}`,
-      noTimeNotice: (platform: Platform) => `Aucun horaire de publication défini pour ${FORMATS[platform]}.`,
+      noTimeNotice: (platform: Platform) => `Aucun horaire de\u00a0publication défini pour ${FORMATS[platform]}.`,
       addTime: "Définir un horaire",
       fileLine: (file: ContentFile, size: number | null) => {
         const name = file.path.slice(file.path.lastIndexOf("/") + 1);
@@ -964,11 +964,11 @@ function french() {
       copyAlt: "Copier",
       missingFiles: missingLabels,
       openPage: (name: string) => `Ouvrir la Page ${name}`,
-      open: (handle: string, platform: Platform) => `Ouvrir ${NETWORK_NAMES[networkOf(platform)]} en tant que ${handle}`,
-      accountCheck: (handle: string, platform: Platform) => `Vérifiez que vous êtes connecté à ${NETWORK_NAMES[networkOf(platform)]} en tant que ${handle}.`,
+      open: (handle: string, platform: Platform) => `Ouvrir ${NETWORK_NAMES[networkOf(platform)]}\u00a0en tant que ${handle}`,
+      accountCheck: (handle: string, platform: Platform) => `Vérifiez que vous êtes connecté à ${NETWORK_NAMES[networkOf(platform)]}\u00a0en tant que ${handle}.`,
       checks: {
         failed: failedCheck,
-        passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} : dans les limites.`,
+        passed: (measures: readonly Measure[]) => `${capital(andList(measures.map((m) => MEASURES[m])))} :\u00a0dans\u00a0les limites.`,
         aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (application mobile uniquement)" : ""),
         page: (name: string) => `Publiez en tant que ${name}, pas avec votre profil.`,
         pageSwitches: (aiLabel: boolean) =>
@@ -993,7 +993,7 @@ function french() {
       notYet: "Pas encore",
       undo: "Annuler",
       skip: "Ignorer cette publication",
-      skipNote: "Vous pouvez annuler dans l'Historique.",
+      skipNote: "Annulable ensuite.",
     },
     toast: {
       copied: "Légende copiée.",
@@ -1049,7 +1049,7 @@ function french() {
       install: "Installer",
       installing: "Installation…",
       updateTitle: (from: string) => (from ? `Postbell ${from} est installé` : "Une ancienne version de Postbell est installée"),
-      updateLine: (to: string) => `Elle sera mise à jour vers ${to}. Vos marques, comptes et données restent inchangés.`,
+      updateLine: (to: string) => `Elle sera mise à jour vers ${to}. Vos marques, comptes et\u00a0données restent inchangés.`,
       update: "Mettre à jour",
       updating: "Mise à jour…",
       sameTitle: (v: string) => `Postbell ${v} est déjà installé`,
