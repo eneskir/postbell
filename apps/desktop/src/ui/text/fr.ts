@@ -927,7 +927,7 @@ function french() {
       sent: (n: number, board: string, moved: boolean) => `${n.toLocaleString("fr-FR")} ${n === 1 ? "élément" : "éléments"} ${moved ? (n === 1 ? "déplacé" : "déplacés") : n === 1 ? "copié" : "copiés"} vers ${board}.`,
       sendFailed: "Impossible d’écrire les éléments dans l’autre tableau ; rien n’a changé ici.",
       find: "Rechercher dans le tableau",
-      findPlaceholder: "Rechercher une carte ou un cadre",
+      findPlaceholder: "Rechercher",
       findCount: (at: number, total: number) => (total === 0 ? "Aucun résultat" : `${at}/${total}`),
       cardPlaceholder: "Écrire une idée",
       framePlaceholder: "Groupe sans nom",

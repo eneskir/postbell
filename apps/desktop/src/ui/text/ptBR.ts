@@ -918,7 +918,7 @@ function portuguese() {
       sent: (n: number, board: string, moved: boolean) => `${n.toLocaleString("pt-BR")} ${n === 1 ? "item" : "itens"} ${moved ? (n === 1 ? "movido" : "movidos") : n === 1 ? "copiado" : "copiados"} para ${board}.`,
       sendFailed: "Não foi possível gravar os itens no outro quadro; nada mudou aqui.",
       find: "Buscar no quadro",
-      findPlaceholder: "Buscar um cartão ou moldura",
+      findPlaceholder: "Buscar",
       findCount: (at: number, total: number) => (total === 0 ? "Nenhum resultado" : `${at}/${total}`),
       cardPlaceholder: "Escreva uma ideia",
       framePlaceholder: "Grupo sem nome",

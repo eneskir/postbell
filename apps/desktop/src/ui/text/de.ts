@@ -894,7 +894,7 @@ export const de = {
     sent: (n: number, board: string, moved: boolean) => `${n.toLocaleString("de-DE")} ${n === 1 ? "Element" : "Elemente"} ${moved ? "verschoben" : "kopiert"} nach „${board}“.`,
     sendFailed: "Die Elemente konnten nicht auf das andere Board geschrieben werden; hier hat sich nichts geändert.",
     find: "Auf dem Board suchen",
-    findPlaceholder: "Karte oder Rahmen suchen",
+    findPlaceholder: "Suchen",
     findCount: (at: number, total: number) => (total === 0 ? "Keine Treffer" : `${at}/${total}`),
     cardPlaceholder: "Eine Idee notieren",
     framePlaceholder: "Gruppe ohne Namen",
