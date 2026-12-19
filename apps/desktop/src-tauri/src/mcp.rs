@@ -97,22 +97,24 @@ fn tools() -> Value {
     let brand_id = json!({"type": "object", "required": ["brand"], "properties": {"brand": {"type": "string"}}});
     let board = json!({"type": "string", "description": "\"general\", or a brand id from list_brands."});
     let board_id = json!({"type": "object", "required": ["board"], "properties": {"board": board}});
+    let color = json!({"enum": ["red", "yellow", "green", "purple"], "description": "A label color the designer sorts by."});
+    let recolor = json!({"enum": ["red", "yellow", "green", "purple", "none"], "description": "A label color; none takes it off."});
     let edit = json!({"type": "object", "required": ["board"], "properties": {
         "board": board,
         "add_frames": {"type": "array", "items": {"type": "object", "required": ["title"], "properties": {
-            "title": {"type": "string", "description": "At most 120 characters."},
+            "title": {"type": "string", "description": "At most 120 characters."}, "color": color,
             "x": {"type": "number"}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}
         }}, "description": "Without x and y, a frame goes right of everything on the board."},
         "add_cards": {"type": "array", "items": {"type": "object", "required": ["text"], "properties": {
-            "text": {"type": "string", "description": "The idea, at most 2000 characters."},
-            "frame": {"type": "string", "description": "A frame's id or exact title: the card goes in its next free place."},
+            "text": {"type": "string", "description": "The idea, at most 2000 characters. Lines «- [ ] task» show as to-dos the designer ticks."},
+            "frame": {"type": "string", "description": "A frame's id or exact title: the card goes in its next free place."}, "color": color,
             "x": {"type": "number"}, "y": {"type": "number"}
         }}},
         "update_cards": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
-            "id": {"type": "string"}, "text": {"type": "string"}, "frame": {"type": "string", "description": "Moves the card into this frame."}, "x": {"type": "number"}, "y": {"type": "number"}
+            "id": {"type": "string"}, "text": {"type": "string"}, "frame": {"type": "string", "description": "Moves the card into this frame."}, "x": {"type": "number"}, "y": {"type": "number"}, "color": recolor
         }}},
         "update_frames": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
-            "id": {"type": "string"}, "title": {"type": "string"}, "x": {"type": "number", "description": "Moving a frame moves its cards."}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}
+            "id": {"type": "string"}, "title": {"type": "string"}, "x": {"type": "number", "description": "Moving a frame moves its cards."}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}, "color": recolor
         }}},
         "add_images": {"type": "array", "items": {"type": "object", "required": ["source"], "properties": {
             "source": {"type": "string", "description": "Absolute path of a PNG, JPEG, WebP or GIF file on this computer, at most 40 MiB; it is copied onto the board."},
@@ -514,7 +516,7 @@ fn read_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         Some(text) => parse(text).map_err(|e| format!("the board file cannot be read: {e}"))?,
         None => crate::board::Board::default(),
     };
-    let card = |c: &crate::board::Card| json!({"id": c.id, "text": c.text, "by": c.by, "x": c.x, "y": c.y});
+    let card = |c: &crate::board::Card| json!({"id": c.id, "text": c.text, "by": c.by, "x": c.x, "y": c.y, "color": c.color});
     let files = data_dir.join(crate::board::DIR).join(crate::board::FILES);
     let image = |i: &crate::board::Image| json!({"id": i.id, "by": i.by, "x": i.x, "y": i.y, "w": i.w, "h": i.h, "flip": i.flip, "path": files.join(&i.file)});
     let in_frame = |i: &crate::board::Image| crate::board::holder_at(&b, i.x, i.y, i.w).map(|f| f.id.clone());
@@ -524,7 +526,7 @@ fn read_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         .map(|f| {
             let cards: Vec<Value> = b.cards.iter().filter(|c| holder(&b, c).is_some_and(|h| h.id == f.id)).map(card).collect();
             let images: Vec<Value> = b.images.iter().filter(|i| in_frame(i).as_deref() == Some(f.id.as_str())).map(image).collect();
-            json!({"id": f.id, "title": f.title, "x": f.x, "y": f.y, "w": f.w, "h": f.h, "cards": cards, "images": images})
+            json!({"id": f.id, "title": f.title, "color": f.color, "x": f.x, "y": f.y, "w": f.w, "h": f.h, "cards": cards, "images": images})
         })
         .collect();
     let loose: Vec<Value> = b.cards.iter().filter(|c| holder(&b, c).is_none()).map(card).collect();
@@ -544,6 +546,22 @@ fn opt_str<'a>(v: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
         None | Some(Value::Null) => Ok(None),
         Some(s) => s.as_str().map(Some).ok_or_else(|| format!("{key} must be text")),
     }
+}
+
+/// A `color` argument: absent is no change, `none` takes the color off.
+fn color_arg(v: &Value) -> Result<Option<Option<crate::board::Color>>, String> {
+    use crate::board::Color;
+    Ok(match opt_str(v, "color")? {
+        None => None,
+        Some("none") => Some(None),
+        Some(c) => Some(Some(match c {
+            "red" => Color::Red,
+            "yellow" => Color::Yellow,
+            "green" => Color::Green,
+            "purple" => Color::Purple,
+            _ => return Err(format!("color {c:?}: red, yellow, green, purple or none")),
+        })),
+    })
 }
 
 fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
@@ -589,7 +607,8 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
                 _ => place(b, None),
             };
             let id = new_id(b, "frame");
-            b.frames.push(Frame { id: id.clone(), x, y, w: num(f, "w")?.unwrap_or(800.0), h: num(f, "h")?.unwrap_or(460.0), title: str_arg(f, "title")?.to_string() });
+            let color = color_arg(f)?.flatten();
+            b.frames.push(Frame { id: id.clone(), x, y, w: num(f, "w")?.unwrap_or(800.0), h: num(f, "h")?.unwrap_or(460.0), title: str_arg(f, "title")?.to_string(), color });
             added.push(id);
         }
         for c in &add_cards {
@@ -599,7 +618,8 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
                 _ => place(b, frame.as_ref()),
             };
             let id = new_id(b, "ai");
-            b.cards.push(Card { id: id.clone(), x, y, w: CARD_WIDTH, text: str_arg(c, "text")?.to_string(), by: By::Ai });
+            let color = color_arg(c)?.flatten();
+            b.cards.push(Card { id: id.clone(), x, y, w: CARD_WIDTH, text: str_arg(c, "text")?.to_string(), by: By::Ai, color });
             added.push(id);
         }
         for (a, s) in add_images.iter().zip(&stored) {
@@ -646,6 +666,9 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
             if let Some(t) = opt_str(u, "text")? {
                 b.cards[i].text = t.to_string();
             }
+            if let Some(c) = color_arg(u)? {
+                b.cards[i].color = c;
+            }
             if let Some(k) = opt_str(u, "frame")? {
                 let f = find_frame(b, k)?;
                 let mut rest = b.clone();
@@ -665,6 +688,9 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
             let i = b.frames.iter().position(|f| f.id == id).ok_or_else(|| format!("no frame {id:?}"))?;
             if let Some(t) = opt_str(u, "title")? {
                 b.frames[i].title = t.to_string();
+            }
+            if let Some(c) = color_arg(u)? {
+                b.frames[i].color = c;
             }
             let (dx, dy) = (num(u, "x")?.map_or(0.0, |x| x - b.frames[i].x), num(u, "y")?.map_or(0.0, |y| y - b.frames[i].y));
             if dx != 0.0 || dy != 0.0 {
@@ -957,6 +983,13 @@ mod tests {
         assert!(!err);
         let (_, text) = tool(&data, "read_board", json!({"board": "acme"}));
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["cardsInNoFrame"].as_array().unwrap().len(), 2);
+        // A label color is set, read back and taken off; an unknown one is refused.
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "update_cards": [{"id": "ai-1", "color": "green"}]})).0);
+        let (_, text) = tool(&data, "read_board", json!({"board": "acme"}));
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["cardsInNoFrame"][0]["color"], "green");
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "update_cards": [{"id": "ai-1", "color": "none"}]})).0);
+        assert!(!fs::read_to_string(data.join("boards").join("brand-acme.json")).unwrap().contains("color"));
+        assert!(tool(&data, "edit_board", json!({"board": "acme", "update_cards": [{"id": "ai-1", "color": "pink"}]})).0);
         // Unknown boards, frames and too long text change nothing.
         let before = fs::read_to_string(data.join("boards").join("brand-acme.json")).unwrap();
         assert!(tool(&data, "edit_board", json!({"board": "globex", "add_cards": [{"text": "x"}]})).0);

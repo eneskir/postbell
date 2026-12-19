@@ -297,3 +297,115 @@
   background: var(--color-selected);
   pointer-events: none;
 }
+
+/* Label colors: a bar on a card's left edge, a dot before a frame's name, a swatch in the menu. */
+[data-color="red"] {
+  --board-label: var(--color-danger);
+}
+
+[data-color="yellow"] {
+  --board-label: var(--color-warning);
+}
+
+[data-color="green"] {
+  --board-label: var(--color-success);
+}
+
+[data-color="purple"] {
+  --board-label: var(--color-sample-brand-2);
+}
+
+.board-card[data-color]::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--space-2xs);
+  border-radius: var(--radius-m) 0 0 var(--radius-m);
+  background: var(--board-label);
+  content: "";
+}
+
+.board-frame[data-color] .board-frame-title::before,
+.board-swatch {
+  flex: none;
+  width: var(--space-xs);
+  height: var(--space-xs);
+  margin-right: var(--space-xs);
+  border-radius: var(--radius-full);
+  background: var(--board-label);
+  content: "";
+}
+
+.board-swatch {
+  display: inline-block;
+}
+
+.board-swatch[data-color="none"] {
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+/* A card's text: a «# » line is a heading, «- [ ] » a to-do. */
+.board-card-text p {
+  margin: 0;
+}
+
+.board-card-heading {
+  font: var(--text-body-strong);
+}
+
+.board-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  cursor: default;
+}
+
+.board-todo input {
+  margin: var(--space-2xs) 0 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.board-todo[data-done] span {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+/* Find on the board. */
+.board-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.board-find-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--space-2xl) * 6);
+  height: var(--size-control);
+  padding: 0 var(--space-s);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-body);
+}
+
+.board-find-input:focus {
+  border-color: var(--color-border-strong);
+  outline: none;
+}
+
+.board-find-count {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
+.board-card[data-match],
+.board-frame[data-match] {
+  outline: 1px solid var(--color-warning);
+}

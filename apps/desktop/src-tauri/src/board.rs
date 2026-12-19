@@ -35,6 +35,16 @@ pub enum By {
     Ai,
 }
 
+/// A card's or frame's label color, as `COLORS` in `src/core/board.ts` lists them; none when absent.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Color {
+    Red,
+    Yellow,
+    Green,
+    Purple,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
@@ -44,6 +54,8 @@ pub struct Card {
     pub w: f64,
     pub text: String,
     pub by: By,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +67,8 @@ pub struct Frame {
     pub w: f64,
     pub h: f64,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 /// An image placed on the board; `file` names a file in `boards/files`. `flip` mirrors it left to right.
@@ -391,7 +405,7 @@ mod tests {
     use crate::test_dir::TestDir;
 
     fn card(id: &str, x: f64, y: f64) -> Card {
-        Card { id: id.into(), x, y, w: CARD_WIDTH, text: "idea".into(), by: By::User }
+        Card { id: id.into(), x, y, w: CARD_WIDTH, text: "idea".into(), by: By::User, color: None }
     }
 
     #[test]
@@ -466,7 +480,7 @@ mod tests {
         assert!(bad(&|b| b.cards[0].id = "../a".into()));
         assert!(bad(&|b| b.cards[0].text = "x".repeat(MAX_TEXT + 1)));
         assert!(bad(&|b| b.cards.push(card("a", 1.0, 1.0))));
-        assert!(bad(&|b| b.frames.push(Frame { id: "a".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, title: String::new() })));
+        assert!(bad(&|b| b.frames.push(Frame { id: "a".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, title: String::new(), color: None })));
         assert!(parse(r#"{"version":1,"cards":[],"frames":[],"images":[],"extra":1}"#).is_err());
         let image = Image { id: "i".into(), x: 0.0, y: 0.0, w: 100.0, h: 80.0, file: "0123456789abcdef.png".into(), flip: false, by: By::User };
         assert!(!bad(&|b| b.images.push(image.clone())));
@@ -519,7 +533,7 @@ mod tests {
     fn new_cards_fill_a_frame_then_go_right_of_the_board() {
         let mut b = Board::default();
         assert_eq!(place(&b, None), (0.0, 0.0));
-        b.frames.push(Frame { id: "f".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: "Week 1".into() });
+        b.frames.push(Frame { id: "f".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: "Week 1".into(), color: None });
         let f = b.frames[0].clone();
         assert_eq!(place(&b, Some(&f)), (16.0, 48.0));
         b.cards.push(card("a", 16.0, 48.0));
