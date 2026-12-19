@@ -178,6 +178,36 @@ pub fn is_date(s: &str) -> bool {
     (1..=days).contains(&d)
 }
 
+/// An absolute path on a drive letter: a model-chosen source never opens a network (UNC, WebDAV) or device path, so
+/// text the model read cannot make Postbell connect to another computer with the user's Windows sign-in.
+#[cfg(windows)]
+pub fn is_local(p: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    p.is_absolute() && matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
+#[cfg(not(windows))]
+pub fn is_local(p: &Path) -> bool {
+    p.is_absolute()
+}
+
+/// `<brand folder>/ai/<id>`, refused when `ai` or the post's folder is a link, so a junction someone put in the brand
+/// folder cannot send the writes and the clean-up below to another folder (the scan refuses links the same way).
+fn post_dir(data_dir: &Path, brand: &str, id: &str) -> Result<PathBuf, String> {
+    let root = brand_folder(data_dir, brand)?;
+    let root = fs::canonicalize(&root).map_err(|e| format!("cannot open the brand folder {}: {e}", root.display()))?;
+    let ai = root.join(AI_DIR);
+    let dir = ai.join(id);
+    for p in [&ai, &dir] {
+        if let Ok(m) = fs::symlink_metadata(p) {
+            if !m.is_dir() {
+                return Err(format!("{} is a link or a file, not a folder: Postbell writes posts only into real folders", p.display()));
+            }
+        }
+    }
+    Ok(dir)
+}
+
 fn chars(s: &str) -> usize {
     s.chars().count()
 }
@@ -219,6 +249,9 @@ pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
             return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters"));
         }
         let source = PathBuf::from(str_arg(f, "source").map_err(|e| format!("files[{i}].{e}"))?);
+        if !is_local(&source) {
+            return Err(format!("files[{i}].source: an absolute path on a drive of this computer, such as C:\\Images\\a.png; network paths are refused"));
+        }
         let ext = source.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let kind = match ext.as_str() {
             "png" | "jpg" | "jpeg" | "webp" | "gif" => "image",
@@ -332,7 +365,7 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     let (manifest, copies) = build(args)?;
     let brand = str_arg(args, "brand")?;
     let id = str_arg(args, "id")?;
-    let dir = brand_folder(data_dir, brand)?.join(AI_DIR).join(id);
+    let dir = post_dir(data_dir, brand, id)?;
     let exists = dir.join("manifest.json").exists();
     if exists && !replace {
         return Err(format!("post {id} exists: use update_post, or another id"));
@@ -341,6 +374,9 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
         return Err(format!("no post {id}: use create_post"));
     }
     fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    if fs::canonicalize(&dir).ok().as_ref() != Some(&dir) {
+        return Err(format!("{} changed into a link while it was being written", dir.display()));
+    }
     // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
     for (source, name) in &copies {
         let tmp = dir.join(format!("{name}.part"));
@@ -393,7 +429,7 @@ fn withdraw(data_dir: &Path, args: &Value) -> Result<Value, String> {
     if !is_key(id, 80) {
         return Err("id: a post id from list_posts".into());
     }
-    let dir = brand_folder(data_dir, str_arg(args, "brand")?)?.join(AI_DIR).join(id);
+    let dir = post_dir(data_dir, str_arg(args, "brand")?, id)?;
     if !dir.join("manifest.json").is_file() {
         return Err(format!("no post {id}"));
     }
@@ -535,7 +571,46 @@ mod tests {
         assert!(bad(&|p| p["entries"][1]["replies"] = json!([{"text": "no"}])));
         assert!(bad(&|p| p["entries"][1]["platform"] = json!("youtube")));
         assert!(bad(&|p| p["files"][0]["source"] = json!(d.join("notes.txt"))));
+        assert!(bad(&|p| p["files"][0]["source"] = json!("pic.png")), "a relative path");
         assert!(!brand.join("ai").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn network_and_device_sources_are_refused() {
+        for p in [r"\\host\share\a.png", r"\\?\UNC\host\share\a.png", r"\\.\pipe\a.png", r"\\host@SSL@443\dav\a.png", r"//host/share/a.png"] {
+            assert!(!is_local(Path::new(p)), "{p}");
+        }
+        assert!(is_local(Path::new(r"C:\Images\a.png")) && is_local(Path::new(r"\\?\C:\Images\a.png")));
+        assert!(!is_local(Path::new(r"C:a.png")) && !is_local(Path::new(r"\Images\a.png")));
+    }
+
+    #[cfg(windows)]
+    fn junction(link: &Path, target: &Path) {
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
+        assert!(made.status.success(), "{made:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_in_the_brand_folder_is_never_written_through() {
+        let (d, data, brand) = setup("mcp-junction");
+        let outside = d.join("outside");
+        fs::create_dir_all(outside.join("first-post")).unwrap();
+        fs::write(outside.join("keep.txt"), "keep").unwrap();
+        fs::write(outside.join("first-post").join("keep.txt"), "keep").unwrap();
+        fs::create_dir_all(brand.join("ai")).unwrap();
+        junction(&brand.join("ai").join("first-post"), &outside);
+        assert!(tool(&data, "create_post", post(&d)).0, "a junction at ai/<id> is refused");
+        fs::remove_dir(brand.join("ai").join("first-post")).unwrap();
+        fs::remove_dir(brand.join("ai")).unwrap();
+        junction(&brand.join("ai"), &outside);
+        assert!(tool(&data, "create_post", post(&d)).0, "a junction at ai is refused");
+        fs::write(outside.join("first-post").join("manifest.json"), "{}").unwrap();
+        assert!(tool(&data, "withdraw_post", json!({"brand": "acme", "id": "first-post"})).0, "withdraw does not go through ai");
+        fs::remove_dir(brand.join("ai")).unwrap();
+        assert_eq!(fs::read_to_string(outside.join("keep.txt")).unwrap(), "keep");
+        assert!(outside.join("first-post").join("keep.txt").is_file() && !outside.join("first-post").join("pic.png").exists());
     }
 
     #[test]
