@@ -186,6 +186,32 @@ export function removeItems(b: Board, ids: ReadonlySet<string>): Board {
   return { cards: b.cards.filter((c) => !ids.has(c.id)), frames: b.frames.filter((f) => !ids.has(f.id)), images: b.images.filter((i) => !ids.has(i.id)) };
 }
 
+// Copies the items `ids` names, with what a copied frame holds, `step` to the right and down, as the designer's own.
+// `id` makes each new id from its kind's prefix; the copies' ids come back so they can be selected.
+export function duplicateItems(b: Board, ids: ReadonlySet<string>, id: (prefix: "u" | "f" | "i") => string, step: number): { readonly board: Board; readonly ids: ReadonlySet<string> } {
+  const all = new Set(ids);
+  for (const f of b.frames) if (ids.has(f.id)) for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+  const made = new Set<string>();
+  let next = b;
+  const keep = (n: Board, nid: string) => {
+    if (n !== next) made.add(nid);
+    next = n;
+  };
+  for (const f of b.frames.filter((k) => all.has(k.id))) {
+    const nid = id("f") as FrameId;
+    keep(addFrame(next, { ...f, id: nid, x: f.x + step, y: f.y + step }), nid);
+  }
+  for (const c of b.cards.filter((k) => all.has(k.id))) {
+    const nid = id("u") as CardId;
+    keep(addCard(next, { ...c, id: nid, x: c.x + step, y: c.y + step, by: "user" }), nid);
+  }
+  for (const i of b.images.filter((k) => all.has(k.id))) {
+    const nid = id("i") as ImageId;
+    keep(addImage(next, { ...i, id: nid, x: i.x + step, y: i.y + step, by: "user" }), nid);
+  }
+  return { board: next, ids: made };
+}
+
 export function addFrame(b: Board, frame: Frame): Board {
   if (b.frames.length >= LIMITS.frames) return b;
   return { ...b, frames: [...b.frames, { ...frame, x: clampCoord(frame.x), y: clampCoord(frame.y) }] };
