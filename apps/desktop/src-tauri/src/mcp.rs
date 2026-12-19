@@ -361,29 +361,27 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     if !exists && replace {
         return Err(format!("no post {id}: use create_post"));
     }
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    if fs::canonicalize(&dir).ok().as_ref() != Some(&dir) {
-        return Err(format!("{} changed into a link while it was being written", dir.display()));
-    }
-    // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
-    for (source, name) in &copies {
-        let tmp = dir.join(format!("{name}.part"));
-        fs::copy(source, &tmp).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
-        fs::rename(&tmp, dir.join(name)).map_err(|e| format!("cannot write {name}: {e}"))?;
-    }
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
     }
-    let tmp = dir.join("manifest.json.part");
-    fs::write(&tmp, &text).map_err(|e| format!("cannot write the manifest: {e}"))?;
-    fs::rename(&tmp, dir.join("manifest.json")).map_err(|e| format!("cannot write the manifest: {e}"))?;
-    // Files a replaced post no longer lists are removed, so the folder holds only this version.
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    // Held until the post is written: while it is open, Windows refuses to rename the post's folder or any folder above
+    // it, so no name on the path can be swapped for a link after the check.
+    let _pinned = crate::decision::pin(&dir).map_err(|e| format!("{} changed while it was being written: {}", dir.display(), e.detail))?;
+    // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
+    for (source, name) in &copies {
+        let mut from = fs::File::open(source).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+        put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?;
+    }
+    put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))?;
+    // Files a replaced post no longer lists are removed, so the folder holds only this version; a link is removed, never followed.
     let keep: Vec<&str> = copies.iter().map(|(_, n)| n.as_str()).collect();
     if let Ok(list) = fs::read_dir(&dir) {
         for f in list.flatten() {
             let name = f.file_name().to_string_lossy().to_string();
-            if f.path().is_file() && name != "manifest.json" && !name.starts_with("postbell-") && !keep.contains(&name.as_str()) {
+            let file = f.file_type().is_ok_and(|t| !t.is_dir());
+            if file && name != "manifest.json" && !name.starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
                 let _ = fs::remove_file(f.path());
             }
         }
@@ -391,18 +389,38 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     Ok(json!({"written": dir.display().to_string(), "next": "The post is on the brand's Onay page in Postbell, waiting for the designer's decision."}))
 }
 
+/// Writes `name` in `dir` through a new file that nothing was at before, then moves it over the old one. The copy is
+/// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it again.
+fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
+    let tmp = dir.join(format!(".{name}.{}.part", std::process::id()));
+    let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| fill(&mut f)).and_then(|()| fs::rename(&tmp, dir.join(name)));
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
 fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
-    let root = brand_folder(data_dir, str_arg(args, "brand")?)?.join(AI_DIR);
+    let brand = str_arg(args, "brand")?;
+    let root = brand_folder(data_dir, brand)?;
+    let Ok(root) = fs::canonicalize(&root) else { return Ok(json!([])) };
+    let ai = root.join(AI_DIR);
+    // Only real folders, read with the scan's caps: a link put in the brand folder never leads the reads elsewhere.
+    if !fs::symlink_metadata(&ai).is_ok_and(|m| m.is_dir()) {
+        return Ok(json!([]));
+    }
     let mut posts = vec![];
-    let Ok(list) = fs::read_dir(&root) else { return Ok(json!([])) };
-    let mut dirs: Vec<PathBuf> = list.flatten().map(|d| d.path()).filter(|p| p.join("manifest.json").is_file()).collect();
+    let Ok(list) = fs::read_dir(&ai) else { return Ok(json!([])) };
+    let mut dirs: Vec<PathBuf> = list.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())).map(|d| d.path()).take(crate::packages::MAX_PACKAGES).collect();
     dirs.sort();
     for d in dirs {
-        let m: Value = fs::read_to_string(d.join("manifest.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-        let last = fs::read_to_string(d.join(DECISION))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .and_then(|v| v.get("history").and_then(Value::as_array).and_then(|h| h.last().cloned()));
+        let crate::packages::Capped::Bytes(b) = crate::packages::read_capped(&d.join("manifest.json"), crate::packages::MAX_MANIFEST) else { continue };
+        let m: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+        let last = match crate::decision::scan(&d.join(DECISION)) {
+            crate::decision::Scanned::Text { text } => serde_json::from_str::<Value>(&text).ok(),
+            _ => None,
+        }
+        .and_then(|v| v.get("history").and_then(Value::as_array).and_then(|h| h.last().cloned()));
         posts.push(json!({
             "id": m.get("id"), "date": m.get("date"), "title": m.get("title"),
             "decision": last.as_ref().and_then(|r| r.get("state")).cloned().unwrap_or(json!("pending")),
@@ -599,6 +617,37 @@ mod tests {
         fs::remove_dir(brand.join("ai")).unwrap();
         assert_eq!(fs::read_to_string(outside.join("keep.txt")).unwrap(), "keep");
         assert!(outside.join("first-post").join("keep.txt").is_file() && !outside.join("first-post").join("pic.png").exists());
+    }
+
+    /// Postbell skips hashing a file whose size and time match the approved row, so a replaced file must get a new time.
+    #[test]
+    fn a_replaced_file_gets_a_new_time_even_from_an_old_source() {
+        let (d, data, brand) = setup("mcp-time");
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        fs::File::options().write(true).open(d.join("pic.png")).unwrap().set_modified(old).unwrap();
+        assert!(!tool(&data, "create_post", post(&d)).0);
+        let written = brand.join("ai").join("first-post").join("pic.png");
+        assert!(fs::metadata(&written).unwrap().modified().unwrap() > old + std::time::Duration::from_secs(1_000_000));
+        assert_eq!(fs::read(&written).unwrap(), fs::read(d.join("pic.png")).unwrap());
+        let names: Vec<String> = fs::read_dir(written.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect();
+        assert_eq!(names.len(), 2, "no temporary file is left: {names:?}");
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn listing_never_reads_through_a_junction() {
+        let (d, data, brand) = setup("mcp-list-junction");
+        let outside = d.join("outside");
+        fs::create_dir_all(outside.join("secret")).unwrap();
+        fs::write(outside.join("secret").join("manifest.json"), r#"{"id": "secret", "title": "outside"}"#).unwrap();
+        fs::create_dir_all(brand.join("ai")).unwrap();
+        junction(&brand.join("ai").join("secret"), &outside.join("secret"));
+        assert_eq!(tool(&data, "list_posts", json!({"brand": "acme"})).1, "[]", "a junction at ai/<id> is skipped");
+        fs::remove_dir(brand.join("ai").join("secret")).unwrap();
+        fs::remove_dir(brand.join("ai")).unwrap();
+        junction(&brand.join("ai"), &outside);
+        assert_eq!(tool(&data, "list_posts", json!({"brand": "acme"})).1, "[]", "a junction at ai is skipped");
+        fs::remove_dir(brand.join("ai")).unwrap();
     }
 
     #[test]

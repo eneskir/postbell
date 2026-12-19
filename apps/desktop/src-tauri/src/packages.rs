@@ -11,11 +11,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FIND_DEPTH: usize = 3;
 const LIST_DEPTH: usize = 3;
 /// Far above any manifest the schema allows; a larger one is treated as unreadable.
-const MAX_MANIFEST: u64 = 1024 * 1024;
+pub(crate) const MAX_MANIFEST: u64 = 1024 * 1024;
 /// Far above a real brand folder; more makes the folder an error instead of a long freeze.
-const MAX_PACKAGES: usize = 5_000;
+pub(crate) const MAX_PACKAGES: usize = 5_000;
 const MAX_FILES: usize = 10_000;
-/// Manifest and decision text of one folder together: a decision file may be 16 MiB, so without this a few thousand
+/// Manifest and decision text and listed file paths of one folder together: a decision file may be 16 MiB, so without this a few thousand
 /// packages would make one reply of gigabytes. Far above a real brand folder; more makes the folder an error.
 const MAX_TEXT: u64 = 64 * 1024 * 1024;
 /// Files listed in one folder together: the per-package cap alone allows 50 million entries in one reply. Far above a
@@ -321,9 +321,10 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
         // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
         let decision = decision::scan(&dir.join(decision::FILE));
         let decided = if let decision::Scanned::Text { text: t } = &decision { t.len() } else { 0 };
-        *text += (manifest.as_ref().map_or(0, String::len) + decided) as u64;
+        let paths: usize = files.iter().map(|f| f.path.len()).sum();
+        *text += (manifest.as_ref().map_or(0, String::len) + decided + paths) as u64;
         if *text > MAX_TEXT {
-            return Err(std::io::Error::other(format!("more than {} MiB of manifest and decision text", MAX_TEXT >> 20)));
+            return Err(std::io::Error::other(format!("more than {} MiB of manifest, decision and path text", MAX_TEXT >> 20)));
         }
         out.push(PackageDir { dir: rel(root, dir), manifest, files, decision });
         return Ok(());
@@ -558,12 +559,13 @@ mod tests {
     #[test]
     fn the_text_of_one_folder_is_bounded_in_total() {
         let d = TestDir::new("text");
-        // Four packages of 16 MiB text each make exactly the limit.
+        // Four packages of 16 MiB text each, listed paths included, make exactly the limit.
+        let paths = ("manifest.json".len() + decision::FILE.len()) as u64;
         for i in 0..4 {
             let pkg = d.join(format!("package-{i}"));
             fs::create_dir_all(&pkg).unwrap();
             fs::write(pkg.join("manifest.json"), "{}").unwrap();
-            fs::File::create(pkg.join(decision::FILE)).unwrap().set_len(MAX_TEXT / 4 - 2).unwrap();
+            fs::File::create(pkg.join(decision::FILE)).unwrap().set_len(MAX_TEXT / 4 - 2 - paths).unwrap();
         }
         let mut r = Registry::default();
         r.set(vec![d.display().to_string()]);
