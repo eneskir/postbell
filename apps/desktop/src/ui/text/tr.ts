@@ -982,11 +982,18 @@ export const tr = {
     many: "{n} paylaşımın saati geldi",
   },
   tray: {
-    open: "Postbell'i aç",
-    quit: "Çık",
-    tooltip: "Postbell",
-    hiddenTitle: "Postbell arka planda çalışıyor",
-    hiddenBody: "Bildirimler gelmeye devam eder. Kapatmak için bildirim alanındaki Postbell simgesine sağ tıkla ve Çık'ı seç.",
+    labels: {
+      open: "Postbell'i aç",
+      quit: "Çık",
+      tooltip: "Postbell",
+      hiddenTitle: "Postbell arka planda çalışıyor",
+      hiddenBody: "Bildirimler gelmeye devam eder. Kapatmak için bildirim alanındaki Postbell simgesine sağ tıkla ve Çık'ı seç.",
+    },
+    // The tray menu's first line: late posts and the next one today.
+    status: (late: number, next: { readonly time: string; readonly format: string } | null) => {
+      const parts = [late ? `${count.format(late)} gecikti` : "", next ? `Sıradaki: ${next.time}, ${next.format}` : ""].filter(Boolean);
+      return parts.length ? parts.join(" · ") : "Bugün paylaşılacak bir şey kalmadı";
+    },
   },
   share: {
     eyebrow: (s: Share) =>

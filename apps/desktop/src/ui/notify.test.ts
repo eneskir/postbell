@@ -59,8 +59,8 @@ test("notification texts match the design; local time becomes a real instant; th
 test("tray texts use the shell's format", () => {
   // Must match `texts_parse_the_ui_contract` in `src-tauri/src/tray.rs`.
   assert.equal(
-    JSON.stringify(text.tray),
-    `{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için bildirim alanındaki Postbell simgesine sağ tıkla ve Çık'ı seç."}`,
+    JSON.stringify({ open: text.tray.labels.open, quit: text.tray.labels.quit, tooltip: text.tray.labels.tooltip, status: text.tray.status(2, { time: "14:15", format: "TikTok" }), hiddenTitle: text.tray.labels.hiddenTitle, hiddenBody: text.tray.labels.hiddenBody }),
+    `{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","status":"2 gecikti · Sıradaki: 14:15, TikTok","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için bildirim alanındaki Postbell simgesine sağ tıkla ve Çık'ı seç."}`,
   );
 });
 

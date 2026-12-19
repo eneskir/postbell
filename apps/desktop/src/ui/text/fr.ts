@@ -930,11 +930,18 @@ function french() {
       many: "C'est l'heure de {n} publications",
     },
     tray: {
-      open: "Ouvrir Postbell",
-      quit: "Quitter",
-      tooltip: "Postbell",
-      hiddenTitle: "Postbell s'exécute en arrière-plan",
-      hiddenBody: "Vous recevrez toujours les notifications. Pour quitter, faites un clic droit sur l'icône Postbell dans la zone de notification et choisissez Quitter.",
+      labels: {
+        open: "Ouvrir Postbell",
+        quit: "Quitter",
+        tooltip: "Postbell",
+        hiddenTitle: "Postbell s'exécute en arrière-plan",
+        hiddenBody: "Vous recevrez toujours les notifications. Pour quitter, faites un clic droit sur l'icône Postbell dans la zone de notification et choisissez Quitter.",
+      },
+      // The tray menu's first line: late posts and the next one today.
+      status: (late: number, next: { readonly time: string; readonly format: string } | null) => {
+        const parts = [late ? `${count.format(late)} en retard` : "", next ? `Ensuite : ${next.time}, ${next.format}` : ""].filter(Boolean);
+        return parts.length ? parts.join(" · ") : "Plus rien à partager aujourd'hui";
+      },
     },
     share: {
       eyebrow: (s: Share) =>

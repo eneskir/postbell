@@ -136,6 +136,8 @@ export type TrayTexts = {
   readonly open: string;
   readonly quit: string;
   readonly tooltip: string;
+  // The menu's first line, «2 late · Next: 2:15 PM, TikTok»; choosing it opens the window.
+  readonly status: string;
   readonly hiddenTitle: string;
   readonly hiddenBody: string;
 };

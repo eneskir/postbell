@@ -897,11 +897,18 @@ export const de = {
     many: "Es ist Zeit für {n} Beiträge",
   },
   tray: {
-    open: "Postbell öffnen",
-    quit: "Beenden",
-    tooltip: "Postbell",
-    hiddenTitle: "Postbell läuft im Hintergrund",
-    hiddenBody: "Du bekommst weiterhin Benachrichtigungen. Zum Beenden klicke mit der rechten Maustaste auf das Postbell-Symbol im Infobereich und wähle Beenden.",
+    labels: {
+      open: "Postbell öffnen",
+      quit: "Beenden",
+      tooltip: "Postbell",
+      hiddenTitle: "Postbell läuft im Hintergrund",
+      hiddenBody: "Du bekommst weiterhin Benachrichtigungen. Zum Beenden klicke mit der rechten Maustaste auf das Postbell-Symbol im Infobereich und wähle Beenden.",
+    },
+    // The tray menu's first line: late posts and the next one today.
+    status: (late: number, next: { readonly time: string; readonly format: string } | null) => {
+      const parts = [late ? `${count.format(late)} verspätet` : "", next ? `Als Nächstes: ${next.time}, ${next.format}` : ""].filter(Boolean);
+      return parts.length ? parts.join(" · ") : "Heute ist nichts mehr zu teilen";
+    },
   },
   share: {
     eyebrow: (s: Share) =>

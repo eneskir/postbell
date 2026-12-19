@@ -3,12 +3,13 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Window};
 
 const ID: &str = "main";
 const OPEN: &str = "open";
+const STATUS: &str = "status";
 const QUIT: &str = "quit";
 
 pub const NOTICE_MARK: &str = "background-notice-shown";
@@ -19,6 +20,8 @@ pub struct Texts {
     pub open: String,
     pub quit: String,
     pub tooltip: String,
+    /// The menu's first line: late posts and the next one today; choosing it opens the window.
+    pub status: String,
     pub hidden_title: String,
     pub hidden_body: String,
 }
@@ -47,7 +50,12 @@ impl Tray {
 pub fn set(app: &AppHandle, tray: &Tray, texts: Texts) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
-        &[&MenuItem::with_id(app, OPEN, &texts.open, true, None::<&str>)?, &MenuItem::with_id(app, QUIT, &texts.quit, true, None::<&str>)?],
+        &[
+            &MenuItem::with_id(app, STATUS, &texts.status, true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, OPEN, &texts.open, true, None::<&str>)?,
+            &MenuItem::with_id(app, QUIT, &texts.quit, true, None::<&str>)?,
+        ],
     )?;
     match app.tray_by_id(ID) {
         Some(icon) => {
@@ -60,7 +68,7 @@ pub fn set(app: &AppHandle, tray: &Tray, texts: Texts) -> tauri::Result<()> {
                 .tooltip(&texts.tooltip)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id().as_ref() {
-                    OPEN => crate::show_main(app),
+                    OPEN | STATUS => crate::show_main(app),
                     QUIT => {
                         app.state::<Arc<Log>>().line("quit: tray");
                         app.exit(0);
@@ -136,10 +144,11 @@ mod tests {
     #[test]
     fn texts_parse_the_ui_contract() {
         // Must match `src/ui/notify.test.ts` (`text.tray`).
-        let raw = r#"{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için simgedeki menüden Çık'ı seç."}"#;
+        let raw = r#"{"open":"Postbell'i aç","quit":"Çık","tooltip":"Postbell","status":"2 gecikti · Sıradaki: 14:15, TikTok","hiddenTitle":"Postbell arka planda çalışıyor","hiddenBody":"Bildirimler gelmeye devam eder. Kapatmak için simgedeki menüden Çık'ı seç."}"#;
         let t = crate::parse_json::<Texts>(raw).unwrap();
         assert_eq!((t.open.as_str(), t.quit.as_str(), t.hidden_title.as_str()), ("Postbell'i aç", "Çık", "Postbell arka planda çalışıyor"));
-        let extra = r#"{"open":"","quit":"","tooltip":"","hiddenTitle":"","hiddenBody":"","extra":1}"#;
+        assert_eq!(t.status, "2 gecikti · Sıradaki: 14:15, TikTok");
+        let extra = r#"{"open":"","quit":"","tooltip":"","status":"","hiddenTitle":"","hiddenBody":"","extra":1}"#;
         assert!(crate::parse_json::<Texts>(extra).is_err());
         let e = crate::parse_json::<Texts>(r#"{"open":1,"quit":"secret"}"#).unwrap_err();
         assert!(e.starts_with("Data, line 1"), "{e}");
