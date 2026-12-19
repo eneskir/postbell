@@ -126,7 +126,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       setFailed(null);
     } else if (r.error.code === "board-changed") {
       // An AI app wrote in between: its board wins and this change is dropped, never merged into a shape neither made.
+      // The dropped board stays one undo away, and the note says so.
       await load(n);
+      if (live.current.name === n) {
+        history.current.past = [next];
+        setNote(text.board.aiWon);
+      }
     } else {
       setFailed("save");
     }
@@ -668,7 +673,15 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
               style={{ left: i.x, top: i.y, width: i.w, height: i.h }}
               onPointerDown={(e) => grab(e, i.id)}
             >
-              <img className="board-image-picture" src={imageUrl(i.file)} alt="" draggable={false} data-flip={i.flip || undefined} />
+              <img
+                className="board-image-picture"
+                src={imageUrl(i.file)}
+                alt=""
+                draggable={false}
+                data-flip={i.flip || undefined}
+                // A file the shell no longer has: the frame stays, empty, so the item can still be moved or removed.
+                onError={(e) => (e.currentTarget.dataset.missing = "")}
+              />
               {i.by === "ai" && (
                 <span className="board-ai" title={text.board.aiLabel}>
                   {text.board.ai}

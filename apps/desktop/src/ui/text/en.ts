@@ -881,6 +881,7 @@ function english(locale: "en-US" | "en-GB") {
       imageFailed: (name: string) => `${name} could not be added: only PNG, JPEG, WebP or GIF up to 40 MB.`,
       dropLink: "Postbell does not download images: save it first, or copy it and paste it here with Ctrl+V.",
       dismiss: "Dismiss",
+      aiWon: "An AI app changed this board at the same moment, so your last change was not kept. Ctrl+Z brings it back.",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
       fit: "Fit",
