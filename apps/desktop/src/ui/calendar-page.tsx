@@ -110,8 +110,13 @@ function Chip({ share: s, day, index, compact, selected, openPanel }: ChipProps)
       aria-label={[time, text.formats[s.platform], s.content.title, status].filter(Boolean).join(", ")}
       onClick={() => openPanel(s.id)}
     >
-      <span className="chip-meta">{compact || !status ? time : `${time} · ${status}`}</span>
-      <span className="chip-platform">{compact ? text.shortFormats[s.platform] : text.formats[s.platform]}</span>
+      {/* The status goes under the time as a whole when the two do not fit on one line. */}
+      <span className="chip-meta">
+        <span>{time}</span>
+        {!compact && status && <span>{status}</span>}
+      </span>
+      {/* A day's column is too narrow for «Instagram Reels» at the smallest window: every card takes the short name. */}
+      <span className="chip-platform">{text.shortFormats[s.platform]}</span>
       <span className={urgent ? "chip-status" : "chip-title"}>{urgent ? status : s.content.title}</span>
     </button>
   );

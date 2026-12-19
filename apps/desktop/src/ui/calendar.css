@@ -93,6 +93,16 @@
   font: var(--text-caption);
 }
 
+.chip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-xs);
+}
+
+.chip-meta > span {
+  white-space: nowrap;
+}
+
 .chip-platform {
   max-width: 100%;
   overflow: hidden;
