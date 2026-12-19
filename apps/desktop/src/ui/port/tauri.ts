@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseAppInfo } from "../../core/app-info.ts";
 import { parseBackupSaved, parseRestored } from "../../core/backup.ts";
-import { parseBoardText } from "../../core/board.ts";
+import { parseBoardText, parseStoredImage } from "../../core/board.ts";
 import { parseHashedFiles } from "../../core/fingerprint.ts";
 import { parseFileStamp, parsePackageDirs } from "../../core/packages.ts";
 import { parseAlarmTarget, parsePortError, RESTORE_RESULTS, SHARE_OPEN_RESULTS, type Port, type PortResult } from "../../core/port.ts";
@@ -105,6 +105,16 @@ export const tauriPort: Port = {
       return t ? { ok: true, value: t } : { ok: false, error: { code: "shell-unavailable", detail: "BOARD_READ_SHAPE" } };
     },
     write: (board, text, previous) => call<string>("board_write", { board, text, previous }),
+    // The bytes go as the raw request body (`board_image_put` in lib.rs).
+    async putImage(bytes) {
+      try {
+        const s = parseStoredImage(await invoke<unknown>("board_image_put", bytes));
+        return s ? { ok: true, value: s } : { ok: false, error: { code: "shell-unavailable", detail: "BOARD_IMAGE_SHAPE" } };
+      } catch (e) {
+        return { ok: false, error: parsePortError(e) };
+      }
+    },
+    imageUrl: (file) => convertFileSrc(`board-image/${file}`, "postbell-file"),
   },
   data: {
     save: (name, text) => call<string | null>("data_save", { name, text }),

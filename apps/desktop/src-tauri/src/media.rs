@@ -32,6 +32,17 @@ pub fn resolve(registry: &Registry, uri_path: &str) -> Result<PathBuf, StatusCod
     }
 }
 
+/// Board images are served from `boards/files` in the data folder as `board-image/<file>`; None for any other path.
+pub fn board_image(data_dir: &Path, uri_path: &str) -> Option<Result<PathBuf, StatusCode>> {
+    let raw = decode(uri_path.strip_prefix('/').unwrap_or(uri_path))?;
+    let name = raw.strip_prefix("board-image/")?;
+    if !crate::board::is_file_name(name) {
+        return Some(Err(StatusCode::BAD_REQUEST));
+    }
+    let path = data_dir.join(crate::board::DIR).join(crate::board::FILES).join(name);
+    Some(if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) { Ok(path) } else { Err(StatusCode::NOT_FOUND) })
+}
+
 fn decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -213,6 +224,20 @@ mod tests {
         assert_eq!((r.status(), r.body().len()), (StatusCode::INTERNAL_SERVER_ERROR, 0));
         let text = fs::read_to_string(d.join("logs").join("postbell.log")).unwrap();
         assert!(text.contains(" MEDIA_READ: ") && !text.contains("brand"), "{text}");
+    }
+
+    #[test]
+    fn board_images_are_only_stored_files() {
+        let d = TestDir::new("media-board");
+        let files = d.join("boards").join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("0123456789abcdef.png"), "x").unwrap();
+        assert_eq!(board_image(&d, "/board-image%2F0123456789abcdef.png"), Some(Ok(files.join("0123456789abcdef.png"))));
+        assert_eq!(board_image(&d, "/board-image%2Ffedcba9876543210.png"), Some(Err(StatusCode::NOT_FOUND)));
+        for bad in ["/board-image%2F..%2Fstore.json", "/board-image%2F0123456789abcdef.exe", "/board-image%2F..%5C..%5Cx.png"] {
+            assert_eq!(board_image(&d, bad), Some(Err(StatusCode::BAD_REQUEST)), "{bad}");
+        }
+        assert_eq!(board_image(&d, "/C%3A%2Fa.png"), None);
     }
 
     #[test]
