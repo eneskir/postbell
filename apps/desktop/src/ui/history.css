@@ -71,3 +71,13 @@
 .history-row-more:has([data-state="open"]) {
   opacity: 1;
 }
+
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+}
+
+.history-search {
+  width: var(--size-field-name);
+}

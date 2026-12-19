@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstDays, historyView } from "./history.ts";
+import { firstDays, historyView, matcher } from "./history.ts";
 import { deriveShares, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type ShareId, type ShareRecord } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -140,4 +140,17 @@ test("a row carries its post link and the «do not share again» mark", () => {
   const of = (share: ShareId) => rows.find((r) => r.share === share);
   assert.deepEqual([of(first.share)?.link, of(first.share)?.noRepost], [url, true]);
   assert.deepEqual([of(second.share)?.link, of(second.share)?.noRepost], [null, false]);
+});
+
+test("search keeps the rows whose words hold every part of the query, ignoring case and accents", () => {
+  const shares = deriveShares({ contents: contents.map(testContent), accounts: [...accounts(P), ...accounts(O)], records, missingFiles: new Set(), now: NOW });
+  const words = (r: { brand: string; content: string; platform: string | null }) => [r.brand === P ? "İnitech Köpek" : "Globex", r.content, r.platform ?? ""];
+  const found = (q: string) => historyView(records, shares, "all", matcher(q, words)).days.flatMap((d) => d.rows.map((r) => `${r.brand}/${r.content}/${r.platform}`));
+  assert.deepEqual(found("KOPEK yesterday tik"), ["initech/yesterday/tiktok"]);
+  assert.deepEqual(found("initech pinterest"), ["initech/yesterday/pinterest"]);
+  assert.deepEqual(found("globex"), ["globex/other/x"]);
+  assert.deepEqual(found("nothing"), []);
+  assert.equal(found("  ").length, records.length);
+  // The counts stay over every record.
+  assert.equal(historyView(records, shares, "all", matcher("nothing", words)).total, records.length);
 });

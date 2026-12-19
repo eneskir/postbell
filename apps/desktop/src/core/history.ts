@@ -53,11 +53,24 @@ export function firstDays(days: readonly HistoryDay[], limit: number): { readonl
   return { days: days.slice(0, n), hidden: days.slice(n).reduce((sum, d) => sum + d.rows.length, 0) };
 }
 
+// Case and accents do not count, so «kopek» finds «Köpek» and «i» finds «İ» and «ı».
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i").toLowerCase();
+
+// True when every word of the query is in the row's words (title, brand, format, as the interface names them).
+export function matcher(query: string, words: (r: HistoryRow) => readonly string[]): (r: HistoryRow) => boolean {
+  const parts = fold(query).split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return () => true;
+  return (r) => {
+    const all = fold(words(r).join(" "));
+    return parts.every((p) => all.includes(p));
+  };
+}
+
 // Newest day first; inside a day by planned time (no time last), then brand, content and format order.
-export function historyView(records: readonly ShareRecord[], shares: readonly Share[], filter: HistoryFilter): HistoryView {
+export function historyView(records: readonly ShareRecord[], shares: readonly Share[], filter: HistoryFilter, match: (r: HistoryRow) => boolean = () => true): HistoryView {
   const byId = new Map(shares.map((s) => [s.id, s]));
   const rows = records.map((r) => rowOf(r, byId.get(r.share)));
-  const shown = filter === "all" ? rows : rows.filter((r) => r.status === filter);
+  const shown = rows.filter((r) => (filter === "all" || r.status === filter) && match(r));
   const days = new Map<LocalDate, HistoryRow[]>();
   for (const r of shown) days.set(r.day, [...(days.get(r.day) ?? []), r]);
   const cmp = (a: HistoryRow, b: HistoryRow) =>

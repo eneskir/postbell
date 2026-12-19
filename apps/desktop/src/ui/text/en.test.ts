@@ -134,6 +134,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "history.more": [[1], [1204]],
   "history.postLabel": [["The dog that should not be there", "X"]],
   "history.menuLabel": [["The dog that should not be there", "X"]],
+  "history.noResults": [["globex"]],
   "share.linkProblem": [["x", "other-site"], ["threads", "not-link"], ["facebook", "too-long"]],
   "home.problems": [[named.slice(0, 1)], [named.slice(2)], [named]],
   "home.problemsDetail": [[named.slice(0, 1)], [named.slice(2)], [named]],

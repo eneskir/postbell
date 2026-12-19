@@ -847,6 +847,9 @@ export const de = {
     emptyTitle: "Noch kein Verlauf",
     emptyBody: "Beiträge, die du teilst oder überspringst, erscheinen hier.",
     filterLabel: "Status",
+    searchLabel: "Suchen",
+    searchPlaceholder: "Titel, Marke oder Plattform suchen",
+    noResults: (q: string) => `Keine Beiträge zu „${q}“.`,
     filters: { all: "Alle Status", done: "Geteilt", skipped: "Übersprungen" } satisfies Record<HistoryFilter, string>,
     noMatch: { all: "", done: "Noch nichts geteilt.", skipped: "Noch nichts übersprungen." } satisfies Record<HistoryFilter, string>,
     // «Heute», «Gestern · Dienstag, 10. November», else «Montag, 9. November».
