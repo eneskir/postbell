@@ -36,6 +36,16 @@ test("a frame holds the cards whose top middle is inside it, the smallest frame 
   assert.deepEqual(cardsIn(b, "small" as FrameId).map((c) => c.id), ["inner"]);
 });
 
+test("a frame holds the smaller frames in it, and moving it moves them with what they hold", () => {
+  const b: Board = { cards: [card("deep", 200, 120), card("out", 900, 10)], frames: [frame("outer", 0, 0, 800, 600), frame("inner", 150, 50, 400, 300), frame("twin", 150, 50, 400, 300)], images: [] };
+  const m = moveFrame(b, "outer" as FrameId, 100, 0);
+  assert.deepEqual(m.frames.map((f) => f.x), [100, 250, 250]);
+  assert.deepEqual(m.cards.map((c) => c.x), [300, 900]);
+  // Frames of the same size never hold each other; the card is held by the later one, which is drawn on top.
+  assert.deepEqual(moveFrame(b, "inner" as FrameId, 160, 50).frames.map((f) => f.x), [0, 160, 150]);
+  assert.deepEqual(cardsIn(b, "twin" as FrameId).map((c) => c.id), ["deep"]);
+});
+
 test("moving a frame moves its cards and nothing else", () => {
   const b: Board = { cards: [card("in", 10, 10), card("out", 900, 10)], frames: [frame("f", 0, 0, 400, 300)], images: [] };
   const m = moveFrame(b, "f" as FrameId, 100, 50);

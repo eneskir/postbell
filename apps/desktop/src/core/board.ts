@@ -137,14 +137,22 @@ export const serializeBoard = (b: Board): string => JSON.stringify({ version: BO
 
 type Placed = { readonly x: number; readonly y: number; readonly w: number };
 
-// The frame that holds an item: the smallest one its top middle point is inside, as in `holder_at` in board.rs.
+// The frame that holds an item: the smallest one its top middle point is inside, and of equal ones the last, which is
+// drawn on top (a duplicated frame holds the copies laid over the original's), as in `holder_at` in board.rs.
 export function holderOf(b: Board, item: Placed): Frame | undefined {
   const x = item.x + item.w / 2;
-  return b.frames.filter((f) => x >= f.x && x <= f.x + f.w && item.y >= f.y && item.y <= f.y + f.h).sort((p, q) => p.w * p.h - q.w * q.h)[0];
+  return b.frames.filter((f) => x >= f.x && x <= f.x + f.w && item.y >= f.y && item.y <= f.y + f.h).reduce<Frame | undefined>((best, f) => (!best || f.w * f.h <= best.w * best.h ? f : best), undefined);
 }
 
 export const cardsIn = (b: Board, frame: FrameId): readonly Card[] => b.cards.filter((c) => holderOf(b, c)?.id === frame);
 export const imagesIn = (b: Board, frame: FrameId): readonly Image[] => b.images.filter((i) => holderOf(b, i)?.id === frame);
+
+// The frame a frame sits in: the smallest larger one its top middle point is inside, as in `parent_of` in board.rs. Only a
+// larger frame holds another, so two frames never hold each other.
+export function parentOf(b: Board, g: Frame): Frame | undefined {
+  const x = g.x + g.w / 2;
+  return b.frames.filter((f) => f.w * f.h > g.w * g.h && x >= f.x && x <= f.x + f.w && g.y >= f.y && g.y <= f.y + f.h).reduce<Frame | undefined>((best, f) => (!best || f.w * f.h <= best.w * best.h ? f : best), undefined);
+}
 
 const clampCoord = (v: number) => Math.max(-LIMITS.coord, Math.min(LIMITS.coord, Math.round(v)));
 const cut = (s: string, max: number) => [...s].slice(0, max).join("");
@@ -193,9 +201,14 @@ export function removeItems(b: Board, ids: ReadonlySet<string>): Board {
 }
 
 // The items `ids` names, with what a named frame holds.
+// The items `ids` names with what each named frame holds, and what the frames in it hold, all the way down.
 export function withHeld(b: Board, ids: ReadonlySet<string>): ReadonlySet<string> {
   const all = new Set(ids);
-  for (const f of b.frames) if (ids.has(f.id)) for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+  const open = b.frames.filter((f) => ids.has(f.id));
+  for (let f = open.pop(); f; f = open.pop()) {
+    for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+    for (const g of b.frames) if (!all.has(g.id) && parentOf(b, g)?.id === f.id) (all.add(g.id), open.push(g));
+  }
   return all;
 }
 
@@ -321,25 +334,16 @@ export function addFrame(b: Board, frame: Frame): Board {
   return { ...b, frames: [...b.frames, { ...frame, x: clampCoord(frame.x), y: clampCoord(frame.y) }] };
 }
 
-// Moving a frame moves the cards and images it holds with it.
+// Moving a frame moves what it holds with it, frames in it included.
 export function moveFrame(b: Board, id: FrameId, x: number, y: number): Board {
   const f = b.frames.find((fr) => fr.id === id);
   if (!f) return b;
-  const dx = clampCoord(x) - f.x;
-  const dy = clampCoord(y) - f.y;
-  const held = new Set<string>([...cardsIn(b, id), ...imagesIn(b, id)].map((k) => k.id));
-  const shift = <T extends { readonly id: string; readonly x: number; readonly y: number }>(k: T): T => (held.has(k.id) ? { ...k, x: clampCoord(k.x + dx), y: clampCoord(k.y + dy) } : k);
-  return {
-    cards: b.cards.map(shift),
-    images: b.images.map(shift),
-    frames: b.frames.map((fr) => (fr.id === id ? { ...fr, x: f.x + dx, y: f.y + dy } : fr)),
-  };
+  return moveItems(b, new Set([id]), clampCoord(x) - f.x, clampCoord(y) - f.y);
 }
 
 // Moves several items by the same step; a frame takes what it holds, and an item held by a moved frame moves once.
 export function moveItems(b: Board, ids: ReadonlySet<string>, dx: number, dy: number): Board {
-  const all = new Set(ids);
-  for (const f of b.frames) if (ids.has(f.id)) for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+  const all = withHeld(b, ids);
   const shift = <T extends { readonly id: string; readonly x: number; readonly y: number }>(k: T): T => (all.has(k.id) ? { ...k, x: clampCoord(k.x + dx), y: clampCoord(k.y + dy) } : k);
   return { cards: b.cards.map(shift), images: b.images.map(shift), frames: b.frames.map(shift) };
 }

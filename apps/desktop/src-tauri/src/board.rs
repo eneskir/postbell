@@ -369,11 +369,35 @@ pub fn edit<T>(dir: &Path, board: &str, mut change: impl FnMut(&mut Board) -> Re
 /// A frame holds a card or image whose top middle point is inside it; the smallest such frame wins (`holderOf` in board.ts).
 pub fn holder_at(b: &Board, x: f64, y: f64, w: f64) -> Option<&Frame> {
     let x = x + w / 2.0;
-    b.frames.iter().filter(|f| x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h).min_by(|p, q| (p.w * p.h).total_cmp(&(q.w * q.h)))
+    // Of equal frames the last, which the window draws on top: `.rev()` because `min_by` keeps the first of equals.
+    b.frames.iter().rev().filter(|f| x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h).min_by(|p, q| (p.w * p.h).total_cmp(&(q.w * q.h)))
 }
 
 pub fn holder<'a>(b: &'a Board, c: &Card) -> Option<&'a Frame> {
     holder_at(b, c.x, c.y, c.w)
+}
+
+/// The frame a frame sits in: the smallest larger one its top middle point is inside, as `parentOf` in core/board.ts.
+pub fn parent_of<'a>(b: &'a Board, g: &Frame) -> Option<&'a Frame> {
+    let x = g.x + g.w / 2.0;
+    b.frames.iter().rev().filter(|f| f.w * f.h > g.w * g.h && x >= f.x && x <= f.x + f.w && g.y >= f.y && g.y <= f.y + f.h).min_by(|p, q| (p.w * p.h).total_cmp(&(q.w * q.h)))
+}
+
+/// What a frame holds, all the way down: the ids of its cards, images and the frames in it, with what those hold.
+pub fn held_by(b: &Board, id: &str) -> std::collections::HashSet<String> {
+    let mut all = std::collections::HashSet::new();
+    let mut open = vec![id.to_string()];
+    while let Some(f) = open.pop() {
+        all.extend(b.cards.iter().filter(|c| holder(b, c).is_some_and(|h| h.id == f)).map(|c| c.id.clone()));
+        all.extend(b.images.iter().filter(|m| holder_at(b, m.x, m.y, m.w).is_some_and(|h| h.id == f)).map(|m| m.id.clone()));
+        for g in &b.frames {
+            if !all.contains(&g.id) && g.id != id && parent_of(b, g).is_some_and(|p| p.id == f) {
+                all.insert(g.id.clone());
+                open.push(g.id.clone());
+            }
+        }
+    }
+    all
 }
 
 /// A new id that no card or frame uses: `<prefix>-<n>`.
