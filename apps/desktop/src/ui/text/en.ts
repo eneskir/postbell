@@ -915,11 +915,18 @@ function english(locale: "en-US" | "en-GB") {
       many: "It's time for {n} posts",
     },
     tray: {
-      open: "Open Postbell",
-      quit: "Quit",
-      tooltip: "Postbell",
-      hiddenTitle: "Postbell is running in the background",
-      hiddenBody: "You'll still get notifications. To quit, right-click the Postbell icon in the system tray and choose Quit.",
+      labels: {
+        open: "Open Postbell",
+        quit: "Quit",
+        tooltip: "Postbell",
+        hiddenTitle: "Postbell is running in the background",
+        hiddenBody: "You'll still get notifications. To quit, right-click the Postbell icon in the system tray and choose Quit.",
+      },
+      // The tray menu's first line: late posts and the next one today.
+      status: (late: number, next: { readonly time: string; readonly format: string } | null) => {
+        const parts = [late ? `${count.format(late)} late` : "", next ? `Next: ${next.time}, ${next.format}` : ""].filter(Boolean);
+        return parts.length ? parts.join(" · ") : "Nothing left to share today";
+      },
     },
     share: {
       eyebrow: (s: Share) =>

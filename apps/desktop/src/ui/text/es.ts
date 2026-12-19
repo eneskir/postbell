@@ -925,11 +925,18 @@ function spanish() {
       many: "Es hora de {n} publicaciones",
     },
     tray: {
-      open: "Abrir Postbell",
-      quit: "Salir",
-      tooltip: "Postbell",
-      hiddenTitle: "Postbell se está ejecutando en segundo plano",
-      hiddenBody: "Seguirás recibiendo notificaciones. Para salir, haz clic con el botón derecho en el icono de Postbell de la bandeja del sistema y elige Salir.",
+      labels: {
+        open: "Abrir Postbell",
+        quit: "Salir",
+        tooltip: "Postbell",
+        hiddenTitle: "Postbell se está ejecutando en segundo plano",
+        hiddenBody: "Seguirás recibiendo notificaciones. Para salir, haz clic con el botón derecho en el icono de Postbell de la bandeja del sistema y elige Salir.",
+      },
+      // The tray menu's first line: late posts and the next one today.
+      status: (late: number, next: { readonly time: string; readonly format: string } | null) => {
+        const parts = [late ? `${count.format(late)} con retraso` : "", next ? `Siguiente: ${next.time}, ${next.format}` : ""].filter(Boolean);
+        return parts.length ? parts.join(" · ") : "No queda nada por compartir hoy";
+      },
     },
     share: {
       eyebrow: (s: Share) =>

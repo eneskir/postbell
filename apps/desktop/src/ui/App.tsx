@@ -4,7 +4,7 @@ import { alarmsOf } from "../core/alarms.ts";
 import type { AppInfo, ParseResult } from "../core/app-info.ts";
 import { addBrand, removeBrand, type BrandDraft } from "../core/brands.ts";
 import type { Port, PortError, PortErrorCode } from "../core/port.ts";
-import { dateOf, type LocalDate } from "../core/time.ts";
+import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { approvalView, type ApprovalRow } from "../core/approval.ts";
@@ -13,7 +13,7 @@ import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
-import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
+import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
@@ -365,9 +365,13 @@ export function App({ port }: { port: Port }) {
 
   // Until the store is read the window closes to the tray, the default.
   const closeToTray = store?.settings.closeToTray ?? true;
+  // The tray menu's first line: how many posts are late and the next one today, as on Home.
+  const groups = todayGroups(shares, dateOf(now));
+  const next = groups.upcoming[0];
+  const trayStatus = text.tray.status(groups.late.length, next?.plannedAt.kind === "at" ? { time: text.time(timeOf(next.plannedAt.at)), format: text.formats[next.platform] } : null);
   useEffect(() => {
-    void port.tray.set(text.tray, closeToTray);
-  }, [port, closeToTray, language]);
+    void port.tray.set({ ...text.tray.labels, status: trayStatus, tooltip: `${text.tray.labels.tooltip} · ${trayStatus}` }, closeToTray);
+  }, [port, closeToTray, language, trayStatus]);
   const changeSettings = useCallback((patch: Partial<Settings>) => update((s) => ({ ...s, settings: { ...s.settings, ...patch } })), [update]);
   // The switch flips at once; a failed write turns it back unless it was flipped again meanwhile.
   const exportData = async (): Promise<Message | null> => {
