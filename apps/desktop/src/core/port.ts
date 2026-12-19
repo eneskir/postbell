@@ -71,7 +71,7 @@ export interface Port extends ReadyPort {
   readonly autostart: {
     set(on: boolean): Promise<PortResult<void>>;
   };
-  // «Veriler»: the store as a JSON file through a Windows dialog (`src-tauri/src/data.rs`). `save` returns the file's name and
+  // «Veriler»: the store as a JSON file, or History as a CSV file, through a Windows dialog (`src-tauri/src/data.rs`). `save` returns the file's name and
   // `open` its text, both null when the dialog is cancelled; `keep` copies the store file before an import replaces it.
   readonly data: {
     save(name: string, text: string): Promise<PortResult<string | null>>;

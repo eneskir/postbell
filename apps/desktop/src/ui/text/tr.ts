@@ -928,6 +928,9 @@ export const tr = {
     emptyTitle: "Geçmiş boş",
     emptyBody: "Paylaştığın ya da atladığın paylaşımlar burada birikir.",
     filterLabel: "Durum",
+    exportCsv: "CSV olarak kaydet",
+    // Columns of the CSV file; «;» where Excel expects it for this language.
+    csv: { header: ["Gün", "Saat", "Durum", "Biçim", "Marka", "Başlık", "Gönderi bağlantısı", "İşaretlenme"], shared: "Paylaşıldı", skipped: "Atlandı", separator: ";", file: (day: LocalDate) => `postbell-gecmis-${day}.csv` },
     searchLabel: "Ara",
     searchPlaceholder: "Başlık, marka ya da platform ara",
     noResults: (q: string) => `«${q}» ile eşleşen gönderi yok.`,

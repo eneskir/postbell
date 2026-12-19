@@ -874,6 +874,9 @@ function portuguese() {
       emptyTitle: "Nenhum histórico ainda",
       emptyBody: "As publicações que você compartilhar ou pular aparecem aqui.",
       filterLabel: "Status",
+      exportCsv: "Exportar CSV",
+      // Columns of the CSV file; «;» where Excel expects it for this language.
+      csv: { header: ["Dia", "Hora", "Status", "Formato", "Marca", "Título", "Link do post", "Marcado em"], shared: "Compartilhado", skipped: "Pulado", separator: ";", file: (day: LocalDate) => `postbell-historico-${day}.csv` },
       searchLabel: "Pesquisar",
       searchPlaceholder: "Pesquisar título, marca ou plataforma",
       noResults: (q: string) => `Nenhum post corresponde a “${q}”.`,
