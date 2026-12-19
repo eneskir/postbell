@@ -1078,6 +1078,9 @@ export const tr = {
     skipNote: "Geçmiş'ten geri alınır.",
   },
   toast: {
+    launchOffer: "Hatırlatmalar yalnız Postbell açıkken gelir.",
+    launchOfferAction: "Windows ile aç",
+    launchOn: "Postbell, Windows açılınca açılacak.",
     copied: "Metin kopyalandı.",
     altCopied: "Alt metin kopyalandı.",
     copyFailed: "Metin kopyalanamadı.",

@@ -488,6 +488,22 @@ export function App({ port }: { port: Port }) {
     [port, changeSettings, update],
   );
 
+  // Reminders come only while Postbell runs: the brand's first posting time offers to open it with Windows. Set in a
+  // handler, not on load, so it is offered when a time is first set and never again while one stays.
+  const anyTime = (s: StoreFile) => s.accounts.some((a) => Object.values(a.times).some((t) => t !== undefined));
+  const updateBrand = (change: (s: StoreFile) => StoreFile) => {
+    const before = storeRef.current;
+    update(change);
+    if (!before || before.settings.launchAtLogin || anyTime(before) || !anyTime(change(before))) return;
+    say(text.toast.launchOffer, {
+      label: text.toast.launchOfferAction,
+      onClick: () =>
+        void changeLaunch(true).then((r) =>
+          say(r.ok ? text.toast.launchOn : r.error.code === "autostart-blocked" ? text.settings.launchAtLoginBlocked : text.settings.launchAtLoginFailed(r.error.code)),
+        ),
+    });
+  };
+
   // A Store package offers «Tüm verileri sil», since uninstalling it keeps the passwords.
   useEffect(() => {
     let live = true;
@@ -735,7 +751,7 @@ export function App({ port }: { port: Port }) {
     route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
-      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={update} onRemove={(back) => askRemove(settingsOf.id, back)} />
+      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={updateBrand} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
         <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} mcpPath={mcpPath} copy={(v) => copyText(v)} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
