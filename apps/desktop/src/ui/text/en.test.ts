@@ -53,6 +53,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   appInfoError: [["app-info"]],
   delay: [[5], [60], [125]],
   lateBadge: [[1], [12]],
+  pendingBadge: [[3], [1204]],
+  "page.goApproval": [[], [4]],
   todaySummary: [[1, 0], [6, 1], [6, 1, 2], [1204, 0, 0]],
   time: [[T("00:05")], [T("14:20")]],
   nowLine: [[mid]],
@@ -344,7 +346,7 @@ test("lists end with «and», without a comma before it", () => {
   );
   assert.equal(
     en.removeBrand.body(1),
-    "The brand, its account and its post records will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.",
+    "The brand, its account with any saved passwords, and its History will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.",
   );
 });
 

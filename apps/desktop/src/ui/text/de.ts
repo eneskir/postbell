@@ -319,6 +319,7 @@ export const de = {
   appInfoError: (code: string) => coded("Die Version konnte nicht gelesen werden. Schließe die App und öffne sie erneut.", code),
   delay,
   lateBadge: (n: number) => `${n} verspätet`,
+  pendingBadge: (n: number) => count.format(n),
   todaySummary: (total: number, late: number, unscheduled = 0) => {
     const parts = [plural(total, "Beitrag", "Beiträge")];
     if (late) parts.push(`${count.format(late)} verspätet`);
@@ -331,6 +332,7 @@ export const de = {
     contents: "Inhalte",
     calendar: "Kalender",
     approval: "Freigabe",
+    goApproval: (n?: number) => (n === undefined ? "Zur Freigabe" : `Zur Freigabe (${count.format(n)})`),
     accounts: "Konten",
     history: "Verlauf",
     settings: "Einstellungen",
@@ -401,7 +403,7 @@ export const de = {
   removeBrand: {
     title: (brand: string) => `${brand} entfernen?`,
     body: (accounts: number) =>
-      `${accounts > 0 ? `Die Marke, ${accounts === 1 ? "ihr Konto" : `ihre ${plural(accounts, "Konto", "Konten")}`} und ihre Beitragsdaten` : "Die Marke und ihre Beitragsdaten"} werden dauerhaft aus Postbell gelöscht. Der Inhaltsordner der Marke und die Dateien bleiben unberührt.`,
+      `${accounts > 0 ? `Die Marke, ${accounts === 1 ? "ihr Konto" : `ihre ${plural(accounts, "Konto", "Konten")}`} samt gespeicherter Passwörter und ihr Verlauf` : "Die Marke und ihr Verlauf"} werden dauerhaft aus Postbell gelöscht. Der Inhaltsordner der Marke und die Dateien bleiben unberührt.`,
     confirm: "Marke entfernen",
     cancel: "Abbrechen",
   },

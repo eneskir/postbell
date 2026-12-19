@@ -14,6 +14,8 @@ type PageProps = {
   readonly brand: ContentRow["brand"];
   readonly reading: BrandReading | null;
   readonly view: ContentsView;
+  // Items on Approval still waiting for a decision.
+  readonly pending: number;
   readonly today: LocalDate;
   readonly selected: ContentKey | null;
   readonly thumbUrl: (row: ContentRow) => string | null;
@@ -22,7 +24,7 @@ type PageProps = {
   readonly reread: () => void;
 };
 
-export function ContentsPage({ brand, reading, view, today, selected, thumbUrl, openPanel, go, reread }: PageProps) {
+export function ContentsPage({ brand, reading, view, pending, today, selected, thumbUrl, openPanel, go, reread }: PageProps) {
   if (!reading)
     return (
       <div className="page-body">
@@ -39,7 +41,16 @@ export function ContentsPage({ brand, reading, view, today, selected, thumbUrl, 
             <RejectedNotice reading={reading} reread={reread} />
           </div>
         )}
-        <EmptyState drawing="whirl-3" title={text.folder.emptyTitle} body={text.folder.emptyBody} action={{ label: text.folder.settings, onClick: () => go({ kind: "brand-settings", brand }) }} />
+        <EmptyState
+          drawing="whirl-3"
+          title={text.folder.emptyTitle}
+          body={text.folder.emptyBody}
+          action={
+            pending > 0
+              ? { label: text.page.goApproval(pending), onClick: () => go({ kind: "brand", brand, page: "approval" }) }
+              : { label: text.folder.settings, onClick: () => go({ kind: "brand-settings", brand }) }
+          }
+        />
       </>
     );
   return (
