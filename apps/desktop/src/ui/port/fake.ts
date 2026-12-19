@@ -295,6 +295,10 @@ export const fakePort: Port = {
       all[board] = { text, rev };
       return { ok: true, value: rev };
     },
+    async remove(board) {
+      delete boards()[board];
+      return { ok: true, value: undefined };
+    },
     // An object URL per image, kept in `window.postbellBoardImages`; a byte sum names it, enough for a test.
     async putImage(bytes) {
       const ext = bytes[0] === 0x89 ? "png" : bytes[0] === 0xff ? "jpg" : bytes[0] === 0x47 ? "gif" : bytes[0] === 0x52 ? "webp" : null;

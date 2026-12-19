@@ -432,7 +432,7 @@ function spanish() {
     removeBrand: {
       title: (brand: string) => `¿Quitar ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `La marca, ${accounts === 1 ? "su cuenta" : `sus ${ACCOUNTS(accounts)}`} con sus contraseñas guardadas y su Historial` : "La marca y su Historial"} se eliminarán de Postbell de forma permanente. La carpeta de contenido y los archivos de la marca no se tocarán.`,
+        `${accounts > 0 ? `La marca, ${accounts === 1 ? "su cuenta" : `sus ${ACCOUNTS(accounts)}`} con sus contraseñas guardadas, su Historial y su Tablero` : "La marca, su Historial y su Tablero"} se eliminarán de Postbell de forma permanente. La carpeta de contenido y los archivos de la marca no se tocarán.`,
       confirm: "Quitar marca",
       cancel: "Cancelar",
     },
@@ -907,6 +907,7 @@ function spanish() {
       loading: "Abriendo el tablero…",
       failed: "No se pudo abrir este tablero.",
       saveFailed: "No se pudo guardar el tablero.",
+      removeFailed: (code: string) => coded("No se pudo eliminar el tablero de la marca.", code),
       retry: "Reintentar",
     },
     history: {

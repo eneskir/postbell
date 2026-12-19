@@ -105,6 +105,7 @@ export const tauriPort: Port = {
       return t ? { ok: true, value: t } : { ok: false, error: { code: "shell-unavailable", detail: "BOARD_READ_SHAPE" } };
     },
     write: (board, text, previous) => call<string>("board_write", { board, text, previous }),
+    remove: (board) => call<void>("board_remove", { board }),
     // The bytes go as the raw request body (`board_image_put` in lib.rs).
     async putImage(bytes) {
       try {

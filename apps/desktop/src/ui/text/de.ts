@@ -404,7 +404,7 @@ export const de = {
   removeBrand: {
     title: (brand: string) => `${brand} entfernen?`,
     body: (accounts: number) =>
-      `${accounts > 0 ? `Die Marke, ${accounts === 1 ? "ihr Konto" : `ihre ${plural(accounts, "Konto", "Konten")}`} samt gespeicherter Passwörter und ihr Verlauf` : "Die Marke und ihr Verlauf"} werden dauerhaft aus Postbell gelöscht. Der Inhaltsordner der Marke und die Dateien bleiben unberührt.`,
+      `${accounts > 0 ? `Die Marke, ${accounts === 1 ? "ihr Konto" : `ihre ${plural(accounts, "Konto", "Konten")}`} samt gespeicherter Passwörter, ihr Verlauf und ihr Board` : "Die Marke, ihr Verlauf und ihr Board"} werden dauerhaft aus Postbell gelöscht. Der Inhaltsordner der Marke und die Dateien bleiben unberührt.`,
     confirm: "Marke entfernen",
     cancel: "Abbrechen",
   },
@@ -879,6 +879,7 @@ export const de = {
     loading: "Board wird geöffnet…",
     failed: "Dieses Board konnte nicht geöffnet werden.",
     saveFailed: "Das Board konnte nicht gespeichert werden.",
+    removeFailed: (code: string) => coded("Das Board der Marke konnte nicht gelöscht werden.", code),
     retry: "Erneut versuchen",
   },
   history: {

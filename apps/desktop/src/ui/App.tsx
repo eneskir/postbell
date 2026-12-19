@@ -559,6 +559,10 @@ export function App({ port }: { port: Port }) {
     if (ofBrand(route)) go(HOME);
     else if (panel.kind === "share" && panel.share.startsWith(`${id}/`)) setPanel({ kind: "closed" });
     removeSecrets(storeRef.current?.accounts.filter((a) => a.brand === id) ?? []);
+    // A brand added again from the same folder gets the same id, so its old board must not come back.
+    void port.boards.remove(id).then((r) => {
+      if (!r.ok) say(text.board.removeFailed(r.error.code));
+    });
     update((s) => removeBrand(s, id));
     document.querySelector<HTMLElement>("main.page")?.focus();
   };
