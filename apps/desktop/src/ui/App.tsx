@@ -250,11 +250,11 @@ export function App({ port }: { port: Port }) {
 
   // `prev` is null only for an import over an unreadable store.
   const write = useCallback(
-    (next: StoreFile, prev: StoreFile | null) => {
+    (next: StoreFile, prev: StoreFile | null): Promise<void> => {
       storeRef.current = next;
       setStore(next);
       setScreen(storeScreenOf(next));
-      void port.store.save(next).then((r) => {
+      return port.store.save(next).then((r) => {
         setSaveError(r.ok ? null : r.error.code);
         // A failed save still rereads, so a new brand's page shows why its folder cannot be read instead of loading forever.
         if (!prev || foldersOf(next) !== foldersOf(prev)) void reloadPackages();
@@ -265,11 +265,11 @@ export function App({ port }: { port: Port }) {
 
   // With no readable store nothing is written, so an unreadable file stays as it was.
   const update = useCallback(
-    (change: (s: StoreFile) => StoreFile) => {
+    (change: (s: StoreFile) => StoreFile): Promise<void> => {
       const prev = storeRef.current;
-      if (!prev) return;
+      if (!prev) return Promise.resolve();
       const next = change(prev);
-      if (next !== prev) write(next, prev);
+      return next !== prev ? write(next, prev) : Promise.resolve();
     },
     [write],
   );
@@ -559,11 +559,13 @@ export function App({ port }: { port: Port }) {
     if (ofBrand(route)) go(HOME);
     else if (panel.kind === "share" && panel.share.startsWith(`${id}/`)) setPanel({ kind: "closed" });
     removeSecrets(storeRef.current?.accounts.filter((a) => a.brand === id) ?? []);
-    // A brand added again from the same folder gets the same id, so its old board must not come back.
-    void port.boards.remove(id).then((r) => {
-      if (!r.ok) say(text.board.removeFailed(r.error.code));
-    });
-    update((s) => removeBrand(s, id));
+    // A brand added again from the same folder gets the same id, so its old board must not come back. It goes once the
+    // store without the brand is saved: an AI app writing the board meanwhile checks the store again (`edit_board`).
+    void update((s) => removeBrand(s, id))
+      .then(() => port.boards.remove(id))
+      .then((r) => {
+        if (!r.ok) say(text.board.removeFailed(r.error.code));
+      });
     document.querySelector<HTMLElement>("main.page")?.focus();
   };
   const cancelRemove = () => {

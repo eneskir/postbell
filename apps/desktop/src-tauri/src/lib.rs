@@ -174,14 +174,18 @@ fn board_image_put(request: tauri::ipc::Request<'_>, dir: State<DataDir>) -> Res
     }
 }
 
+/// On the blocking pool: the write waits for `boards/.lock`, which `postbell --mcp` may hold, and the window must not freeze meanwhile.
 #[tauri::command]
-fn board_write(board: String, text: String, previous: Option<String>, dir: State<DataDir>) -> Result<String, PortErr> {
-    board::write(&dir.0, &board, &text, previous.as_deref())
+async fn board_write(board: String, text: String, previous: Option<String>, dir: State<'_, DataDir>) -> Result<String, PortErr> {
+    let dir = dir.0.clone();
+    tauri::async_runtime::spawn_blocking(move || board::write(&dir, &board, &text, previous.as_deref())).await.map_err(|e| PortErr::new("BOARD_WRITE", e))?
 }
 
+/// On the blocking pool like `board_write`.
 #[tauri::command]
-fn board_remove(board: String, dir: State<DataDir>) -> Result<(), PortErr> {
-    board::remove(&dir.0, &board)
+async fn board_remove(board: String, dir: State<'_, DataDir>) -> Result<(), PortErr> {
+    let dir = dir.0.clone();
+    tauri::async_runtime::spawn_blocking(move || board::remove(&dir, &board)).await.map_err(|e| PortErr::new("BOARD_WRITE", e))?
 }
 
 #[tauri::command]

@@ -138,6 +138,16 @@ pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
 /// Removes image files no board names any more, once they are older than `UNUSED_FOR`.
 fn sweep(dir: &Path) {
     let boards = dir.join(DIR);
+    // A temp file a crash or a failed rename left behind; a day old, so no writer still uses it.
+    for folder in [boards.clone(), boards.join(FILES)] {
+        for f in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNUSED_FOR);
+            if name.starts_with('.') && name.ends_with(".part") && old && f.file_type().is_ok_and(|t| t.is_file()) {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
     let Ok(list) = fs::read_dir(&boards) else { return };
     let mut used = std::collections::HashSet::new();
     for e in list.flatten() {
@@ -421,6 +431,24 @@ mod tests {
         assert!(read(&d, "general").unwrap().text.is_some());
         remove(&d, "initech").unwrap();
         assert_eq!(remove(&d, "../x").unwrap_err().code, "BOARD_NAME");
+    }
+
+    #[test]
+    fn a_day_old_temp_file_goes_with_the_sweep() {
+        let d = TestDir::new("board-parts");
+        let files = d.join(DIR).join(FILES);
+        fs::create_dir_all(&files).unwrap();
+        let day_ago = std::time::SystemTime::now() - UNUSED_FOR - std::time::Duration::from_secs(60);
+        for (path, old) in [(d.join(DIR).join(".general.1.part"), true), (files.join(".0123456789abcdef.png.1.part"), true), (files.join(".fedcba9876543210.png.2.part"), false)] {
+            fs::write(&path, "x").unwrap();
+            if old {
+                fs::OpenOptions::new().write(true).open(&path).unwrap().set_modified(day_ago).unwrap();
+            }
+        }
+        remove(&d, "initech").unwrap();
+        assert!(!d.join(DIR).join(".general.1.part").exists());
+        assert!(!files.join(".0123456789abcdef.png.1.part").exists());
+        assert!(files.join(".fedcba9876543210.png.2.part").exists());
     }
 
     #[test]
