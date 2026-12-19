@@ -117,7 +117,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   // Refs the pointer, wheel and timer callbacks read: they outlive the render that made them.
-  const live = useRef({ name, board, view, editing, space: false, rev: null as string | null, pending: null as Board | null, saving: false, timer: 0, fit: true, fresh: false });
+  const live = useRef({ name, board, view, editing, space: false, rev: null as string | null, pending: null as Board | null, saving: false, timer: 0, fit: true, fresh: false, pointer: null as { x: number; y: number } | null });
   // Undo steps of this board as last read; reading it again, after an AI app wrote, starts them afresh.
   const history = useRef({ past: [] as Board[], future: [] as Board[], committed: null as Board | null });
   live.current.name = name;
@@ -243,17 +243,17 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       const own = parsed?.ok ? parsed.value : files.length === 0 && copied && pasted === copiedText.trim() ? copied : null;
       if (own) {
         e.preventDefault();
-        pasteItems(own);
+        pasteItems(own, spot());
         return;
       }
       if (files.length === 0 && pasted === "") return;
       e.preventDefault();
       if (files.length > 0) {
-        void addFiles(files, centre());
+        void addFiles(files, spot());
         return;
       }
       // Pasted text becomes a card, as in PureRef's notes.
-      const c = centre();
+      const c = spot();
       const id = newId("u") as CardId;
       save(addCard(l.board, { id, x: Math.round(c.x - CARD_W / 2), y: Math.round(c.y), w: CARD_W, text: pasted, by: "user" }));
       setSelected(new Set([id]));
@@ -342,6 +342,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const centre = () => {
     const r = viewport.current?.getBoundingClientRect();
     return r ? { x: (r.width / 2 - view.x) / view.z, y: (r.height / 2 - view.y) / view.z } : { x: 0, y: 0 };
+  };
+
+  // Where the pointer is over the board, else the middle of the window: Ctrl+V pastes there.
+  const spot = () => {
+    const p = live.current.pointer;
+    return p ? pointAt(p.x, p.y) : centre();
   };
 
   // At `at` (its top left) from the right-click menu, else in the middle of the window.
@@ -482,6 +488,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    live.current.pointer = { x: e.clientX, y: e.clientY };
     const d = drag.current;
     if (!d) return;
     if (d.kind === "pan") {
@@ -737,6 +744,14 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     if (item && !selected.has(item)) setSelected(new Set([item]));
     setMenu({ x: clientX, y: clientY, at: pointAt(clientX, clientY), item });
   };
+  // A press on an item takes the pointer (`begin`), so its double-click lands on the board: the item under it opens here.
+  const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    if (!under || under.closest("input, textarea")) return;
+    const id = under.closest<HTMLElement>(".board-card")?.dataset.id ?? under.closest(".board-frame-title")?.closest<HTMLElement>(".board-frame-top")?.dataset.id;
+    if (id) setEditing(id);
+  };
+
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     // A name or card being typed keeps Windows' own menu: cut, copy, paste.
     if (editing) return;
@@ -855,9 +870,11 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerLeave={() => (live.current.pointer = null)}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
         onContextMenu={onContextMenu}
+        onDoubleClick={onDoubleClick}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
@@ -890,7 +907,6 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   className="board-frame-title"
                   data-empty={f.title === "" || undefined}
                   onPointerDown={(e) => grab(e, f.id)}
-                  onDoubleClick={() => setEditing(f.id)}
                   title={text.board.frameHint}
                 >
                   <span className="board-frame-name">{f.title || text.board.framePlaceholder}</span>
@@ -955,7 +971,6 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                 if (editing === c.id) return e.stopPropagation();
                 grab(e, c.id);
               }}
-              onDoubleClick={() => setEditing(c.id)}
             >
               {editing === c.id ? (
                 <textarea
@@ -984,7 +999,6 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                             checked={done}
                             aria-label={line.slice(todo[0].length)}
                             onPointerDown={(e) => e.stopPropagation()}
-                            onDoubleClick={(e) => e.stopPropagation()}
                             onChange={() => board && save(toggleTodo(board, c.id, n))}
                           />
                           <span>{line.slice(todo[0].length)}</span>
