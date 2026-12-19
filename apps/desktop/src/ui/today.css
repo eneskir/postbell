@@ -25,6 +25,37 @@
   font: var(--text-label);
 }
 
+.share-group-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font: inherit;
+}
+
+.share-group-action {
+  flex: none;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--text-label);
+}
+
+.share-group-action:hover {
+  text-decoration: underline;
+}
+
+.share-group-action:focus-visible {
+  outline-offset: -2px;
+}
+
+.today-groups[data-days] {
+  --size-cell-time: var(--size-cell-next);
+}
+
 .share-group-count {
   color: var(--color-text-muted);
 }

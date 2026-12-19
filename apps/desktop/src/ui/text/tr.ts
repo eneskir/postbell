@@ -114,7 +114,10 @@ const atTime = (t: TimeOfDay) => `${formatTime(t)}'${atSuffix(t)}`;
 
 const NO_TIME = "--:--";
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} gün`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} dk`;
@@ -681,6 +684,7 @@ export const tr = {
     next: (at: LocalMs, today: LocalDate) => `Sıradaki ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
     later: (contents: number, first: LocalDate, today: LocalDate) => `Klasörde ${contents} içerik var. İlki ${dayAfter(first, today)}.`,
     noNext: "Planlanmış başka paylaşım yok.",
+    skipEarlier: "Bugünden öncekileri atla",
     openCalendar: "Takvimi aç",
     setupNotice: "Bildirim için hesap ve paylaşım saati gerekiyor.",
     setupAction: { "add-account": "Hesap ekle", "enter-times": "Saatleri gir" } satisfies Record<SetupStep, string>,
@@ -890,6 +894,8 @@ export const tr = {
       label: "Notun",
       remove: "Sil",
     },
+    showWeek: "Göster",
+    hideWeek: "Gizle",
     decision: {
       approve: "Onayla",
       // A package changed since its approval.
@@ -957,7 +963,6 @@ export const tr = {
     noRepost: "Tekrar paylaşma diye işaretle",
     clearMark: "İşareti kaldır",
     tag: "Tekrar paylaşma",
-    markedNote: "Tekrar paylaşma diye işaretli. Geri almak için işareti kaldır.",
     repostMarked: "Tekrar paylaşma diye işaretlendi.",
     repostCleared: "İşaret kaldırıldı.",
     openFailed: "Gönderi açılamadı.",

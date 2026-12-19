@@ -349,6 +349,6 @@ export const withNoRepost = (s: StoreFile, share: ShareId, on: boolean): StoreFi
   }),
 });
 
-// A share marked «do not share again» keeps its record until the mark is cleared.
+// Undo removes the record with any «do not share again» mark on it.
 export const withoutRecord = (s: StoreFile, share: ShareId): StoreFile =>
-  s.records.some((x) => x.share === share && !x.noRepost) ? { ...s, records: s.records.filter((x) => x.share !== share) } : s;
+  s.records.some((x) => x.share === share) ? { ...s, records: s.records.filter((x) => x.share !== share) } : s;

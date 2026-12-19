@@ -12,11 +12,12 @@ type Props = {
   readonly selected: ShareId | null;
   readonly openPanel: (share: ShareId) => void;
   readonly undo: (share: ShareId) => void;
+  readonly skipEarlier: () => void;
   readonly reread: () => void;
   readonly brandOf: (brand: BrandId) => BrandLabel;
 };
 
-export function HomePage({ brands, shares, now, selected, openPanel, undo, reread, brandOf }: Props) {
+export function HomePage({ brands, shares, now, selected, openPanel, undo, skipEarlier, reread, brandOf }: Props) {
   if (!brands)
     return (
       <div className="page-body">
@@ -42,7 +43,7 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, rerea
     <div className="today">
       {notice}
       <p className="page-summary">{text.todaySummary(view.total, view.late, view.unscheduled)}</p>
-      <ShareGroups groups={view.groups} selected={selected} openPanel={openPanel} undo={undo} brandOf={brandOf} />
+      <ShareGroups groups={view.groups} today={dateOf(now)} selected={selected} openPanel={openPanel} undo={undo} brandOf={brandOf} skipEarlier={skipEarlier} />
     </div>
   );
 }

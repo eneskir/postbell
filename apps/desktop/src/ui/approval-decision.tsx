@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import type { TargetOption } from "../core/approval-card.ts";
 import { instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
@@ -78,6 +78,25 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
 
   const busy = state.kind === "busy" ? state : null;
   const waiting = busy !== null || locked;
+  // A approves, R requests changes, H holds, while no decision stands and no field, menu or dialog has the key.
+  const keys = useRef({ ready: false, approve: false, act });
+  useEffect(() => {
+    keys.current = { ready: !standing && state.kind === "idle" && !waiting, approve: blocked === null, act };
+  });
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented || e.repeat) return;
+      const verb = ({ a: "approved", r: "revision", h: "held" } as const)[e.key.toLowerCase()];
+      const k = keys.current;
+      if (!verb || !k.ready || (verb === "approved" && !k.approve)) return;
+      if (document.querySelector("dialog[open], [role=menu]") !== null) return;
+      if (e.target instanceof HTMLElement && e.target.matches("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      void k.act(verb);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const label = (verb: Verb, idle: string) => (busy?.verb === verb ? t.busy[verb] : idle);
   const reading = busy && busy.total > 0 && (
     <div className="decision-message">

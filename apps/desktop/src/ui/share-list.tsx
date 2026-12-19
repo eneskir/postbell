@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import type { BrandId, Share, ShareId, TodayGroups } from "../core/shares.ts";
-import { rowTagOf, rowTimeOf, type RowTag } from "../core/today.ts";
+import { plannedDate, type BrandId, type Share, type ShareId, type TodayGroups } from "../core/shares.ts";
+import type { LocalDate } from "../core/time.ts";
+import { lateBefore, rowTagOf, rowTimeOf, type RowTag } from "../core/today.ts";
 import { stickers, type StickerName } from "./assets.gen.ts";
 import { Tag } from "./components.tsx";
 import { assertNever } from "./route.ts";
@@ -10,15 +11,18 @@ export type BrandLabel = { readonly name: string; readonly sticker: StickerName 
 
 type Props = {
   readonly groups: TodayGroups;
+  readonly today: LocalDate;
   readonly selected: ShareId | null;
   readonly openPanel: (share: ShareId) => void;
   readonly undo: (share: ShareId) => void;
   readonly brandOf?: (brand: BrandId) => BrandLabel;
+  // Skips the late shares planned before today; shown on the Late group when there are some.
+  readonly skipEarlier: () => void;
 };
 
 const GROUPS: readonly (keyof TodayGroups)[] = ["late", "upcoming", "unscheduled", "finished"];
 
-export function ShareGroups({ groups, selected, openPanel, undo, brandOf }: Props) {
+export function ShareGroups({ groups, today, selected, openPanel, undo, brandOf, skipEarlier }: Props) {
   const focusAfter = useRef<ShareId | null>(null);
   useEffect(() => {
     const id = focusAfter.current;
@@ -30,17 +34,26 @@ export function ShareGroups({ groups, selected, openPanel, undo, brandOf }: Prop
     focusAfter.current = id;
     undo(id);
   };
+  const earlier = lateBefore(groups, today).length > 0;
+  // A late share from an earlier day shows its day before the time, so every row's time cell widens to keep the columns.
   return (
-    <div className="today-groups">
+    <div className="today-groups" data-days={earlier ? "" : undefined}>
       {GROUPS.map((g) =>
         groups[g].length === 0 ? null : (
           <section key={g} className="share-group" aria-labelledby={`today-${g}`}>
-            <h2 id={`today-${g}`} className="share-group-label">
-              {text.today.groups[g]} <span className="share-group-count">{groups[g].length}</span>
-            </h2>
+            <div className="share-group-label">
+              <h2 id={`today-${g}`} className="share-group-name">
+                {text.today.groups[g]} <span className="share-group-count">{groups[g].length}</span>
+              </h2>
+              {g === "late" && earlier && (
+                <button type="button" className="share-group-action" onClick={skipEarlier}>
+                  {text.today.skipEarlier}
+                </button>
+              )}
+            </div>
             <ul className="share-list">
               {groups[g].map((s) => (
-                <ShareRow key={s.id} share={s} brand={brandOf?.(s.brand)} selected={s.id === selected} openPanel={openPanel} undo={undoAndFocus} />
+                <ShareRow key={s.id} share={s} today={today} brand={brandOf?.(s.brand)} selected={s.id === selected} openPanel={openPanel} undo={undoAndFocus} />
               ))}
             </ul>
           </section>
@@ -50,7 +63,8 @@ export function ShareGroups({ groups, selected, openPanel, undo, brandOf }: Prop
   );
 }
 
-function rowTime(s: Share): string {
+function rowTime(s: Share, today: LocalDate): string {
+  if (s.status.kind === "late" && plannedDate(s) < today) return text.contents.next(s, today);
   const t = rowTimeOf(s);
   return t === null ? text.today.noTime : text.time(t);
 }
@@ -71,16 +85,16 @@ function statusTag(t: RowTag | null): ReactNode {
   }
 }
 
-type RowProps = { share: Share; brand: BrandLabel | undefined; selected: boolean; openPanel: (id: ShareId) => void; undo: (id: ShareId) => void };
+type RowProps = { share: Share; today: LocalDate; brand: BrandLabel | undefined; selected: boolean; openPanel: (id: ShareId) => void; undo: (id: ShareId) => void };
 
-function ShareRow({ share: s, brand, selected, openPanel, undo }: RowProps) {
+function ShareRow({ share: s, today, brand, selected, openPanel, undo }: RowProps) {
   const done = s.status.kind === "done";
   const finished = done || s.status.kind === "skipped";
   const format = text.formats[s.platform];
   return (
     <li className={`share-row${finished ? " share-row-finished" : ""}${selected ? " share-row-selected" : ""}`}>
       <button type="button" className="share-row-main" data-share={s.id} aria-current={selected ? "true" : undefined} onClick={() => openPanel(s.id)}>
-        <span className="share-time">{rowTime(s)}</span>
+        <span className="share-time">{rowTime(s, today)}</span>
         <span className="share-platform">{format}</span>
         {brand && (
           <span className="share-brand">

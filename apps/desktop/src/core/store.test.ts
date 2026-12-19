@@ -340,6 +340,5 @@ test("the «do not share again» mark is set and cleared on one record only", ()
   assert.deepEqual(marked.records, [{ ...titled, noRepost: true }, unscheduled]);
   assert.deepEqual(withNoRepost(marked, titled.share, false).records, [titled, unscheduled]);
   assert.deepEqual(withNoRepost(s, "initech/none/x" as ShareId, true).records, s.records);
-  assert.equal(withoutRecord(marked, titled.share), marked, "a marked share is not undone");
-  assert.deepEqual(withoutRecord(withNoRepost(marked, titled.share, false), titled.share).records, [unscheduled]);
+  assert.deepEqual(withoutRecord(marked, titled.share).records, [unscheduled], "undo takes the mark with the record");
 });

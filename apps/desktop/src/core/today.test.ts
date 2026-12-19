@@ -5,7 +5,7 @@ import type { RejectedPackage } from "./packages.ts";
 import { deriveShares, fileKeyOf, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type FileKey, type ShareRecord } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
-import { homeView, rowTagOf, todayView, type BrandState } from "./today.ts";
+import { homeView, lateBefore, nextWaiting, rowAt, rowTagOf, todayView, type BrandState } from "./today.ts";
 
 const D = (s: string) => parseDate(s) as LocalDate;
 const T = (s: string) => parseTime(s) as TimeOfDay;
@@ -159,4 +159,30 @@ test("Home: shares of a brand not in the store (removed) do not count", () => {
   const v = homeView(all, [read(P)], D("2026-11-11"));
   assert.deepEqual(v.groups.upcoming.map((s) => s.id), ["initech/a/x"]);
   assert.equal(homeView(all, [], D("2026-11-11")).total, 0);
+});
+
+test("after a mark the next waiting row opens, wrapping to the top; Alt+arrows step through every row", () => {
+  const all = shares(
+    [content(P, "yesterday", "2026-11-10", ["x"]), content(P, "today", "2026-11-11", ["x", "tiktok", "pinterest"])],
+    NOW("2026-11-11", "14:20"),
+    [{ share: shareIdOf(P, "today" as ContentId, "x"), status: "done", at: NOW("2026-11-11", "09:05") }],
+  );
+  const g = todayView(all, P, D("2026-11-11")).groups;
+  const id = (c: string, p: string) => shareIdOf(P, c as ContentId, p as "x");
+  // The list: yesterday/x (late), today/tiktok, today/pinterest (no time), today/x (done).
+  assert.equal(nextWaiting(g, id("yesterday", "x")), id("today", "tiktok"));
+  assert.equal(nextWaiting(g, id("today", "pinterest")), id("yesterday", "x"), "past the last waiting row it wraps; the done row is passed");
+  assert.equal(nextWaiting({ ...g, late: [], upcoming: [], unscheduled: g.unscheduled }, id("today", "pinterest")), null);
+  assert.equal(rowAt(g, null, 1), id("yesterday", "x"));
+  assert.equal(rowAt(g, null, -1), id("today", "x"));
+  assert.equal(rowAt(g, id("today", "pinterest"), 1), id("today", "x"));
+  assert.equal(rowAt(g, id("today", "x"), 1), null);
+  assert.equal(rowAt(g, id("yesterday", "x"), -1), null);
+});
+
+test("skip everything before today takes only late shares planned on an earlier day", () => {
+  const all = shares([content(P, "yesterday", "2026-11-10", ["x", "tiktok"]), content(P, "today", "2026-11-11", ["x"])], NOW("2026-11-11", "14:20"));
+  const g = todayView(all, P, D("2026-11-11")).groups;
+  assert.deepEqual(g.late.map((s) => s.id), ["initech/yesterday/x", "initech/yesterday/tiktok", "initech/today/x"]);
+  assert.deepEqual(lateBefore(g, D("2026-11-11")).map((s) => s.id), ["initech/yesterday/x", "initech/yesterday/tiktok"]);
 });

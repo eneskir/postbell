@@ -97,7 +97,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)}
 const NO_TIME = "--:--";
 const TAGS = { due: "Na hora", skipped: "Pulada", fileMissing: "Arquivo ausente" } as const;
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} ${d === 1 ? "dia" : "dias"}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} min`;
@@ -632,6 +635,7 @@ function portuguese() {
       later: (contents: number, first: LocalDate, today: LocalDate) =>
         contents === 1 ? `A pasta tem 1 item, previsto para ${dayAfter(first, today)}.` : `A pasta tem ${plural(contents, "item", "itens")}, a partir de ${dayAfter(first, today)}.`,
       noNext: "Nenhuma outra publicação planejada.",
+      skipEarlier: "Pular tudo antes de hoje",
       openCalendar: "Abrir calendário",
       setupNotice: "As notificações precisam de uma conta e de um horário de publicação.",
       setupAction: { "add-account": "Adicionar conta", "enter-times": "Definir horários" } satisfies Record<SetupStep, string>,
@@ -842,13 +846,15 @@ function portuguese() {
         label: "Sua nota",
         remove: "Excluir",
       },
+      showWeek: "Mostrar",
+      hideWeek: "Ocultar",
       decision: {
         approve: "Aprovar",
         // A package changed since its approval.
         reapprove: "Aprovar de novo",
         // Why Approve stays closed: the credit check (`contracts/README.md`).
         blocked: (gap: CreditGap) => {
-          if (gap.kind === "no-works") return "O conteúdo não lista obras para creditar. Aprovar só é liberado quando o produtor as incluir.";
+          if (gap.kind === "no-works") return "O conteúdo não lista obras para creditar. Aprovar\u00a0só\u00a0é\u00a0liberado quando o produtor as incluir.";
           const [one] = gap.works;
           if (gap.works.length === 1 && one) return `A imagem ${one.n} está sem ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))}. Aprovar só é liberado quando ${one.fields.length === 1 ? "esse dado for incluído" : "esses dados forem incluídos"}.`;
           return `As imagens ${andList(gap.works.map((w) => String(w.n)))} estão sem dados de crédito. Aprovar só é liberado quando forem incluídos.`;
@@ -898,7 +904,6 @@ function portuguese() {
       noRepost: `Marcar como "Não repostar"`,
       clearMark: "Remover marca",
       tag: "Não repostar",
-      markedNote: `Marcada como "Não repostar". Remova a marca para desfazer.`,
       repostMarked: `Marcada como "Não repostar".`,
       repostCleared: "Marca removida.",
       openFailed: "Não foi possível abrir a publicação.",

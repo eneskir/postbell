@@ -1,5 +1,5 @@
 import type { FolderState, RejectedPackage } from "./packages.ts";
-import { plannedDate, todayGroups, type BrandId, type Share, type TodayGroups } from "./shares.ts";
+import { plannedDate, todayGroups, type BrandId, type Share, type ShareId, type TodayGroups } from "./shares.ts";
 import { timeOf, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 export type DayList = {
@@ -89,3 +89,27 @@ function nextAfter(shares: readonly Share[], today: LocalDate): LocalMs | null {
   }
   return best;
 }
+
+/** The rows in the order a day list shows them. */
+const listOrder = (g: TodayGroups): readonly Share[] => [...g.late, ...g.upcoming, ...g.unscheduled, ...g.finished];
+
+const waiting = (s: Share) => s.status.kind !== "done" && s.status.kind !== "skipped";
+
+/** After `current` is marked: the next row that still waits, after it in the list, else the first before it; null when none. */
+export function nextWaiting(g: TodayGroups, current: ShareId): ShareId | null {
+  const rows = listOrder(g);
+  const i = rows.findIndex((s) => s.id === current);
+  const around = i < 0 ? rows : [...rows.slice(i + 1), ...rows.slice(0, i)];
+  return around.find(waiting)?.id ?? null;
+}
+
+/** The row `step` rows from `current`: with none selected, the first or the last row; null past either end. */
+export function rowAt(g: TodayGroups, current: ShareId | null, step: 1 | -1): ShareId | null {
+  const rows = listOrder(g);
+  const i = current === null ? -1 : rows.findIndex((s) => s.id === current);
+  if (i < 0) return (step === 1 ? rows[0] : rows[rows.length - 1])?.id ?? null;
+  return rows[i + step]?.id ?? null;
+}
+
+/** The late shares planned on an earlier day: «Skip everything before today» skips these. */
+export const lateBefore = (g: TodayGroups, today: LocalDate): readonly Share[] => g.late.filter((s) => plannedDate(s) < today);

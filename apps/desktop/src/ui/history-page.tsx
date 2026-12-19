@@ -88,7 +88,7 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
   }, []);
   const undoAndFocus = (id: ShareId) => {
     const i = rows.findIndex((r) => r.share === id);
-    const undoable = (r: HistoryRow) => !r.gone && !r.noRepost;
+    const undoable = (r: HistoryRow) => !r.gone;
     const next = rows.slice(i + 1).find(undoable) ?? rows.slice(0, i).reverse().find(undoable);
     focusAfter.current = next?.share ?? null;
     setTip(null);
@@ -211,7 +211,7 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
   const format = r.platform === null ? (r.share.split("/").at(-1) ?? "") : text.formats[r.platform];
   const title = r.title ?? r.content;
   const marked = text.history.marked(r.status, r.markedAt);
-  const note = r.gone ? `${marked}. ${text.history.gone}` : r.noRepost ? `${marked}. ${text.history.markedNote}` : marked;
+  const note = r.gone ? `${marked}. ${text.history.gone}` : marked;
   const { platform, link } = r;
   // A skipped share has nothing to open or mark.
   const hasMenu = r.status === "done" && platform !== null;
@@ -253,7 +253,7 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
         type="button"
         className="share-undo"
         data-undo={r.share}
-        disabled={r.gone || r.noRepost}
+        disabled={r.gone}
         aria-label={text.today.undoLabel(title, format)}
         aria-description={note}
         onClick={() => actions.undo(r.share)}

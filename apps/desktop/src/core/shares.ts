@@ -81,7 +81,7 @@ export type ShareRecord = {
   readonly planned?: PlannedAt;
   // The post's address, typed when it was marked shared; checked by `postLinkOf`.
   readonly link?: string;
-  // Taken down after a complaint: the share is not offered again, so it cannot be undone while marked.
+  // Taken down after a complaint: the share is not offered again; undoing the record takes the mark with it.
   readonly noRepost?: true;
 };
 

@@ -86,7 +86,10 @@ const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n
 const NO_TIME = "--:--";
 const TAGS = { due: "Jetzt fällig", skipped: "Übersprungen", fileMissing: "Datei fehlt" } as const;
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} ${d === 1 ? "Tag" : "Tage"}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} Min.`;
@@ -609,6 +612,7 @@ export const de = {
     later: (contents: number, first: LocalDate, today: LocalDate) =>
       contents === 1 ? `Im Ordner liegt 1 Inhalt, geplant ${dayAfter(first, today)}.` : `Im Ordner liegen ${plural(contents, "Inhalt", "Inhalte")}, der erste ${dayAfter(first, today)}.`,
     noNext: "Es sind keine weiteren Beiträge geplant.",
+    skipEarlier: "Alle vor heute überspringen",
     openCalendar: "Kalender öffnen",
     setupNotice: "Für Benachrichtigungen brauchst du ein Konto und eine Postingzeit.",
     setupAction: { "add-account": "Konto hinzufügen", "enter-times": "Postingzeiten festlegen" } satisfies Record<SetupStep, string>,
@@ -818,6 +822,8 @@ export const de = {
       label: "Deine Notiz",
       remove: "Löschen",
     },
+    showWeek: "Anzeigen",
+    hideWeek: "Ausblenden",
     decision: {
       approve: "Freigeben",
       // A package changed since its approval.
@@ -873,7 +879,6 @@ export const de = {
     noRepost: "Als „Nicht erneut posten“ markieren",
     clearMark: "Markierung entfernen",
     tag: "Nicht erneut posten",
-    markedNote: "Als „Nicht erneut posten“ markiert. Entferne die Markierung, um das rückgängig zu machen.",
     repostMarked: "Als „Nicht erneut posten“ markiert.",
     repostCleared: "Markierung entfernt.",
     openFailed: "Der Beitrag konnte nicht geöffnet werden.",
