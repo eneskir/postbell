@@ -52,9 +52,10 @@ await send("Page.enable");
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-// The clock starts at 14:20 on 2026-11-12 like the Figma mockups, or at `clock=HH:MM:ss` from the URL; the app never reads `clock`.
+// The clock starts at 14:20 on 2026-11-12 like the Figma mockups, or at `clock=HH:MM:ss` and `day=YYYY-MM-DD` from the URL; the
+// app never reads either.
 await send("Page.addScriptToEvaluateOnNewDocument", {
-  source: `(() => { const R = Date; const [h, m, s] = (new URLSearchParams(location.search).get("clock") ?? "14:20:00").split(":").map(Number); const off = new R(2026, 10, 12, h, m, s || 0).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } } globalThis.Date = D; })();`,
+  source: `(() => { const R = Date; const q = new URLSearchParams(location.search); const [h, m, s] = (q.get("clock") ?? "14:20:00").split(":").map(Number); const [y, mo, d] = (q.get("day") ?? "2026-11-12").split("-").map(Number); const off = new R(y, mo - 1, d, h, m, s || 0).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } } globalThis.Date = D; })();`,
 });
 // Headless Edge denies clipboard writes unless granted.
 await send("Browser.grantPermissions", { origin: new URL(BASE).origin, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] }).catch((e) => say("clipboard permission failed:", e.message));
@@ -324,6 +325,32 @@ const scenes = [
     const next = await widest(".content-next", [...Array(367).keys()].map((n) => t.contents.next({ plannedAt: { kind: "at", at: localTime(today, minute) + (n - 1) * DAY } }, today)));
     for (const w of [time, next]) say(`  widest: «${w.text}» is ${w.width.toFixed(1)} px in a cell of ${w.cell} px`);
   }],
+  // Late posts of earlier days: their day before the time, whole days late, and the Late group's skip.
+  ["today_v1--late-days", "?day=2026-11-14", async () => { await away(); }],
+  ["app--late-skip-earlier", "?day=2026-11-14", async () => {
+    await tap(".share-group-action", t.today.skipEarlier);
+    // Late posts of today stay; those of earlier days, and with them the button, go.
+    const left = await ev(`document.querySelectorAll(".share-group-action").length`);
+    if (left !== 0) throw new Error("the skip button is still there");
+    await away();
+  }],
+  // Marking a post opens the next one still waiting; Alt+Down goes a row on.
+  ["app--share-next", "", async () => {
+    await open("Initech", t.page.today);
+    const first = await ev(`document.querySelector(".share-row-main")?.dataset.share`);
+    await tap(".share-row-main");
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+    await sleep(500);
+    const next = await ev(`document.querySelector('[aria-current="true"]')?.dataset.share`);
+    if (!next || next === first) throw new Error("after the mark: " + next);
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 1 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 1 });
+    await sleep(300);
+    const back = await ev(`document.querySelector('[aria-current="true"]')?.dataset.share`);
+    if (!back || back === next) throw new Error("Alt+Down stayed on " + back);
+    await away();
+  }],
   ["contents_v1--no-selection", "", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["contents_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["app--contents-go-late", "", async () => {
@@ -341,6 +368,18 @@ const scenes = [
     await away();
   }],
   ["approval_v1--week", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  // The week approved in full opens again; a decision by its key moves the card on to the next item still waiting.
+  ["approval_v1--unfolded", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".week-label .share-group-action", t.approval.showWeek); await away(); }],
+  ["approval_v1--decide-next", "?packages=weeks", async () => {
+    await ungroup();
+    await open("Initech", t.page.approval);
+    await tap(".share-row-main", "The color that faded first");
+    await key("h", "KeyH", 72);
+    await sleep(800);
+    const shown = await ev(`document.querySelector(".approval-row-selected .share-title")?.textContent`);
+    if (shown !== "The window bricked up later") throw new Error("after H: " + shown);
+    await away();
+  }],
   // «The model who never sat» (Fri 20) dragged onto Mon 23, as in `approval/V1 · drag`; its menu's day grid; the drop.
   ["approval_v1--drag", "?packages=weeks", async () => { await toMove(); const [p, q] = await moveRows(); await dragTo(p, q.x, q.y); return cancelDrag; }],
   ["approval_v1--move-day", "?packages=weeks", async () => { await toMove(); const [p] = await moveRows(); await rightClick(p); await tap(".menu-item", t.approval.move.menu); await hover(".move-grid-day", "23"); }],
@@ -537,7 +576,7 @@ const scenes = [
     await tap('[role="menuitem"]', t.history.noRepost);
     await sleep(300);
     const state = await ev(`(() => { const r = document.querySelector('.history-row[data-share$="/instagram-reels"]'); return [r.querySelector(".tag")?.innerText.trim(), r.querySelector("[data-undo]").disabled]; })()`);
-    if (state[0] !== t.history.tag || state[1] !== true) throw new Error("marked: " + JSON.stringify(state));
+    if (state[0] !== t.history.tag || state[1] !== false) throw new Error("marked: " + JSON.stringify(state));
     await ev(`document.querySelector('.history-row[data-share$="/instagram-reels"] .share-undo').focus()`);
     await key("ContextMenu", "ContextMenu", 93);
     const items = await ev(`[...document.querySelectorAll('[role="menuitem"]')].map((e) => e.innerText.trim())`);

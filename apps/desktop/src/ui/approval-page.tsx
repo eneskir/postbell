@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
-import { movedView, type ApprovalRow, type ApprovalView } from "../core/approval.ts";
+import { allApproved, movedView, type ApprovalRow, type ApprovalView } from "../core/approval.ts";
 import { decidable } from "../core/decision-write.ts";
 import type { Review } from "../core/packages.ts";
 import type { BrandId } from "../core/shares.ts";
@@ -35,6 +35,8 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
     void move(row, day).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(row.pkg.dir)}"] .share-row-main`)?.focus()));
   const drag = useRowDrag(today, moveRow);
   const [menu, setMenu] = useState<MenuAt | null>(null);
+  // Weeks the designer opened although every item in them is approved.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   if (!reading || !view) return <ApprovalSkeleton />;
   // An empty folder is an empty Onay: the next step is the producer's, so it offers no button.
   const block = reading.folder.kind === "empty" ? null : folderBlock(brand, reading, go, reread);
@@ -59,6 +61,9 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
       <div className="today-groups">
         {view.weeks.map((w) => {
           const c = counted.weeks.find((x) => x.start === w.start) ?? w;
+          const foldable = allApproved(w) && !w.rows.some((r) => r.pkg.dir === selected);
+          const folded = foldable && !unfolded.has(w.start);
+          const toggle = () => setUnfolded((s) => (s.has(w.start) ? new Set([...s].filter((x) => x !== w.start)) : new Set([...s, w.start])));
           return (
           <section key={w.start} aria-labelledby={`approval-${w.start}`}>
             <div className="week-label">
@@ -67,10 +72,15 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
                   {text.approval.week(w.start, w.offset, today)}
                 </h2>
                 <span className="week-label-tally">{text.approval.tally(c.tally)}</span>
+                {foldable && (
+                  <button type="button" className="share-group-action" aria-expanded={!folded} aria-controls={`approval-rows-${w.start}`} onClick={toggle}>
+                    {folded ? text.approval.showWeek : text.approval.hideWeek}
+                  </button>
+                )}
               </div>
               {text.approval.mix(c.mix) && <p className="week-label-mix">{text.approval.mix(c.mix)}</p>}
             </div>
-            <ul className="share-list">
+            <ul className="share-list" id={`approval-rows-${w.start}`} hidden={folded}>
               {w.rows.map((r) => {
                 const movable = decidable(r.pkg) !== null;
                 const dragging = drag.active?.dir === r.pkg.dir;

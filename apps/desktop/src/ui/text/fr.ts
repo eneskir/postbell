@@ -93,7 +93,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)}
 const NO_TIME = "--:--";
 const TAGS = { due: "À publier", skipped: "Ignorée", fileMissing: "Fichier manquant" } as const;
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} ${d === 1 ? "jour" : "jours"}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} min`;
@@ -630,6 +633,7 @@ function french() {
       later: (contents: number, first: LocalDate, today: LocalDate) =>
         contents === 1 ? `Le dossier contient 1 contenu, prévu ${dayAfter(first, today)}.` : `Le dossier contient ${plural(contents, "contenu")}, dès ${dayAfter(first, today)}.`,
       noNext: "Aucune autre publication n'est prévue.",
+      skipEarlier: "Ignorer tout avant aujourd'hui",
       openCalendar: "Ouvrir le calendrier",
       setupNotice: "Les notifications nécessitent un compte et un horaire de publication.",
       setupAction: { "add-account": "Ajouter un compte", "enter-times": "Définir les horaires" } satisfies Record<SetupStep, string>,
@@ -846,13 +850,15 @@ function french() {
         label: "Votre note",
         remove: "Supprimer",
       },
+      showWeek: "Afficher",
+      hideWeek: "Masquer",
       decision: {
         approve: "Valider",
         // A package changed since its approval.
         reapprove: "Valider de nouveau",
         // Why Valider stays closed: the credit check (`contracts/README.md`).
         blocked: (gap: CreditGap) => {
-          if (gap.kind === "no-works") return "Ce contenu ne liste aucune œuvre à créditer. Vous pourrez valider quand le producteur en aura ajouté.";
+          if (gap.kind === "no-works") return "Ce contenu ne liste aucune œuvre à créditer. Vous\u00a0pourrez valider quand le producteur en aura ajouté.";
           const [one] = gap.works;
           if (gap.works.length === 1 && one) return `Image ${one.n} : ${andList(one.fields.map((f) => CREDIT_FIELDS[f]))} à renseigner. Vous pourrez valider une fois cela fait.`;
           return `Images ${andList(gap.works.map((w) => String(w.n)))} : crédits à renseigner. Vous pourrez valider une fois cela fait.`;
@@ -906,7 +912,6 @@ function french() {
       noRepost: `Marquer « Ne pas republier »`,
       clearMark: "Retirer la marque",
       tag: "Ne pas republier",
-      markedNote: `Marquée « Ne pas republier ». Retirez la marque pour annuler.`,
       repostMarked: `Marquée « Ne pas republier ».`,
       repostCleared: "Marque retirée.",
       openFailed: "Impossible d'ouvrir la publication.",

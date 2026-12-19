@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { approvalView, moveDays, movedView, storedDay, waitingIn, type ApprovalView } from "./approval.ts";
+import { allApproved, approvalView, moveDays, movedView, nextPending, storedDay, waitingIn, type ApprovalView } from "./approval.ts";
 import type { Rights } from "./manifest.ts";
 import type { PackageDecision, Review, ReviewedPackage } from "./packages.ts";
 import type { BrandId } from "./shares.ts";
@@ -202,4 +202,22 @@ test("the calendar's week leaves out every package not approved, on its moved da
   ];
   assert.equal(waitingIn(packages, P, week), 4);
   assert.equal(waitingIn([], P, week), 0);
+});
+
+test("after a decision the next waiting item opens, wrapping to the top; a week approved in full folds", () => {
+  const v = approvalView(
+    [
+      pkg({ id: "mon", date: "2026-11-09", review: "approved" }),
+      pkg({ id: "tue", date: "2026-11-10" }),
+      pkg({ id: "wed", date: "2026-11-11", review: "held" }),
+      pkg({ id: "thu", date: "2026-11-12", review: "changed" }),
+      pkg({ id: "next-mon", date: "2026-11-16", review: "approved" }),
+    ],
+    P,
+    TODAY,
+  );
+  assert.equal(nextPending(v, "tue"), "thu", "held is decided; changed waits again");
+  assert.equal(nextPending(v, "thu"), "tue", "past the last one it wraps");
+  assert.equal(nextPending(v, "mon"), "tue");
+  assert.deepEqual(v.weeks.map(allApproved), [false, true]);
 });

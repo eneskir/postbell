@@ -129,3 +129,14 @@ export function moveDays(view: ApprovalView, today: LocalDate, current: LocalDat
 
 // A move back to the manifest's own day leaves the decision file with no day of its own.
 export const storedDay = (p: ReviewedPackage, day: LocalDate): LocalDate | null => (day === p.content.date ? null : day);
+
+// After a decision: the next row still waiting for one, after `dir` in the list, else the first before it; null when none.
+export function nextPending(view: ApprovalView, dir: string): string | null {
+  const rows = view.weeks.flatMap((w) => w.rows);
+  const i = rows.findIndex((r) => r.pkg.dir === dir);
+  const around = i < 0 ? rows : [...rows.slice(i + 1), ...rows.slice(0, i)];
+  return around.find((r) => standingOf(r.pkg.review) === "pending")?.pkg.dir ?? null;
+}
+
+// A week whose every row is approved: the list folds it, so what still waits comes first.
+export const allApproved = (w: ApprovalWeek): boolean => w.rows.length > 0 && w.tally.approved === w.rows.length;

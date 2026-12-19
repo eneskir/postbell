@@ -99,7 +99,10 @@ const late = (n: number) => (n === 1 ? "atrasada" : "atrasadas");
 const NO_TIME = "--:--";
 const TAGS = { due: "Toca ahora", skipped: "Omitida", fileMissing: "Falta el archivo" } as const;
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} ${d === 1 ? "día" : "días"}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} min`;
@@ -634,6 +637,7 @@ function spanish() {
       later: (contents: number, first: LocalDate, today: LocalDate) =>
         contents === 1 ? `La carpeta tiene 1 contenido, previsto para ${dayAfter(first, today)}.` : `La carpeta tiene ${ITEMS(contents)}, ${dayFrom(first, today)}.`,
       noNext: "No hay más publicaciones previstas.",
+      skipEarlier: "Omitir todo lo anterior a hoy",
       openCalendar: "Abrir calendario",
       setupNotice: "Las notificaciones necesitan una cuenta y un horario de publicación.",
       setupAction: { "add-account": "Agregar cuenta", "enter-times": "Fijar horarios" } satisfies Record<SetupStep, string>,
@@ -845,6 +849,8 @@ function spanish() {
         label: "Tu nota",
         remove: "Eliminar",
       },
+      showWeek: "Mostrar",
+      hideWeek: "Ocultar",
       decision: {
         approve: "Aprobar",
         // A package changed since its approval.
@@ -901,7 +907,6 @@ function spanish() {
       noRepost: `Marcar como "No republicar"`,
       clearMark: "Quitar marca",
       tag: "No republicar",
-      markedNote: `Marcada como "No republicar". Quita la marca para deshacerlo.`,
       repostMarked: `Marcada como "No republicar".`,
       repostCleared: "Marca quitada.",
       openFailed: "No se pudo abrir la publicación.",

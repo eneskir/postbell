@@ -98,7 +98,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)}
 const NO_TIME = "--:--";
 const TAGS = { due: "Due now", skipped: "Skipped", fileMissing: "File missing" } as const;
 
+// From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
+  const d = Math.floor(minutes / 1440);
+  if (d) return `${d} ${d === 1 ? "day" : "days"}`;
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   if (!h) return `${m} min`;
@@ -627,6 +630,7 @@ function english(locale: "en-US" | "en-GB") {
       later: (contents: number, first: LocalDate, today: LocalDate) =>
         contents === 1 ? `The folder has 1 item, planned for ${dayAfter(first, today)}.` : `The folder has ${plural(contents, "item")}, starting ${dayAfter(first, today)}.`,
       noNext: "No other posts are planned.",
+      skipEarlier: "Skip all before today",
       openCalendar: "Open calendar",
       setupNotice: "Notifications need an account and a posting time.",
       setupAction: { "add-account": "Add account", "enter-times": "Set posting times" } satisfies Record<SetupStep, string>,
@@ -836,6 +840,8 @@ function english(locale: "en-US" | "en-GB") {
         label: "Your note",
         remove: "Delete",
       },
+      showWeek: "Show",
+      hideWeek: "Hide",
       decision: {
         approve: "Approve",
         // A package changed since its approval.
@@ -891,7 +897,6 @@ function english(locale: "en-US" | "en-GB") {
       noRepost: `Mark as "Don't repost"`,
       clearMark: "Remove mark",
       tag: "Don't repost",
-      markedNote: `Marked as "Don't repost". Remove the mark to undo it.`,
       repostMarked: `Marked as "Don't repost".`,
       repostCleared: "Mark removed.",
       openFailed: "Couldn't open the post.",

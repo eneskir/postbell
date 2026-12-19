@@ -7,7 +7,8 @@ import type { Port, PortError, PortErrorCode } from "../core/port.ts";
 import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
-import { approvalView, type ApprovalRow } from "../core/approval.ts";
+import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
+import { approvalView, nextPending, type ApprovalRow } from "../core/approval.ts";
 import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
@@ -202,6 +203,17 @@ export function App({ port }: { port: Port }) {
       // The written notes leave the drafts as the decision that carries them shows.
       if (r.ok && action.kind === "decide") changeDrafts(packageKey(pkg), (notes) => notes.filter((n) => !action.notes.includes(n)));
       return r;
+    }).then((r) => {
+      // The next item still waiting opens, so a week is decided without going back to the list each time.
+      const next = r.ok && action.kind === "decide" && approval && panel.kind === "approval" && panel.dir === pkg.dir ? nextPending(approval, pkg.dir) : null;
+      if (next !== null && action.kind === "decide") {
+        say(text.approval.decision.decided(action.state, localNow(), dateOf(localNow())));
+        requestAnimationFrame(() => {
+          document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(next)}"] .share-row-main`)?.focus();
+          showPanel({ kind: "approval", brand: pkg.brand, dir: next });
+        });
+      }
+      return r;
     });
   const skip = (pkg: DecidablePackage, platform: EntryPlatform, skipIt: boolean) =>
     writeFile(pkg, (folder) => writeSkip({ write: port.decisions.write }, folder, pkg, platform, skipIt));
@@ -304,6 +316,54 @@ export function App({ port }: { port: Port }) {
     setPanel(next);
   }, []);
   const openPanel = useCallback((share: ShareId) => showPanel({ kind: "share", share }), [showPanel]);
+  // The rows of Home or a brand's Today, for moving to the next post and for the Late group's skip.
+  const dayGroups = useMemo(() => {
+    if (route.kind === "home" && store && packages) return homeView(shares, brandStatesOf(store, packages), dateOf(now)).groups;
+    if (route.kind === "brand" && route.page === "today") return todayView(shares, route.brand, dateOf(now)).groups;
+    return null;
+  }, [route, store, packages, shares, now]);
+  const panelShare = panel.kind === "share" ? panel.share : null;
+  // Opens a row's post from the keyboard or after a mark: focus goes to the row, as if it was clicked.
+  const showRow = useCallback(
+    (share: ShareId) => {
+      document.querySelector<HTMLElement>(`[data-share="${CSS.escape(share)}"]`)?.focus();
+      showPanel({ kind: "share", share });
+    },
+    [showPanel],
+  );
+  // Skips the late posts of earlier days in one go, with one Undo.
+  const skipEarlier = () => {
+    if (!dayGroups) return;
+    const at = localNow();
+    const marks = lateBefore(dayGroups, dateOf(at)).flatMap((s) => {
+      const r = markShare(s, "skipped", at);
+      return r.ok ? [r.record] : [];
+    });
+    if (marks.length === 0) return;
+    update((st) => marks.reduce(withRecord, st));
+    say(text.toast.skippedMany(marks.length), {
+      label: text.toast.undo,
+      onClick: () => {
+        update((st) => marks.reduce((acc, x) => withoutRecord(acc, x.share), st));
+        setToast(null);
+      },
+    });
+  };
+  // Alt+Down and Alt+Up open the next and the previous row's post.
+  useEffect(() => {
+    if (!dayGroups) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      if (document.querySelector("dialog[open]") !== null) return;
+      if (e.target instanceof HTMLElement && e.target.matches("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      const next = rowAt(dayGroups, panelShare, e.key === "ArrowDown" ? 1 : -1);
+      if (next !== null) showRow(next);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dayGroups, panelShare, showRow]);
   const openAccountNew = useCallback((draft: AccountDraft, row: { readonly languageShown: boolean } | null) => showPanel({ kind: "account-new", draft, row }), [showPanel]);
 
   const closePanel = useCallback(() => {
@@ -684,7 +744,8 @@ export function App({ port }: { port: Port }) {
         now={now}
         selected={panel.kind === "share" ? panel.share : null}
         openPanel={pickShare}
-        undo={(id) => (marked(id) ? say(text.history.markedNote) : update((s) => withoutRecord(s, id)))}
+        undo={(id) => update((s) => withoutRecord(s, id))}
+        skipEarlier={skipEarlier}
         reread={() => void reloadPackages()}
         brandOf={brandOf}
       />
@@ -738,7 +799,6 @@ export function App({ port }: { port: Port }) {
         today={dateOf(now)}
         brandOf={brandOf}
         undo={(id) => {
-          if (marked(id)) return say(text.history.markedNote);
           update((st) => withoutRecord(st, id));
           say(text.history.undone);
         }}
@@ -781,17 +841,13 @@ export function App({ port }: { port: Port }) {
         now={now}
         selected={panel.kind === "share" ? panel.share : null}
         openPanel={pickShare}
-        undo={(id) => (marked(id) ? say(text.history.markedNote) : update((s) => withoutRecord(s, id)))}
+        undo={(id) => update((s) => withoutRecord(s, id))}
+        skipEarlier={skipEarlier}
         go={go}
         reread={() => void reloadPackages()}
       />
     ) : null;
-  // Read when pressed: a toast's Undo was made with an older store.
-  const storeNow = useRef(store);
-  storeNow.current = store;
-  const marked = (id: ShareId) => storeNow.current?.records.some((r) => r.share === id && r.noRepost) === true;
   const unrecord = (id: ShareId) => {
-    if (marked(id)) return say(text.history.markedNote);
     update((st) => withoutRecord(st, id));
     setToast(null);
   };
@@ -801,6 +857,9 @@ export function App({ port }: { port: Port }) {
     if (!r.ok) return;
     update((st) => withRecord(st, r.record));
     say(status === "done" ? text.toast.done : text.toast.skipped, { label: text.toast.undo, onClick: () => unrecord(s.id) });
+    // The next post that still waits opens, so a run of posts needs no trip back to the list.
+    const next = dayGroups && panelShare === s.id ? nextWaiting(dayGroups, s.id) : null;
+    if (next !== null) requestAnimationFrame(() => showRow(next));
   };
   const placeOfFile = (brand: BrandId, content: ContentId, path: string) => {
     const folder = store?.brands.find((b) => b.id === brand)?.folder;
