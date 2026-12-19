@@ -242,7 +242,8 @@ export function App({ port }: { port: Port }) {
       setScreen(storeScreenOf(next));
       void port.store.save(next).then((r) => {
         setSaveError(r.ok ? null : r.error.code);
-        if (r.ok && (!prev || foldersOf(next) !== foldersOf(prev))) void reloadPackages();
+        // A failed save still rereads, so a new brand's page shows why its folder cannot be read instead of loading forever.
+        if (!prev || foldersOf(next) !== foldersOf(prev)) void reloadPackages();
       });
     },
     [port, reloadPackages],
