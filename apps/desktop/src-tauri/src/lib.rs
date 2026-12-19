@@ -37,6 +37,10 @@ pub struct AppInfo {
     pub version: String,
     /// Installed from a Store package; Windows then removes the app and its folders, but not its passwords.
     pub packaged: bool,
+    /// Packaged only: the full path of the `postbell.exe` alias. AI apps get this path, never the bare name, which some
+    /// resolve in their working folder first and so could start a `postbell.exe` placed there.
+    #[serde(rename = "mcpPath", skip_serializing_if = "Option::is_none")]
+    pub mcp_path: Option<String>,
 }
 
 /// Command-line flags:
@@ -113,7 +117,14 @@ struct StoreText {
 
 fn info(app: &AppHandle) -> AppInfo {
     let p = app.package_info();
-    AppInfo { name: p.name.clone(), version: p.version.to_string(), packaged: packaging::current() == packaging::Install::Packaged }
+    let packaged = packaging::current() == packaging::Install::Packaged;
+    let mcp_path = packaged
+        .then(|| std::env::var_os("LOCALAPPDATA"))
+        .flatten()
+        .map(|d| PathBuf::from(d).join("Microsoft").join("WindowsApps").join("postbell.exe"))
+        .filter(|p| crate::packages::is_local(p))
+        .map(|p| p.display().to_string());
+    AppInfo { name: p.name.clone(), version: p.version.to_string(), packaged, mcp_path }
 }
 
 fn remember_folders(registry: &Registry, text: &str) {
@@ -745,7 +756,7 @@ mod tests {
     #[test]
     fn app_info_serializes_to_contract() {
         // Must match `src/core/app-info.test.ts`.
-        let v = serde_json::to_value(AppInfo { name: "Postbell".into(), version: "0.1.0".into(), packaged: false }).unwrap();
+        let v = serde_json::to_value(AppInfo { name: "Postbell".into(), version: "0.1.0".into(), packaged: false, mcp_path: None }).unwrap();
         assert_eq!(v, serde_json::json!({ "name": "Postbell", "version": "0.1.0", "packaged": false }));
     }
 
