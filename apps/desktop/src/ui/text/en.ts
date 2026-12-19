@@ -521,6 +521,8 @@ function english(locale: "en-US" | "en-GB") {
       startScreenOption: { home: "Home", last: "Where you left off" } satisfies Record<StartScreen, string>,
       closeToTray: "Minimize to tray when closed",
       closeToTrayNote: "Notifications keep coming.",
+      shortcuts: "Keyboard shortcuts",
+      shortcutsNote: "In the share panel, Ctrl+C copies the caption, Ctrl+O opens the share page and Ctrl+Enter marks the post as shared. In History, Ctrl+F searches.",
       aiGroup: "Prepare posts with AI",
       aiTerminalNote: "Run this once in a terminal. Then ask it for a post. It shows up on Approval.",
       aiDesktopNote: "In Settings > Developer > Edit Config, paste it inside \"mcpServers\", then restart Claude.",

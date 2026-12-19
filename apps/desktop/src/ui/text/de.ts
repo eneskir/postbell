@@ -503,6 +503,8 @@ export const de = {
     startScreenOption: { home: "Start", last: "Zuletzt geöffnet" } satisfies Record<StartScreen, string>,
     closeToTray: "Beim Schließen in den Infobereich minimieren",
     closeToTrayNote: "Benachrichtigungen kommen weiter an.",
+    shortcuts: "Tastenkürzel",
+    shortcutsNote: "Im Teilen-Bereich kopiert Strg+C die Beschreibung, Strg+O öffnet die Teilen-Seite und Strg+Enter markiert den Beitrag als geteilt. Im Verlauf sucht Strg+F.",
     aiGroup: "Beiträge mit KI vorbereiten",
     aiTerminalNote: "Führe das einmal in einem Terminal aus. Bitte dann um einen Beitrag. Er erscheint unter Freigabe.",
     aiDesktopNote: "Füge es in Settings > Developer > Edit Config unter \"mcpServers\" ein und starte Claude neu.",
