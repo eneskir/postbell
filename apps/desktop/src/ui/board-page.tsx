@@ -1,22 +1,29 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
 import {
   addCard,
   addFrame,
+  addImage,
   CARD_W,
   editCard,
   EMPTY_BOARD,
+  flipImage,
   moveCard,
   moveFrame,
+  moveImage,
   parseBoard,
-  removeCards,
+  removeItems,
   renameFrame,
   resizeFrame,
+  resizeImage,
   serializeBoard,
+  sizeOf,
   type Board,
   type BoardName,
   type BoardText,
   type CardId,
   type FrameId,
+  type ImageId,
+  type StoredImage,
 } from "../core/board.ts";
 import type { PortResult } from "../core/port.ts";
 import type { Brand } from "../core/store.ts";
@@ -30,12 +37,14 @@ type Props = {
   readonly brands: readonly Brand[];
   readonly read: (board: BoardName) => Promise<PortResult<BoardText>>;
   readonly write: (board: BoardName, text: string, previous: string | null) => Promise<PortResult<string>>;
+  readonly putImage: (bytes: Uint8Array) => Promise<PortResult<StoredImage>>;
+  readonly imageUrl: (file: string) => string;
 };
 
 type View = { readonly x: number; readonly y: number; readonly z: number };
 type Drag =
   | { readonly kind: "pan"; readonly sx: number; readonly sy: number; readonly ox: number; readonly oy: number }
-  | { readonly kind: "card" | "frame" | "resize"; readonly id: string; readonly sx: number; readonly sy: number; readonly ox: number; readonly oy: number; readonly base: Board; moved: boolean };
+  | { readonly kind: "card" | "frame" | "resize" | "image" | "image-size"; readonly id: string; readonly sx: number; readonly sy: number; readonly ox: number; readonly oy: number; readonly base: Board; moved: boolean };
 
 const ZOOM = { min: 0.25, max: 2 } as const;
 // A change is written this long after the last one, so a drag or a burst of typing is one write.
@@ -44,19 +53,24 @@ const SAVE_MS = 300;
 const POLL_MS = 1500;
 const FIT_MARGIN = 48;
 const NEW_FRAME = { w: 560, h: 360 } as const;
+// A dropped or pasted image starts at its own size, never wider than this.
+const IMAGE_W = 480;
 const STEP = 24;
 
 const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 
-export function BoardPage({ brands, read, write }: Props) {
+export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const [name, setName] = useState<BoardName>("general");
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState<"open" | "save" | null>(null);
   const [view, setView] = useState<View>({ x: FIT_MARGIN, y: FIT_MARGIN, z: 1 });
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // A short message under the bar: an image that could not be added.
+  const [note, setNote] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   // Refs the pointer, wheel and timer callbacks read: they outlive the render that made them.
   const live = useRef({ name, board, view, editing, rev: null as string | null, pending: null as Board | null, saving: false, timer: 0, fit: true });
   live.current.name = name;
@@ -147,6 +161,29 @@ export function BoardPage({ brands, read, write }: Props) {
   }, [board]);
 
   useEffect(() => {
+    const paste = (e: ClipboardEvent) => {
+      const l = live.current;
+      const field = document.activeElement?.closest("input, textarea, [contenteditable]");
+      if (!l.board || l.editing || field) return;
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+      const pasted = e.clipboardData?.getData("text/plain").trim() ?? "";
+      if (files.length === 0 && pasted === "") return;
+      e.preventDefault();
+      if (files.length > 0) {
+        void addFiles(files, centre());
+        return;
+      }
+      // Pasted text becomes a card, as in PureRef's notes.
+      const c = centre();
+      const id = newId("u") as CardId;
+      save(addCard(l.board, { id, x: Math.round(c.x - CARD_W / 2), y: Math.round(c.y), w: CARD_W, text: pasted, by: "user" }));
+      setSelected(id);
+    };
+    document.addEventListener("paste", paste);
+    return () => document.removeEventListener("paste", paste);
+  });
+
+  useEffect(() => {
     const el = viewport.current;
     if (!el) return;
     // Native, not React's passive wheel listener: the page must not scroll while the board zooms or pans.
@@ -196,6 +233,46 @@ export function BoardPage({ brands, read, write }: Props) {
     setEditing(id);
   };
 
+  // Files dropped, pasted or picked, laid out from `at` one after another; one write for all of them.
+  const addFiles = async (files: readonly File[], at: { readonly x: number; readonly y: number }) => {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    if (images.length === 0) return;
+    setNote(null);
+    const placed: { file: StoredImage; x: number; y: number }[] = [];
+    let x = at.x;
+    for (const f of images) {
+      const r = await putImage(new Uint8Array(await f.arrayBuffer()));
+      if (!r.ok) {
+        setNote(text.board.imageFailed(f.name));
+        continue;
+      }
+      placed.push({ file: r.value, x, y: at.y });
+      x += Math.min(r.value.width, IMAGE_W) + STEP;
+    }
+    let b = live.current.board;
+    if (!b || placed.length === 0) return;
+    let last: ImageId | null = null;
+    for (const p of placed) {
+      last = newId("i") as ImageId;
+      b = addImage(b, { id: last, x: Math.round(p.x), y: Math.round(p.y), ...sizeOf(p.file.width, p.file.height, Math.min(p.file.width, IMAGE_W)), file: p.file.file, flip: false, by: "user" });
+    }
+    save(b);
+    setSelected(last);
+  };
+
+  const pointAt = (clientX: number, clientY: number) => {
+    const r = viewport.current?.getBoundingClientRect();
+    return r ? { x: (clientX - r.left - view.x) / view.z, y: (clientY - r.top - view.y) / view.z } : centre();
+  };
+
+  const onDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const files = [...e.dataTransfer.files];
+    if (files.some((f) => f.type.startsWith("image/"))) void addFiles(files, pointAt(e.clientX, e.clientY));
+    // A browser that drags only the image's address: Postbell does not download it.
+    else if (e.dataTransfer.types.includes("text/uri-list")) setNote(text.board.dropLink);
+  };
+
   const newFrame = () => {
     if (!board) return;
     const c = centre();
@@ -210,7 +287,7 @@ export function BoardPage({ brands, read, write }: Props) {
     const b = live.current.board;
     if (!b) return;
     // An empty card is dropped rather than kept as a blank box.
-    save(value.trim() === "" ? removeCards(b, new Set([id])) : editCard(b, id, value));
+    save(value.trim() === "" ? removeItems(b, new Set([id])) : editCard(b, id, value));
     viewport.current?.focus();
   };
 
@@ -247,6 +324,8 @@ export function BoardPage({ brands, read, write }: Props) {
     if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3 / view.z) return;
     d.moved = true;
     if (d.kind === "card") setBoard(moveCard(d.base, d.id as CardId, d.ox + dx, d.oy + dy));
+    else if (d.kind === "image") setBoard(moveImage(d.base, d.id as ImageId, d.ox + dx, d.oy + dy));
+    else if (d.kind === "image-size") setBoard(resizeImage(d.base, d.id as ImageId, d.ox + dx));
     else if (d.kind === "frame") setBoard(moveFrame(d.base, d.id as FrameId, d.ox + dx, d.oy + dy));
     else setBoard(resizeFrame(d.base, d.id as FrameId, d.ox + dx, d.oy + dy));
   };
@@ -261,11 +340,14 @@ export function BoardPage({ brands, read, write }: Props) {
     if (editing || !board) return;
     if ((e.key === "Delete" || e.key === "Backspace") && selected) {
       e.preventDefault();
-      save(removeCards(board, new Set([selected])));
+      save(removeItems(board, new Set([selected])));
       setSelected(null);
-    } else if (e.key === "Enter" && selected) {
+    } else if (e.key === "Enter" && selected && !selectedImage) {
       e.preventDefault();
       setEditing(selected);
+    } else if (e.key.toLowerCase() === "h" && selectedImage) {
+      e.preventDefault();
+      save(flipImage(board, selectedImage.id));
     } else if (e.key === "Escape") {
       setSelected(null);
     }
@@ -278,7 +360,8 @@ export function BoardPage({ brands, read, write }: Props) {
   const current = choices.find((c) => c.id === name) ?? choices[0]!;
   // Larger frames first, so a frame drawn inside another stays on top of it.
   const frames = board ? [...board.frames].sort((a, b) => b.w * b.h - a.w * a.h) : [];
-  const empty = board !== null && board.cards.length === 0 && board.frames.length === 0;
+  const empty = board !== null && board.cards.length === 0 && board.frames.length === 0 && board.images.length === 0;
+  const selectedImage = board?.images.find((i) => i.id === selected);
 
   return (
     <div className="board">
@@ -304,9 +387,32 @@ export function BoardPage({ brands, read, write }: Props) {
           </MenuContent>
         </Menu>
         <div className="board-tools">
+          {selectedImage && (
+            <Button variant="ghost" onClick={() => {
+                if (board) save(flipImage(board, selectedImage.id));
+                viewport.current?.focus();
+              }}>
+              {text.board.flip}
+            </Button>
+          )}
           <Button variant="secondary" disabled={!board} onClick={newCard}>
             {text.board.addCard}
           </Button>
+          <Button variant="tertiary" disabled={!board} onClick={() => picker.current?.click()}>
+            {text.board.addImage}
+          </Button>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            hidden
+            onChange={(e) => {
+              const files = [...(e.currentTarget.files ?? [])];
+              e.currentTarget.value = "";
+              void addFiles(files, centre());
+            }}
+          />
           <Button variant="tertiary" disabled={!board} onClick={newFrame}>
             {text.board.addFrame}
           </Button>
@@ -324,6 +430,11 @@ export function BoardPage({ brands, read, write }: Props) {
           </div>
         </div>
       </div>
+      {note && (
+        <Notice tone="neutral" action={{ label: text.board.dismiss, onClick: () => setNote(null) }}>
+          {note}
+        </Notice>
+      )}
       {failed && (
         <Notice tone="danger" action={{ label: text.board.retry, onClick: () => void (failed === "open" ? load(name) : board && save(board)) }}>
           {failed === "open" ? text.board.failed : text.board.saveFailed}
@@ -340,6 +451,11 @@ export function BoardPage({ brands, read, write }: Props) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={onDrop}
       >
         <div className="board-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
           {frames.map((f) => (
@@ -381,6 +497,37 @@ export function BoardPage({ brands, read, write }: Props) {
                 }}
               />
             </section>
+          ))}
+          {board?.images.map((i) => (
+            <div
+              key={i.id}
+              className="board-image"
+              role="img"
+              aria-label={text.board.imageLabel}
+              data-by={i.by}
+              data-selected={selected === i.id || undefined}
+              style={{ left: i.x, top: i.y, width: i.w, height: i.h }}
+              onPointerDown={(e) => {
+                setSelected(i.id);
+                viewport.current?.focus();
+                start(e, { kind: "image", id: i.id, sx: e.clientX, sy: e.clientY, ox: i.x, oy: i.y, base: board, moved: false });
+              }}
+            >
+              <img className="board-image-picture" src={imageUrl(i.file)} alt="" draggable={false} data-flip={i.flip || undefined} />
+              {i.by === "ai" && (
+                <span className="board-ai" title={text.board.aiLabel}>
+                  {text.board.ai}
+                </span>
+              )}
+              <div
+                className="board-image-resize"
+                aria-hidden="true"
+                onPointerDown={(e) => {
+                  setSelected(i.id);
+                  start(e, { kind: "image-size", id: i.id, sx: e.clientX, sy: e.clientY, ox: i.w, oy: i.h, base: board, moved: false });
+                }}
+              />
+            </div>
           ))}
           {board?.cards.map((c) => (
             <div
@@ -440,7 +587,7 @@ export function BoardPage({ brands, read, write }: Props) {
 
 // The view that shows the whole board, never larger than 100 %; an empty board sits at the top left.
 function fitted(b: Board, r: { readonly width: number; readonly height: number }): View {
-  const items = [...b.cards.map((c) => ({ x: c.x, y: c.y, w: c.w, h: 120 })), ...b.frames];
+  const items = [...b.cards.map((c) => ({ x: c.x, y: c.y, w: c.w, h: 120 })), ...b.frames, ...b.images];
   if (items.length === 0) return { x: FIT_MARGIN, y: FIT_MARGIN, z: 1 };
   const left = Math.min(...items.map((i) => i.x));
   const top = Math.min(...items.map((i) => i.y));

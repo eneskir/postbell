@@ -63,7 +63,7 @@ pub fn handle(data_dir: &Path, line: &str) -> Option<Value> {
     })
 }
 
-const INSTRUCTIONS: &str = "Postbell lists posts for the designer to share by hand. Call list_brands first. create_post puts a post on the brand's Approval page (Onay in Turkish); the designer approves it, asks for changes with notes, or holds it. list_posts shows each post's decision and notes; answer notes with update_post. You never approve or publish. Boards (Board in Postbell) are idea spaces for future posts: one general board and one per brand, with text cards grouped in frames; read_board shows one, edit_board adds, changes or removes cards and frames. A board card is an idea, not a post.";
+const INSTRUCTIONS: &str = "Postbell lists posts for the designer to share by hand. Call list_brands first. create_post puts a post on the brand's Approval page (Onay in Turkish); the designer approves it, asks for changes with notes, or holds it. list_posts shows each post's decision and notes; answer notes with update_post. You never approve or publish. Boards (Board in Postbell) are idea spaces for future posts: one general board and one per brand, with text cards and images grouped in frames; read_board shows one, edit_board adds, changes or removes cards, images and frames. A board card is an idea, not a post.";
 
 fn tools() -> Value {
     let file = json!({"type": "object", "required": ["id", "source"], "properties": {
@@ -114,7 +114,17 @@ fn tools() -> Value {
         "update_frames": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
             "id": {"type": "string"}, "title": {"type": "string"}, "x": {"type": "number", "description": "Moving a frame moves its cards."}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}
         }}},
-        "remove": {"type": "array", "items": {"type": "string"}, "description": "Card or frame ids. Removing a frame keeps its cards."}
+        "add_images": {"type": "array", "items": {"type": "object", "required": ["source"], "properties": {
+            "source": {"type": "string", "description": "Absolute path of a PNG, JPEG, WebP or GIF file on this computer, at most 40 MiB; it is copied onto the board."},
+            "frame": {"type": "string", "description": "A frame's id or exact title: the image goes in its next free place."},
+            "x": {"type": "number"}, "y": {"type": "number"},
+            "w": {"type": "number", "description": "Width on the board; the height keeps the image's shape. Default 240 in a frame, else up to 480."}
+        }}},
+        "update_images": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
+            "id": {"type": "string"}, "frame": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"},
+            "w": {"type": "number", "description": "The height follows, keeping the shape."}, "flip": {"type": "boolean", "description": "Mirrored left to right."}
+        }}},
+        "remove": {"type": "array", "items": {"type": "string"}, "description": "Card, image or frame ids. Removing a frame keeps what is in it."}
     }});
     json!([
         {"name": "list_brands", "description": "The brands in Postbell with their accounts (network, handle, language).", "inputSchema": {"type": "object", "properties": {}}},
@@ -505,16 +515,20 @@ fn read_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         None => crate::board::Board::default(),
     };
     let card = |c: &crate::board::Card| json!({"id": c.id, "text": c.text, "by": c.by, "x": c.x, "y": c.y});
+    let image = |i: &crate::board::Image| json!({"id": i.id, "by": i.by, "x": i.x, "y": i.y, "w": i.w, "h": i.h, "flip": i.flip});
+    let in_frame = |i: &crate::board::Image| crate::board::holder_at(&b, i.x, i.y, i.w).map(|f| f.id.clone());
     let frames: Vec<Value> = b
         .frames
         .iter()
         .map(|f| {
             let cards: Vec<Value> = b.cards.iter().filter(|c| holder(&b, c).is_some_and(|h| h.id == f.id)).map(card).collect();
-            json!({"id": f.id, "title": f.title, "x": f.x, "y": f.y, "w": f.w, "h": f.h, "cards": cards})
+            let images: Vec<Value> = b.images.iter().filter(|i| in_frame(i).as_deref() == Some(f.id.as_str())).map(image).collect();
+            json!({"id": f.id, "title": f.title, "x": f.x, "y": f.y, "w": f.w, "h": f.h, "cards": cards, "images": images})
         })
         .collect();
     let loose: Vec<Value> = b.cards.iter().filter(|c| holder(&b, c).is_none()).map(card).collect();
-    Ok(json!({"board": board, "frames": frames, "cardsInNoFrame": loose}))
+    let loose_images: Vec<Value> = b.images.iter().filter(|i| in_frame(i).is_none()).map(image).collect();
+    Ok(json!({"board": board, "frames": frames, "cardsInNoFrame": loose, "imagesInNoFrame": loose_images}))
 }
 
 fn num(v: &Value, key: &str) -> Result<Option<f64>, String> {
@@ -532,7 +546,7 @@ fn opt_str<'a>(v: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
 }
 
 fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
-    use crate::board::{edit, holder, new_id, place, Board, By, Card, Frame, CARD_WIDTH};
+    use crate::board::{edit, holder, new_id, place, Board, By, Card, Frame, Image, CARD_WIDTH};
     let board = board_arg(data_dir, args)?;
     let list = |key: &str| -> Result<Vec<Value>, String> {
         match args.get(key) {
@@ -542,6 +556,21 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         }
     };
     let (add_frames, add_cards, update_cards, update_frames, remove) = (list("add_frames")?, list("add_cards")?, list("update_cards")?, list("update_frames")?, list("remove")?);
+    let (add_images, update_images) = (list("add_images")?, list("update_images")?);
+    // Copied before the board is changed: the change may run again when the window wrote in between.
+    let mut stored = vec![];
+    for (n, a) in add_images.iter().enumerate() {
+        let source = PathBuf::from(str_arg(a, "source")?);
+        if !crate::packages::is_local(&source) {
+            return Err(format!("add_images[{n}].source: an absolute path on a drive of this computer; network paths are refused"));
+        }
+        let size = fs::metadata(&source).map_err(|e| format!("add_images[{n}].source: {e}"))?.len();
+        if size > crate::board::MAX_IMAGE_BYTES {
+            return Err(format!("add_images[{n}].source is larger than 40 MiB"));
+        }
+        let bytes = fs::read(&source).map_err(|e| format!("add_images[{n}].source: {e}"))?;
+        stored.push(crate::board::put_image(data_dir, &bytes).map_err(|e| format!("add_images[{n}]: {}", e.detail))?);
+    }
     let find_frame = |b: &Board, key: &str| b.frames.iter().find(|f| f.id == key).or_else(|| b.frames.iter().find(|f| f.title == key)).cloned().ok_or_else(|| format!("no frame {key:?}: read_board lists them"));
     let added = edit(data_dir, &board, |b| {
         let mut added = vec![];
@@ -563,6 +592,44 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
             let id = new_id(b, "ai");
             b.cards.push(Card { id: id.clone(), x, y, w: CARD_WIDTH, text: str_arg(c, "text")?.to_string(), by: By::Ai });
             added.push(id);
+        }
+        for (a, s) in add_images.iter().zip(&stored) {
+            let frame = opt_str(a, "frame")?.map(|k| find_frame(b, k)).transpose()?;
+            let natural = s.width as f64;
+            let w = num(a, "w")?.unwrap_or(if frame.is_some() { CARD_WIDTH } else { natural.min(480.0) }).max(16.0);
+            let h = (w * s.height as f64 / natural).round().max(16.0);
+            let (x, y) = match (num(a, "x")?, num(a, "y")?) {
+                (Some(x), Some(y)) if frame.is_none() => (x, y),
+                _ => place(b, frame.as_ref()),
+            };
+            let id = new_id(b, "ai-image");
+            b.images.push(Image { id: id.clone(), x, y, w, h, file: s.file.clone(), flip: false, by: By::Ai });
+            added.push(id);
+        }
+        for u in &update_images {
+            let id = str_arg(u, "id")?;
+            let i = b.images.iter().position(|m| m.id == id).ok_or_else(|| format!("no image {id:?}"))?;
+            if let Some(w) = num(u, "w")? {
+                let ratio = b.images[i].h / b.images[i].w;
+                b.images[i].w = w;
+                b.images[i].h = (w * ratio).round();
+            }
+            if let Some(flip) = u.get("flip").and_then(Value::as_bool) {
+                b.images[i].flip = flip;
+            }
+            if let Some(k) = opt_str(u, "frame")? {
+                let f = find_frame(b, k)?;
+                let mut rest = b.clone();
+                rest.images.remove(i);
+                (b.images[i].x, b.images[i].y) = place(&rest, Some(&f));
+            } else {
+                if let Some(x) = num(u, "x")? {
+                    b.images[i].x = x;
+                }
+                if let Some(y) = num(u, "y")? {
+                    b.images[i].y = y;
+                }
+            }
         }
         for u in &update_cards {
             let id = str_arg(u, "id")?;
@@ -593,8 +660,12 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
             let (dx, dy) = (num(u, "x")?.map_or(0.0, |x| x - b.frames[i].x), num(u, "y")?.map_or(0.0, |y| y - b.frames[i].y));
             if dx != 0.0 || dy != 0.0 {
                 let held: Vec<String> = b.cards.iter().filter(|c| holder(b, c).is_some_and(|h| h.id == id)).map(|c| c.id.clone()).collect();
+                let held_images: Vec<String> = b.images.iter().filter(|m| crate::board::holder_at(b, m.x, m.y, m.w).is_some_and(|h| h.id == id)).map(|m| m.id.clone()).collect();
                 for c in b.cards.iter_mut().filter(|c| held.contains(&c.id)) {
                     (c.x, c.y) = (c.x + dx, c.y + dy);
+                }
+                for m in b.images.iter_mut().filter(|m| held_images.contains(&m.id)) {
+                    (m.x, m.y) = (m.x + dx, m.y + dy);
                 }
                 (b.frames[i].x, b.frames[i].y) = (b.frames[i].x + dx, b.frames[i].y + dy);
             }
@@ -607,11 +678,12 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
         }
         for r in &remove {
             let id = r.as_str().ok_or("remove lists ids")?;
-            let before = b.cards.len() + b.frames.len();
+            let before = b.cards.len() + b.frames.len() + b.images.len();
             b.cards.retain(|c| c.id != id);
             b.frames.retain(|f| f.id != id);
-            if b.cards.len() + b.frames.len() == before {
-                return Err(format!("no card or frame {id:?}"));
+            b.images.retain(|m| m.id != id);
+            if b.cards.len() + b.frames.len() + b.images.len() == before {
+                return Err(format!("no card, image or frame {id:?}"));
             }
         }
         Ok(added)
@@ -624,6 +696,10 @@ pub fn image_size(path: &Path) -> Option<(u64, u64)> {
     use std::io::Read;
     let mut b = Vec::new();
     fs::File::open(path).ok()?.take(IMAGE_HEAD).read_to_end(&mut b).ok()?;
+    image_size_of(&b)
+}
+
+pub fn image_size_of(b: &[u8]) -> Option<(u64, u64)> {
     let be16 = |i: usize| Some(u64::from(u16::from_be_bytes([*b.get(i)?, *b.get(i + 1)?])));
     let le16 = |i: usize| Some(u64::from(u16::from_le_bytes([*b.get(i)?, *b.get(i + 1)?])));
     let le24 = |i: usize| Some(u64::from(*b.get(i)?) | u64::from(*b.get(i + 1)?) << 8 | u64::from(*b.get(i + 2)?) << 16);
@@ -875,6 +951,15 @@ mod tests {
         assert!(tool(&data, "edit_board", json!({"board": "acme", "add_cards": [{"text": "ok"}, {"text": "x".repeat(2001)}]})).0);
         assert_eq!(fs::read_to_string(data.join("boards").join("brand-acme.json")).unwrap(), before);
         assert!(!tool(&data, "edit_board", json!({"board": "general", "add_cards": [{"text": "x"}]})).0);
+        // An image goes into a frame at card width, keeping its shape, and moves with the frame.
+        let (err, text) = tool(&data, "edit_board", json!({"board": "general", "add_frames": [{"title": "Moodboard"}], "add_images": [{"source": d.join("pic.png"), "frame": "Moodboard"}]}));
+        assert!(!err, "{text}");
+        let (_, text) = tool(&data, "read_board", json!({"board": "general"}));
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let img = &v["frames"][0]["images"][0];
+        assert_eq!((img["w"].as_f64(), img["h"].as_f64(), img["by"].as_str()), (Some(240.0), Some(300.0), Some("ai")));
+        assert!(tool(&data, "edit_board", json!({"board": "general", "add_images": [{"source": d.join("data").join("store.json")}]})).0);
+        assert!(tool(&data, "edit_board", json!({"board": "general", "add_images": [{"source": r"\\host\share\a.png"}]})).0);
         drop(d);
     }
 

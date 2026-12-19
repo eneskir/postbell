@@ -1,6 +1,6 @@
 //! Boards (plan 12): free idea cards and frames, one JSON file per board in the data folder's `boards`, written by the
 //! window and by `postbell --mcp`. Mirrors `src/core/board.ts`: the same shape and limits, checked on every write, so
-//! neither writer can leave a file the other refuses.
+//! neither writer can leave a file the other refuses. Images are copied into `boards/files`, named by their content.
 use crate::store::PortErr;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -14,6 +14,13 @@ const VERSION: u32 = 1;
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_CARDS: usize = 500;
 pub const MAX_FRAMES: usize = 100;
+pub const MAX_IMAGES: usize = 300;
+/// The largest image kept on a board: a big photo, never a video.
+pub const MAX_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
+const IMAGE_SIDE: (f64, f64) = (16.0, 8000.0);
+pub const FILES: &str = "files";
+/// An image file no board names is removed only after this long, so one just added before its board is written stays.
+const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(3600);
 pub const MAX_TEXT: usize = 2000;
 pub const MAX_TITLE: usize = 120;
 const COORD: f64 = 100_000.0;
@@ -50,17 +57,102 @@ pub struct Frame {
     pub title: String,
 }
 
+/// An image placed on the board; `file` names a file in `boards/files`. `flip` mirrors it left to right.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Image {
+    pub id: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub file: String,
+    pub flip: bool,
+    pub by: By,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Board {
     pub version: u32,
     pub cards: Vec<Card>,
     pub frames: Vec<Frame>,
+    pub images: Vec<Image>,
 }
 
 impl Default for Board {
     fn default() -> Self {
-        Board { version: VERSION, cards: vec![], frames: vec![] }
+        Board { version: VERSION, cards: vec![], frames: vec![], images: vec![] }
+    }
+}
+
+/// An image file as stored: `<16 hex digits>.<png|jpg|webp|gif>`.
+pub fn is_file_name(s: &str) -> bool {
+    let Some((hash, ext)) = s.split_once('.') else { return false };
+    hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) && ["png", "jpg", "webp", "gif"].contains(&ext)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Stored {
+    pub file: String,
+    pub width: u64,
+    pub height: u64,
+}
+
+/// Keeps an image's bytes under `boards/files`, named by their content, so the same image added twice is one file.
+pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(PortErr::new("BOARD_IMAGE", "the image is larger than 40 MiB"));
+    }
+    let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "png"
+    } else if bytes.starts_with(b"\xff\xd8") {
+        "jpg"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "webp"
+    } else if bytes.starts_with(b"GIF8") {
+        "gif"
+    } else {
+        return Err(PortErr::new("BOARD_IMAGE", "not a PNG, JPEG, WebP or GIF image"));
+    };
+    let (width, height) = crate::mcp::image_size_of(bytes).ok_or_else(|| PortErr::new("BOARD_IMAGE", "the image's size cannot be read"))?;
+    let file = format!("{}.{ext}", fnv(bytes));
+    let folder = dir.join(DIR).join(FILES);
+    let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
+    fs::create_dir_all(&folder).map_err(fail)?;
+    let path = folder.join(&file);
+    if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64) {
+        let tmp = folder.join(format!(".{file}.{}.part", std::process::id()));
+        let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&tmp, &path));
+        if done.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        done.map_err(fail)?;
+    }
+    Ok(Stored { file, width, height })
+}
+
+/// Removes image files no board names any more, once they are older than `UNUSED_FOR`.
+fn sweep(dir: &Path) {
+    let boards = dir.join(DIR);
+    let Ok(list) = fs::read_dir(&boards) else { return };
+    let mut used = std::collections::HashSet::new();
+    for e in list.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("json") || !e.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        // A board that cannot be read keeps every file: it may name any of them.
+        let Some(b) = fs::read_to_string(&p).ok().and_then(|t| parse(&t).ok()) else { return };
+        used.extend(b.images.into_iter().map(|i| i.file));
+    }
+    let Ok(files) = fs::read_dir(boards.join(FILES)) else { return };
+    for f in files.flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNUSED_FOR);
+        if is_file_name(&name) && !used.contains(&name) && old && f.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = fs::remove_file(f.path());
+        }
     }
 }
 
@@ -95,8 +187,8 @@ pub fn check(b: &Board) -> Result<(), String> {
     if b.version != VERSION {
         return Err(format!("version {} is not {VERSION}", b.version));
     }
-    if b.cards.len() > MAX_CARDS || b.frames.len() > MAX_FRAMES {
-        return Err(format!("at most {MAX_CARDS} cards and {MAX_FRAMES} frames"));
+    if b.cards.len() > MAX_CARDS || b.frames.len() > MAX_FRAMES || b.images.len() > MAX_IMAGES {
+        return Err(format!("at most {MAX_CARDS} cards, {MAX_FRAMES} frames and {MAX_IMAGES} images"));
     }
     let mut ids = std::collections::HashSet::new();
     for c in &b.cards {
@@ -121,6 +213,17 @@ pub fn check(b: &Board) -> Result<(), String> {
             return Err(format!("frame {} has a title longer than {MAX_TITLE} characters", f.id));
         }
     }
+    for i in &b.images {
+        if !is_id(&i.id) || !ids.insert(i.id.as_str()) {
+            return Err(format!("image id {:?} is not a unique id", i.id));
+        }
+        if !within(i.x, -COORD, COORD) || !within(i.y, -COORD, COORD) || !within(i.w, IMAGE_SIDE.0, IMAGE_SIDE.1) || !within(i.h, IMAGE_SIDE.0, IMAGE_SIDE.1) {
+            return Err(format!("image {} is out of the board", i.id));
+        }
+        if !is_file_name(&i.file) {
+            return Err(format!("image {} names no stored file", i.id));
+        }
+    }
     Ok(())
 }
 
@@ -130,15 +233,19 @@ pub fn parse(text: &str) -> Result<Board, String> {
     Ok(b)
 }
 
-/// FNV-1a of the text: the same in the window and in the MCP process, and it changes with any edit, even one that keeps
-/// the size and lands in the same millisecond.
-fn rev(text: &str) -> String {
+/// FNV-1a: the same in the window and in the MCP process, and it changes with any edit, even one that keeps the size
+/// and lands in the same millisecond.
+fn fnv(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in text.bytes() {
-        h ^= u64::from(b);
+    for b in bytes {
+        h ^= u64::from(*b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
     format!("{h:016x}")
+}
+
+fn rev(text: &str) -> String {
+    fnv(text.as_bytes())
 }
 
 pub fn read(dir: &Path, board: &str) -> Result<Text, PortErr> {
@@ -187,6 +294,7 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
         let _ = fs::remove_file(&tmp);
     }
     done.map_err(fail)?;
+    sweep(dir);
     Ok(rev(text))
 }
 
@@ -210,15 +318,19 @@ pub fn edit<T>(dir: &Path, board: &str, mut change: impl FnMut(&mut Board) -> Re
     Err("the board keeps changing in Postbell: try again".into())
 }
 
-/// A frame holds a card whose top middle point is inside it; the smallest such frame wins (`cardsIn` in board.ts).
+/// A frame holds a card or image whose top middle point is inside it; the smallest such frame wins (`holderOf` in board.ts).
+pub fn holder_at(b: &Board, x: f64, y: f64, w: f64) -> Option<&Frame> {
+    let x = x + w / 2.0;
+    b.frames.iter().filter(|f| x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h).min_by(|p, q| (p.w * p.h).total_cmp(&(q.w * q.h)))
+}
+
 pub fn holder<'a>(b: &'a Board, c: &Card) -> Option<&'a Frame> {
-    let x = c.x + c.w / 2.0;
-    b.frames.iter().filter(|f| x >= f.x && x <= f.x + f.w && c.y >= f.y && c.y <= f.y + f.h).min_by(|p, q| (p.w * p.h).total_cmp(&(q.w * q.h)))
+    holder_at(b, c.x, c.y, c.w)
 }
 
 /// A new id that no card or frame uses: `<prefix>-<n>`.
 pub fn new_id(b: &Board, prefix: &str) -> String {
-    (1..).map(|n| format!("{prefix}-{n}")).find(|id| !b.cards.iter().any(|c| &c.id == id) && !b.frames.iter().any(|f| &f.id == id)).unwrap_or_default()
+    (1..).map(|n| format!("{prefix}-{n}")).find(|id| !b.cards.iter().any(|c| &c.id == id) && !b.frames.iter().any(|f| &f.id == id) && !b.images.iter().any(|i| &i.id == id)).unwrap_or_default()
 }
 
 /// Where a new card goes: in the frame's next free cell, or right of everything on the board.
@@ -228,11 +340,12 @@ pub fn place(b: &Board, frame: Option<&Frame>) -> (f64, f64) {
     match frame {
         Some(f) => {
             let cols = (((f.w - GAP) / (CARD_WIDTH + GAP)).floor() as usize).max(1);
-            let held = b.cards.iter().filter(|c| holder(b, c).is_some_and(|h| h.id == f.id)).count();
+            let inside = |x: f64, y: f64, w: f64| holder_at(b, x, y, w).is_some_and(|h| h.id == f.id);
+            let held = b.cards.iter().filter(|c| inside(c.x, c.y, c.w)).count() + b.images.iter().filter(|i| inside(i.x, i.y, i.w)).count();
             ((f.x + GAP + (held % cols) as f64 * (CARD_WIDTH + GAP)).round(), (f.y + 48.0 + (held / cols) as f64 * ROW).round())
         }
         None => {
-            let right = b.cards.iter().map(|c| c.x + c.w).chain(b.frames.iter().map(|f| f.x + f.w)).fold(f64::NEG_INFINITY, f64::max);
+            let right = b.cards.iter().map(|c| c.x + c.w).chain(b.frames.iter().map(|f| f.x + f.w)).chain(b.images.iter().map(|i| i.x + i.w)).fold(f64::NEG_INFINITY, f64::max);
             if right.is_finite() { ((right + 40.0).round(), 0.0) } else { (0.0, 0.0) }
         }
     }
@@ -288,7 +401,49 @@ mod tests {
         assert!(bad(&|b| b.cards[0].text = "x".repeat(MAX_TEXT + 1)));
         assert!(bad(&|b| b.cards.push(card("a", 1.0, 1.0))));
         assert!(bad(&|b| b.frames.push(Frame { id: "a".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, title: String::new() })));
-        assert!(parse(r#"{"version":1,"cards":[],"frames":[],"extra":1}"#).is_err());
+        assert!(parse(r#"{"version":1,"cards":[],"frames":[],"images":[],"extra":1}"#).is_err());
+        let image = Image { id: "i".into(), x: 0.0, y: 0.0, w: 100.0, h: 80.0, file: "0123456789abcdef.png".into(), flip: false, by: By::User };
+        assert!(!bad(&|b| b.images.push(image.clone())));
+        assert!(bad(&|b| b.images.push(Image { file: "../store.json".into(), ..image.clone() })));
+        assert!(bad(&|b| b.images.push(Image { file: "0123456789abcdef.exe".into(), ..image.clone() })));
+        assert!(bad(&|b| b.images.push(Image { w: 1e6, ..image.clone() })));
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        b.extend_from_slice(&w.to_be_bytes());
+        b.extend_from_slice(&h.to_be_bytes());
+        b.extend_from_slice(&[8, 6, 0, 0, 0]);
+        b
+    }
+
+    #[test]
+    fn images_are_kept_by_content_and_only_images() {
+        let d = TestDir::new("board-images");
+        let a = put_image(&d, &png(640, 480)).unwrap();
+        assert!(is_file_name(&a.file) && a.file.ends_with(".png"));
+        assert_eq!((a.width, a.height), (640, 480));
+        assert_eq!(put_image(&d, &png(640, 480)).unwrap().file, a.file);
+        assert_ne!(put_image(&d, &png(641, 480)).unwrap().file, a.file);
+        assert_eq!(put_image(&d, b"MZ\x90\0 not an image").unwrap_err().code, "BOARD_IMAGE");
+        assert!(d.join("boards").join("files").join(&a.file).is_file());
+    }
+
+    #[test]
+    fn unused_images_go_only_after_an_hour() {
+        let d = TestDir::new("board-sweep");
+        let kept = put_image(&d, &png(10, 10)).unwrap().file;
+        let gone = put_image(&d, &png(20, 20)).unwrap().file;
+        let fresh = put_image(&d, &png(30, 30)).unwrap().file;
+        let files = d.join("boards").join("files");
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+        for f in [&kept, &gone] {
+            fs::File::options().write(true).open(files.join(f)).unwrap().set_modified(old).unwrap();
+        }
+        let b = Board { images: vec![Image { id: "i".into(), x: 0.0, y: 0.0, w: 10.0 + 6.0, h: 16.0, file: kept.clone(), flip: false, by: By::User }], ..Board::default() };
+        write(&d, "general", &serde_json::to_string(&b).unwrap(), None).unwrap();
+        assert!(files.join(&kept).is_file() && files.join(&fresh).is_file());
+        assert!(!files.join(&gone).exists());
     }
 
     #[test]
