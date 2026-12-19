@@ -153,7 +153,7 @@ export const fakePort: Port = {
   async appInfo() {
     // `?packaged`: a Store install, which offers «Tüm verileri sil».
     const packaged = new URLSearchParams(location.search).has("packaged");
-  return parseAppInfo({ name: "Postbell", version: "0.0.0-fake", packaged, ...(packaged && { mcpPath: "C:\\Users\\Name\\AppData\\Local\\Microsoft\\WindowsApps\\postbell.exe" }) });
+  return parseAppInfo({ name: "Postbell", version: "0.0.0-fake", packaged, ...(packaged && { mcpPath: "D:\\Local Data\\Microsoft\\WindowsApps\\postbell.exe" }) });
   },
   async ready() {},
   async selfTest() {
