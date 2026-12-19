@@ -5,7 +5,8 @@
 // that is not in its ALLOWED list fails the run.
 // File names follow the Figma frame (`today/V2 · nav-min` → `today_v2--nav-min.png`); app-only screens start with `app--`.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, at as localTime, parseDate } from "../../src/core/time.ts";
@@ -26,12 +27,17 @@ const t = ui.text;
 mkdirSync(out, { recursive: true });
 const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 if (!EDGE) throw new Error("Edge not found");
-const PORT = 9334;
 const BASE = "http://localhost:5173/";
-const profile = join(tmpdir(), "postbell-visual-edge");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// The browser of a run that has just ended can still answer on the port, in that run's language: wait until it is gone.
-for (let i = 0; i < 100 && (await fetch(`http://127.0.0.1:${PORT}/json/version`).then(() => true, () => false)); i++) await sleep(100);
+// Edge's helper processes outlive `proc.kill()` for seconds and keep the port and the profile: a run that reused them
+// got the previous run's browser, in that run's language. Each run takes a free port and a profile of its own.
+const PORT = await new Promise((resolve) => {
+  const s = createServer().listen(0, "127.0.0.1", () => {
+    const { port } = s.address();
+    s.close(() => resolve(port));
+  });
+});
+const profile = mkdtempSync(join(tmpdir(), "postbell-visual-edge-"));
 const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`, "about:blank"], { stdio: "ignore" });
 const log = [];
 const say = (...a) => {
@@ -865,4 +871,6 @@ writeFileSync(join(out, "capture.txt"), log.join("\n") + "\n");
 ws.close();
 proc.kill();
 await sleep(500);
+// The run's own profile; Edge's helpers may still hold it for a moment.
+rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 process.exit(failed || findings ? 1 : 0);
