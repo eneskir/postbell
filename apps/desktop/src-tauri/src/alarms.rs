@@ -30,7 +30,12 @@ pub struct Texts {
     pub open: String,
     pub open_home: String,
     pub many: String,
+    /// The second button: shows the same toast again after `SNOOZE_MS`.
+    pub snooze: String,
 }
+
+/// «Snooze» waits this long; the toast then comes back only for posts still not shared or skipped.
+pub const SNOOZE_MS: i64 = 15 * 60_000;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -46,17 +51,21 @@ pub struct Toast {
     pub title: String,
     pub body: String,
     pub action: String,
+    pub snooze: String,
     pub target: Option<Target>,
+    /// Every post in the toast, so a snoozed toast can check they still wait.
+    pub targets: Vec<Target>,
 }
 
 pub struct Schedule {
     plan: Option<Plan>,
     mark: i64, // alarms due up to this instant were shown or predate launch
+    snoozed: Vec<(i64, Toast)>,
 }
 
 impl Schedule {
     pub fn new(now: i64) -> Self {
-        Schedule { plan: None, mark: now }
+        Schedule { plan: None, mark: now, snoozed: Vec::new() }
     }
 
     pub fn set(&mut self, plan: Plan) -> usize {
@@ -65,9 +74,20 @@ impl Schedule {
         n
     }
 
+    pub fn snooze(&mut self, toast: Toast, at: i64) {
+        self.snoozed.push((at, toast));
+    }
+
     /// Before the first list arrives the mark stays put, so alarms due in that gap still show.
     pub fn take(&mut self, now: i64) -> Option<Toast> {
         let plan = self.plan.as_ref()?;
+        // A snoozed toast comes back for the posts that still have an alarm in the plan: one marked meanwhile has none.
+        while let Some(i) = self.snoozed.iter().position(|(at, _)| *at <= now) {
+            let (_, toast) = self.snoozed.remove(i);
+            if toast.targets.iter().any(|t| plan.alarms.iter().any(|a| &a.target == t)) {
+                return Some(Toast { at: now, ..toast });
+            }
+        }
         let from = self.mark;
         self.mark = self.mark.max(now);
         let batch: Vec<&Alarm> = plan.alarms.iter().filter(|a| a.at > from && a.at <= now).collect();
@@ -75,7 +95,8 @@ impl Schedule {
     }
 
     pub fn next(&self) -> Option<i64> {
-        self.plan.as_ref()?.alarms.iter().map(|a| a.at).filter(|&at| at > self.mark).min()
+        let plan = self.plan.as_ref()?;
+        plan.alarms.iter().map(|a| a.at).filter(|&at| at > self.mark).chain(self.snoozed.iter().map(|(at, _)| *at)).min()
     }
 }
 
@@ -90,8 +111,10 @@ fn toast_of(batch: &[&Alarm], texts: &Texts) -> Option<Toast> {
     }
     let at = unique.iter().map(|a| a.at).max()?;
     let ids = unique.iter().map(|a| a.id.clone()).collect();
+    let targets = unique.iter().map(|a| a.target.clone()).collect();
+    let snooze = texts.snooze.clone();
     if let [one] = unique.as_slice() {
-        return Some(Toast { ids, at, title: one.title.clone(), body: one.body.clone(), action: texts.open.clone(), target: Some(one.target.clone()) });
+        return Some(Toast { ids, at, title: one.title.clone(), body: one.body.clone(), action: texts.open.clone(), snooze, target: Some(one.target.clone()), targets });
     }
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
     for a in &unique {
@@ -101,20 +124,29 @@ fn toast_of(batch: &[&Alarm], texts: &Texts) -> Option<Toast> {
         }
     }
     let body = groups.iter().map(|(b, labels)| format!("{b}: {}.", labels.join(", "))).collect::<Vec<_>>().join(" ");
-    Some(Toast { ids, at, title: texts.many.replace("{n}", &unique.len().to_string()), body, action: texts.open_home.clone(), target: None })
+    Some(Toast { ids, at, title: texts.many.replace("{n}", &unique.len().to_string()), body, action: texts.open_home.clone(), snooze, target: None, targets })
 }
 
-/// `action` is the label of the one button; a toast without it has no button.
-pub fn toast_xml(title: &str, body: &str, action: Option<&str>) -> String {
-    let actions = action
-        .map(|a| format!("<actions><action content=\"{}\" arguments=\"open\" activationType=\"foreground\"/></actions>", xml(a)))
+/// `buttons` is the open button's label and the snooze button's; a toast without them has no button.
+pub fn toast_xml(title: &str, body: &str, buttons: Option<(&str, &str)>) -> String {
+    let actions = buttons
+        .map(|(open, snooze)| {
+            format!(
+                "<actions><action content=\"{}\" arguments=\"{OPEN_ARG}\" activationType=\"foreground\"/><action content=\"{}\" arguments=\"{SNOOZE_ARG}\" activationType=\"foreground\"/></actions>",
+                xml(open),
+                xml(snooze)
+            )
+        })
         .unwrap_or_default();
     format!(
-        "<toast activationType=\"foreground\" launch=\"open\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
+        "<toast activationType=\"foreground\" launch=\"{OPEN_ARG}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
         xml(title),
         xml(body)
     )
 }
+
+const OPEN_ARG: &str = "open";
+const SNOOZE_ARG: &str = "snooze";
 
 /// Drops characters XML 1.0 forbids, because Windows rejects the whole toast if one remains.
 fn xml(s: &str) -> String {
@@ -143,6 +175,11 @@ impl Service {
         let n = lock(&self.schedule).set(plan);
         self.wake.notify_one();
         n
+    }
+
+    pub fn snooze(&self, toast: Toast) {
+        lock(&self.schedule).snooze(toast, now_ms() + SNOOZE_MS);
+        self.wake.notify_one();
     }
 }
 
@@ -223,14 +260,17 @@ fn platform_show(_app: &AppHandle, _t: &Toast) -> Result<(), String> {
 
 #[cfg(windows)]
 mod winrt {
-    use super::{open, toast_xml, Toast};
+    use super::{open, toast_xml, Service, Toast, SNOOZE_ARG};
+    use std::sync::Arc;
+    use tauri::Manager;
     use std::collections::VecDeque;
     use std::sync::Mutex;
     use tauri::AppHandle;
     use windows::core::{IInspectable, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
-    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::core::Interface;
+    use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 
     // The click event fires only while the toast object lives, so recent toasts are kept.
@@ -243,23 +283,28 @@ mod winrt {
     }
 
     pub fn show(app: &AppHandle, t: &Toast) -> windows::core::Result<()> {
-        let (handle, target) = (app.clone(), t.target.clone());
-        show_xml(app, &toast_xml(&t.title, &t.body, Some(&t.action)), move || open(&handle, target.clone()))
+        let (handle, toast) = (app.clone(), t.clone());
+        show_xml(app, &toast_xml(&t.title, &t.body, Some((&t.action, &t.snooze))), move |args| match (args == SNOOZE_ARG, handle.try_state::<Arc<Service>>()) {
+            (true, Some(service)) => service.snooze(toast.clone()),
+            _ => open(&handle, toast.target.clone()),
+        })
     }
 
     pub fn notice(app: &AppHandle, title: &str, body: &str) -> windows::core::Result<()> {
         let handle = app.clone();
-        show_xml(app, &toast_xml(title, body, None), move || crate::show_main(&handle))
+        show_xml(app, &toast_xml(title, body, None), move |_| crate::show_main(&handle))
     }
 
     /// Unpackaged, Windows shows toasts only for an app id carried by a Start menu shortcut and may accept others silently;
     /// packaged, only the package's own app id works.
-    fn show_xml(app: &AppHandle, xml: &str, activated: impl Fn() + Send + 'static) -> windows::core::Result<()> {
+    /// `activated` gets the pressed button's arguments, or the toast's own when its body is clicked.
+    fn show_xml(app: &AppHandle, xml: &str, activated: impl Fn(&str) + Send + 'static) -> windows::core::Result<()> {
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml))?;
         let toast = ToastNotification::CreateToastNotification(&doc)?;
-        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-            activated();
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, args| {
+            let pressed = args.as_ref().and_then(|a| a.cast::<ToastActivatedEventArgs>().ok()).and_then(|a| a.Arguments().ok()).map(|s| s.to_string()).unwrap_or_default();
+            activated(&pressed);
             Ok(())
         }))?;
         let id = crate::packaging::package_app_id().unwrap_or_else(|| app.config().identifier.clone());
@@ -294,7 +339,7 @@ mod tests {
     }
 
     fn texts() -> Texts {
-        Texts { open: "Aç".into(), open_home: "Ana sayfayı aç".into(), many: "{n} paylaşımın saati geldi".into() }
+        Texts { open: "Aç".into(), open_home: "Ana sayfayı aç".into(), many: "{n} paylaşımın saati geldi".into(), snooze: "15 dk ertele".into() }
     }
 
     fn plan(alarms: Vec<Alarm>) -> Plan {
@@ -307,31 +352,31 @@ mod tests {
         let raw = serde_json::json!({
             "alarms": [{ "id": "initech/a/x#due", "at": T0, "title": "Saati geldi: @initech · X", "body": "Body",
                          "brand": "Initech", "label": "X", "target": { "brand": "initech", "share": "initech/a/x" } }],
-            "texts": { "open": "Aç", "openHome": "Ana sayfayı aç", "many": "{n} paylaşımın saati geldi" }
+            "texts": { "open": "Aç", "openHome": "Ana sayfayı aç", "many": "{n} paylaşımın saati geldi", "snooze": "15 dk ertele" }
         });
         let p: Plan = serde_json::from_value(raw).unwrap();
         assert_eq!(p.alarms[0].target, Target { brand: "initech".into(), share: "initech/a/x".into() });
         assert_eq!(p.texts.open_home, "Ana sayfayı aç");
-        let extra = serde_json::json!({ "alarms": [], "texts": { "open": "", "openHome": "", "many": "", "extra": 1 } });
+        let extra = serde_json::json!({ "alarms": [], "texts": { "open": "", "openHome": "", "many": "", "snooze": "", "extra": 1 } });
         assert!(serde_json::from_value::<Plan>(extra).is_err());
     }
 
     #[test]
     fn lone_surrogate_breaks_the_whole_plan() {
         // serde rejects an unpaired surrogate and drops the whole plan, which is why `src/core/manifest.ts` refuses such text.
-        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d","openHome":"","many":""}}"#;
+        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d","openHome":"","many":"","snooze":""}}"#;
         assert!(serde_json::from_str::<Plan>(bad).is_err());
-        let paired = r#"{"alarms":[],"texts":{"open":"🐶","openHome":"","many":""}}"#;
+        let paired = r#"{"alarms":[],"texts":{"open":"🐶","openHome":"","many":"","snooze":""}}"#;
         assert_eq!(crate::parse_json::<Plan>(paired).unwrap().texts.open, "🐶");
     }
 
     #[test]
     fn rejected_plan_names_kind_and_place_but_no_content() {
-        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d secret","openHome":"","many":""}}"#;
+        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d secret","openHome":"","many":"","snooze":""}}"#;
         let e = crate::parse_json::<Plan>(bad).unwrap_err();
         assert!(e.starts_with("Syntax, line 1, column "), "{e}");
         assert!(!e.contains("secret"), "{e}");
-        let wrong = r#"{"alarms":[{"id":"a","at":"secret title","title":"","body":"","brand":"","label":"","target":{"brand":"","share":""}}],"texts":{"open":"","openHome":"","many":""}}"#;
+        let wrong = r#"{"alarms":[{"id":"a","at":"secret title","title":"","body":"","brand":"","label":"","target":{"brand":"","share":""}}],"texts":{"open":"","openHome":"","many":"","snooze":""}}"#;
         let e = crate::parse_json::<Plan>(wrong).unwrap_err();
         assert!(e.starts_with("Data, line 1"), "{e}");
         assert!(!e.contains("secret"), "{e}");
@@ -425,7 +470,7 @@ mod tests {
 
     #[test]
     fn xml_escapes_text() {
-        let x = toast_xml("Saati geldi: @a · X", "Tom & Jerry <\"'>", Some("Aç"));
+        let x = toast_xml("Saati geldi: @a · X", "Tom & Jerry <\"'>", Some(("Aç", "Ertele")));
         assert!(x.contains("<text>Saati geldi: @a · X</text><text>Tom &amp; Jerry &lt;&quot;&apos;&gt;</text>"));
         assert!(x.contains("content=\"Aç\""));
     }
@@ -433,7 +478,7 @@ mod tests {
     #[test]
     fn xml_drops_characters_xml_forbids() {
         // An invisible control character must not drop the toast; tab, newlines and other planes stay.
-        let x = toast_xml("a\u{0}b\u{1}c\u{8}d\u{B}e\u{C}f\u{1F}g\u{FFFE}h\u{FFFF}i", "1\t2\n3\r4 \u{D7FF}\u{E000}\u{FFFD}🐶", Some("Aç\u{7}"));
+        let x = toast_xml("a\u{0}b\u{1}c\u{8}d\u{B}e\u{C}f\u{1F}g\u{FFFE}h\u{FFFF}i", "1\t2\n3\r4 \u{D7FF}\u{E000}\u{FFFD}🐶", Some(("Aç\u{7}", "Ertele")));
         assert!(x.contains("<text>abcdefghi</text><text>1\t2\n3\r4 \u{D7FF}\u{E000}\u{FFFD}🐶</text>"), "{x}");
         assert!(x.contains("content=\"Aç\""));
     }
@@ -443,5 +488,32 @@ mod tests {
         let x = toast_xml("Postbell arka planda çalışıyor", "Kapatmak için simgedeki menüden Çık'ı seç.", None);
         assert!(x.contains("<text>Postbell arka planda çalışıyor</text><text>Kapatmak için simgedeki menüden Çık&apos;ı seç.</text>"), "{x}");
         assert!(!x.contains("<actions>"));
+    }
+
+    #[test]
+    fn a_snoozed_toast_comes_back_only_for_posts_still_waiting() {
+        let mut s = Schedule::new(T0);
+        s.set(plan(vec![alarm("a#due", T0 + MIN, "Initech", "X", "a"), alarm("b#due", T0 + MIN, "Initech", "TikTok", "b")]));
+        let t = s.take(T0 + MIN).unwrap();
+        assert_eq!(t.snooze, "15 dk ertele");
+        s.snooze(t.clone(), T0 + 16 * MIN);
+        assert_eq!(s.next(), Some(T0 + 16 * MIN));
+        assert_eq!(s.take(T0 + 10 * MIN), None);
+        // «b» was marked meanwhile; «a» still waits, so the toast comes back once.
+        s.set(plan(vec![alarm("a#due", T0 + MIN, "Initech", "X", "a")]));
+        let again = s.take(T0 + 16 * MIN).unwrap();
+        assert_eq!((again.title.as_str(), again.at), (t.title.as_str(), T0 + 16 * MIN));
+        assert_eq!(s.take(T0 + 17 * MIN), None);
+        // Both marked: a snoozed toast stays quiet.
+        s.snooze(again, T0 + 30 * MIN);
+        s.set(plan(vec![]));
+        assert_eq!(s.take(T0 + 31 * MIN), None);
+    }
+
+    #[test]
+    fn the_snooze_button_carries_its_own_argument() {
+        let x = toast_xml("t", "b", Some(("Aç", "15 dk ertele")));
+        assert!(x.contains("content=\"Aç\" arguments=\"open\""), "{x}");
+        assert!(x.contains("content=\"15 dk ertele\" arguments=\"snooze\""), "{x}");
     }
 }
