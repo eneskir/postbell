@@ -664,7 +664,7 @@ export function App({ port }: { port: Port }) {
       <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={update} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
-        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
+        <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} copy={packaged ? (v) => copyText(v) : undefined} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
       ) : (
         <RecoverySettings importData={importData} />
       )

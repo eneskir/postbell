@@ -4,7 +4,7 @@ import type { PortErrorCode, PortResult } from "../core/port.ts";
 import { REMINDER_INTERVALS, START_SCREENS, type Settings } from "../core/settings.ts";
 import type { BackupState } from "../core/store.ts";
 import type { LocalDate } from "../core/time.ts";
-import { Button } from "./components.tsx";
+import { Button, CopyButton } from "./components.tsx";
 import { SettingRow, SettingSelect, SettingsGroup, Switch } from "./settings.tsx";
 import { LANGUAGE_NAMES, text, type Message } from "./text.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
@@ -18,6 +18,8 @@ type Props = {
   readonly importData: () => Promise<Message | null>;
   // Only in a Store package, whose uninstall keeps the passwords.
   readonly removeAll?: () => Promise<Message | null>;
+  // Only in a Store package, whose `postbell.exe` alias starts the tool server AI apps connect to.
+  readonly copy?: (value: string) => Promise<boolean>;
   readonly backup: BackupState;
   readonly today: LocalDate;
   readonly openSave: () => void;
@@ -25,7 +27,7 @@ type Props = {
 };
 
 // `settings/V1 · default`; every value applies as soon as it changes, there is no save button.
-export function SettingsPage({ settings, change, changeLaunch, exportData, importData, removeAll, backup, today, openSave, openRestore }: Props) {
+export function SettingsPage({ settings, change, changeLaunch, exportData, importData, removeAll, copy, backup, today, openSave, openRestore }: Props) {
   const t = text.settings;
   const [launchError, setLaunchError] = useState<PortErrorCode | null>(null);
   const launch = async (on: boolean) => {
@@ -79,6 +81,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
             <Switch id="setting-tray" on={settings.closeToTray} onChange={(closeToTray) => change({ closeToTray })} />
           </SettingRow>
         </SettingsGroup>
+        {copy && <AiSettings copy={copy} />}
         <SettingsGroup label={text.backup.group}>
           <SettingRow title={text.backup.row} description={text.backup.rowNote}>
             <span className="setting-value">{backup.last === undefined ? text.backup.never : text.backup.last(backup.last, today)}</span>
@@ -93,6 +96,26 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
         <DataSettings exportData={exportData} importData={importData} removeAll={removeAll} />
       </div>
     </div>
+  );
+}
+
+// The commands are the ones each app's own docs give for adding a stdio tool server.
+const AI_APPS = [
+  { name: "Claude Code", value: "claude mcp add postbell -- postbell.exe --mcp", terminal: true },
+  { name: "Codex", value: "codex mcp add postbell -- postbell.exe --mcp", terminal: true },
+  { name: "Claude Desktop", value: '"postbell": { "command": "postbell.exe", "args": ["--mcp"] }', terminal: false },
+] as const;
+
+function AiSettings({ copy }: { copy: (value: string) => Promise<boolean> }) {
+  const t = text.settings;
+  return (
+    <SettingsGroup label={t.aiGroup}>
+      {AI_APPS.map((app) => (
+        <SettingRow key={app.name} title={app.name} description={app.terminal ? t.aiTerminalNote : t.aiDesktopNote}>
+          <CopyButton label={app.terminal ? t.aiCopyCommand : t.aiCopyConfig} copy={() => copy(app.value)} />
+        </SettingRow>
+      ))}
+    </SettingsGroup>
   );
 }
 

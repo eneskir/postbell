@@ -10,7 +10,7 @@ Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ
 
 ## Preparing posts with AI
 
-An AI app on your computer can prepare posts for you in Postbell, on your own Claude or ChatGPT plan. Ask it for a post; it appears on the brand's Onay page, and you approve it, hold it or ask for changes with notes. The AI never approves or publishes. Add Postbell to the app once:
+An AI app on your computer can prepare posts for you in Postbell, on your own Claude or ChatGPT plan. Ask it for a post; it appears on the brand's Approval page, and you approve it, hold it or ask for changes with notes. The AI never approves or publishes. Add Postbell to the app once:
 
 - Claude Desktop: Settings > Developer > Edit Config, and add `"postbell": { "command": "postbell.exe", "args": ["--mcp"] }` under `"mcpServers"`.
 - Claude Code: `claude mcp add postbell -- postbell.exe --mcp`
