@@ -1014,6 +1014,9 @@ function portuguese() {
       skipNote: "Desfazer no\u00a0Histórico.",
     },
     toast: {
+      launchOffer: "Os lembretes só chegam com o Postbell aberto.",
+      launchOfferAction: "Abrir com o Windows",
+      launchOn: "O Postbell vai abrir quando o Windows iniciar.",
       copied: "Legenda copiada.",
       altCopied: "Texto alternativo copiado.",
       copyFailed: "Não foi possível copiar a legenda.",

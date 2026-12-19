@@ -679,6 +679,17 @@ const scenes = [
     await away();
   }],
   // The field reads a time the way the language writes it, and «14:20» in every language.
+  // With no time set anywhere, typing the first one offers to open Postbell with Windows.
+  ["app--launch-offer", "?store=no-times", async () => {
+    await settings();
+    await ev(`document.querySelector(".field-time").focus()`);
+    await send("Input.insertText", { text: t.meridiem ? "9:00 AM" : "09:00" });
+    await enter();
+    await sleep(300);
+    const toast = await ev(`document.querySelector(".toast")?.innerText ?? ""`);
+    if (!toast.includes(t.toast.launchOffer)) throw new Error("no offer: " + toast);
+    await away();
+  }],
   ["app--brand-time-typed", "", async () => {
     await settings();
     const field = `[...document.querySelectorAll(".setting-row")].find((e) => e.innerText.includes("Pinterest")).querySelector("input")`;

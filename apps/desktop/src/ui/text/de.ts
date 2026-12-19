@@ -987,6 +987,9 @@ export const de = {
     skipNote: "Im\u00a0Verlauf änderbar.",
   },
   toast: {
+    launchOffer: "Erinnerungen kommen nur, solange Postbell geöffnet ist.",
+    launchOfferAction: "Mit Windows öffnen",
+    launchOn: "Postbell öffnet sich beim Start von Windows.",
     copied: "Beschreibung kopiert.",
     altCopied: "Alt-Text kopiert.",
     copyFailed: "Die Beschreibung konnte nicht kopiert werden.",

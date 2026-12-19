@@ -1024,6 +1024,9 @@ function french() {
       skipNote: "Annulable ensuite.",
     },
     toast: {
+      launchOffer: "Les rappels n'arrivent que si Postbell est ouvert.",
+      launchOfferAction: "Ouvrir avec Windows",
+      launchOn: "Postbell s'ouvrira au démarrage de Windows.",
       copied: "Légende copiée.",
       altCopied: "Texte alternatif copié.",
       copyFailed: "Impossible de copier la légende.",
