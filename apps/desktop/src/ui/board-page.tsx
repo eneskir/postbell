@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   addCard,
   addFrame,
   addImage,
   alignItems,
+  bounds,
   CARD_W,
   colorItems,
   COLORS,
@@ -11,6 +12,7 @@ import {
   distributeItems,
   editCard,
   EMPTY_BOARD,
+  holderOf,
   flipImage,
   moveFrame,
   moveImage,
@@ -104,10 +106,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const pickAt = useRef<Point | null>(null);
   // A rename or edit picked in the menu starts once the menu has closed, or the menu's focus trap takes the field's focus.
   const afterMenu = useRef<(() => void) | null>(null);
-  // Find on the board: the words typed (null while closed) and which match is shown.
-  const [find, setFind] = useState<string | null>(null);
+  // Find on the board, always in the bar: the words typed and which match is shown.
+  const [find, setFind] = useState("");
   const [findAt, setFindAt] = useState(0);
   const findField = useRef<HTMLInputElement>(null);
+  // Whether Enter has shown a match since the words last changed: the first Enter shows the first match.
+  const findShown = useRef(false);
   // A short message under the bar: an image that could not be added.
   const [note, setNote] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -546,12 +550,13 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       // Not prevented: the copy or cut event that follows puts the items on the system clipboard.
       copyItemsOut(key === "x");
       live.current.fresh = true;
+      window.setTimeout(() => (live.current.fresh = false), 0);
     } else if (mod && key === "f") {
       done();
       openFind();
-    } else if (mod && (e.code === "BracketRight" || e.code === "BracketLeft") && selected.size > 0) {
+    } else if (mod && (e.key === "]" || e.key === "[" || e.code === "BracketRight" || e.code === "BracketLeft") && selected.size > 0) {
       done();
-      toFront(e.code === "BracketRight");
+      toFront(e.key === "]" || (e.key !== "[" && e.code === "BracketRight"));
     } else if (key === "contextmenu" || (e.shiftKey && key === "f10")) {
       done();
       const r = viewport.current?.getBoundingClientRect();
@@ -602,7 +607,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const stackable = board ? [...board.cards, ...board.images].some((k) => selected.has(k.id)) : false;
 
   // Find: cards by their text, frames by their name; the shown match is selected and brought into view.
-  const query = find?.trim().toLocaleLowerCase() ?? "";
+  const query = find.trim().toLocaleLowerCase();
   const matches = !board || query === "" ? [] : [...board.frames.filter((f) => f.title.toLocaleLowerCase().includes(query)), ...board.cards.filter((c) => c.text.toLocaleLowerCase().includes(query))].map((k): string => k.id);
   const showMatch = (n: number) => {
     if (!board || matches.length === 0) return;
@@ -612,12 +617,18 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     setSelected(new Set([id]));
     if (viewport.current) setView(fitted(pick(board, new Set([id])), viewport.current.getBoundingClientRect()));
   };
-  const openFind = () => {
-    setFind((f) => f ?? "");
-    window.setTimeout(() => findField.current?.select(), 0);
-  };
+  const openFind = () => findField.current?.select();
   // Larger frames first, so a frame drawn inside another stays on top of it.
   const frames = board ? [...board.frames].sort((a, b) => b.w * b.h - a.w * a.h) : [];
+  // Drawing order: each frame, larger first, then what it holds, so a smaller frame laid over a larger one's items covers
+  // them; items in no frame above every frame; frame headers above everything, so a frame's name can always be seen and
+  // grabbed.
+  const rank = new Map(frames.map((f, i) => [f.id as string, i]));
+  const layer = (item: { readonly x: number; readonly y: number; readonly w: number }) => {
+    const h = board ? holderOf(board, item) : undefined;
+    return h ? 2 * rank.get(h.id)! + 2 : 2 * frames.length + 1;
+  };
+  const headerLayer = (n: number) => 2 * frames.length + 2 + n;
   const empty = board !== null && board.cards.length === 0 && board.frames.length === 0 && board.images.length === 0;
   const selectedImages = board?.images.filter((i) => selected.has(i.id)) ?? [];
   const flipAll = () => {
@@ -630,7 +641,11 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   };
   const duplicate = () => {
     if (!board || selected.size === 0) return;
-    const d = copyItems(board, pick(board, selected), newId, STEP, STEP);
+    const items = pick(board, selected);
+    // A copied frame laid over its original would take the original's items (a frame holds what lies in it), so frames are
+    // copied beside the selection, as Figma does; cards and images a step down and right.
+    const box = items.frames.length > 0 ? bounds(items.frames) : null;
+    const d = box ? copyItems(board, items, newId, box.w + STEP * 2, 0) : copyItems(board, items, newId, STEP, STEP);
     save(d.board);
     setSelected(d.ids);
   };
@@ -645,8 +660,15 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     viewport.current?.querySelectorAll<HTMLElement>(".board-card[data-id]").forEach((el) => out.set(el.dataset.id!, el.offsetHeight));
     return out;
   };
-  const align = (how: Align) => board && save(alignItems(board, selected, how, heights()));
-  const distribute = (axis: "x" | "y") => board && save(distributeItems(board, selected, axis, heights()));
+  // A selected frame takes what it holds along, so those items are not lined up a second time on their own.
+  const tops = () => {
+    if (!board) return selected;
+    const held = new Set<string>();
+    for (const f of board.frames) if (selected.has(f.id)) for (const id of withHeld(board, new Set([f.id]))) if (id !== f.id) held.add(id);
+    return new Set([...selected].filter((id) => !held.has(id)));
+  };
+  const align = (how: Align) => board && save(alignItems(board, tops(), how, heights()));
+  const distribute = (axis: "x" | "y") => board && save(distributeItems(board, tops(), axis, heights()));
   const toFront = (front: boolean) => board && save(restack(board, selected, front));
   const paint = (color: Color | null) => board && save(colorItems(board, selected, color));
   // Takes the selection, with what its frames hold, for pasting on this or another board; a cut removes it here.
@@ -681,6 +703,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   // Copies or moves the selection, with what its frames hold, onto another board, where it keeps its place.
   const sendTo = async (to: BoardName, label: string, move: boolean) => {
     if (!board || selected.size === 0) return;
+    const ids = withHeld(board, selected);
     const items = pick(board, selected);
     await flush();
     const r = await read(to);
@@ -697,7 +720,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     }
     if (move) {
       const b = live.current.board;
-      if (b) save(removeItems(b, withHeld(b, selected)));
+      if (b) save(removeItems(b, ids));
       setSelected(NONE);
     }
     setNote(text.board.sent(d.ids.size, label, move));
@@ -718,7 +741,8 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     // A name or card being typed keeps Windows' own menu: cut, copy, paste.
     if (editing) return;
     e.preventDefault();
-    openMenu(e.clientX, e.clientY, (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? null);
+    // Inside a frame is board space, as for a left press: its menu adds there. The frame's own menu is on its header.
+    openMenu(e.clientX, e.clientY, (e.target as HTMLElement).closest<HTMLElement>("[data-id]:not(section)")?.dataset.id ?? null);
   };
 
   return (
@@ -744,45 +768,41 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
             </MenuRadioGroup>
           </MenuContent>
         </Menu>
-        {find !== null && (
-          <div className="board-find">
-            <input
-              ref={findField}
-              className="board-find-input"
-              type="search"
-              value={find}
-              placeholder={text.board.findPlaceholder}
-              aria-label={text.board.find}
-              onChange={(e) => {
-                setFind(e.currentTarget.value);
-                setFindAt(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  showMatch(findAt + (e.shiftKey ? -1 : matches.includes([...selected][0] ?? "") ? 1 : 0));
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  setFind(null);
-                  viewport.current?.focus();
-                }
-              }}
-            />
-            <span className="board-find-count" aria-live="polite">
-              {query === "" ? "" : text.board.findCount(matches.length === 0 ? 0 : findAt + 1, matches.length)}
-            </span>
-          </div>
-        )}
+        <div className="board-find">
+          <input
+            ref={findField}
+            className="board-find-input"
+            type="search"
+            value={find}
+            placeholder={text.board.findPlaceholder}
+            aria-label={text.board.find}
+            onChange={(e) => {
+              setFind(e.currentTarget.value);
+              setFindAt(0);
+              findShown.current = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                showMatch(findShown.current ? findAt + (e.shiftKey ? -1 : 1) : 0);
+                findShown.current = true;
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setFind("");
+                findShown.current = false;
+                viewport.current?.focus();
+              }
+            }}
+          />
+          <span className="board-find-count" aria-live="polite">
+            {query === "" ? "" : text.board.findCount(matches.length === 0 ? 0 : findAt + 1, matches.length)}
+          </span>
+        </div>
         <div className="board-tools">
-          {selectedImages.length > 0 && (
-            <Button variant="ghost" onClick={flipAll}>
-              {text.board.flip}
-            </Button>
-          )}
           <Button variant="secondary" disabled={!board} onClick={() => newCard()}>
             {text.board.addCard}
           </Button>
-          <Button variant="tertiary" disabled={!board} onClick={pickImages}>
+          <Button variant="tertiary" disabled={!board} onClick={() => pickImages()}>
             {text.board.addImage}
           </Button>
           <input
@@ -845,8 +865,11 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
         onDrop={onDrop}
       >
         <div className="board-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
-          {frames.map((f) => (
-            <section key={f.id} className="board-frame" data-id={f.id} data-color={f.color} data-match={matches.includes(f.id) || undefined} aria-label={f.title || text.board.frameLabel} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, height: f.h }}>
+          {frames.map((f, n) => (
+            <Fragment key={f.id}>
+            <section className="board-frame" data-id={f.id} data-color={f.color} data-match={matches.includes(f.id) || undefined} aria-label={f.title || text.board.frameLabel} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, height: f.h, zIndex: 2 * n + 1 }} />
+            {/* The header and the resize corner are the frame's top layer, above every item (see `layer`). */}
+            <div className="board-frame-top" data-id={f.id} data-color={f.color} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, zIndex: headerLayer(n) }}>
               {editing === f.id ? (
                 <input
                   className="board-frame-input"
@@ -854,6 +877,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   defaultValue={f.title}
                   placeholder={text.board.framePlaceholder}
                   aria-label={text.board.frameLabel}
+                  onFocus={(e) => e.currentTarget.select()}
                   onPointerDown={(e) => e.stopPropagation()}
                   onBlur={(e) => finishFrame(f.id, e.currentTarget.value)}
                   onKeyDown={(e) => {
@@ -872,12 +896,14 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   <span className="board-frame-name">{f.title || text.board.framePlaceholder}</span>
                 </div>
               )}
-              <div
-                className="board-frame-resize"
-                aria-hidden="true"
-                onPointerDown={(e) => handle(e, { kind: "resize", id: f.id, sx: e.clientX, sy: e.clientY, ox: f.w, oy: f.h, base: board!, moved: false })}
-              />
-            </section>
+            </div>
+            <div
+              className="board-frame-resize"
+              aria-hidden="true"
+              style={{ left: f.x + f.w, top: f.y + f.h, zIndex: headerLayer(n) }}
+              onPointerDown={(e) => handle(e, { kind: "resize", id: f.id, sx: e.clientX, sy: e.clientY, ox: f.w, oy: f.h, base: board!, moved: false })}
+            />
+            </Fragment>
           ))}
           {board?.images.map((i) => (
             <div
@@ -888,7 +914,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
               aria-label={text.board.imageLabel}
               data-by={i.by}
               data-selected={selected.has(i.id) || undefined}
-              style={{ left: i.x, top: i.y, width: i.w, height: i.h }}
+              style={{ left: i.x, top: i.y, width: i.w, height: i.h, zIndex: layer(i) }}
               onPointerDown={(e) => grab(e, i.id)}
             >
               <img
@@ -924,7 +950,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
               aria-label={`${text.board.cardLabel}: ${c.text}`}
               data-by={c.by}
               data-selected={selected.has(c.id) || undefined}
-              style={{ left: c.x, top: c.y, width: c.w }}
+              style={{ left: c.x, top: c.y, width: c.w, zIndex: layer(c) }}
               onPointerDown={(e) => {
                 if (editing === c.id) return e.stopPropagation();
                 grab(e, c.id);
@@ -952,10 +978,17 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                     if (todo) {
                       const done = todo[2] !== " ";
                       return (
-                        <label key={n} className="board-todo" data-done={done || undefined} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-                          <input type="checkbox" checked={done} onChange={() => board && save(toggleTodo(board, c.id, n))} />
+                        <p key={n} className="board-todo" data-done={done || undefined}>
+                          <input
+                            type="checkbox"
+                            checked={done}
+                            aria-label={line.slice(todo[0].length)}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                            onChange={() => board && save(toggleTodo(board, c.id, n))}
+                          />
                           <span>{line.slice(todo[0].length)}</span>
-                        </label>
+                        </p>
                       );
                     }
                     if (line.startsWith("# ")) return <p key={n} className="board-card-heading">{line.slice(2)}</p>;
@@ -1097,7 +1130,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
               </>
             ) : (
               <>
-                <MenuItem onSelect={() => newCard(menu.at)}>{text.board.addCard}</MenuItem>
+                <MenuItem onSelect={() => (afterMenu.current = () => newCard(menu.at))}>{text.board.addCard}</MenuItem>
                 <MenuItem onSelect={() => pickImages(menu.at)}>{text.board.addImage}</MenuItem>
                 <MenuItem onSelect={() => newFrame(menu.at)}>{text.board.addFrame}</MenuItem>
                 {copied && (

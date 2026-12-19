@@ -114,7 +114,7 @@ fn tools() -> Value {
             "id": {"type": "string"}, "text": {"type": "string"}, "frame": {"type": "string", "description": "Moves the card into this frame."}, "x": {"type": "number"}, "y": {"type": "number"}, "color": recolor
         }}},
         "update_frames": {"type": "array", "items": {"type": "object", "required": ["id"], "properties": {
-            "id": {"type": "string"}, "title": {"type": "string"}, "x": {"type": "number", "description": "Moving a frame moves its cards."}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}, "color": recolor
+            "id": {"type": "string"}, "title": {"type": "string"}, "x": {"type": "number", "description": "Moving a frame moves what it holds: its cards, images and the smaller frames in it."}, "y": {"type": "number"}, "w": {"type": "number"}, "h": {"type": "number"}, "color": recolor
         }}},
         "add_images": {"type": "array", "items": {"type": "object", "required": ["source"], "properties": {
             "source": {"type": "string", "description": "Absolute path of a PNG, JPEG, WebP or GIF file on this computer, at most 40 MiB; it is copied onto the board."},
@@ -565,7 +565,7 @@ fn color_arg(v: &Value) -> Result<Option<Option<crate::board::Color>>, String> {
 }
 
 fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
-    use crate::board::{edit, holder, new_id, place, Board, By, Card, Frame, Image, CARD_WIDTH};
+    use crate::board::{edit, new_id, place, Board, By, Card, Frame, Image, CARD_WIDTH};
     let board = board_arg(data_dir, args)?;
     let list = |key: &str| -> Result<Vec<Value>, String> {
         match args.get(key) {
@@ -694,13 +694,15 @@ fn edit_board(data_dir: &Path, args: &Value) -> Result<Value, String> {
             }
             let (dx, dy) = (num(u, "x")?.map_or(0.0, |x| x - b.frames[i].x), num(u, "y")?.map_or(0.0, |y| y - b.frames[i].y));
             if dx != 0.0 || dy != 0.0 {
-                let held: Vec<String> = b.cards.iter().filter(|c| holder(b, c).is_some_and(|h| h.id == id)).map(|c| c.id.clone()).collect();
-                let held_images: Vec<String> = b.images.iter().filter(|m| crate::board::holder_at(b, m.x, m.y, m.w).is_some_and(|h| h.id == id)).map(|m| m.id.clone()).collect();
+                let held = crate::board::held_by(b, id);
                 for c in b.cards.iter_mut().filter(|c| held.contains(&c.id)) {
                     (c.x, c.y) = (c.x + dx, c.y + dy);
                 }
-                for m in b.images.iter_mut().filter(|m| held_images.contains(&m.id)) {
+                for m in b.images.iter_mut().filter(|m| held.contains(&m.id)) {
                     (m.x, m.y) = (m.x + dx, m.y + dy);
+                }
+                for g in b.frames.iter_mut().filter(|g| held.contains(&g.id)) {
+                    (g.x, g.y) = (g.x + dx, g.y + dy);
                 }
                 (b.frames[i].x, b.frames[i].y) = (b.frames[i].x + dx, b.frames[i].y + dy);
             }
@@ -979,6 +981,13 @@ mod tests {
         assert!(!err);
         let (_, text) = tool(&data, "read_board", json!({"board": "acme"}));
         assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["frames"][0]["cards"][0]["x"], json!(116.0));
+        // A smaller frame inside it moves along with it.
+        let r = tool(&data, "edit_board", json!({"board": "acme", "add_frames": [{"title": "Inner", "x": 150, "y": 150, "w": 200, "h": 200}]}));
+        assert!(!r.0, "{}", r.1);
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "update_frames": [{"id": "frame-1", "x": 120, "y": 100}]})).0);
+        let (_, text) = tool(&data, "read_board", json!({"board": "acme"}));
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["frames"][1]["x"], json!(170.0));
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "remove": ["frame-2"]})).0);
         let (err, _) = tool(&data, "edit_board", json!({"board": "acme", "remove": ["frame-1"]}));
         assert!(!err);
         let (_, text) = tool(&data, "read_board", json!({"board": "acme"}));
