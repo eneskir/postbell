@@ -7,6 +7,7 @@ mod dialog;
 #[cfg(windows)]
 mod language;
 mod log;
+mod mcp;
 mod media;
 mod open;
 mod packaging;
@@ -581,6 +582,17 @@ pub fn run() {
     };
     // `generate_context!` embeds the frontend assets, so it runs once for both modes.
     let context = tauri::generate_context!();
+    // `--mcp`: an AI app's tool server on stdin and stdout, with no window; it reads the store and writes packages only.
+    if args.iter().any(|a| a == "--mcp") {
+        let dir = options.data_dir.clone().or_else(packaging::local_state).or_else(|| {
+            std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(&context.config().identifier))
+        });
+        match dir {
+            Some(d) => mcp::serve(&d),
+            None => std::process::exit(2),
+        }
+        return;
+    }
     #[cfg(windows)]
     {
         let release = !cfg!(debug_assertions);
