@@ -106,6 +106,9 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
       const k = keys.current;
       const key = e.key.toLowerCase();
       const inField = e.target instanceof HTMLElement && e.target.matches("input, textarea, [contenteditable]");
+      // A dialog over the panel, or a field outside it (History's search, a form), owns these keys.
+      const elsewhere = document.querySelector("dialog[open]") !== null || (inField && !(e.target as HTMLElement).closest("aside.panel"));
+      if (elsewhere) return;
       // The first post's copy button, so the key shows the same tick as a click.
       const copy = document.querySelector<HTMLButtonElement>(".share-caption + .share-actions > button");
       if (key === "c" && copy && !inField && (window.getSelection()?.toString() ?? "") === "") copy.click();
