@@ -899,7 +899,7 @@ function french() {
       frameLabel: "Groupe",
       emptyTitle: "Des idées pour les prochaines publications",
       emptyBody: "Ajoutez des cartes et\u00a0des images, regroupez-les dans des cadres, ou\u00a0demandez à\u00a0une app d'IA\u00a0de\u00a0remplir ce\u00a0tableau. Rien\u00a0sur un\u00a0tableau n'est partagé.",
-      hint: "Déposez ou collez des images · Double-clic pour modifier · Suppr efface · Ctrl + molette zoome",
+      hint: "Faites glisser avec Espace ou le bouton du milieu pour vous déplacer · Ctrl + molette zoome · Ctrl+Z annule · Déposez ou collez des images",
       loading: "Ouverture du tableau…",
       failed: "Impossible d'ouvrir ce tableau.",
       saveFailed: "Impossible d'enregistrer le tableau.",

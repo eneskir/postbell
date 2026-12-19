@@ -206,6 +206,14 @@ export function moveFrame(b: Board, id: FrameId, x: number, y: number): Board {
   };
 }
 
+// Moves several items by the same step; a frame takes what it holds, and an item held by a moved frame moves once.
+export function moveItems(b: Board, ids: ReadonlySet<string>, dx: number, dy: number): Board {
+  const all = new Set(ids);
+  for (const f of b.frames) if (ids.has(f.id)) for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+  const shift = <T extends { readonly id: string; readonly x: number; readonly y: number }>(k: T): T => (all.has(k.id) ? { ...k, x: clampCoord(k.x + dx), y: clampCoord(k.y + dy) } : k);
+  return { cards: b.cards.map(shift), images: b.images.map(shift), frames: b.frames.map(shift) };
+}
+
 export function resizeFrame(b: Board, id: FrameId, w: number, h: number): Board {
   const [min, max] = LIMITS.frameSide;
   const side = (v: number) => Math.max(min, Math.min(max, Math.round(v)));

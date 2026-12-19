@@ -884,7 +884,7 @@ function english(locale: "en-US" | "en-GB") {
       frameLabel: "Group",
       emptyTitle: "Ideas for posts to come",
       emptyBody: "Add cards and images, group them in\u00a0frames, or\u00a0ask an\u00a0AI\u00a0app to\u00a0fill this board. Nothing\u00a0on\u00a0a\u00a0board is\u00a0shared.",
-      hint: "Drop or paste images · Double-click to edit · Delete removes · Ctrl + scroll zooms",
+      hint: "Drag with Space or the middle button to move around · Ctrl + scroll zooms · Ctrl+Z undoes · Drop or paste images",
       loading: "Opening the board…",
       failed: "This board could not be opened.",
       saveFailed: "The board could not be saved.",

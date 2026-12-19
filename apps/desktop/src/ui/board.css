@@ -253,3 +253,24 @@
   font: var(--text-caption);
   pointer-events: none;
 }
+
+.board-viewport[data-pan="ready"] {
+  cursor: grab;
+}
+
+.board-viewport[data-pan="active"] {
+  cursor: grabbing;
+}
+
+/* While Space is held every item shows the hand: a drag moves the board, not the item. */
+.board-viewport[data-pan] .board-world,
+.board-viewport[data-pan] .board-world * {
+  cursor: inherit;
+}
+
+.board-marquee {
+  position: absolute;
+  border: 1px solid var(--color-accent);
+  background: var(--color-selected);
+  pointer-events: none;
+}

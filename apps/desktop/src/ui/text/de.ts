@@ -866,7 +866,7 @@ export const de = {
     frameLabel: "Gruppe",
     emptyTitle: "Ideen für kommende Beiträge",
     emptyBody: "Füge Karten und Bilder hinzu, gruppiere sie in\u00a0Rahmen, oder lass eine KI-App dieses Board füllen. Nichts\u00a0auf einem Board wird geteilt.",
-    hint: "Bilder ablegen oder einfügen · Doppelklick zum Bearbeiten · Entf löscht · Strg + Mausrad zoomt",
+    hint: "Mit Leertaste oder mittlerer Maustaste ziehen, um dich zu bewegen · Strg + Mausrad zoomt · Strg+Z macht rückgängig · Bilder ablegen oder einfügen",
     loading: "Board wird geöffnet…",
     failed: "Dieses Board konnte nicht geöffnet werden.",
     saveFailed: "Das Board konnte nicht gespeichert werden.",
