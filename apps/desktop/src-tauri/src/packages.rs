@@ -18,6 +18,9 @@ const MAX_FILES: usize = 10_000;
 /// Manifest and decision text of one folder together: a decision file may be 16 MiB, so without this a few thousand
 /// packages would make one reply of gigabytes. Far above a real brand folder; more makes the folder an error.
 const MAX_TEXT: u64 = 64 * 1024 * 1024;
+/// Files listed in one folder together: the per-package cap alone allows 50 million entries in one reply. Far above a
+/// real brand folder; more makes the folder an error.
+const MAX_FOLDER_FILES: usize = 100_000;
 const HASH_BUFFER: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -122,7 +125,8 @@ pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortEr
         }
     };
     let mut out = Vec::new();
-    find(&root, &root, 0, &mut out, &mut 0).map_err(|e| PortErr::new("FOLDER_READ", e))?;
+    let mut files_left = MAX_FOLDER_FILES;
+    find(&root, &root, 0, &mut out, &mut 0, &mut files_left).map_err(|e| PortErr::new("FOLDER_READ", e))?;
     out.sort_by(|a, b| a.dir.cmp(&b.dir));
     Ok(out)
 }
@@ -298,13 +302,14 @@ fn subdirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(v)
 }
 
-/// `text` counts the manifest and decision text read so far.
-fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: &mut u64) -> std::io::Result<()> {
+/// `text` counts the manifest and decision text read so far; `files_left` is how many more files the folder may list.
+fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: &mut u64, files_left: &mut usize) -> std::io::Result<()> {
     let manifest = dir.join("manifest.json");
     if fs::symlink_metadata(&manifest).is_ok_and(|m| m.is_file()) {
         let mut files = Vec::new();
         list(dir, dir, 0, &mut files)?;
         files.sort_by(|a: &PackageFile, b: &PackageFile| a.path.cmp(&b.path));
+        *files_left = files_left.checked_sub(files.len()).ok_or_else(|| std::io::Error::other("too many files in the folder"))?;
         if out.len() >= MAX_PACKAGES {
             return Err(std::io::Error::other(format!("more than {MAX_PACKAGES} packages")));
         }
@@ -327,7 +332,7 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
         return Ok(());
     }
     for d in subdirs(dir)? {
-        find(root, &d, depth + 1, out, text)?;
+        find(root, &d, depth + 1, out, text, files_left)?;
     }
     Ok(())
 }
@@ -648,6 +653,21 @@ mod tests {
         assert_eq!(crate::restore::restore_target(&r, &unc, "a.png").unwrap_err().code, "FOLDER_READ");
         assert_eq!(crate::open::reveal_target(&r, &unc, "a.png").unwrap_err().code, "FOLDER_READ");
         assert_eq!(crate::media::resolve(&r, "/%5C%5Cpostbell-test.invalid%5Cshare%5Ca.png"), Err(tauri::http::StatusCode::BAD_REQUEST));
+    }
+
+    #[test]
+    fn the_files_of_one_folder_are_bounded_in_total() {
+        let d = TestDir::new("folder-files");
+        for i in 0..3 {
+            let pkg = d.join(format!("package-{i}"));
+            fs::create_dir_all(&pkg).unwrap();
+            fs::write(pkg.join("manifest.json"), "{}").unwrap();
+            fs::write(pkg.join("a.png"), "").unwrap();
+        }
+        let scan = |mut left: usize| find(&d, &d, 0, &mut Vec::new(), &mut 0, &mut left);
+        assert!(scan(6).is_ok(), "exactly the limit is read");
+        assert!(scan(5).is_err());
+        assert!(MAX_FOLDER_FILES < MAX_PACKAGES * MAX_FILES);
     }
 
     #[test]
