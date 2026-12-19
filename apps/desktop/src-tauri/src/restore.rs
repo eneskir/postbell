@@ -30,8 +30,9 @@ pub fn restore_target(registry: &Registry, folder: &str, path: &str) -> Result<O
 }
 
 /// Copies through a temp name and one rename, so a half-written file never shows in the package list.
-/// `inside` checks a resolved folder against the registered ones: the folder is checked again right before the write
-/// and the written file after the rename, so a folder swapped for a link meanwhile cannot take the copy outside.
+/// `inside` checks the resolved folder against the registered ones. The folder is then held open without delete sharing
+/// until the copy ends, and the rename never replaces a file, so a folder swapped for a link cannot take the copy, or
+/// the clean-up after it, outside.
 pub fn copy_into(source: &Path, target: &Path, inside: &dyn Fn(&Path) -> bool) -> Result<(), PortErr> {
     let ext = |p: &Path| p.extension().map(|e| e.to_string_lossy().to_lowercase());
     if ext(source) != ext(target) {
@@ -42,16 +43,18 @@ pub fn copy_into(source: &Path, target: &Path, inside: &dyn Fn(&Path) -> bool) -
     }
     let write = |e: std::io::Error| PortErr::new("FILE_WRITE", e);
     let dir = target.parent().ok_or_else(|| PortErr::new("FILE_WRITE", target.display()))?;
+    let name = target.file_name().ok_or_else(|| PortErr::new("FILE_WRITE", target.display()))?;
     fs::create_dir_all(dir).map_err(write)?;
-    let outside = || PortErr::new("FOLDER_NOT_REGISTERED", dir.display());
-    if !inside(&fs::canonicalize(dir).map_err(write)?) {
-        return Err(outside());
+    let real = fs::canonicalize(dir).map_err(write)?;
+    if !inside(&real) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", dir.display()));
     }
+    let _pinned = crate::decision::pin(&real).map_err(|e| PortErr::new(if e.code == "FOLDER_NOT_REGISTERED" { e.code } else { "FILE_WRITE" }, e.detail))?;
+    let target = real.join(name);
     if target.exists() {
         return Ok(());
     }
-    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let temp = dir.join(format!(".{name}.postbell-kopya"));
+    let temp = real.join(format!(".{}.postbell-kopya", name.to_string_lossy()));
     let _ = fs::remove_file(&temp);
     // `create_new` never opens something already at the temp name, such as a link planted there.
     let copied = fs::OpenOptions::new()
@@ -59,17 +62,15 @@ pub fn copy_into(source: &Path, target: &Path, inside: &dyn Fn(&Path) -> bool) -
         .create_new(true)
         .open(&temp)
         .and_then(|mut t| fs::File::open(source).and_then(|mut s| std::io::copy(&mut s, &mut t)).and_then(|_| t.sync_all()));
-    let done = copied.and_then(|_| fs::rename(&temp, target));
+    let done = copied.and_then(|_| crate::decision::rename_new(&temp, &target));
     if done.is_err() {
         let _ = fs::remove_file(&temp);
     }
-    done.map_err(write)?;
-    let landed = fs::canonicalize(target).ok().and_then(|p| p.parent().map(Path::to_path_buf));
-    if !landed.is_some_and(|p| inside(&p)) {
-        let _ = fs::remove_file(target);
-        return Err(outside());
+    match done {
+        // A file the producer wrote at the name meanwhile is kept.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        other => other.map_err(write),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -147,6 +148,32 @@ mod tests {
         let inside = |p: &Path| r.contains(p);
         assert_eq!(copy_into(&d.join("source.mp4"), &target, &inside).unwrap_err().code, "FOLDER_NOT_REGISTERED");
         assert!(!out.join("main.mp4").exists());
+        fs::remove_dir(&pkg).unwrap();
+    }
+
+    /// The folder is swapped for a junction to an outside folder right after its check passed (here inside the check):
+    /// the outside file of the same name is neither replaced nor deleted.
+    #[test]
+    #[cfg(windows)]
+    fn a_folder_swapped_after_the_check_leaves_the_outside_file_alone() {
+        let (d, folder, r) = setup("race");
+        let target = restore_target(&r, &folder, "2026-11-12/package/main.mp4").unwrap().unwrap();
+        let pkg = target.parent().unwrap().to_path_buf();
+        let out = d.join("disari");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("main.mp4"), "outside").unwrap();
+        let swapped = std::cell::Cell::new(false);
+        let swap = |p: &Path| {
+            if !swapped.replace(true) {
+                fs::rename(&pkg, d.join("package-eski")).unwrap();
+                let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&pkg).arg(&out).output().unwrap();
+                assert!(made.status.success());
+            }
+            r.contains(p)
+        };
+        assert!(copy_into(&d.join("source.mp4"), &target, &swap).is_err());
+        assert_eq!(fs::read_to_string(out.join("main.mp4")).unwrap(), "outside");
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 1, "no temp file outside");
         fs::remove_dir(&pkg).unwrap();
     }
 }

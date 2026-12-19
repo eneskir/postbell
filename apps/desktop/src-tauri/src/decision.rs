@@ -96,7 +96,7 @@ fn write_at(root: &Path, dir: &str, change: &Change, now: SystemTime, cut: Cut) 
 /// Windows refuses to rename or remove the folder and every folder above it, so a name checked here leads to the same
 /// folder until the write ends.
 #[cfg(windows)]
-fn pin(root: &Path) -> Result<fs::File, PortErr> {
+pub(crate) fn pin(root: &Path) -> Result<fs::File, PortErr> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE};
     let open = || fs::OpenOptions::new().access_mode(FILE_LIST_DIRECTORY.0).share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0).custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0).open(root);
@@ -109,7 +109,7 @@ fn pin(root: &Path) -> Result<fs::File, PortErr> {
 }
 
 #[cfg(not(windows))]
-fn pin(_: &Path) -> Result<fs::File, PortErr> {
+pub(crate) fn pin(_: &Path) -> Result<fs::File, PortErr> {
     Err(PortErr::new("DECISION_WRITE", "unsupported"))
 }
 
@@ -215,7 +215,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
 
 /// Unlike `fs::rename`, fails when anything is at `to`, also a link.
 #[cfg(windows)]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     use windows::core::HSTRING;
     use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS};
     // SAFETY: both strings outlive the call.
@@ -231,7 +231,7 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn rename_new(_: &Path, _: &Path) -> io::Result<()> {
+pub(crate) fn rename_new(_: &Path, _: &Path) -> io::Result<()> {
     Err(ErrorKind::Unsupported.into())
 }
 
