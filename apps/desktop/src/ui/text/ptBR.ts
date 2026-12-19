@@ -898,7 +898,7 @@ function portuguese() {
       frameLabel: "Grupo",
       emptyTitle: "Ideias para as próximas publicações",
       emptyBody: "Adicione cartões e\u00a0imagens, agrupe-os\u00a0em\u00a0molduras, ou\u00a0peça a\u00a0um\u00a0app de\u00a0IA\u00a0para preencher este quadro. Nada\u00a0em\u00a0um\u00a0quadro é\u00a0compartilhado.",
-      hint: "Solte ou cole imagens · Clique duas vezes para editar · Delete apaga · Ctrl + roda do mouse dá zoom",
+      hint: "Arraste com Espaço ou o botão do meio para se mover · Ctrl + roda dá zoom · Ctrl+Z desfaz · Solte ou cole imagens",
       loading: "Abrindo o quadro…",
       failed: "Não foi possível abrir este quadro.",
       saveFailed: "Não foi possível salvar o quadro.",

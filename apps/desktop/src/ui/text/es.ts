@@ -902,7 +902,7 @@ function spanish() {
       frameLabel: "Grupo",
       emptyTitle: "Ideas para próximas publicaciones",
       emptyBody: "Añade tarjetas e\u00a0imágenes, agrúpalas en\u00a0marcos, o\u00a0pide a\u00a0una app de\u00a0IA\u00a0que llene este tablero. Nada\u00a0de\u00a0un\u00a0tablero se\u00a0comparte.",
-      hint: "Suelta o pega imágenes · Doble clic para editar · Supr borra · Ctrl + rueda hace zoom",
+      hint: "Arrastra con Espacio o el botón central para moverte · Ctrl + rueda hace zoom · Ctrl+Z deshace · Suelta o pega imágenes",
       loading: "Abriendo el tablero…",
       failed: "No se pudo abrir este tablero.",
       saveFailed: "No se pudo guardar el tablero.",

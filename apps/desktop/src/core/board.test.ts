@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCard, cardsIn, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, parseBoard, parseBoardText, parseStoredImage, removeItems, resizeImage, serializeBoard, sizeOf, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
+import { addCard, cardsIn, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, moveItems, parseBoard, parseBoardText, parseStoredImage, removeItems, resizeImage, serializeBoard, sizeOf, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
 
 const card = (id: string, x: number, y: number, text = "idea"): Card => ({ id: id as CardId, x, y, w: 240, text, by: "user" });
 const image = (id: string, x: number, y: number, w = 200, h = 100): Image => ({ id: id as ImageId, x, y, w, h, file: "0123456789abcdef.png", flip: false, by: "user" });
@@ -71,4 +71,12 @@ test("images are read back, flip and keep their shape when resized, and move wit
   assert.deepEqual(parseBoard(JSON.stringify(bad)), { ok: false, code: "BOARD_INVALID" });
   assert.deepEqual(parseStoredImage({ file: "0123456789abcdef.jpg", width: 10, height: 20 }), { file: "0123456789abcdef.jpg", width: 10, height: 20 });
   assert.equal(parseStoredImage({ file: "x.exe", width: 10, height: 20 }), null);
+});
+
+test("several items move together, and an item in a moved frame moves once", () => {
+  const b: Board = { cards: [card("in", 10, 50), card("out", 900, 50)], frames: [frame("f", 0, 0, 600, 400)], images: [image("pic", 300, 60)] };
+  const moved = moveItems(b, new Set(["f", "in", "out"]), 5, -5);
+  assert.deepEqual(moved.cards.map((c) => [c.x, c.y]), [[15, 45], [905, 45]]);
+  assert.deepEqual(moved.images.map((i) => [i.x, i.y]), [[305, 55]]);
+  assert.deepEqual(moved.frames.map((f) => [f.x, f.y]), [[5, -5]]);
 });

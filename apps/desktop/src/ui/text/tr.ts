@@ -950,7 +950,7 @@ export const tr = {
     frameLabel: "Grup",
     emptyTitle: "Gelecek gönderiler için fikirler",
     emptyBody: "Kart ve\u00a0görsel ekleyip çerçevelerle grupla ya\u00a0da\u00a0bu\u00a0tahtayı bir yapay zekâ uygulamasına doldurt. Tahtadaki\u00a0hiçbir şey paylaşılmaz.",
-    hint: "Görsel bırak ya da yapıştır · Çift tık düzenler · Delete siler · Ctrl + tekerlek yakınlaştırır",
+    hint: "Boşluk ya da orta tuşla sürükleyerek gez · Ctrl + tekerlek yakınlaştırır · Ctrl+Z geri alır · Görsel bırak ya da yapıştır",
     loading: "Tahta açılıyor…",
     failed: "Bu tahta açılamadı.",
     saveFailed: "Tahta kaydedilemedi.",
