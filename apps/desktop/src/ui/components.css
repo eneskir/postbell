@@ -6,6 +6,16 @@
   mask: center / contain no-repeat;
 }
 
+/* A link-like button inside a line of text. */
+.inline-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-decoration: underline;
+}
+
 .button {
   display: inline-flex;
   flex: none;

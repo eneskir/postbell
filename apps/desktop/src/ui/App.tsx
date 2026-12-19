@@ -8,7 +8,7 @@ import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
-import { approvalView, nextPending, type ApprovalRow } from "../core/approval.ts";
+import { approvalView, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
@@ -300,6 +300,11 @@ export function App({ port }: { port: Port }) {
 
   const shares = useMemo(() => (store && packages ? sharesOf(store, packages.packages, now) : []), [store, packages, now]);
   const late = useCallback((b: BrandId) => lateCount(shares, b), [shares]);
+  // Items still waiting for a decision, from this week on, as Approval lists them.
+  const pending = useCallback(
+    (b: BrandId) => (packages ? approvalView(packages.packages.packages, b, dateOf(now)).weeks.reduce((n, w) => n + w.rows.filter((r) => standingOf(r.pkg.review) === "pending").length, 0) : 0),
+    [packages, now],
+  );
   const contents = useMemo(() => (route.kind === "brand" && route.page === "contents" ? contentsView(shares, route.brand, dateOf(now), text.locale) : null), [route, shares, now, language]);
   const approval = useMemo(
     () => (route.kind === "brand" && route.page === "approval" && packages ? approvalView(packages.packages.packages, route.brand, dateOf(now)) : null),
@@ -748,6 +753,7 @@ export function App({ port }: { port: Port }) {
         skipEarlier={skipEarlier}
         reread={() => void reloadPackages()}
         brandOf={brandOf}
+        go={go}
       />
     ) : route.kind === "brand" && route.page === "accounts" && store ? (
       !packages && !store.accounts.some((a) => a.brand === route.brand) ? (
@@ -771,6 +777,7 @@ export function App({ port }: { port: Port }) {
         brand={route.brand}
         reading={brandReading(route.brand)}
         view={contents ?? contentsView(shares, route.brand, dateOf(now), text.locale)}
+        pending={pending(route.brand)}
         today={dateOf(now)}
         selected={panel.kind === "content" ? panel.content : null}
         thumbUrl={(r) => urlOf(placeOfFile(r.brand, r.content.id as ContentId, r.file.path))}
@@ -1064,7 +1071,7 @@ export function App({ port }: { port: Port }) {
     if (yielding) setMenuKept(true);
     update((s) => ({ ...s, sidebar: next }));
   };
-  const nav = <Sidebar store={store} collapsed={sidebar?.collapsed ?? false} route={route} go={go} late={late} update={update} onToggleCollapsed={toggleMenu} onRemoveBrand={askRemove} />;
+  const nav = <Sidebar store={store} collapsed={sidebar?.collapsed ?? false} route={route} go={go} late={late} pending={pending} update={update} onToggleCollapsed={toggleMenu} onRemoveBrand={askRemove} />;
 
   return (
     <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>

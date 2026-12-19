@@ -344,6 +344,7 @@ function portuguese() {
     appInfoError: (code: string) => coded("Não foi possível ler a versão. Feche o app e abra de novo.", code),
     delay,
     lateBadge: (n: number) => `${n} em atraso`,
+    pendingBadge: (n: number) => count.format(n),
     todaySummary: (total: number, late: number, unscheduled = 0) => {
       const parts = [plural(total, "publicação", "publicações")];
       if (late) parts.push(`${count.format(late)} em atraso`);
@@ -356,6 +357,7 @@ function portuguese() {
       contents: "Conteúdos",
       calendar: "Calendário",
       approval: "Aprovação",
+      goApproval: (n?: number) => (n === undefined ? "Ir para Aprovação" : `Ir para Aprovação (${count.format(n)})`),
       accounts: "Contas",
       history: "Histórico",
       settings: "Configurações",
@@ -426,7 +428,7 @@ function portuguese() {
     removeBrand: {
       title: (brand: string) => `Remover ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `A marca, ${accounts === 1 ? "a conta dela" : `as ${plural(accounts, "conta")} dela`} e os registros de publicações` : "A marca e os registros de publicações"} serão excluídos do Postbell para sempre. A pasta de conteúdo e os arquivos da marca não serão alterados.`,
+        `${accounts > 0 ? `A marca, ${accounts === 1 ? "a conta dela" : `as ${plural(accounts, "conta")} dela`} com as senhas salvas e o Histórico` : "A marca e o Histórico"} serão excluídos do Postbell para sempre. A pasta de conteúdo e os arquivos da marca não serão alterados.`,
       confirm: "Remover marca",
       cancel: "Cancelar",
     },

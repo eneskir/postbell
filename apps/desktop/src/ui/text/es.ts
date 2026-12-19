@@ -347,6 +347,7 @@ function spanish() {
     appInfoError: (code: string) => coded("No se pudo leer la versión. Cierra la app y ábrela de nuevo.", code),
     delay,
     lateBadge: (n: number) => `${n} ${late(n)}`,
+    pendingBadge: (n: number) => count.format(n),
     todaySummary: (total: number, lateCount: number, unscheduled = 0) => {
       const parts = [POSTS(total)];
       if (lateCount) parts.push(`${count.format(lateCount)} ${late(lateCount)}`);
@@ -359,6 +360,7 @@ function spanish() {
       contents: "Contenidos",
       calendar: "Calendario",
       approval: "Aprobación",
+      goApproval: (n?: number) => (n === undefined ? "Ir a Aprobación" : `Ir a Aprobación (${count.format(n)})`),
       accounts: "Cuentas",
       history: "Historial",
       settings: "Ajustes",
@@ -429,7 +431,7 @@ function spanish() {
     removeBrand: {
       title: (brand: string) => `¿Quitar ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `La marca, ${accounts === 1 ? "su cuenta" : `sus ${ACCOUNTS(accounts)}`} y sus registros de publicaciones` : "La marca y sus registros de publicaciones"} se eliminarán de Postbell de forma permanente. La carpeta de contenido y los archivos de la marca no se tocarán.`,
+        `${accounts > 0 ? `La marca, ${accounts === 1 ? "su cuenta" : `sus ${ACCOUNTS(accounts)}`} con sus contraseñas guardadas y su Historial` : "La marca y su Historial"} se eliminarán de Postbell de forma permanente. La carpeta de contenido y los archivos de la marca no se tocarán.`,
       confirm: "Quitar marca",
       cancel: "Cancelar",
     },

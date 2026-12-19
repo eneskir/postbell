@@ -142,6 +142,10 @@
   transition: opacity var(--motion-fade);
 }
 
+.nav-badge-count {
+  color: var(--color-text-muted);
+}
+
 .sticker-wrap {
   position: relative;
   flex: none;

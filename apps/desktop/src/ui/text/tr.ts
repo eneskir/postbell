@@ -393,6 +393,7 @@ export const tr = {
   appInfoError: (code: string) => coded("Sürüm okunamadı. Uygulamayı kapatıp yeniden açın.", code),
   delay,
   lateBadge: (n: number) => `${n} gecikti`,
+  pendingBadge: (n: number) => count.format(n),
   todaySummary: (total: number, late: number, unscheduled = 0) => {
     const parts = [`${total} paylaşım`];
     if (late) parts.push(`${late}'${possessive(late)} gecikti`);
@@ -405,6 +406,7 @@ export const tr = {
     contents: "İçerikler",
     calendar: "Takvim",
     approval: "Onay",
+    goApproval: (n?: number) => (n === undefined ? "Onay'a git" : `Onay'a git (${count.format(n)})`),
     accounts: "Hesaplar",
     history: "Geçmiş",
     settings: "Ayarlar",
@@ -478,7 +480,7 @@ export const tr = {
   removeBrand: {
     title: (brand: string) => `${brand} kaldırılsın mı?`,
     body: (accounts: number) =>
-      `${accounts > 0 ? `Marka, ${accounts} hesabı ve paylaşım kayıtları` : "Marka ve paylaşım kayıtları"} Postbell'den silinir. İçerik klasörüne ve dosyalarına dokunulmaz. Bu işlem geri alınamaz.`,
+      `${accounts > 0 ? `Marka, ${accounts} hesabı (kayıtlı şifreleriyle) ve Geçmiş'teki kayıtları` : "Marka ve Geçmiş'teki kayıtları"} Postbell'den silinir. İçerik klasörüne ve dosyalarına dokunulmaz. Bu işlem geri alınamaz.`,
     confirm: "Markayı kaldır",
     cancel: "Vazgeç",
   },

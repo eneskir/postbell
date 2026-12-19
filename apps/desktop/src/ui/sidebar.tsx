@@ -17,6 +17,8 @@ type Props = {
   readonly route: Route;
   readonly go: (r: Route) => void;
   readonly late: (brand: BrandId) => number;
+  // Items on a brand's Approval still waiting for a decision.
+  readonly pending: (brand: BrandId) => number;
   readonly update: (change: (s: StoreFile) => StoreFile) => void;
   readonly onToggleCollapsed: () => void;
   readonly onRemoveBrand: (brand: BrandId, back: HTMLElement | null) => void;
@@ -35,7 +37,7 @@ function focusFirst(targets: FocusTargets) {
     ?.focus();
 }
 
-export function Sidebar({ store, collapsed, route, go, late, update, onToggleCollapsed, onRemoveBrand }: Props) {
+export function Sidebar({ store, collapsed, route, go, late, pending, update, onToggleCollapsed, onRemoveBrand }: Props) {
   const top = store ? ungrouped(store) : [];
   const groups = store?.groups ?? [];
   const short = abbreviations(groups.map((g) => g.name));
@@ -104,6 +106,7 @@ export function Sidebar({ store, collapsed, route, go, late, update, onToggleCol
         route={route}
         go={go}
         late={late(b.id)}
+        pending={pending(b.id)}
         dragging={groupMoving || (moving?.kind === "brand" && moving.id === b.id)}
         onToggle={() => update((s) => toggleBrand(s, b.id))}
         onPointerDown={drag.start({ kind: "brand", id: b.id })}
@@ -229,6 +232,8 @@ function MoreButton({ label }: { label: string }) {
 type NavItemProps = {
   readonly icon: IconName;
   readonly label: string;
+  // A count after the label, such as the items waiting on Approval.
+  readonly badge?: string;
   readonly current?: boolean;
   readonly indent?: boolean;
   readonly brandPage?: BrandId;
@@ -237,12 +242,13 @@ type NavItemProps = {
   readonly onClick: () => void;
 };
 
-function NavItem({ icon, label, current = false, indent = false, brandPage, dragging = false, disabled = false, onClick }: NavItemProps) {
+function NavItem({ icon, label, badge, current = false, indent = false, brandPage, dragging = false, disabled = false, onClick }: NavItemProps) {
   return (
     <Tip label={label}>
       <button type="button" className="nav-row" data-indent={indent || undefined} data-brand-page={brandPage} data-dragging={dragging || undefined} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
         <Icon name={icon} />
         <span className="nav-label">{label}</span>
+        {badge && <span className="nav-badge nav-badge-count">{badge}</span>}
       </button>
     </Tip>
   );
@@ -263,13 +269,14 @@ type BrandRowProps = {
   readonly route: Route;
   readonly go: (r: Route) => void;
   readonly late: number;
+  readonly pending: number;
   readonly dragging: boolean;
   readonly onToggle: () => void;
   readonly onPointerDown: (e: PointerEvent<HTMLElement>) => void;
   readonly actions: BrandActions;
 };
 
-function BrandRow({ brand, open, route, go, late, dragging, onToggle, onPointerDown, actions }: BrandRowProps) {
+function BrandRow({ brand, open, route, go, late, pending, dragging, onToggle, onPointerDown, actions }: BrandRowProps) {
   return (
     <>
       <div className="nav-brand-row">
@@ -295,6 +302,7 @@ function BrandRow({ brand, open, route, go, late, dragging, onToggle, onPointerD
             indent
             icon={pageIcon[p]}
             label={text.page[p]}
+            badge={p === "approval" && pending > 0 ? text.pendingBadge(pending) : undefined}
             brandPage={brand.id}
             dragging={dragging}
             current={route.kind === "brand" && route.brand === brand.id && route.page === p}
