@@ -982,6 +982,7 @@ export const tr = {
     format: (platform: Platform) => FORMATS[platform],
     open: "Aç",
     openHome: "Ana sayfayı aç",
+    snooze: "15 dk ertele",
     many: "{n} paylaşımın saati geldi",
   },
   tray: {

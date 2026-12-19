@@ -915,6 +915,7 @@ function english(locale: "en-US" | "en-GB") {
       format: (platform: Platform) => FORMATS[platform],
       open: "Open",
       openHome: "Open Home",
+      snooze: "Snooze 15 min",
       many: "It's time for {n} posts",
     },
     tray: {

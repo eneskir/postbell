@@ -128,7 +128,7 @@ export type WireAlarm = {
 };
 export type AlarmPlan = {
   readonly alarms: readonly WireAlarm[];
-  readonly texts: { readonly open: string; readonly openHome: string; readonly many: string };
+  readonly texts: { readonly open: string; readonly openHome: string; readonly many: string; readonly snooze: string };
 };
 
 // Mirrors `src-tauri/src/tray.rs` `Texts`.

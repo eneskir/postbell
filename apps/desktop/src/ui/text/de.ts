@@ -897,6 +897,7 @@ export const de = {
     format: (platform: Platform) => FORMATS[platform],
     open: "Öffnen",
     openHome: "Start öffnen",
+    snooze: "15 Min. später",
     many: "Es ist Zeit für {n} Beiträge",
   },
   tray: {

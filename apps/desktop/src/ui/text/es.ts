@@ -925,6 +925,7 @@ function spanish() {
       format: (platform: Platform) => FORMATS[platform],
       open: "Abrir",
       openHome: "Abrir Inicio",
+      snooze: "Posponer 15 min",
       many: "Es hora de {n} publicaciones",
     },
     tray: {

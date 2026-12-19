@@ -51,7 +51,7 @@ test("notification texts match the design; local time becomes a real instant; th
     label: "X",
     target: { brand: "initech", share: "initech/dog/x" },
   });
-  assert.deepEqual(plan.texts, { open: "Aç", openHome: "Ana sayfayı aç", many: "{n} paylaşımın saati geldi" });
+  assert.deepEqual(plan.texts, { open: "Aç", openHome: "Ana sayfayı aç", many: "{n} paylaşımın saati geldi", snooze: "15 dk ertele" });
   const hour = alarmPlan(alarmsOf(shares, [P], { notifyOnTime: true, reminderInterval: 60 }), shares, () => "Initech", (l) => l);
   assert.equal(hour.alarms[1]?.title, "1 saat gecikti: @initech · X");
 });

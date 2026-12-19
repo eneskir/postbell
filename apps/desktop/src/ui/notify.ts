@@ -21,5 +21,5 @@ export function alarmPlan(alarms: readonly Alarm[], shares: readonly Share[], br
       target: { brand: a.brand, share: a.share },
     });
   }
-  return { alarms: out, texts: { open: text.notify.open, openHome: text.notify.openHome, many: text.notify.many } };
+  return { alarms: out, texts: { open: text.notify.open, openHome: text.notify.openHome, many: text.notify.many, snooze: text.notify.snooze } };
 }
