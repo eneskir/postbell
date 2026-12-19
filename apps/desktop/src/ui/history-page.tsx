@@ -57,6 +57,16 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
     document.querySelector<HTMLElement>(`[data-undo="${CSS.escape(id)}"]`)?.focus();
   });
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
+  // Ctrl+F goes to the search field.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.key.toLowerCase() !== "f") return;
+      e.preventDefault();
+      document.querySelector<HTMLInputElement>("#history-search")?.select();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const undoAndFocus = (id: ShareId) => {
     const i = rows.findIndex((r) => r.share === id);
     const undoable = (r: HistoryRow) => !r.gone && !r.noRepost;

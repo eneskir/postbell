@@ -526,6 +526,8 @@ function portuguese() {
       startScreenOption: { home: "Início", last: "Onde você parou" } satisfies Record<StartScreen, string>,
       closeToTray: "Minimizar para a bandeja ao fechar",
       closeToTrayNote: "As notificações continuam.",
+      shortcuts: "Atalhos de teclado",
+      shortcutsNote: "No painel de compartilhamento, Ctrl+C copia a legenda, Ctrl+O abre a página de compartilhamento e Ctrl+Enter marca o post como compartilhado. No histórico, Ctrl+F pesquisa.",
       aiGroup: "Prepare publicações com IA",
       aiTerminalNote: "Execute uma vez em um terminal. Depois peça uma publicação. Ela aparece em Aprovação.",
       aiDesktopNote: "Em Settings > Developer > Edit Config, cole dentro de \"mcpServers\" e reinicie o Claude.",

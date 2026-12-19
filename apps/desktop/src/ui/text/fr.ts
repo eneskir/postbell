@@ -524,6 +524,8 @@ function french() {
       startScreenOption: { home: "Accueil", last: "Là où vous étiez" } satisfies Record<StartScreen, string>,
       closeToTray: "Réduire dans la zone de notification à la fermeture",
       closeToTrayNote: "Les notifications continuent.",
+      shortcuts: "Raccourcis clavier",
+      shortcutsNote: "Dans le panneau de partage, Ctrl+C copie la légende, Ctrl+O ouvre la page de partage et Ctrl+Entrée marque la publication comme partagée. Dans l'historique, Ctrl+F lance la recherche.",
       aiGroup: "Préparer des publications avec l'IA",
       aiTerminalNote: "Exécutez-la une fois dans un terminal. Demandez ensuite une publication. Elle apparaît dans Validation.",
       aiDesktopNote: "Dans Settings > Developer > Edit Config, collez-le dans \"mcpServers\", puis redémarrez Claude.",

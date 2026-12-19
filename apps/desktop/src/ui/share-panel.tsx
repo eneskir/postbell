@@ -92,6 +92,31 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
     focusShare.current = true;
     actions.restore(f);
   };
+  // Ctrl+C with nothing selected copies the first caption, Ctrl+O opens the share page, Ctrl+Enter marks the post shared.
+  const canOpen = steps.share.kind === "ready" && !!s.account;
+  const canMark = !finished && !asking;
+  // Read by the key handler: the latest render's actions without re-adding the listener on every render.
+  const keys = useRef({ canOpen, canMark, open, markShared });
+  useEffect(() => {
+    keys.current = { canOpen, canMark, open, markShared };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+      const k = keys.current;
+      const key = e.key.toLowerCase();
+      const inField = e.target instanceof HTMLElement && e.target.matches("input, textarea, [contenteditable]");
+      // The first post's copy button, so the key shows the same tick as a click.
+      const copy = document.querySelector<HTMLButtonElement>(".share-caption + .share-actions > button");
+      if (key === "c" && copy && !inField && (window.getSelection()?.toString() ?? "") === "") copy.click();
+      else if (key === "o" && k.canOpen) k.open();
+      else if (key === "enter" && k.canMark) k.markShared();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const toSettings = () => go({ kind: "brand-settings", brand: s.brand });
   const post = (p: StepPost, title: string, hint: string | null) => (
     <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} sizeOf={sizeOf} urlOf={urlOf} actions={actions} restore={restore} />
@@ -140,6 +165,8 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
                   }}
                   onKeyDown={(e) => {
                     if (e.key !== "Enter") return;
+                    // Ctrl+Enter here must not mark a second time through the panel's own shortcut.
+                    e.preventDefault();
                     if (asking) return answer(true);
                     focusMark.current = markShared();
                   }}

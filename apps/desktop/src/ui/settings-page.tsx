@@ -82,6 +82,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
           <SettingRow title={t.closeToTray} description={t.closeToTrayNote} fieldId="setting-tray">
             <Switch id="setting-tray" on={settings.closeToTray} onChange={(closeToTray) => change({ closeToTray })} />
           </SettingRow>
+          <SettingRow title={t.shortcuts} description={t.shortcutsNote} />
         </SettingsGroup>
         {mcpPath !== undefined && <AiSettings path={mcpPath} copy={copy} />}
         <SettingsGroup label={text.backup.group}>

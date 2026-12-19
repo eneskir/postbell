@@ -529,6 +529,8 @@ function spanish() {
       startScreenOption: { home: "Inicio", last: "Donde lo dejaste" } satisfies Record<StartScreen, string>,
       closeToTray: "Minimizar a la bandeja al cerrar",
       closeToTrayNote: "Las notificaciones siguen llegando.",
+      shortcuts: "Atajos de teclado",
+      shortcutsNote: "En el panel de compartir, Ctrl+C copia el texto, Ctrl+O abre la página para compartir y Ctrl+Enter marca la publicación como compartida. En el historial, Ctrl+F busca.",
       aiGroup: "Prepara publicaciones con IA",
       aiTerminalNote: "Ejecútalo una vez en una terminal. Luego pide una publicación. Aparece en Aprobación.",
       aiDesktopNote: "En Settings > Developer > Edit Config, pégalo dentro de \"mcpServers\" y reinicia Claude.",

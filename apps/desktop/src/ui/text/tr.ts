@@ -578,6 +578,8 @@ export const tr = {
     startScreenOption: { home: "Ana sayfa", last: "Son açık sayfa" } satisfies Record<StartScreen, string>,
     closeToTray: "Kapatınca bildirim alanına küçült",
     closeToTrayNote: "Bildirimler gelmeye devam eder.",
+    shortcuts: "Klavye kısayolları",
+    shortcutsNote: "Paylaşım panelinde Ctrl+C metni kopyalar, Ctrl+O paylaşım sayfasını açar, Ctrl+Enter gönderiyi paylaşıldı olarak işaretler. Geçmiş'te Ctrl+F arar.",
     aiGroup: "Yapay zekâyla gönderi hazırla",
     aiTerminalNote: "Bunu terminalde bir kez çalıştır. Sonra gönderi iste. Onay sayfasında görünür.",
     aiDesktopNote: "Settings > Developer > Edit Config içinde \"mcpServers\" altına yapıştır, sonra Claude'u yeniden başlat.",
