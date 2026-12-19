@@ -537,7 +537,7 @@ function spanish() {
       removeAllNote: "Al desinstalar Postbell desde Windows, las contraseñas guardadas se conservan. Bórralas antes desde aquí.",
       removeAllButton: "Borrar todo",
       removeAllTitle: "¿Borrar todos los datos?",
-      removeAllBody: "Se\u00a0borrarán de este equipo las marcas, las cuentas, las contraseñas guardadas y el Historial, y Postbell se\u00a0cerrará. Las carpetas de contenido no se tocan. Esta acción no se puede deshacer.",
+      removeAllBody: "Se\u00a0borrarán de este equipo las marcas, las cuentas, las contraseñas guardadas y el Historial, y Postbell se\u00a0cerrará. Las carpetas de contenido no\u00a0se\u00a0tocan. Esta acción no\u00a0se\u00a0puede deshacer.",
       removeAllFailed: (code: string) => coded("No se pudieron borrar todos los datos.", code),
       recovery: "No se pudieron leer tus registros, así que el resto de Ajustes está desactivado. Si exportaste tus registros antes, importa ese archivo para reactivarlo.",
       dataGroup: "Datos",
@@ -590,7 +590,7 @@ function spanish() {
       restored: (n: number, skipped: number) =>
         `Se restauraron las contraseñas de ${ACCOUNTS(n)}.${skipped > 0 ? ` ${ACCOUNTS(skipped)} de la copia ${skipped === 1 ? "no está" : "no están"} en este equipo.` : ""}`,
       restoreFailed: (code: string) => coded("No se pudo restaurar la copia. No cambió nada en la bóveda.", code),
-      restorePartial: "No se pudo restaurar la copia y es posible que algunas cuentas ya\u00a0tengan las contraseñas de la\u00a0copia. Revísalas en la página Cuentas.",
+      restorePartial: "No se\u00a0pudo restaurar la\u00a0copia y es\u00a0posible que algunas cuentas ya\u00a0tengan las contraseñas de la\u00a0copia. Revísalas\u00a0en\u00a0la\u00a0página Cuentas.",
       pickFailed: (code: string) => coded("No se pudo abrir el selector de archivos.", code),
       cancel: "Cancelar",
       reminder: (kind: "new-account" | "changed-password") =>
@@ -792,7 +792,7 @@ function spanish() {
               ]
             : [];
           const what = parts.length > 0 ? `El productor cambió ${andList(parts)}.` : "El productor cambió el contenido.";
-          return since === "approved" ? `${what} No se compartirá hasta que lo apruebes de\u00a0nuevo.` : what;
+          return since === "approved" ? `${what} No se\u00a0compartirá hasta que lo apruebes de\u00a0nuevo.` : what;
         },
         file: "Archivo cambiado",
         // «Cambiaron: Portada y Página de notas 2.»

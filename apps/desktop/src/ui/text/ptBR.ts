@@ -148,7 +148,7 @@ const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "
 
 // «Esta conta será excluída», «Esta conta e seus horários de publicação serão excluídos».
 const removedParts = (hasTimes: boolean, secret: "password" | "codes" | null) => {
-  const parts = ["Esta conta", ...(hasTimes ? ["seus horários de publicação"] : []), ...(secret ? [secret === "password" ? "sua senha no cofre" : "seus códigos de backup no cofre"] : [])];
+  const parts = ["Esta conta", ...(hasTimes ? ["seus horários de publicação"] : []), ...(secret ? [secret === "password" ? "sua senha no\u00a0cofre" : "seus códigos de backup no\u00a0cofre"] : [])];
   return `${andList(parts)} ${parts.length === 1 ? "será excluída" : "serão excluídos"}`;
 };
 
@@ -203,7 +203,7 @@ function counts(f: CardText): readonly (readonly [string, boolean])[] {
   ];
 }
 
-const RIGHTS_NAMES = { "public-domain": "Domínio público", own: "Obra própria", recent: "Obra recente" } satisfies Record<Rights, string>;
+const RIGHTS_NAMES = { "public-domain": "Público", own: "Obra própria", recent: "Obra recente" } satisfies Record<Rights, string>;
 const CREDIT_FIELDS = { maker: "autor", title: "título", year: "ano", source: "fonte" } satisfies Record<CreditField, string>;
 // «1 obra própria», «2 obras recentes»; public domain takes no plural.
 const MIX_WORDS = {
@@ -219,15 +219,15 @@ const TALLY_WORDS = {
 } satisfies Record<Standing, (n: number) => string>;
 const STATUS = {
   approved: "Aprovado",
-  pending: "Aguardando aprovação",
+  pending: "Pendente",
   changed: "Alterado",
-  unchecked: "Não foi possível ler",
+  unchecked: "Ilegível",
   revision: "Alterações pedidas",
   held: "Em espera",
 } satisfies Record<Review["kind"], string>;
 
 const DECIDED = { approved: "Você aprovou", revision: "Você pediu alterações", held: "Você pôs em espera" } as const;
-const WRITE_FAILED = "Não foi possível gravar na pasta de conteúdo. Confira se o disco está conectado e se a pasta não é somente leitura.";
+const WRITE_FAILED = "Não foi possível gravar na pasta de conteúdo. Confira se o disco está conectado e se a pasta não é\u00a0somente leitura.";
 
 // What is wrong with a decision file write and how to fix it; the code line follows.
 function decisionWhy(code: WriteFailure): string {
@@ -441,11 +441,11 @@ function portuguese() {
       twoStepName: (t: TwoStep) => TWO_STEP_NAMES[t],
       twoStepUnset: "Não definido",
       passwordHidden: "••••••••",
-      via: (n: "instagram" | "facebook") => `Pelo ${NETWORK_NAMES[n]}`,
+      via: (n: "instagram" | "facebook") => `Via ${NETWORK_NAMES[n]}`,
       viaProfile: "Pelo seu perfil do Facebook",
       openPage: "Abrir a Página",
-      pageHint: "A Página não tem senha própria. Entre com seu perfil do Facebook e depois troque para a Página.",
-      unreadable: "Não foi possível ler",
+      pageHint: "A Página não tem senha própria. Entre com seu perfil do\u00a0Facebook e depois troque para a Página.",
+      unreadable: "Ilegível",
       codesStored: (n: number) => `${plural(n, "código")} no cofre`,
       vaultError: (code: string) => coded("Não foi possível abrir o cofre de senhas. Você ainda vê suas contas, mas não as senhas.", code),
       retry: "Tentar de novo",
@@ -462,13 +462,13 @@ function portuguese() {
       copyFailed: (code: string) => coded("Não foi possível copiar a senha.", code),
       revealFailed: (code: string) => coded("Não foi possível ler a senha.", code),
       openFailed: (code: string) => coded("Não foi possível abrir a plataforma.", code),
-      add: "Adicionar conta",
+      add: "Nova conta",
       emptyTitle: "Adicione sua primeira conta",
       emptyBody: "Cada publicação aparece na conta a que se destina.",
       eyebrowNew: "Adicionar conta",
       eyebrowEdit: "Editar conta",
       eyebrowView: "Conta",
-      detail: { language: "Idioma", pageLink: "Link da Página", email: "E-mail", passwordLabel: "Senha", twoStep: "2 etapas", codes: "Códigos de backup", recoveryEmail: "Recuperação", note: "Nota" },
+      detail: { language: "Idioma", pageLink: "Página", email: "E-mail", passwordLabel: "Senha", twoStep: "2 etapas", codes: "Backup", recoveryEmail: "Reserva", note: "Nota" },
       editDetails: "Editar detalhes",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
       newTitle: (n: Network, language: Language | null) => `Adicionar ${n === "facebook" ? ACCOUNT_NAMES[n] : `conta do ${NETWORK_NAMES[n]}`}${language ? ` (${LANGUAGE_NAMES[language]})` : ""}`,
@@ -497,7 +497,7 @@ function portuguese() {
       optional: "Opcional",
       handleEmpty: "Digite o usuário. É o nome com que você verá esta conta.",
       handleTaken: "Esta conta já foi adicionada.",
-      languageTaken: (n: Network, by: string) => `${by} já é sua ${accountNoun(n)} neste idioma. Você pode adicionar uma ${accountNoun(n)} por idioma.`,
+      languageTaken: (n: Network, by: string) => `${by} já é sua ${accountNoun(n)} neste idioma. Você\u00a0pode adicionar uma ${accountNoun(n)} por idioma.`,
       save: "Salvar conta",
       saveEdit: "Salvar",
       cancel: "Cancelar",
@@ -534,7 +534,7 @@ function portuguese() {
       removeAllNote: "Desinstalar o Postbell pelo Windows mantém as senhas salvas. Exclua-as aqui antes.",
       removeAllButton: "Excluir tudo",
       removeAllTitle: "Excluir todos os dados?",
-      removeAllBody: "Marcas, contas, senhas salvas e Histórico serão excluídos deste computador, e o Postbell fecha. As pastas de conteúdo não são alteradas. Isso não pode ser desfeito.",
+      removeAllBody: "Marcas, contas, senhas salvas e Histórico serão excluídos deste computador, e o Postbell fecha. As\u00a0pastas de\u00a0conteúdo não são alteradas. Isso não pode ser desfeito.",
       removeAllFailed: (code: string) => coded("Não foi possível excluir todos os dados.", code),
       recovery: "Não foi possível ler seus registros, então o resto das Configurações está desligado. Se você já exportou seus registros, importe esse arquivo para religar.",
       dataGroup: "Dados",
@@ -548,7 +548,7 @@ function portuguese() {
       importNotData: "Este arquivo não é de dados do Postbell.",
       importNewer: "Este arquivo é de uma versão mais nova do Postbell. Atualize o Postbell primeiro.",
       importTitle: "Importar dados?",
-      importBody: "Suas marcas, contas, horários de publicação, Histórico e configurações serão trocados pelos do arquivo. As senhas e o backup do cofre não mudam.",
+      importBody: "Suas marcas, contas, horários de publicação, Histórico e\u00a0configurações serão trocados pelos do arquivo. As\u00a0senhas e o backup do cofre não mudam.",
       importConfirm: "Importar",
       importCancel: "Cancelar",
       imported: "Dados importados.",
@@ -580,7 +580,7 @@ function portuguese() {
       saved: (n: number) => `Backup feito das senhas de ${plural(n, "conta")}.`,
       saveFailed: (code: string) => coded("Não foi possível salvar o backup.", code),
       restoreTitle: "Restaurar backup",
-      restoreBody: "Nas contas que existem nos dois lugares, as senhas do backup substituem as deste computador.",
+      restoreBody: "Nas contas que existem nos dois lugares, as senhas do\u00a0backup substituem as deste computador.",
       file: "Arquivo de backup",
       restoreButton: "Restaurar",
       unreadable: "Não foi possível abrir o backup. A senha está errada ou o arquivo está danificado. Nada mudou no cofre.",
@@ -633,7 +633,7 @@ function portuguese() {
       summary: (total: number, today: number) => (today ? `${plural(total, "item", "itens")}, ${count.format(today)} hoje.` : `${plural(total, "item", "itens")}.`),
       loading: "Carregando conteúdos…",
       groups: { today: "Hoje", planned: "Planejados", done: "Concluídos" } satisfies Record<ContentGroup, string>,
-      shared: (done: number, total: number) => `${done} / ${total} compartilhadas`,
+      shared: (done: number, total: number) => `${done} / ${total} feitas`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
         return `${dayWord(plannedDate(s), today)} ${time}`;
@@ -649,7 +649,7 @@ function portuguese() {
       goLate: (p: Platform) => `Ir para a publicação atrasada (${FORMATS[p]})`,
       goNext: (p: Platform) => `Ir para a próxima publicação (${FORMATS[p]})`,
       skipLeft: "Pular as publicações restantes",
-      skipLeftNote: "Você pode desfazer no Histórico.",
+      skipLeftNote: "Desfazer no\u00a0Histórico.",
     },
     calendar: {
       summary: (total: number, finished: number) =>
@@ -667,8 +667,8 @@ function portuguese() {
       thisWeek: "Hoje",
       emptyTitle: "Nada nesta semana",
       emptyBody: "Use as setas para ir a outra semana.",
-      noTime: "Sem horário",
-      status: { late: "atrasada", due: "na hora", done: "compartilhada", skipped: "pulada" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+      noTime: "Sem hora",
+      status: { late: "atrasada", due: "na hora", done: "feita", skipped: "pulada" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
     },
     approval: {
       summary: (total: number, pending: number, revision: number) => {
@@ -687,7 +687,7 @@ function portuguese() {
       tally: (t: Readonly<Record<Standing, number>>) => STANDINGS.filter((k) => t[k]).map((k) => `${count.format(t[k])} ${TALLY_WORDS[k](t[k])}`).join(", "),
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
-      risk: "Nota de risco",
+      risk: "Risco",
       status: STATUS,
       emptyTitle: "Nada nas próximas semanas",
       emptyBody: "O conteúdo novo que chegar à pasta fica aqui, esperando sua aprovação.",
@@ -772,7 +772,7 @@ function portuguese() {
         undo: "Desfazer",
         line: (p: EntryPlatform) => `Este item não será compartilhado ${inSection(p)}.`,
         // «Se você aprovar, ele será compartilhado só no X e no Instagram.»
-        only: (shared: readonly EntryPlatform[]) => `Se você aprovar, ele será compartilhado só ${andList(shared.map(inSection))}.`,
+        only: (shared: readonly EntryPlatform[]) => `Se você aprovar, ele será compartilhado só\u00a0${andList(shared.map(inSection))}.`,
         failed: (p: EntryPlatform, skip: boolean) => (skip ? `Não foi possível pular ${sectionName(p)}.` : "Não foi possível desfazer."),
       },
       // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
@@ -809,7 +809,7 @@ function portuguese() {
       // A note tied to a part of the card, written with the next decision.
       notes: {
         target: "Nota sobre",
-        // The card's own names, the platform first: «Imagem 2», «X · Resposta 1», «Texto alternativo · Capa · Instagram».
+        // The card's own names, the platform first: «Imagem 2», «X · Resposta 1», «Alt · Capa · Instagram».
         place: (p: TargetPlace): string => {
           switch (p.kind) {
             case "content":
@@ -823,7 +823,7 @@ function portuguese() {
             case "reply":
               return `${sectionName(p.platform)} · ${replyName(p.platform, p.reply)}`;
             case "alt":
-              return `Texto alternativo · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
+              return `Alt · ${fileName(p.name)} · ${postedOn(p.networks, p.others)}`;
           }
         },
         field: "Nota",
@@ -925,7 +925,7 @@ function portuguese() {
           s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : "sem horário",
         ].join(" · "),
       late: (minutes: number) => `${delay(minutes)} de atraso`,
-      noTime: "Sem horário",
+      noTime: "Sem hora",
       done: (t: TimeOfDay) => `Compartilhada · ${clock(t)}`,
       skipped: (t: TimeOfDay) => `Pulada · ${clock(t)}`,
       noTimeNotice: (platform: Platform) => `Nenhum horário de publicação definido para ${FORMATS[platform]}.`,
@@ -964,7 +964,7 @@ function portuguese() {
         aiLabel: (s: AiSwitch) => AI_CONTROLS[s.control](s.name) + (s.phoneOnly ? " (só no app do celular)" : ""),
         page: (name: string) => `Publique como ${name}, não como seu perfil.`,
         pageSwitches: (aiLabel: boolean) => (aiLabel ? 'Ative "Rótulo de IA" e desative "Compartilhar no story" e "Impulsionar".' : 'Desative "Rótulo de IA", "Compartilhar no story" e "Impulsionar".'),
-        noCrosspost: (platform: Platform) => (platform === "threads" ? "Não compartilhe também no Instagram nem no Facebook." : 'Desative "Compartilhar no Facebook" e "Compartilhar no Threads".'),
+        noCrosspost: (platform: Platform) => (platform === "threads" ? "Não compartilhe também no Instagram nem no Facebook." : 'Desative "Compartilhar no Facebook" e\u00a0"Compartilhar no Threads".'),
         linkPreview: "Remova a prévia do link.",
         uploaded: (video: boolean) => `Espere ${video ? "todos os arquivos serem enviados" : "todas as imagens serem enviadas"}.`,
         language: (l: Language, replies: boolean) => `Defina o idioma ${replies ? "do post e de cada resposta" : "do post"} como ${LANGUAGE_NAMES[l]}.`,
@@ -983,7 +983,7 @@ function portuguese() {
       notYet: "Ainda não",
       undo: "Desfazer",
       skip: "Pular esta publicação",
-      skipNote: "Você pode desfazer no Histórico.",
+      skipNote: "Desfazer no\u00a0Histórico.",
     },
     toast: {
       copied: "Legenda copiada.",
