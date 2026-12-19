@@ -341,6 +341,14 @@
   flex: none;
 }
 
+/* A menu item's keyboard shortcut, after its label. */
+.menu-keys {
+  flex: none;
+  padding-left: var(--space-m);
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
 .settings {
   display: flex;
   flex-direction: column;

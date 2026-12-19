@@ -34,10 +34,11 @@ export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocu
   );
 }
 
-export function MenuItem({ children, danger = false, onSelect }: { children: ReactNode; danger?: boolean; onSelect: () => void }) {
+export function MenuItem({ children, danger = false, keys, onSelect }: { children: ReactNode; danger?: boolean; keys?: string; onSelect: () => void }) {
   return (
     <DropdownMenu.Item className="menu-item" data-danger={danger || undefined} onSelect={onSelect}>
       <span className="menu-label">{children}</span>
+      {keys && <span className="menu-keys">{keys}</span>}
     </DropdownMenu.Item>
   );
 }

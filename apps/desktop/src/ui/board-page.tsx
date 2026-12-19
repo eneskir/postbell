@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   addCard,
   addFrame,
   addImage,
   CARD_W,
+  duplicateItems,
   editCard,
   EMPTY_BOARD,
   flipImage,
@@ -29,7 +30,7 @@ import type { PortResult } from "../core/port.ts";
 import type { Brand } from "../core/store.ts";
 import { stickers } from "./assets.gen.ts";
 import { Button, Notice } from "./components.tsx";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./menu.tsx";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "./menu.tsx";
 import { stickerOf } from "./stickers.ts";
 import { text } from "./text.ts";
 
@@ -68,6 +69,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 const clampZoom = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
+type Point = { readonly x: number; readonly y: number };
 
 export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const [name, setName] = useState<BoardName>("general");
@@ -79,6 +81,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   // Space held: a left drag moves around the board, as in Figma; "active" while it does.
   const [pan, setPan] = useState<"ready" | "active" | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  // The right-click menu, outside the viewport since React passes a portal's events up its tree: where it opens in the window, the board point under it, and the item pressed, if any.
+  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number; readonly at: Point; readonly item: string | null } | null>(null);
+  // Where "Add image" from the menu puts the picked files.
+  const pickAt = useRef<Point | null>(null);
+  // A rename or edit picked in the menu starts once the menu has closed, or the menu's focus trap takes the field's focus.
+  const afterMenu = useRef<(() => void) | null>(null);
   // A short message under the bar: an image that could not be added.
   const [note, setNote] = useState<string | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -286,11 +294,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     return r ? { x: (r.width / 2 - view.x) / view.z, y: (r.height / 2 - view.y) / view.z } : { x: 0, y: 0 };
   };
 
-  const newCard = () => {
+  // At `at` (its top left) from the right-click menu, else in the middle of the window.
+  const newCard = (at?: Point) => {
     if (!board) return;
     const c = centre();
-    let x = Math.round(c.x - CARD_W / 2);
-    let y = Math.round(c.y - STEP * 2);
+    let x = Math.round(at ? at.x : c.x - CARD_W / 2);
+    let y = Math.round(at ? at.y : c.y - STEP * 2);
     while (board.cards.some((k) => k.x === x && k.y === y)) {
       x += STEP;
       y += STEP;
@@ -342,13 +351,12 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
     else if (e.dataTransfer.types.includes("text/uri-list")) setNote(text.board.dropLink);
   };
 
-  const newFrame = () => {
+  const newFrame = (at?: Point) => {
     if (!board) return;
     const c = centre();
     const id = newId("f") as FrameId;
-    save(addFrame(board, { id, x: Math.round(c.x - NEW_FRAME.w / 2), y: Math.round(c.y - NEW_FRAME.h / 2), ...NEW_FRAME, title: "" }));
+    save(addFrame(board, { id, x: Math.round(at ? at.x : c.x - NEW_FRAME.w / 2), y: Math.round(at ? at.y : c.y - NEW_FRAME.h / 2), ...NEW_FRAME, title: "" }));
     setSelected(new Set([id]));
-    setEditing(id);
   };
 
   const finishCard = (id: CardId, value: string) => {
@@ -484,7 +492,14 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       undo(false);
     } else if (mod && key === "a") {
       done();
-      setSelected(new Set([...board.cards, ...board.frames, ...board.images].map((k) => k.id)));
+      selectAll();
+    } else if (mod && key === "d") {
+      done();
+      duplicate();
+    } else if (key === "contextmenu" || (e.shiftKey && key === "f10")) {
+      done();
+      const r = viewport.current?.getBoundingClientRect();
+      if (r) openMenu(r.left + r.width / 2, r.top + r.height / 2, selected.size > 0 ? [...selected][0]! : null);
     } else if (mod && (key === "+" || key === "=" || e.code === "NumpadAdd")) {
       done();
       zoomBy(1.25);
@@ -507,8 +522,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       save(moveItems(board, selected, x * step, y * step));
     } else if ((key === "delete" || key === "backspace") && selected.size > 0) {
       done();
-      save(removeItems(board, selected));
-      setSelected(NONE);
+      remove();
     } else if (key === "enter" && selected.size === 1) {
       const [id] = selected;
       if (board.images.some((i) => i.id === id)) return;
@@ -534,6 +548,39 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   const flipAll = () => {
     if (board) save(selectedImages.reduce((b, i) => flipImage(b, i.id), board));
     viewport.current?.focus();
+  };
+  const pickImages = (at?: Point) => {
+    pickAt.current = at ?? null;
+    picker.current?.click();
+  };
+  const duplicate = () => {
+    if (!board || selected.size === 0) return;
+    const d = duplicateItems(board, selected, newId, STEP);
+    save(d.board);
+    setSelected(d.ids);
+  };
+  const remove = () => {
+    if (!board) return;
+    save(removeItems(board, selected));
+    setSelected(NONE);
+  };
+  const selectAll = () => board && setSelected(new Set([...board.cards, ...board.frames, ...board.images].map((k) => k.id)));
+  const fit = () => board && viewport.current && setView(fitted(board, viewport.current.getBoundingClientRect()));
+  const selectedBoard = (): Board | null => (board ? { cards: board.cards.filter((c) => selected.has(c.id)), frames: board.frames.filter((f) => selected.has(f.id)), images: board.images.filter((i) => selected.has(i.id)) } : null);
+  // The item a rename or edit applies to: the one selected card or frame.
+  const [lone] = selected.size === 1 ? selected : [];
+  const loneKind = lone === undefined || !board ? null : board.cards.some((c) => c.id === lone) ? "card" : board.frames.some((f) => f.id === lone) ? "frame" : "image";
+
+  const openMenu = (clientX: number, clientY: number, item: string | null) => {
+    if (!board) return;
+    if (item && !selected.has(item)) setSelected(new Set([item]));
+    setMenu({ x: clientX, y: clientY, at: pointAt(clientX, clientY), item });
+  };
+  const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    // A name or card being typed keeps Windows' own menu: cut, copy, paste.
+    if (editing) return;
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY, (e.target as HTMLElement).closest<HTMLElement>("[data-id]")?.dataset.id ?? null);
   };
 
   return (
@@ -565,10 +612,10 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
               {text.board.flip}
             </Button>
           )}
-          <Button variant="secondary" disabled={!board} onClick={newCard}>
+          <Button variant="secondary" disabled={!board} onClick={() => newCard()}>
             {text.board.addCard}
           </Button>
-          <Button variant="tertiary" disabled={!board} onClick={() => picker.current?.click()}>
+          <Button variant="tertiary" disabled={!board} onClick={pickImages}>
             {text.board.addImage}
           </Button>
           <input
@@ -580,10 +627,11 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
             onChange={(e) => {
               const files = [...(e.currentTarget.files ?? [])];
               e.currentTarget.value = "";
-              void addFiles(files, centre());
+              void addFiles(files, pickAt.current ?? centre());
+              pickAt.current = null;
             }}
           />
-          <Button variant="tertiary" disabled={!board} onClick={newFrame}>
+          <Button variant="tertiary" disabled={!board} onClick={() => newFrame()}>
             {text.board.addFrame}
           </Button>
           <div className="board-zoom">
@@ -594,7 +642,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
             <Button variant="ghost" label={text.board.zoomIn} onClick={() => zoomBy(1.25)}>
               +
             </Button>
-            <Button variant="ghost" disabled={!board} onClick={() => board && viewport.current && setView(fitted(board, viewport.current.getBoundingClientRect()))}>
+            <Button variant="ghost" disabled={!board} onClick={fit}>
               {text.board.fit}
             </Button>
           </div>
@@ -622,6 +670,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
+        onContextMenu={onContextMenu}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
@@ -630,7 +679,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
       >
         <div className="board-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
           {frames.map((f) => (
-            <section key={f.id} className="board-frame" aria-label={f.title || text.board.frameLabel} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, height: f.h }}>
+            <section key={f.id} className="board-frame" data-id={f.id} aria-label={f.title || text.board.frameLabel} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, height: f.h }}>
               {editing === f.id ? (
                 <input
                   className="board-frame-input"
@@ -651,6 +700,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   data-empty={f.title === "" || undefined}
                   onPointerDown={(e) => grab(e, f.id)}
                   onDoubleClick={() => setEditing(f.id)}
+                  title={text.board.frameHint}
                 >
                   <span className="board-frame-name">{f.title || text.board.framePlaceholder}</span>
                 </div>
@@ -666,6 +716,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
             <div
               key={i.id}
               className="board-image"
+              data-id={i.id}
               role="img"
               aria-label={text.board.imageLabel}
               data-by={i.by}
@@ -746,6 +797,78 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
         )}
         <p className="board-hint">{text.board.hint}</p>
       </div>
+      {menu && (
+        <Menu open onOpenChange={(o) => !o && setMenu(null)}>
+          <MenuTrigger asChild>
+            <span className="board-menu-anchor" style={{ left: menu.x, top: menu.y }} />
+          </MenuTrigger>
+          <MenuContent
+            side="bottom"
+            align="start"
+            sideOffset={0}
+            alignOffset={0}
+            grow
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              const then = afterMenu.current;
+              afterMenu.current = null;
+              if (then) then();
+              else viewport.current?.focus();
+            }}
+          >
+            {menu.item ? (
+              <>
+                {loneKind === "frame" && (
+                  <MenuItem keys="Enter" onSelect={() => (afterMenu.current = () => setEditing(lone!))}>
+                    {text.board.rename}
+                  </MenuItem>
+                )}
+                {loneKind === "card" && (
+                  <MenuItem keys="Enter" onSelect={() => (afterMenu.current = () => setEditing(lone!))}>
+                    {text.board.edit}
+                  </MenuItem>
+                )}
+                {selectedImages.length > 0 && (
+                  <MenuItem keys="H" onSelect={flipAll}>
+                    {text.board.flip}
+                  </MenuItem>
+                )}
+                <MenuItem keys="Ctrl+D" onSelect={duplicate}>
+                  {text.board.duplicate}
+                </MenuItem>
+                <MenuItem keys="Shift+2" onSelect={() => { const b = selectedBoard(); if (b) zoomTo(b); }}>
+                  {text.board.zoomToSelection}
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem keys="Delete" danger onSelect={remove}>
+                  {text.board.remove}
+                </MenuItem>
+              </>
+            ) : (
+              <>
+                <MenuItem onSelect={() => newCard(menu.at)}>{text.board.addCard}</MenuItem>
+                <MenuItem onSelect={() => pickImages(menu.at)}>{text.board.addImage}</MenuItem>
+                <MenuItem onSelect={() => newFrame(menu.at)}>{text.board.addFrame}</MenuItem>
+                <MenuSeparator />
+                <MenuItem keys="Ctrl++" onSelect={() => zoomBy(1.25)}>
+                  {text.board.zoomIn}
+                </MenuItem>
+                <MenuItem keys="Ctrl+−" onSelect={() => zoomBy(1 / 1.25)}>
+                  {text.board.zoomOut}
+                </MenuItem>
+                <MenuItem keys="Shift+1" onSelect={fit}>
+                  {text.board.fit}
+                </MenuItem>
+                {!empty && (
+                  <MenuItem keys="Ctrl+A" onSelect={selectAll}>
+                    {text.board.selectAll}
+                  </MenuItem>
+                )}
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+      )}
     </div>
   );
 }
