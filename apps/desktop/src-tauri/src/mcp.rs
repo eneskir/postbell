@@ -58,7 +58,7 @@ pub fn handle(data_dir: &Path, line: &str) -> Option<Value> {
     })
 }
 
-const INSTRUCTIONS: &str = "Postbell lists posts for the designer to share by hand. Call list_brands first. create_post puts a post on the brand's Onay (approval) page; the designer approves it, asks for changes with notes, or holds it. list_posts shows each post's decision and notes; answer notes with update_post. You never approve or publish.";
+const INSTRUCTIONS: &str = "Postbell lists posts for the designer to share by hand. Call list_brands first. create_post puts a post on the brand's Approval page (Onay in Turkish); the designer approves it, asks for changes with notes, or holds it. list_posts shows each post's decision and notes; answer notes with update_post. You never approve or publish.";
 
 fn tools() -> Value {
     let file = json!({"type": "object", "required": ["id", "source"], "properties": {
@@ -386,7 +386,10 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
             }
         }
     }
-    Ok(json!({"written": dir.display().to_string(), "next": "The post is on the brand's Onay page in Postbell, waiting for the designer's decision."}))
+    // Canonical paths carry the `\\?\` prefix, which means nothing to the person the AI app shows this path to.
+    let shown = dir.display().to_string();
+    let shown = shown.strip_prefix(r"\\?\").filter(|s| s.as_bytes().get(1) == Some(&b':')).map_or(shown.clone(), String::from);
+    Ok(json!({"written": shown, "next": "The post is on the brand's Approval page in Postbell, waiting for the designer's decision."}))
 }
 
 /// Writes `name` in `dir` through a new file that nothing was at before, then moves it over the old one. The copy is
@@ -541,6 +544,8 @@ mod tests {
         assert!(brands.contains("\"handle\":\"@acme\""));
         let (err, msg) = tool(&data, "create_post", post(&d));
         assert!(!err, "{msg}");
+        let written: Value = serde_json::from_str(&msg).unwrap();
+        assert!(!written["written"].as_str().unwrap().starts_with(r"\\?\"), "{msg}");
         let dir = brand.join("ai").join("first-post");
         let m: Value = serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(m["files"][0], json!({"id": "pic", "kind": "image", "role": "main", "path": "pic.png", "width": 1080, "height": 1350, "alt": "A bell"}));
