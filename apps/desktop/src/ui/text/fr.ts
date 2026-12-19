@@ -339,6 +339,7 @@ function french() {
     appInfoError: (code: string) => coded("Impossible de lire la version. Fermez l'application et rouvrez-la.", code),
     delay,
     lateBadge: (n: number) => `${n} en retard`,
+    pendingBadge: (n: number) => count.format(n),
     todaySummary: (total: number, late: number, unscheduled = 0) => {
       const parts = [plural(total, "publication")];
       if (late) parts.push(`${count.format(late)} en retard`);
@@ -351,6 +352,7 @@ function french() {
       contents: "Contenus",
       calendar: "Calendrier",
       approval: "Validation",
+      goApproval: (n?: number) => (n === undefined ? "Aller à Validation" : `Aller à Validation (${count.format(n)})`),
       accounts: "Comptes",
       history: "Historique",
       settings: "Paramètres",
@@ -421,7 +423,7 @@ function french() {
     removeBrand: {
       title: (brand: string) => `Retirer ${brand} ?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `La marque, ${accounts === 1 ? "son compte" : `ses ${plural(accounts, "compte")}`} et ses données de publication seront supprimés` : "La marque et ses données de publication seront supprimées"} définitivement de Postbell. Le dossier de contenu et les fichiers de la marque ne seront pas modifiés.`,
+        `${accounts > 0 ? `La marque, ${accounts === 1 ? "son compte" : `ses ${plural(accounts, "compte")}`} avec leurs mots de passe enregistrés et son Historique seront supprimés` : "La marque et son Historique seront supprimés"} définitivement de Postbell. Le dossier de contenu et les fichiers de la marque ne seront pas modifiés.`,
       confirm: "Retirer la marque",
       cancel: "Annuler",
     },

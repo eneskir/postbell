@@ -25,7 +25,8 @@ function dayList(shares: readonly Share[], today: LocalDate): DayList {
 export function todayView(shares: readonly Share[], brand: BrandId, today: LocalDate): TodayView {
   const own = shares.filter((s) => s.brand === brand);
   const list = dayList(own, today);
-  const next = list.total ? null : nextAfter(own, today);
+  const first = list.total ? null : firstAfter(own, today);
+  const next = first && first.plannedAt.kind === "at" ? first.plannedAt.at : null;
   const later = list.total || next !== null ? null : laterDay(own, today);
   return { ...list, next, later };
 }
@@ -48,7 +49,11 @@ export type BrandProblem =
   | { readonly brand: BrandId; readonly kind: "unreadable" }
   | { readonly brand: BrandId; readonly kind: "rejected"; readonly packages: readonly RejectedPackage[] };
 
-export type HomeView = DayList & { readonly problems: readonly BrandProblem[] };
+export type HomeView = DayList & {
+  readonly problems: readonly BrandProblem[];
+  // When the day is empty: the first timed pending share after today across the brands, else null.
+  readonly next: Share | null;
+};
 
 export type BrandState = { readonly brand: BrandId; readonly folder: FolderState; readonly rejected: readonly RejectedPackage[] };
 
@@ -59,7 +64,9 @@ export function homeView(shares: readonly Share[], brands: readonly BrandState[]
     if (b.folder.kind === "missing" || b.folder.kind === "unreadable") problems.push({ brand: b.brand, kind: b.folder.kind });
     else if (b.rejected.length > 0) problems.push({ brand: b.brand, kind: "rejected", packages: b.rejected });
   }
-  return { ...dayList(shares.filter((s) => known.has(s.brand)), today), problems };
+  const own = shares.filter((s) => known.has(s.brand));
+  const list = dayList(own, today);
+  return { ...list, problems, next: list.total ? null : firstAfter(own, today) };
 }
 
 /** The time a row shows: when it was finished, else when it is planned; `null` for a share with no time. */
@@ -81,13 +88,13 @@ export function rowTagOf(s: Share): RowTag | null {
   return null;
 }
 
-function nextAfter(shares: readonly Share[], today: LocalDate): LocalMs | null {
-  let best: LocalMs | null = null;
+function firstAfter(shares: readonly Share[], today: LocalDate): Share | null {
+  let best: { share: Share; at: LocalMs } | null = null;
   for (const s of shares) {
     if (s.plannedAt.kind !== "at" || s.status.kind !== "upcoming" || plannedDate(s) <= today) continue;
-    if (best === null || s.plannedAt.at < best) best = s.plannedAt.at;
+    if (best === null || s.plannedAt.at < best.at) best = { share: s, at: s.plannedAt.at };
   }
-  return best;
+  return best?.share ?? null;
 }
 
 /** The rows in the order a day list shows them. */

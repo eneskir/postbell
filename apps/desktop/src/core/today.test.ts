@@ -186,3 +186,12 @@ test("skip everything before today takes only late shares planned on an earlier 
   assert.deepEqual(g.late.map((s) => s.id), ["initech/yesterday/x", "initech/yesterday/tiktok", "initech/today/x"]);
   assert.deepEqual(lateBefore(g, D("2026-11-11")).map((s) => s.id), ["initech/yesterday/x", "initech/yesterday/tiktok"]);
 });
+
+test("Home: an empty day names the first timed post after today across the brands", () => {
+  const all = shares([content(P, "later", "2026-11-14", ["x"]), content(O, "sooner", "2026-11-12", ["tiktok"])], NOW("2026-11-11", "14:20"));
+  const v = homeView(all, [read(P), read(O)], D("2026-11-11"));
+  assert.equal(v.total, 0);
+  assert.equal(v.next?.id, "globex/sooner/tiktok");
+  assert.equal(homeView(all, [read(P)], D("2026-11-11")).next?.id, "initech/later/x", "a brand not in the store does not count");
+});
+

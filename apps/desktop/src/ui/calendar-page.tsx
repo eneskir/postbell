@@ -43,7 +43,14 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
           {loading ? text.calendar.loading : text.calendar.summary(view.total, view.finished)}
         </p>
       )}
-      {waiting > 0 && <p className="page-summary">{text.calendar.waiting(waiting)}</p>}
+      {waiting > 0 && (
+        <p className="page-summary">
+          {text.calendar.waiting(waiting)}{" "}
+          <button type="button" className="inline-action" onClick={() => go({ kind: "brand", brand, page: "approval" })}>
+            {text.page.goApproval()}
+          </button>
+        </p>
+      )}
       <div className="calendar-bar">
         <h2 className="calendar-range">{text.calendar.range(view.days[0]!.date, view.days[6]!.date)}</h2>
         <div className="calendar-nav">

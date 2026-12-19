@@ -339,6 +339,7 @@ function english(locale: "en-US" | "en-GB") {
     appInfoError: (code: string) => coded("Couldn't read the version. Close the app and open it again.", code),
     delay,
     lateBadge: (n: number) => `${n} late`,
+    pendingBadge: (n: number) => count.format(n),
     todaySummary: (total: number, late: number, unscheduled = 0) => {
       const parts = [plural(total, "post")];
       if (late) parts.push(`${count.format(late)} late`);
@@ -351,6 +352,7 @@ function english(locale: "en-US" | "en-GB") {
       contents: "Content",
       calendar: "Calendar",
       approval: "Approval",
+      goApproval: (n?: number) => (n === undefined ? "Go to Approval" : `Go to Approval (${count.format(n)})`),
       accounts: "Accounts",
       history: "History",
       settings: "Settings",
@@ -421,7 +423,7 @@ function english(locale: "en-US" | "en-GB") {
     removeBrand: {
       title: (brand: string) => `Remove ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} and its post records` : "The brand and its post records"} will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
+        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} with any saved passwords, and its History` : "The brand and its History"} will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
       confirm: "Remove brand",
       cancel: "Cancel",
     },

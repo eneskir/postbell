@@ -2,6 +2,7 @@ import type { BrandId, Share, ShareId } from "../core/shares.ts";
 import { dateOf, type LocalMs } from "../core/time.ts";
 import { homeView, type BrandState } from "../core/today.ts";
 import { EmptyState, Notice, SkeletonList } from "./components.tsx";
+import type { Route } from "./route.ts";
 import { ShareGroups, type BrandLabel } from "./share-list.tsx";
 import { text } from "./text.ts";
 
@@ -15,9 +16,10 @@ type Props = {
   readonly skipEarlier: () => void;
   readonly reread: () => void;
   readonly brandOf: (brand: BrandId) => BrandLabel;
+  readonly go: (r: Route) => void;
 };
 
-export function HomePage({ brands, shares, now, selected, openPanel, undo, skipEarlier, reread, brandOf }: Props) {
+export function HomePage({ brands, shares, now, selected, openPanel, undo, skipEarlier, reread, brandOf, go }: Props) {
   if (!brands)
     return (
       <div className="page-body">
@@ -36,7 +38,16 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, skipE
     return (
       <>
         {notice && <div className="page-body">{notice}</div>}
-        <EmptyState drawing="whirl-3" title={text.home.emptyTitle} body={text.home.emptyBody} />
+        {view.next && view.next.plannedAt.kind === "at" ? (
+          <EmptyState
+            drawing="whirl-3"
+            title={text.home.emptyTitle}
+            body={text.today.next(view.next.plannedAt.at, dateOf(now))}
+            action={{ label: text.today.openCalendar, onClick: () => view.next && go({ kind: "brand", brand: view.next.brand, page: "calendar" }) }}
+          />
+        ) : (
+          <EmptyState drawing="whirl-3" title={text.home.emptyTitle} body={text.home.emptyBody} />
+        )}
       </>
     );
   return (
