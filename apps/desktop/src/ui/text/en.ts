@@ -1005,6 +1005,9 @@ function english(locale: "en-US" | "en-GB") {
       skipNote: "You can undo this in History.",
     },
     toast: {
+      launchOffer: "Reminders come only while Postbell is open.",
+      launchOfferAction: "Open with Windows",
+      launchOn: "Postbell will open when Windows starts.",
       copied: "Caption copied.",
       altCopied: "Alt text copied.",
       copyFailed: "Couldn't copy the caption.",

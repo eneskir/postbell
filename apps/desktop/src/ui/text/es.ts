@@ -1018,6 +1018,9 @@ function spanish() {
       skipNote: "Anular\u00a0en\u00a0Historial.",
     },
     toast: {
+      launchOffer: "Los recordatorios solo llegan con Postbell abierto.",
+      launchOfferAction: "Abrir con Windows",
+      launchOn: "Postbell se abrirá al iniciar Windows.",
       copied: "Descripción copiada.",
       altCopied: "Texto alternativo copiado.",
       copyFailed: "No se pudo copiar la descripción.",
