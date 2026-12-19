@@ -10,6 +10,10 @@ export type ItemId = CardId | FrameId | ImageId;
 
 // Who made an item: an AI app's are marked so the designer sees them.
 export type By = "user" | "ai";
+// A label color for a card or frame; none when absent.
+export const COLORS = ["red", "yellow", "green", "purple"] as const;
+export type Color = (typeof COLORS)[number];
+const isColor = (v: unknown): v is Color => COLORS.includes(v as Color);
 
 export type Card = {
   readonly id: CardId;
@@ -18,6 +22,7 @@ export type Card = {
   readonly w: number;
   readonly text: string;
   readonly by: By;
+  readonly color?: Color;
 };
 
 // `file` names an image the shell keeps in `boards/files`; `flip` mirrors it left to right.
@@ -39,6 +44,7 @@ export type Frame = {
   readonly w: number;
   readonly h: number;
   readonly title: string;
+  readonly color?: Color;
 };
 
 export type Board = { readonly cards: readonly Card[]; readonly frames: readonly Frame[]; readonly images: readonly Image[] };
@@ -79,11 +85,11 @@ const place = (x: unknown, y: unknown) => finite(x, -LIMITS.coord, LIMITS.coord)
 
 function parseCard(raw: unknown): Card | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { id, x, y, w, text: t, by, ...rest } = raw as Record<string, unknown>;
+  const { id, x, y, w, text: t, by, color, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return null;
   if (typeof id !== "string" || !ID.test(id) || !place(x, y) || !finite(w, LIMITS.cardW[0], LIMITS.cardW[1])) return null;
-  if (!text(t, LIMITS.text) || (by !== "user" && by !== "ai")) return null;
-  return { id: id as CardId, x: x as number, y: y as number, w, text: t, by };
+  if (!text(t, LIMITS.text) || (by !== "user" && by !== "ai") || (color !== undefined && !isColor(color))) return null;
+  return { id: id as CardId, x: x as number, y: y as number, w, text: t, by, ...(color === undefined ? {} : { color }) };
 }
 
 function parseImage(raw: unknown): Image | null {
@@ -98,12 +104,12 @@ function parseImage(raw: unknown): Image | null {
 
 function parseFrame(raw: unknown): Frame | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { id, x, y, w, h, title, ...rest } = raw as Record<string, unknown>;
+  const { id, x, y, w, h, title, color, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return null;
   const [min, max] = LIMITS.frameSide;
   if (typeof id !== "string" || !ID.test(id) || !place(x, y) || !finite(w, min, max) || !finite(h, min, max)) return null;
-  if (!text(title, LIMITS.title)) return null;
-  return { id: id as FrameId, x: x as number, y: y as number, w, h, title };
+  if (!text(title, LIMITS.title) || (color !== undefined && !isColor(color))) return null;
+  return { id: id as FrameId, x: x as number, y: y as number, w, h, title, ...(color === undefined ? {} : { color }) };
 }
 
 export function parseBoard(json: string): ParseResult<Board> {
@@ -186,30 +192,128 @@ export function removeItems(b: Board, ids: ReadonlySet<string>): Board {
   return { cards: b.cards.filter((c) => !ids.has(c.id)), frames: b.frames.filter((f) => !ids.has(f.id)), images: b.images.filter((i) => !ids.has(i.id)) };
 }
 
-// Copies the items `ids` names, with what a copied frame holds, `step` to the right and down, as the designer's own.
-// `id` makes each new id from its kind's prefix; the copies' ids come back so they can be selected.
-export function duplicateItems(b: Board, ids: ReadonlySet<string>, id: (prefix: "u" | "f" | "i") => string, step: number): { readonly board: Board; readonly ids: ReadonlySet<string> } {
+// The items `ids` names, with what a named frame holds.
+export function withHeld(b: Board, ids: ReadonlySet<string>): ReadonlySet<string> {
   const all = new Set(ids);
   for (const f of b.frames) if (ids.has(f.id)) for (const k of [...cardsIn(b, f.id), ...imagesIn(b, f.id)]) all.add(k.id);
+  return all;
+}
+
+// Only the items `ids` names, with what a named frame holds: what a copy takes.
+export function pick(b: Board, ids: ReadonlySet<string>): Board {
+  const all = withHeld(b, ids);
+  return { cards: b.cards.filter((k) => all.has(k.id)), frames: b.frames.filter((k) => all.has(k.id)), images: b.images.filter((k) => all.has(k.id)) };
+}
+
+// Adds every item of `from` to `to`, moved by `dx`, `dy`, as the designer's own and under new ids that `id` makes from
+// each kind's prefix; the new ids come back so they can be selected. Items past a limit are left out.
+export function copyItems(to: Board, from: Board, id: (prefix: "u" | "f" | "i") => string, dx: number, dy: number): { readonly board: Board; readonly ids: ReadonlySet<string> } {
   const made = new Set<string>();
-  let next = b;
+  let next = to;
   const keep = (n: Board, nid: string) => {
     if (n !== next) made.add(nid);
     next = n;
   };
-  for (const f of b.frames.filter((k) => all.has(k.id))) {
+  for (const f of from.frames) {
     const nid = id("f") as FrameId;
-    keep(addFrame(next, { ...f, id: nid, x: f.x + step, y: f.y + step }), nid);
+    keep(addFrame(next, { ...f, id: nid, x: f.x + dx, y: f.y + dy }), nid);
   }
-  for (const c of b.cards.filter((k) => all.has(k.id))) {
+  for (const c of from.cards) {
     const nid = id("u") as CardId;
-    keep(addCard(next, { ...c, id: nid, x: c.x + step, y: c.y + step, by: "user" }), nid);
+    keep(addCard(next, { ...c, id: nid, x: c.x + dx, y: c.y + dy, by: "user" }), nid);
   }
-  for (const i of b.images.filter((k) => all.has(k.id))) {
+  for (const i of from.images) {
     const nid = id("i") as ImageId;
-    keep(addImage(next, { ...i, id: nid, x: i.x + step, y: i.y + step, by: "user" }), nid);
+    keep(addImage(next, { ...i, id: nid, x: i.x + dx, y: i.y + dy, by: "user" }), nid);
   }
   return { board: next, ids: made };
+}
+
+export type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+
+// Each item's box; a card's height is the one shown, which `heights` gives (its text decides it).
+export function boxesOf(b: Board, ids: ReadonlySet<string>, heights: ReadonlyMap<string, number>): Map<string, Box> {
+  const out = new Map<string, Box>();
+  for (const c of b.cards) if (ids.has(c.id)) out.set(c.id, { x: c.x, y: c.y, w: c.w, h: heights.get(c.id) ?? 0 });
+  for (const k of [...b.frames, ...b.images]) if (ids.has(k.id)) out.set(k.id, k);
+  return out;
+}
+
+export function bounds(boxes: Iterable<Box>): Box | null {
+  const all = [...boxes];
+  if (all.length === 0) return null;
+  const x = Math.min(...all.map((k) => k.x));
+  const y = Math.min(...all.map((k) => k.y));
+  return { x, y, w: Math.max(...all.map((k) => k.x + k.w)) - x, h: Math.max(...all.map((k) => k.y + k.h)) - y };
+}
+
+export type Align = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+// Lines the items up on one edge or the middle of the box around them; a frame takes what it holds along.
+export function alignItems(b: Board, ids: ReadonlySet<string>, how: Align, heights: ReadonlyMap<string, number>): Board {
+  const boxes = boxesOf(b, ids, heights);
+  const all = bounds(boxes.values());
+  if (!all || boxes.size < 2) return b;
+  let next = b;
+  for (const [id, k] of boxes) {
+    const dx = how === "left" ? all.x - k.x : how === "center" ? all.x + all.w / 2 - (k.x + k.w / 2) : how === "right" ? all.x + all.w - (k.x + k.w) : 0;
+    const dy = how === "top" ? all.y - k.y : how === "middle" ? all.y + all.h / 2 - (k.y + k.h / 2) : how === "bottom" ? all.y + all.h - (k.y + k.h) : 0;
+    if (dx !== 0 || dy !== 0) next = moveItems(next, new Set([id]), dx, dy);
+  }
+  return next;
+}
+
+// Spaces three or more items evenly between the first and the last along one axis, keeping their order.
+export function distributeItems(b: Board, ids: ReadonlySet<string>, axis: "x" | "y", heights: ReadonlyMap<string, number>): Board {
+  const boxes = [...boxesOf(b, ids, heights)].sort(([, p], [, q]) => (axis === "x" ? p.x - q.x : p.y - q.y));
+  if (boxes.length < 3) return b;
+  const size = (k: Box) => (axis === "x" ? k.w : k.h);
+  const start = (k: Box) => (axis === "x" ? k.x : k.y);
+  const first = boxes[0]![1];
+  const last = boxes.at(-1)![1];
+  const gap = (start(last) + size(last) - start(first) - boxes.reduce((s, [, k]) => s + size(k), 0)) / (boxes.length - 1);
+  let at = start(first);
+  let next = b;
+  for (const [id, k] of boxes) {
+    const d = Math.round(at - start(k));
+    if (d !== 0) next = moveItems(next, new Set([id]), axis === "x" ? d : 0, axis === "y" ? d : 0);
+    at += size(k) + gap;
+  }
+  return next;
+}
+
+// Cards and images are drawn in list order, so the last of its kind is on top; frames stay below them, larger first.
+export function restack(b: Board, ids: ReadonlySet<string>, front: boolean): Board {
+  const order = <T extends { readonly id: string }>(list: readonly T[]): T[] => {
+    const moved = list.filter((k) => ids.has(k.id));
+    const rest = list.filter((k) => !ids.has(k.id));
+    return front ? [...rest, ...moved] : [...moved, ...rest];
+  };
+  return { ...b, cards: order(b.cards), images: order(b.images) };
+}
+
+// Sets the label color of the named cards and frames; null takes it off.
+export function colorItems(b: Board, ids: ReadonlySet<string>, color: Color | null): Board {
+  const paint = <T extends { readonly id: string; readonly color?: Color }>(k: T): T => {
+    if (!ids.has(k.id)) return k;
+    const { color: _old, ...rest } = k;
+    return (color === null ? rest : { ...rest, color }) as T;
+  };
+  return { ...b, cards: b.cards.map(paint), frames: b.frames.map(paint) };
+}
+
+// A card line that is a to-do: «- [ ] text» or «- [x] text».
+export const TODO = /^(\s*[-*] \[)([ xX])(\] )/;
+
+// Ticks or unticks the to-do on line `line` of the card's text.
+export function toggleTodo(b: Board, id: CardId, line: number): Board {
+  const c = b.cards.find((k) => k.id === id);
+  if (!c) return b;
+  const lines = c.text.split("\n");
+  const m = TODO.exec(lines[line] ?? "");
+  if (!m) return b;
+  lines[line] = lines[line]!.replace(TODO, `$1${m[2] === " " ? "x" : " "}$3`);
+  return editCard(b, id, lines.join("\n"));
 }
 
 export function addFrame(b: Board, frame: Frame): Board {

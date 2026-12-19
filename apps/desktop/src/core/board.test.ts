@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCard, cardsIn, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, moveItems, parseBoard, parseBoardText, parseStoredImage, removeItems, resizeImage, serializeBoard, sizeOf, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
+import { addCard, alignItems, cardsIn, colorItems, copyItems, distributeItems, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, moveItems, parseBoard, parseBoardText, parseStoredImage, pick, removeItems, resizeImage, restack, serializeBoard, sizeOf, toggleTodo, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
 
 const card = (id: string, x: number, y: number, text = "idea"): Card => ({ id: id as CardId, x, y, w: 240, text, by: "user" });
 const image = (id: string, x: number, y: number, w = 200, h = 100): Image => ({ id: id as ImageId, x, y, w, h, file: "0123456789abcdef.png", flip: false, by: "user" });
@@ -79,4 +79,54 @@ test("several items move together, and an item in a moved frame moves once", () 
   assert.deepEqual(moved.cards.map((c) => [c.x, c.y]), [[15, 45], [905, 45]]);
   assert.deepEqual(moved.images.map((i) => [i.x, i.y]), [[305, 55]]);
   assert.deepEqual(moved.frames.map((f) => [f.x, f.y]), [[5, -5]]);
+});
+
+test("a label color survives writing and reading back, is taken off, and an unknown one is refused", () => {
+  const b = colorItems({ cards: [card("a", 0, 0)], frames: [frame("f", 0, 0, 400, 300)], images: [] }, new Set(["a", "f"]), "purple");
+  assert.equal(b.cards[0]!.color, "purple");
+  assert.equal(b.frames[0]!.color, "purple");
+  assert.deepEqual(parseBoard(serializeBoard(b)), { ok: true, value: b });
+  const off = colorItems(b, new Set(["a"]), null);
+  assert.equal("color" in off.cards[0]!, false);
+  const o = JSON.parse(serializeBoard(b));
+  o.cards[0].color = "pink";
+  assert.deepEqual(parseBoard(JSON.stringify(o)), { ok: false, code: "BOARD_INVALID" });
+});
+
+test("a copy takes a frame's items along, gets new ids, is the designer's own and stops at the limit", () => {
+  const b: Board = { cards: [{ ...card("in", 10, 10), by: "ai" }, card("out", 900, 10)], frames: [frame("f", 0, 0, 400, 300)], images: [image("i", 20, 100)] };
+  let n = 0;
+  const d = copyItems(b, pick(b, new Set(["f"])), (p) => `${p}-${++n}`, 24, 24);
+  assert.equal(d.ids.size, 3);
+  assert.deepEqual(d.board.cards.slice(2).map((c) => [c.x, c.y, c.by]), [[34, 34, "user"]]);
+  assert.deepEqual(d.board.frames.map((f) => f.x), [0, 24]);
+  assert.equal(d.board.images.length, 2);
+  const full: Board = { ...EMPTY_BOARD, cards: Array.from({ length: LIMITS.cards }, (_, i) => card(`c${i}`, i, 0)) };
+  assert.equal(copyItems(full, { ...EMPTY_BOARD, cards: [card("x", 0, 0)] }, (p) => `${p}-new`, 0, 0).ids.size, 0);
+});
+
+test("items line up on an edge or middle, and three or more space evenly", () => {
+  const b: Board = { cards: [card("a", 0, 0), card("b", 300, 50), card("c", 1000, 20)], frames: [], images: [] };
+  const h = new Map([["a", 40], ["b", 100], ["c", 60]]);
+  const all = new Set(["a", "b", "c"]);
+  assert.deepEqual(alignItems(b, all, "top", h).cards.map((c) => c.y), [0, 0, 0]);
+  assert.deepEqual(alignItems(b, all, "bottom", h).cards.map((c) => c.y + h.get(c.id)!), [150, 150, 150]);
+  assert.deepEqual(alignItems(b, all, "right", h).cards.map((c) => c.x), [1000, 1000, 1000]);
+  assert.deepEqual(distributeItems(b, all, "x", h).cards.map((c) => c.x), [0, 500, 1000]);
+  assert.deepEqual(distributeItems(b, new Set(["a", "b"]), "x", h), b);
+});
+
+test("bringing to front moves cards and images to the end of their lists, keeping their order", () => {
+  const b: Board = { cards: [card("a", 0, 0), card("b", 0, 0), card("c", 0, 0)], frames: [], images: [image("i", 0, 0), image("j", 0, 0)] };
+  assert.deepEqual(restack(b, new Set(["a", "i"]), true).cards.map((c) => c.id), ["b", "c", "a"]);
+  assert.deepEqual(restack(b, new Set(["a", "i"]), true).images.map((c) => c.id), ["j", "i"]);
+  assert.deepEqual(restack(b, new Set(["c"]), false).cards.map((c) => c.id), ["c", "a", "b"]);
+});
+
+test("a to-do line ticks and unticks; another line is left as it is", () => {
+  const b: Board = { cards: [card("a", 0, 0, "# Launch\n- [ ] Teaser\n- [x] Logo\nNote")], frames: [], images: [] };
+  const id = "a" as CardId;
+  assert.equal(toggleTodo(b, id, 1).cards[0]!.text, "# Launch\n- [x] Teaser\n- [x] Logo\nNote");
+  assert.equal(toggleTodo(b, id, 2).cards[0]!.text, "# Launch\n- [ ] Teaser\n- [ ] Logo\nNote");
+  assert.equal(toggleTodo(b, id, 3), b);
 });

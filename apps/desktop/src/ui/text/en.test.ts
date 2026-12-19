@@ -69,6 +69,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "brandForm.timeRow": [["@initech", "X"]],
   "removeBrand.title": [["Initech"]],
   "board.removeFailed": [["board-write"]],
+  "board.sent": [[1, "Initech", true], [3, "General", false]],
+  "board.findCount": [[0, 0], [2, 5]],
   "removeBrand.body": [[0], [1], [3]],
   "accounts.summary": [[1, 0], [5, 0], [3, 3], [5, 2]],
   "accounts.network": [["x"], ["threads"], ["facebook"]],
