@@ -68,6 +68,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "brandForm.dialogError": [["dialog"]],
   "brandForm.timeRow": [["@initech", "X"]],
   "removeBrand.title": [["Initech"]],
+  "board.removeFailed": [["board-write"]],
   "removeBrand.body": [[0], [1], [3]],
   "accounts.summary": [[1, 0], [5, 0], [3, 3], [5, 2]],
   "accounts.network": [["x"], ["threads"], ["facebook"]],
@@ -347,7 +348,7 @@ test("lists end with «and», without a comma before it", () => {
   );
   assert.equal(
     en.removeBrand.body(1),
-    "The brand, its account with any saved passwords, and its History will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.",
+    "The brand, its account with any saved passwords, its History and its Board will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.",
   );
 });
 

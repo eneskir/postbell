@@ -79,6 +79,8 @@ export interface Port extends ReadyPort {
   readonly boards: {
     read(board: BoardName): Promise<PortResult<BoardText>>;
     write(board: BoardName, text: string, previous: string | null): Promise<PortResult<string>>;
+    // Deletes the board; a board that does not exist is no error.
+    remove(board: BoardName): Promise<PortResult<void>>;
     // Keeps an image's bytes (PNG, JPEG, WebP or GIF, at most 40 MiB) under the name a board item gives as `file`.
     putImage(bytes: Uint8Array): Promise<PortResult<StoredImage>>;
     imageUrl(file: string): string;

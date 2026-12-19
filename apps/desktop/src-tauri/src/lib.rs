@@ -180,6 +180,11 @@ fn board_write(board: String, text: String, previous: Option<String>, dir: State
 }
 
 #[tauri::command]
+fn board_remove(board: String, dir: State<DataDir>) -> Result<(), PortErr> {
+    board::remove(&dir.0, &board)
+}
+
+#[tauri::command]
 fn store_backup(dir: State<DataDir>) -> Result<String, PortErr> {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     store::backup(&dir.0, secs).map(|p| p.to_string_lossy().into_owned())
@@ -756,7 +761,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_image_put, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_remove, board_image_put, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

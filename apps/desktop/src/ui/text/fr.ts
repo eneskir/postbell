@@ -424,7 +424,7 @@ function french() {
     removeBrand: {
       title: (brand: string) => `Retirer ${brand} ?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `La marque, ${accounts === 1 ? "son compte" : `ses ${plural(accounts, "compte")}`} avec leurs mots de passe enregistrés et son Historique seront supprimés` : "La marque et son Historique seront supprimés"} définitivement de Postbell. Le dossier de contenu et les fichiers de la marque ne seront pas modifiés.`,
+        `${accounts > 0 ? `La marque, ${accounts === 1 ? "son compte" : `ses ${plural(accounts, "compte")}`} avec leurs mots de passe enregistrés, son Historique et son Tableau seront supprimés` : "La marque, son Historique et son Tableau seront supprimés"} définitivement de Postbell. Le dossier de contenu et les fichiers de la marque ne seront pas modifiés.`,
       confirm: "Retirer la marque",
       cancel: "Annuler",
     },
@@ -912,6 +912,7 @@ function french() {
       loading: "Ouverture du tableau…",
       failed: "Impossible d'ouvrir ce tableau.",
       saveFailed: "Impossible d'enregistrer le tableau.",
+      removeFailed: (code: string) => coded("Impossible de supprimer le tableau de la marque.", code),
       retry: "Réessayer",
     },
     history: {

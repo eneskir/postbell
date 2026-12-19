@@ -481,7 +481,7 @@ export const tr = {
   removeBrand: {
     title: (brand: string) => `${brand} kaldırılsın mı?`,
     body: (accounts: number) =>
-      `${accounts > 0 ? `Marka, ${accounts} hesabı (kayıtlı şifreleriyle) ve Geçmiş'teki kayıtları` : "Marka ve Geçmiş'teki kayıtları"} Postbell'den silinir. İçerik klasörüne ve dosyalarına dokunulmaz. Bu işlem geri alınamaz.`,
+      `${accounts > 0 ? `Marka, ${accounts} hesabı (kayıtlı şifreleriyle), Geçmiş'teki kayıtları ve Tahtası` : "Marka, Geçmiş'teki kayıtları ve Tahtası"} Postbell'den silinir. İçerik klasörüne ve dosyalarına dokunulmaz. Bu işlem geri alınamaz.`,
     confirm: "Markayı kaldır",
     cancel: "Vazgeç",
   },
@@ -955,6 +955,7 @@ export const tr = {
     loading: "Tahta açılıyor…",
     failed: "Bu tahta açılamadı.",
     saveFailed: "Tahta kaydedilemedi.",
+    removeFailed: (code: string) => coded("Markanın tahtası silinemedi.", code),
     retry: "Yeniden dene",
   },
   history: {

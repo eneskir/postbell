@@ -429,7 +429,7 @@ function portuguese() {
     removeBrand: {
       title: (brand: string) => `Remover ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `A marca, ${accounts === 1 ? "a conta dela" : `as ${plural(accounts, "conta")} dela`} com as senhas salvas e o Histórico` : "A marca e o Histórico"} serão excluídos do Postbell para sempre. A pasta de conteúdo e os arquivos da marca não serão alterados.`,
+        `${accounts > 0 ? `A marca, ${accounts === 1 ? "a conta dela" : `as ${plural(accounts, "conta")} dela`} com as senhas salvas, o Histórico e o Quadro` : "A marca, o Histórico e o Quadro"} serão excluídos do Postbell para sempre. A pasta de conteúdo e os arquivos da marca não serão alterados.`,
       confirm: "Remover marca",
       cancel: "Cancelar",
     },
@@ -903,6 +903,7 @@ function portuguese() {
       loading: "Abrindo o quadro…",
       failed: "Não foi possível abrir este quadro.",
       saveFailed: "Não foi possível salvar o quadro.",
+      removeFailed: (code: string) => coded("Não foi possível excluir o quadro da marca.", code),
       retry: "Tentar de novo",
     },
     history: {

@@ -303,6 +303,25 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
     Ok(rev(text))
 }
 
+/// Deletes the board, as when its brand is removed; its images go with the next sweep once no other board names them.
+pub fn remove(dir: &Path, board: &str) -> Result<(), PortErr> {
+    let path = file(dir, board)?;
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
+    let folder = dir.join(DIR);
+    if !folder.is_dir() {
+        return Ok(());
+    }
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(folder.join(".lock")).map_err(fail)?;
+    lock.lock().map_err(fail)?;
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(fail(e)),
+        _ => {}
+    }
+    sweep(dir);
+    Ok(())
+}
+
 /// Reads, changes and writes the board, again from the top when the window wrote in between.
 pub fn edit<T>(dir: &Path, board: &str, mut change: impl FnMut(&mut Board) -> Result<T, String>) -> Result<T, String> {
     for _ in 0..5 {
@@ -388,6 +407,20 @@ mod tests {
         assert_eq!(write(&d, "general", &one, Some(&r1)).unwrap_err().code, "BOARD_CHANGED");
         assert_eq!(read(&d, "general").unwrap().text.as_deref(), Some(two.as_str()));
         assert_eq!(write(&d, "general", "{\"version\":1}", Some(&r2)).unwrap_err().code, "BOARD_INVALID");
+    }
+
+    #[test]
+    fn a_removed_board_is_gone_and_a_missing_one_is_no_error() {
+        let d = TestDir::new("board-remove");
+        remove(&d, "initech").unwrap();
+        let one = serde_json::to_string(&Board { cards: vec![card("a", 0.0, 0.0)], ..Board::default() }).unwrap();
+        write(&d, "initech", &one, None).unwrap();
+        write(&d, "general", &one, None).unwrap();
+        remove(&d, "initech").unwrap();
+        assert!(read(&d, "initech").unwrap().text.is_none());
+        assert!(read(&d, "general").unwrap().text.is_some());
+        remove(&d, "initech").unwrap();
+        assert_eq!(remove(&d, "../x").unwrap_err().code, "BOARD_NAME");
     }
 
     #[test]

@@ -424,7 +424,7 @@ function english(locale: "en-US" | "en-GB") {
     removeBrand: {
       title: (brand: string) => `Remove ${brand}?`,
       body: (accounts: number) =>
-        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} with any saved passwords, and its History` : "The brand and its History"} will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
+        `${accounts > 0 ? `The brand, ${accounts === 1 ? "its account" : `its ${plural(accounts, "account")}`} with any saved passwords, its History and its Board` : "The brand, its History and its Board"} will be\u00a0permanently deleted from Postbell. The brand's content folder and files won't be touched.`,
       confirm: "Remove brand",
       cancel: "Cancel",
     },
@@ -897,6 +897,7 @@ function english(locale: "en-US" | "en-GB") {
       loading: "Opening the board…",
       failed: "This board could not be opened.",
       saveFailed: "The board could not be saved.",
+      removeFailed: (code: string) => coded("The brand's board couldn't be deleted.", code),
       retry: "Try again",
     },
     history: {
