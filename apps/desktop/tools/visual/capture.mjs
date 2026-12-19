@@ -562,6 +562,8 @@ const scenes = [
   ["history_v1--error", "?store=corrupt", async () => { await tap(".nav-row", t.page.history); await away(); }],
   ["history_v1--filter-open", "?store=history", async () => { await tap(".nav-row", t.page.history); await tap(".history-filter"); }],
   ["history_v1--search", "?store=history", async () => { await tap(".nav-row", t.page.history); await ev(`document.querySelector("#history-search").focus()`); await retype("globex"); }],
+  ["board_v1", "?board=sample", async () => { await tap(".nav-row", t.page.board); await away(); }],
+  ["board_v1--empty", "", async () => { await tap(".nav-row", t.page.board); await away(); }],
   ["history_v1--search-none", "?store=history", async () => { await tap(".nav-row", t.page.history); await ev(`document.querySelector("#history-search").focus()`); await retype("zzz"); }],
   ["app--history-skipped", "?store=history", async () => {
     await tap(".nav-row", t.page.history);
