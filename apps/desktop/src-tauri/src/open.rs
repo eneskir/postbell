@@ -90,6 +90,7 @@ fn encode(s: &str) -> String {
 }
 
 pub fn reveal_target(registry: &Registry, folder: &str, path: &str) -> Result<PathBuf, PortErr> {
+    crate::packages::local_folder(folder)?;
     let joined = Path::new(folder).join(path);
     let real = std::fs::canonicalize(&joined).map_err(|_| PortErr::new("FILE_MISSING", joined.display()))?;
     if !registry.contains(&real) {

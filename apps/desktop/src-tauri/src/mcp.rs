@@ -150,6 +150,7 @@ fn brand_folder(data_dir: &Path, brand: &str) -> Result<PathBuf, String> {
         .and_then(|b| b.get("folder").and_then(Value::as_str))
         .map(PathBuf::from)
         .ok_or_else(|| format!("no brand {brand:?}: call list_brands"))
+        .and_then(|p| if crate::packages::is_local(&p) { Ok(p) } else { Err(format!("the brand folder {} is not on a drive of this computer", p.display())) })
 }
 
 fn str_arg<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -176,19 +177,6 @@ pub fn is_date(s: &str) -> bool {
         _ => return false,
     };
     (1..=days).contains(&d)
-}
-
-/// An absolute path on a drive letter: a model-chosen source never opens a network (UNC, WebDAV) or device path, so
-/// text the model read cannot make Postbell connect to another computer with the user's Windows sign-in.
-#[cfg(windows)]
-pub fn is_local(p: &Path) -> bool {
-    use std::path::{Component, Prefix};
-    p.is_absolute() && matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-}
-
-#[cfg(not(windows))]
-pub fn is_local(p: &Path) -> bool {
-    p.is_absolute()
 }
 
 /// `<brand folder>/ai/<id>`, refused when `ai` or the post's folder is a link, so a junction someone put in the brand
@@ -249,7 +237,7 @@ pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
             return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters"));
         }
         let source = PathBuf::from(str_arg(f, "source").map_err(|e| format!("files[{i}].{e}"))?);
-        if !is_local(&source) {
+        if !crate::packages::is_local(&source) {
             return Err(format!("files[{i}].source: an absolute path on a drive of this computer, such as C:\\Images\\a.png; network paths are refused"));
         }
         let ext = source.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
@@ -579,10 +567,10 @@ mod tests {
     #[test]
     fn network_and_device_sources_are_refused() {
         for p in [r"\\host\share\a.png", r"\\?\UNC\host\share\a.png", r"\\.\pipe\a.png", r"\\host@SSL@443\dav\a.png", r"//host/share/a.png"] {
-            assert!(!is_local(Path::new(p)), "{p}");
+            assert!(!crate::packages::is_local(Path::new(p)), "{p}");
         }
-        assert!(is_local(Path::new(r"C:\Images\a.png")) && is_local(Path::new(r"\\?\C:\Images\a.png")));
-        assert!(!is_local(Path::new(r"C:a.png")) && !is_local(Path::new(r"\Images\a.png")));
+        assert!(crate::packages::is_local(Path::new(r"C:\Images\a.png")) && crate::packages::is_local(Path::new(r"\\?\C:\Images\a.png")));
+        assert!(!crate::packages::is_local(Path::new(r"C:a.png")) && !crate::packages::is_local(Path::new(r"\Images\a.png")));
     }
 
     #[cfg(windows)]

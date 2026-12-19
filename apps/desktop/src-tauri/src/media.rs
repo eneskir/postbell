@@ -16,7 +16,7 @@ const WHOLE_MAX: u64 = 64 * 1024 * 1024;
 pub fn resolve(registry: &Registry, uri_path: &str) -> Result<PathBuf, StatusCode> {
     let raw = decode(uri_path.strip_prefix('/').unwrap_or(uri_path)).ok_or(StatusCode::BAD_REQUEST)?;
     let path = Path::new(&raw);
-    if !path.is_absolute() {
+    if !crate::packages::is_local(path) {
         return Err(StatusCode::BAD_REQUEST);
     }
     match std::fs::canonicalize(path) {
