@@ -667,7 +667,10 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
             }
             let dir = match data_dir {
                 Some(d) => d,
-                None => app.path().app_data_dir()?,
+                None => match packaging::local_state() {
+                    Some(d) => d,
+                    None => app.path().app_data_dir()?,
+                },
             };
             store::cleanup(&dir)?;
             let log = Arc::new(log::Log::new(&dir));
