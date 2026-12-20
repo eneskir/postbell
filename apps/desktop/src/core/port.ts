@@ -1,11 +1,13 @@
 import type { AppInfo, ParseResult } from "./app-info.ts";
 import type { BackupAccount, BackupSaved, Restored } from "./backup.ts";
 import type { BoardName, BoardText, StoredImage } from "./board.ts";
+import type { Crop, CropTarget } from "./crop.ts";
 import type { HashedFile } from "./fingerprint.ts";
 import type { Platform } from "./manifest.ts";
 import type { FileStamp, PackageDir } from "./packages.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
 import type { StoreFile } from "./store.ts";
+import type { Sha256 } from "./sha256.ts";
 import type { LocalDate } from "./time.ts";
 import type { VaultChange, VaultStatus } from "./vault.ts";
 
@@ -84,6 +86,20 @@ export interface Port extends ReadyPort {
     // Keeps an image's bytes (PNG, JPEG, WebP or GIF, at most 40 MiB) under the name a board item gives as `file`.
     putImage(bytes: Uint8Array): Promise<PortResult<StoredImage>>;
     imageUrl(file: string): string;
+  };
+  // Instagram page crops, kept in the data folder's `crops` (`src-tauri/src/crop.rs`); the package is never written.
+  readonly crops: {
+    // Each path's crop in the package at `dir`, found by the file's bytes; null for a file without one. Paths are checked
+    // like `packages.hash`.
+    find(folder: string, dir: string, paths: readonly string[]): Promise<PortResult<readonly (Crop | null)[]>>;
+    // Keeps the cropped image (PNG or JPEG of exactly the crop's size, at most 40 MiB) as the page's crop, replacing that
+    // file's earlier one.
+    put(target: CropTarget, bytes: Uint8Array): Promise<PortResult<Crop>>;
+    // Forgets the crop of the file whose sha256 is `source`; none is no error.
+    remove(source: Sha256): Promise<PortResult<void>>;
+    url(file: string): string;
+    // Opens Explorer with the stored crop selected.
+    reveal(file: string): Promise<PortResult<void>>;
   };
   readonly data: {
     save(name: string, text: string): Promise<PortResult<string | null>>;
@@ -211,13 +227,15 @@ export type PortErrorCode =
   | "board-write"
   | "board-invalid"
   | "board-image"
+  | "crop-image"
+  | "crop-write"
   | "shell-unavailable";
 
 export type PortError = { readonly code: PortErrorCode; readonly detail: string };
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

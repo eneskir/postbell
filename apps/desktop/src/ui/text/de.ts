@@ -746,6 +746,20 @@ export const de = {
         pages.length === 1
           ? `Seite ${pages[0]} hat eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du wählst, daher wird sie zugeschnitten.`
           : `Seiten ${andList(pages.map(String))} haben eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du wählst, daher werden sie zugeschnitten.`,
+      // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+      crop: {
+        button: (n: number) => `Seite ${n} zuschneiden`,
+        cropped: (pages: readonly number[]) =>
+          pages.length === 1 ? `Seite ${pages[0]} ist auf die Form der ersten Seite zugeschnitten.` : `Seiten ${andList(pages.map(String))} sind auf die Form der ersten Seite zugeschnitten.`,
+        title: (n: number) => `Seite ${n} zuschneiden`,
+        body: "Instagram zeigt jede Seite in\u00a0der Form der ersten Seite. Ziehe den Rahmen oder seine Ecken oder nutze die Pfeiltasten, +\u00a0und\u00a0−.",
+        area: "Zuschnittbereich",
+        save: "Speichern",
+        remove: "Zuschnitt entfernen",
+        cancel: "Abbrechen",
+        failed: "Der Zuschnitt konnte nicht gespeichert werden.",
+        unreadable: "Das Bild konnte nicht gelesen werden.",
+      },
       alts: "Alt-Text",
       // «Cover · Instagram», «Bild 1 · X und Instagram», a work's second picture «Bild 1b · X».
       alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -1024,6 +1038,8 @@ export const de = {
     copy: "Beschreibung kopieren",
     reveal: "Im Ordner zeigen",
     revealMany: "Im Ordner zeigen",
+    // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+    cropped: "Wie die erste Seite zugeschnitten",
     item: fileLabel,
     copyAlt: "Kopieren",
     missingFiles: missingLabels,

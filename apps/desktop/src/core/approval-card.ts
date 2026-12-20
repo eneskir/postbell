@@ -1,3 +1,4 @@
+import { NO_CROPS, pageShapes, type Crop, type PageCrops } from "./crop.ts";
 import type { NoteTarget } from "./decision.ts";
 import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Rights, type Work } from "./manifest.ts";
 import { CARD_LIMITS, hashtagCount, overAt, PLATFORM_RULES, textLength } from "./platform-rules.ts";
@@ -52,8 +53,10 @@ export type CardSection = {
   // In posting order. On X, only the files the works above do not show; on Threads, Facebook and Bluesky, only the
   // files nothing above shows, since they come after every other section and post the pages of the sections before them.
   readonly pages: readonly ContentFile[];
-  // Instagram: the pages, counted from 1, whose shape differs from the first page's, since one orientation covers all.
+  // Instagram: the pages, counted from 1, whose shape differs from the first page's, since one orientation covers all,
+  // and the pages a crop of the first page's shape fixes, shown cropped (`pageShapes`).
   readonly odd: readonly number[];
+  readonly cropped: ReadonlyMap<number, Crop>;
   readonly title: CardText | null;
   readonly text: CardText;
   readonly replies: readonly CardText[];
@@ -162,20 +165,16 @@ const plain = (target: NoteTarget, text: string, max: number | null): CardText =
   warning: null,
 });
 
-// Shapes within 1% of each other count as the same.
-const sameShape = (a: ContentFile, b: ContentFile) => Math.abs(a.width * b.height - b.width * a.height) <= 0.01 * b.width * a.height;
-
 // `works`: the files the works show; `above`: those and the pages of the sections above.
-function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: ReadonlySet<ContentFile>): CardSection {
+function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: ReadonlySet<ContentFile>, crops: PageCrops): CardSection {
   const p = e.platform;
   const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
   const shown = p === "x" ? works : p === "threads" || p === "facebook" || p === "bluesky" ? above : null;
   const pages = shown ? filesOf(e).filter((f) => !shown.has(f)) : e.files;
-  const lead = pages[0];
   return {
     platform: p,
     pages,
-    odd: p === "instagram-post" && lead ? pages.flatMap((f, i) => (sameShape(f, lead) ? [] : [i + 1])) : [],
+    ...(p === "instagram-post" ? pageShapes(pages, crops) : { odd: [], cropped: NO_CROPPED }),
     title: titled ? plain({ kind: "title", platform: p }, e.title, CARD_LIMITS.youtubeTitle.max) : null,
     text: field(p, { kind: "text", platform: p }, e.text, e.files),
     replies: takesReplies(p) ? e.replies.map((r, i) => field(p, { kind: "reply", platform: p, reply: i }, r.text, r.files)) : [],
@@ -184,6 +183,7 @@ function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: Reado
 }
 
 const unique = <T>(list: readonly T[]): T[] => [...new Set(list)];
+const NO_CROPPED: ReadonlyMap<number, Crop> = new Map();
 
 // Sections that reuse the pages above come last, in this order; the others keep the manifest's order (index -1).
 const LATER: readonly EntryPlatform[] = ["threads", "facebook", "bluesky"];
@@ -210,7 +210,8 @@ export function fileNamer(c: Content): (f: ContentFile) => AltName {
   };
 }
 
-export function cardOf(c: Content): Card {
+// `crops`: the package's page crops by file path, as the shell found them.
+export function cardOf(c: Content, crops: PageCrops = NO_CROPS): Card {
   const works = c.works.map((work, i): CardWork => {
     const file = c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null;
     return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id }, missing: missingOf(work, c.rights) };
@@ -225,7 +226,7 @@ export function cardOf(c: Content): Card {
   );
   const above = new Set(shown);
   const sections = [...c.entries].sort((a, b) => LATER.indexOf(a.platform) - LATER.indexOf(b.platform)).map((e) => {
-    const s = section(e, shown, above);
+    const s = section(e, shown, above, crops);
     for (const f of s.pages) above.add(f);
     return s;
   });

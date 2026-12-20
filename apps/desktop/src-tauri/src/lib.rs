@@ -2,6 +2,7 @@ mod alarms;
 mod autostart;
 mod backup;
 mod board;
+mod crop;
 mod data;
 mod decision;
 mod dialog;
@@ -172,6 +173,45 @@ fn board_image_put(request: tauri::ipc::Request<'_>, dir: State<DataDir>) -> Res
         tauri::ipc::InvokeBody::Raw(bytes) => board::put_image(&dir.0, bytes),
         tauri::ipc::InvokeBody::Json(_) => Err(PortErr::new("BOARD_IMAGE", "the image must come as raw bytes")),
     }
+}
+
+/// On the blocking pool like `packages_hash`: each page file is hashed to find its crop.
+#[tauri::command]
+async fn crops_find(app: AppHandle, folder: String, dir: String, paths: Vec<String>) -> Result<Vec<Option<crop::Crop>>, PortErr> {
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    let data = app.state::<DataDir>().0.clone();
+    tauri::async_runtime::spawn_blocking(move || crop::find(&data, &registry, &folder, &dir, &paths)).await.map_err(|e| PortErr::new("FOLDER_READ", e))?
+}
+
+/// The cropped image comes as the raw request body like `board_image_put`, the page it is for as percent-encoded JSON in
+/// the `postbell-crop` header; on the blocking pool, as the page file is hashed.
+#[tauri::command]
+async fn crop_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<crop::Crop, PortErr> {
+    let target: crop::Target = request
+        .headers()
+        .get("postbell-crop")
+        .and_then(|v| v.to_str().ok())
+        .and_then(media::decode)
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .ok_or_else(|| PortErr::new("CROP_IMAGE", "the page to crop is not named"))?;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        tauri::ipc::InvokeBody::Json(_) => return Err(PortErr::new("CROP_IMAGE", "the image must come as raw bytes")),
+    };
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    let data = app.state::<DataDir>().0.clone();
+    tauri::async_runtime::spawn_blocking(move || crop::put(&data, &registry, &target, &bytes)).await.map_err(|e| PortErr::new("CROP_WRITE", e))?
+}
+
+#[tauri::command]
+fn crop_remove(source: String, dir: State<DataDir>) -> Result<(), PortErr> {
+    crop::remove(&dir.0, &source)
+}
+
+#[tauri::command]
+fn crop_reveal(file: String, dir: State<DataDir>) -> Result<(), PortErr> {
+    let path = crop::stored(&dir.0, &file).ok_or_else(|| PortErr::new("FILE_MISSING", &file))?;
+    open::reveal(&path)
 }
 
 /// On the blocking pool: the write waits for `boards/.lock`, which `postbell --mcp` may hold, and the window must not freeze meanwhile.
@@ -755,17 +795,21 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
-                let board = app.try_state::<DataDir>().and_then(|d| media::board_image(&d.0, request.uri().path()));
-                let path = match (board, app.state::<Registry>().0.lock()) {
+                let stored = app.try_state::<DataDir>().and_then(|d| media::stored(&d.0, request.uri().path()));
+                let path = match (stored, app.state::<Registry>().0.lock()) {
                     (Some(p), _) => p,
                     (None, Ok(r)) => media::resolve(&r, request.uri().path()),
                     (None, Err(_)) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
                 };
-                let range = request.headers().get(tauri::http::header::RANGE).and_then(|v| v.to_str().ok());
-                responder.respond(media::respond(path, request.method(), range, &app.state::<Arc<log::Log>>()));
+                let header = |h| request.headers().get(h).and_then(|v: &tauri::http::HeaderValue| v.to_str().ok());
+                // `tauri dev` serves the page from the dev server instead.
+                let dev = tauri::is_dev().then(|| app.config().build.dev_url.as_ref().map(|u| u.origin().ascii_serialization())).flatten();
+                let own: Vec<&str> = std::iter::once(media::APP_ORIGIN).chain(dev.as_deref()).collect();
+                let cors = media::allowed_origin(header(tauri::http::header::ORIGIN), &own);
+                responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_remove, board_image_put, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

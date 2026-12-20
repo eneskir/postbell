@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { parseAppInfo } from "../../core/app-info.ts";
 import { parseBackupSaved, parseRestored } from "../../core/backup.ts";
 import { parseBoardText, parseStoredImage } from "../../core/board.ts";
+import { parseCrop, parseFoundCrops } from "../../core/crop.ts";
 import { parseHashedFiles } from "../../core/fingerprint.ts";
 import { parseFileStamp, parsePackageDirs } from "../../core/packages.ts";
 import { parseAlarmTarget, parsePortError, RESTORE_RESULTS, SHARE_OPEN_RESULTS, type Port, type PortResult } from "../../core/port.ts";
@@ -116,6 +117,27 @@ export const tauriPort: Port = {
       }
     },
     imageUrl: (file) => convertFileSrc(`board-image/${file}`, "postbell-file"),
+  },
+  crops: {
+    async find(folder, dir, paths) {
+      const r = await call<unknown>("crops_find", { folder, dir, paths });
+      if (!r.ok) return r;
+      const list = parseFoundCrops(r.value, paths.length);
+      return list ? { ok: true, value: list } : { ok: false, error: { code: "shell-unavailable", detail: "CROPS_FIND_SHAPE" } };
+    },
+    // The bytes go as the raw request body, the page as percent-encoded JSON in a header (`crop_put` in lib.rs).
+    async put({ folder, dir, path, x, y, w, h }, bytes) {
+      try {
+        const target = encodeURIComponent(JSON.stringify({ folder, dir, path, x, y, w, h }));
+        const c = parseCrop(await invoke<unknown>("crop_put", bytes, { headers: { "postbell-crop": target } }));
+        return c ? { ok: true, value: c } : { ok: false, error: { code: "shell-unavailable", detail: "CROP_PUT_SHAPE" } };
+      } catch (e) {
+        return { ok: false, error: parsePortError(e) };
+      }
+    },
+    remove: (source) => call<void>("crop_remove", { source }),
+    url: (file) => convertFileSrc(`crop/${file}`, "postbell-file"),
+    reveal: (file) => call<void>("crop_reveal", { file }),
   },
   data: {
     save: (name, text) => call<string | null>("data_save", { name, text }),

@@ -32,9 +32,13 @@ pub fn resolve(registry: &Registry, uri_path: &str) -> Result<PathBuf, StatusCod
     }
 }
 
-/// Board images are served from `boards/files` in the data folder as `board-image/<file>`; None for any other path.
-pub fn board_image(data_dir: &Path, uri_path: &str) -> Option<Result<PathBuf, StatusCode>> {
+/// Files Postbell keeps in its data folder: board images from `boards/files` as `board-image/<file>`, page crops from
+/// `crops` as `crop/<file>`; None for any other path.
+pub fn stored(data_dir: &Path, uri_path: &str) -> Option<Result<PathBuf, StatusCode>> {
     let raw = decode(uri_path.strip_prefix('/').unwrap_or(uri_path))?;
+    if let Some(name) = raw.strip_prefix("crop/") {
+        return Some(crate::crop::stored(data_dir, name).ok_or(if crate::crop::is_file_name(name) { StatusCode::NOT_FOUND } else { StatusCode::BAD_REQUEST }));
+    }
     let name = raw.strip_prefix("board-image/")?;
     if !crate::board::is_file_name(name) {
         return Some(Err(StatusCode::BAD_REQUEST));
@@ -43,7 +47,16 @@ pub fn board_image(data_dir: &Path, uri_path: &str) -> Option<Result<PathBuf, St
     Some(if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) { Ok(path) } else { Err(StatusCode::NOT_FOUND) })
 }
 
-fn decode(s: &str) -> Option<String> {
+/// The page Tauri serves the built app from on Windows (`http://tauri.localhost`, no `useHttpsScheme`).
+pub const APP_ORIGIN: &str = "http://tauri.localhost";
+
+/// The `Access-Control-Allow-Origin` a response carries: the request's own origin when it is one of the app's, so the
+/// app's canvas can read a page's pixels to crop it; none for any other page.
+pub fn allowed_origin<'a>(origin: Option<&'a str>, own: &[&str]) -> Option<&'a str> {
+    origin.filter(|o| own.contains(o))
+}
+
+pub(crate) fn decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -105,8 +118,8 @@ fn status(code: StatusCode) -> Response<Vec<u8>> {
     Response::builder().status(code).body(Vec::new()).unwrap_or_default()
 }
 
-/// A read error is logged without the path, which names the user's folders.
-pub fn respond(path: Result<PathBuf, StatusCode>, method: &Method, range_header: Option<&str>, log: &Log) -> Response<Vec<u8>> {
+/// A read error is logged without the path, which names the user's folders. `cors`: the origin `allowed_origin` gave.
+pub fn respond(path: Result<PathBuf, StatusCode>, method: &Method, range_header: Option<&str>, cors: Option<&str>, log: &Log) -> Response<Vec<u8>> {
     if method != Method::GET && method != Method::HEAD {
         return status(StatusCode::METHOD_NOT_ALLOWED);
     }
@@ -115,7 +128,14 @@ pub fn respond(path: Result<PathBuf, StatusCode>, method: &Method, range_header:
         Err(code) => return status(code),
     };
     match serve(&path, method == Method::HEAD, range_header) {
-        Ok(r) => r,
+        Ok(mut r) => {
+            // The answer differs by origin, so a cached one is never reused for another.
+            r.headers_mut().insert(header::VARY, header::HeaderValue::from_static("Origin"));
+            if let Some(v) = cors.and_then(|o| header::HeaderValue::from_str(o).ok()) {
+                r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
+            }
+            r
+        }
         Err(e) => {
             log.line(&format!("MEDIA_READ: {e}"));
             status(StatusCode::INTERNAL_SERVER_ERROR)
@@ -184,21 +204,21 @@ mod tests {
         let (d, r) = tree("range");
         let log = Log::new(&d);
         let p = resolve(&r, &uri(&d.join("brand").join("package").join("main.mp4"))).unwrap();
-        let full = respond(Ok(p.clone()), &Method::GET, None, &log);
+        let full = respond(Ok(p.clone()), &Method::GET, None, None, &log);
         assert_eq!((full.status(), full.body().as_slice()), (StatusCode::OK, b"0123456789".as_slice()));
         assert_eq!(full.headers()[header::CONTENT_TYPE], "video/mp4");
-        let part = respond(Ok(p.clone()), &Method::GET, Some("bytes=2-5"), &log);
+        let part = respond(Ok(p.clone()), &Method::GET, Some("bytes=2-5"), None, &log);
         assert_eq!((part.status(), part.body().as_slice()), (StatusCode::PARTIAL_CONTENT, b"2345".as_slice()));
         assert_eq!(part.headers()[header::CONTENT_RANGE], "bytes 2-5/10");
-        let open = respond(Ok(p.clone()), &Method::GET, Some("bytes=7-"), &log);
+        let open = respond(Ok(p.clone()), &Method::GET, Some("bytes=7-"), None, &log);
         assert_eq!(open.body().as_slice(), b"789");
-        let tail = respond(Ok(p.clone()), &Method::GET, Some("bytes=-3"), &log);
+        let tail = respond(Ok(p.clone()), &Method::GET, Some("bytes=-3"), None, &log);
         assert_eq!(tail.headers()[header::CONTENT_RANGE], "bytes 7-9/10");
-        let head = respond(Ok(p.clone()), &Method::HEAD, Some("bytes=0-0"), &log);
+        let head = respond(Ok(p.clone()), &Method::HEAD, Some("bytes=0-0"), None, &log);
         assert_eq!((head.status(), head.body().len()), (StatusCode::PARTIAL_CONTENT, 0));
         assert_eq!(head.headers()[header::CONTENT_RANGE], "bytes 0-0/10");
-        assert_eq!(respond(Ok(p.clone()), &Method::GET, Some("bytes=10-"), &log).status(), StatusCode::RANGE_NOT_SATISFIABLE);
-        assert_eq!(respond(Ok(p), &Method::POST, None, &log).status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(respond(Ok(p.clone()), &Method::GET, Some("bytes=10-"), None, &log).status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(respond(Ok(p), &Method::POST, None, None, &log).status(), StatusCode::METHOD_NOT_ALLOWED);
     }
 
     #[test]
@@ -208,10 +228,10 @@ mod tests {
         let big = d.join("big.png");
         // set_len extends without writing, so the test does not fill the disk.
         File::create(&big).unwrap().set_len(WHOLE_MAX + 1).unwrap();
-        let r = respond(Ok(big.clone()), &Method::GET, None, &log);
+        let r = respond(Ok(big.clone()), &Method::GET, None, None, &log);
         assert_eq!((r.status(), r.body().len()), (StatusCode::PAYLOAD_TOO_LARGE, 0));
-        assert_eq!(respond(Ok(big.clone()), &Method::HEAD, None, &log).status(), StatusCode::PAYLOAD_TOO_LARGE);
-        let r = respond(Ok(big), &Method::GET, Some("bytes=0-"), &log);
+        assert_eq!(respond(Ok(big.clone()), &Method::HEAD, None, None, &log).status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let r = respond(Ok(big), &Method::GET, Some("bytes=0-"), None, &log);
         assert_eq!((r.status(), r.body().len() as u64), (StatusCode::PARTIAL_CONTENT, CHUNK));
     }
 
@@ -220,24 +240,52 @@ mod tests {
         let (d, _) = tree("unreadable");
         let log = Log::new(&d);
         // A folder passes for a file here: opening or reading it fails on every system.
-        let r = respond(Ok(d.join("brand")), &Method::GET, None, &log);
+        let r = respond(Ok(d.join("brand")), &Method::GET, None, None, &log);
         assert_eq!((r.status(), r.body().len()), (StatusCode::INTERNAL_SERVER_ERROR, 0));
         let text = fs::read_to_string(d.join("logs").join("postbell.log")).unwrap();
         assert!(text.contains(" MEDIA_READ: ") && !text.contains("brand"), "{text}");
     }
 
     #[test]
-    fn board_images_are_only_stored_files() {
+    fn board_images_and_crops_are_only_stored_files() {
         let d = TestDir::new("media-board");
         let files = d.join("boards").join("files");
         std::fs::create_dir_all(&files).unwrap();
         std::fs::write(files.join("0123456789abcdef.png"), "x").unwrap();
-        assert_eq!(board_image(&d, "/board-image%2F0123456789abcdef.png"), Some(Ok(files.join("0123456789abcdef.png"))));
-        assert_eq!(board_image(&d, "/board-image%2Ffedcba9876543210.png"), Some(Err(StatusCode::NOT_FOUND)));
+        assert_eq!(stored(&d, "/board-image%2F0123456789abcdef.png"), Some(Ok(files.join("0123456789abcdef.png"))));
+        assert_eq!(stored(&d, "/board-image%2Ffedcba9876543210.png"), Some(Err(StatusCode::NOT_FOUND)));
         for bad in ["/board-image%2F..%2Fstore.json", "/board-image%2F0123456789abcdef.exe", "/board-image%2F..%5C..%5Cx.png"] {
-            assert_eq!(board_image(&d, bad), Some(Err(StatusCode::BAD_REQUEST)), "{bad}");
+            assert_eq!(stored(&d, bad), Some(Err(StatusCode::BAD_REQUEST)), "{bad}");
         }
-        assert_eq!(board_image(&d, "/C%3A%2Fa.png"), None);
+        assert_eq!(stored(&d, "/C%3A%2Fa.png"), None);
+        let crops = d.join("crops");
+        std::fs::create_dir_all(&crops).unwrap();
+        std::fs::write(crops.join("0123456789abcdef.jpg"), "x").unwrap();
+        std::fs::write(crops.join("index.json"), "{}").unwrap();
+        assert_eq!(stored(&d, "/crop%2F0123456789abcdef.jpg"), Some(Ok(crops.join("0123456789abcdef.jpg"))));
+        assert_eq!(stored(&d, "/crop%2Ffedcba9876543210.jpg"), Some(Err(StatusCode::NOT_FOUND)));
+        // A crop is served from `crops` only: not the index, not a board image, not a file a step up.
+        for bad in ["/crop%2Findex.json", "/crop%2F..%2Fboards%2Ffiles%2F0123456789abcdef.png", "/crop%2F..%5Cstore.json", "/crop%2F0123456789abcdef.png%2F..%2Findex.json"] {
+            assert_eq!(stored(&d, bad), Some(Err(StatusCode::BAD_REQUEST)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_the_apps_own_origin_may_read_pixels() {
+        let (d, _) = tree("cors");
+        let log = Log::new(&d);
+        let own = [APP_ORIGIN];
+        assert_eq!(allowed_origin(Some("http://tauri.localhost"), &own), Some("http://tauri.localhost"));
+        for other in ["https://tauri.localhost", "http://evil.example", "http://tauri.localhost.evil.example", "null", ""] {
+            assert_eq!(allowed_origin(Some(other), &own), None, "{other}");
+        }
+        assert_eq!(allowed_origin(None, &own), None);
+        let p = d.join("brand").join("package").join("main.mp4");
+        let read = respond(Ok(p.clone()), &Method::GET, None, allowed_origin(Some(APP_ORIGIN), &own), &log);
+        assert_eq!(read.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], APP_ORIGIN);
+        assert_eq!(read.headers()[header::VARY], "Origin");
+        let other = respond(Ok(p), &Method::GET, None, allowed_origin(Some("http://evil.example"), &own), &log);
+        assert!(other.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import { parseAppInfo } from "../../core/app-info.ts";
 import { passphraseLongEnough } from "../../core/backup.ts";
 import { BOARD_SAMPLE, sampleImageUrl } from "./fake-board.ts";
+import type { Crop } from "../../core/crop.ts";
 import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
@@ -148,6 +149,22 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
   if (scenario === "empty") return { ok: true, value: [] };
   if (scenario === "future") return { ok: true, value: packagesOf(folder).filter((p) => p.dir.slice(0, 10) > dateOf(localNow())) };
   return { ok: true, value: packagesOf(folder) };
+}
+
+// A stored file's name from a sum of its bytes: enough for a test.
+function byteName(bytes: Uint8Array): string {
+  let sum = bytes.length;
+  for (let i = 0; i < bytes.length; i += 97) sum = (sum * 31 + bytes[i]!) % 0xffffffff;
+  return sum.toString(16).padStart(16, "0").slice(-16);
+}
+
+// Crops in memory, in `window.postbellCrops`: the index by the page file's hash, an object URL per stored image, and
+// the last one revealed.
+type FakeCrops = { index: Map<string, Crop>; files: Record<string, string>; revealed: string | null };
+function cropStore(): FakeCrops {
+  const w = window as { postbellCrops?: FakeCrops };
+  w.postbellCrops ??= { index: new Map(), files: {}, revealed: null };
+  return w.postbellCrops;
 }
 
 type FakeBoards = Record<string, { text: string; rev: string }>;
@@ -306,14 +323,49 @@ export const fakePort: Port = {
       const blob = new Blob([bytes.slice()]);
       const bitmap = await createImageBitmap(blob).catch(() => null);
       if (!bitmap) return { ok: false, error: { code: "board-image", detail: "fake shell: unreadable image" } };
-      let sum = bytes.length;
-      for (let i = 0; i < bytes.length; i += 97) sum = (sum * 31 + bytes[i]!) % 0xffffffff;
-      const file = `${sum.toString(16).padStart(16, "0").slice(-16)}.${ext}`;
+      const file = `${byteName(bytes)}.${ext}`;
       const w = window as { postbellBoardImages?: Record<string, string> };
       (w.postbellBoardImages ??= {})[file] = URL.createObjectURL(blob);
       return { ok: true, value: { file, width: bitmap.width, height: bitmap.height } };
     },
     imageUrl: (file) => (window as { postbellBoardImages?: Record<string, string> }).postbellBoardImages?.[file] ?? sampleImageUrl(file),
+  },
+  // Pages are hashed as `packages.hash` hashes them here. `?crop=fail`: saving fails.
+  crops: {
+    async find(folder, dir, paths) {
+      const r = await fakePort.packages.hash(folder, dir, paths);
+      if (!r.ok) return r;
+      return { ok: true, value: r.value.map((h) => ("sha256" in h ? (cropStore().index.get(h.sha256) ?? null) : null)) };
+    },
+    async put({ folder, dir, path, x, y, w, h }, bytes) {
+      const refused = (detail: string) => ({ ok: false, error: { code: "crop-image", detail: `fake shell: ${detail}` } }) as const;
+      if (new URLSearchParams(location.search).get("crop") === "fail") return { ok: false, error: { code: "crop-write", detail: "fake shell: ?crop=fail" } };
+      const ext = bytes[0] === 0x89 ? "png" : bytes[0] === 0xff ? "jpg" : null;
+      if (!ext) return refused("not a PNG or JPEG");
+      const blob = new Blob([bytes.slice()], { type: ext === "png" ? "image/png" : "image/jpeg" });
+      const bitmap = await createImageBitmap(blob).catch(() => null);
+      if (!bitmap || bitmap.width !== w || bitmap.height !== h) return refused("not the crop's size");
+      const r = await fakePort.packages.hash(folder, dir, [path]);
+      if (!r.ok) return r;
+      const page = r.value[0];
+      if (!page || !("sha256" in page)) return { ok: false, error: { code: "file-missing", detail: path } };
+      const crop: Crop = { source: page.sha256, x, y, w, h, file: `${byteName(bytes)}.${ext}` };
+      const store = cropStore();
+      store.files[crop.file] ??= URL.createObjectURL(blob);
+      store.index.set(page.sha256, crop);
+      return { ok: true, value: crop };
+    },
+    async remove(source) {
+      cropStore().index.delete(source);
+      return { ok: true, value: undefined };
+    },
+    url: (file) => cropStore().files[file] ?? "data:,",
+    async reveal(file) {
+      if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
+      if (!(file in cropStore().files)) return { ok: false, error: { code: "file-missing", detail: file } };
+      cropStore().revealed = file;
+      return { ok: true, value: undefined };
+    },
   },
   data: {
     async save(name, text) {

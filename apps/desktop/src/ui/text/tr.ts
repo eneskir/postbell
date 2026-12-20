@@ -818,6 +818,19 @@ export const tr = {
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       odd: (pages: readonly number[]) =>
         `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu sayfa" : "bu sayfalar"} kırpılır.`,
+      // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+      crop: {
+        button: (n: number) => `${n}. sayfayı kırp`,
+        cropped: (pages: readonly number[]) => `${andList(pages.map((n) => `${n}.`))} sayfa ilk sayfanın biçimine kırpıldı.`,
+        title: (n: number) => `${n}. sayfayı kırp`,
+        body: "Instagram her sayfayı ilk sayfanın biçiminde gösterir. Çerçeveyi ya\u00a0da\u00a0köşelerini sürükle; ok\u00a0tuşlarını, +\u00a0ve\u00a0− tuşlarını da\u00a0kullanabilirsin.",
+        area: "Kırpma alanı",
+        save: "Kaydet",
+        remove: "Kırpmayı kaldır",
+        cancel: "Vazgeç",
+        failed: "Kırpma kaydedilemedi.",
+        unreadable: "Görsel okunamadı.",
+      },
       alts: "Alt metinler",
       // «Kapak · Instagram», «Görsel 1 · X ve Instagram», a work's second picture «Görsel 1b · X».
       alt: altLabel,
@@ -1111,6 +1124,8 @@ export const tr = {
     copy: "Metni kopyala",
     reveal: "Dosyayı göster",
     revealMany: "Dosyaları göster",
+    // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+    cropped: "İlk sayfanın biçimine kırpıldı",
     item: fileLabel,
     copyAlt: "Kopyala",
     missingFiles: missingLabels,

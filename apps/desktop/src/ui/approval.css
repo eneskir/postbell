@@ -212,7 +212,8 @@
   gap: var(--space-s);
 }
 
-.card-skipped {
+.card-skipped,
+.card-cropped {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--text-label);
@@ -279,6 +280,12 @@
 .card-limit {
   margin: 0;
   font: var(--text-label);
+}
+
+.card-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .card-pages {
@@ -550,4 +557,83 @@
   margin: 0;
   color: var(--color-text-muted);
   font: var(--text-caption);
+}
+
+/* The crop window: the page fitted to the dialog's width, dimmed outside a frame of the first page's shape. */
+.crop-box {
+  display: flex;
+  justify-content: center;
+}
+
+.crop-stage {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+}
+
+.crop-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.crop-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
+  opacity: var(--opacity-scrim);
+}
+
+.crop-frame {
+  position: absolute;
+  overflow: hidden;
+  cursor: move;
+}
+
+/* The frame's edge, drawn over the page so the picture inside stays in place. */
+.crop-frame::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--color-accent);
+  content: "";
+  pointer-events: none;
+}
+
+/* The corners, inside the frame so its clipping keeps them whole; drawn like the board image's resize handle. */
+.crop-handle {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  width: var(--space-s);
+  height: var(--space-s);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-s);
+  background: var(--color-surface-raised);
+}
+
+.crop-handle[data-corner="nw"] {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.crop-handle[data-corner="ne"] {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.crop-handle[data-corner="sw"] {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.crop-handle[data-corner="se"] {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
 }
