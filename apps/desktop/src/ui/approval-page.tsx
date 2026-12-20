@@ -6,7 +6,7 @@ import type { BrandId } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { EmptyState, Tag, Thumb } from "./components.tsx";
-import { DropLine, MoveBox, MoveMenu, useRowDrag, type MenuAt } from "./move-day.tsx";
+import { DropLine, MoveBox, MoveMenu, useDayDrag, type MenuAt } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
@@ -33,7 +33,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
   // The moved row is drawn again in its new place; focus follows it there.
   const moveRow = (row: ApprovalRow, day: LocalDate) =>
     void move(row, day).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(row.pkg.dir)}"] .share-row-main`)?.focus()));
-  const drag = useRowDrag(today, moveRow);
+  const drag = useDayDrag(today, moveRow);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   // Weeks the designer opened although every item in them is approved.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
@@ -53,7 +53,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
       </>
     );
   // While a row is dragged over a day, the weeks count it there.
-  const counted = drag.active?.day ? movedView(view, drag.active.dir, drag.active.day) : view;
+  const counted = drag.active?.day ? movedView(view, drag.active.key, drag.active.day) : view;
   return (
     <div className="contents">
       <RejectedNotice reading={reading} reread={reread} />
@@ -83,7 +83,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
             <ul className="share-list" id={`approval-rows-${w.start}`} hidden={folded}>
               {w.rows.map((r) => {
                 const movable = decidable(r.pkg) !== null;
-                const dragging = drag.active?.dir === r.pkg.dir;
+                const dragging = drag.active?.key === r.pkg.dir;
                 return (
                   <ApprovalRowView
                     key={r.pkg.dir}
@@ -93,7 +93,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
                     dragging={dragging}
                     lit={menu?.row.pkg.dir === r.pkg.dir}
                     openPanel={openPanel}
-                    onPointerDown={movable && !writing ? drag.start(r) : undefined}
+                    onPointerDown={movable && !writing ? drag.start(r, r.pkg.dir, r.day) : undefined}
                     openMenu={movable ? (x, y) => setMenu({ row: r, x, y }) : undefined}
                   />
                 );

@@ -1,11 +1,12 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { waitingIn } from "../core/approval.ts";
 import { weekStart, weekView } from "../core/calendar.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
-import type { BrandId, Share, ShareId } from "../core/shares.ts";
+import { contentKeyOf, plannedDate, type BrandId, type ContentId, type ContentKey, type Share, type ShareId } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState } from "./components.tsx";
+import { MoveBox, useDayDrag } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import type { Route } from "./route.ts";
 import { text } from "./text.ts";
@@ -20,6 +21,8 @@ type Props = {
   // With the panel open the columns narrow and cards drop to their short form.
   readonly compact: boolean;
   readonly openPanel: (share: ShareId) => void;
+  // Null when the share's package cannot take a new day (an old package version, or one being written).
+  readonly move: ((share: Share, day: LocalDate) => void) | null;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
 };
@@ -27,14 +30,17 @@ type Props = {
 const SKELETON_DAYS = 5;
 const SKELETON_CARDS = 3;
 
-export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, go, reread }: Props) {
+export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, move, go, reread }: Props) {
   const [weeks, setWeeks] = useState(0);
+  const drag = useDayDrag(today, (s: Share, day) => move?.(s, day));
   const block = reading && folderBlock(brand, reading, go, reread);
   if (block) return block;
   const view = weekView(shares, brand, weekStart(today, weeks));
   const loading = reading === null;
   const empty = !loading && view.total === 0;
   const waiting = loading ? 0 : waitingIn(packages, brand, view.days.map((d) => d.date));
+  // A content moves with all its platforms, so one already shared or skipped on any platform stays on its day.
+  const settled = new Set<ContentKey>(shares.filter((s) => s.status.kind === "done" || s.status.kind === "skipped").map(keyOf));
   return (
     <div className={`calendar${compact ? " calendar-compact" : ""}`}>
       {reading && <RejectedNotice reading={reading} reread={reread} />}
@@ -78,21 +84,51 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
       ) : (
         <div className="calendar-grid" onKeyDown={moveFocus} aria-busy={loading || undefined}>
           {view.days.map((d, day) => (
-            <section key={d.date} className={`calendar-column${d.date === today ? " calendar-column-today" : ""}`} aria-label={text.calendar.day(d.date)}>
+            <section
+              key={d.date}
+              className={`calendar-column${d.date === today ? " calendar-column-today" : ""}`}
+              data-move-day={d.date}
+              data-drop={drag.active?.day === d.date || undefined}
+              aria-label={text.calendar.day(d.date)}
+            >
               {loading
                 ? day < SKELETON_DAYS && Array.from({ length: SKELETON_CARDS }, (_, i) => <span key={i} className="chip chip-skeleton" />)
-                : d.shares.map((s, i) => <Chip key={s.id} share={s} day={day} index={i} compact={compact} selected={s.id === selected} openPanel={openPanel} />)}
+                : d.shares.map((s, i) => (
+                    <Chip
+                      key={s.id}
+                      share={s}
+                      day={day}
+                      index={i}
+                      compact={compact}
+                      selected={s.id === selected}
+                      dragging={drag.active?.key === keyOf(s)}
+                      openPanel={openPanel}
+                      onPointerDown={move && !settled.has(keyOf(s)) ? drag.start(s, keyOf(s), plannedDate(s)) : undefined}
+                    />
+                  ))}
             </section>
           ))}
         </div>
       )}
+      <MoveBox drag={drag.active} />
     </div>
   );
 }
 
-type ChipProps = { share: Share; day: number; index: number; compact: boolean; selected: boolean; openPanel: (id: ShareId) => void };
+const keyOf = (s: Share): ContentKey => contentKeyOf(s.brand, s.content.id as ContentId);
 
-function Chip({ share: s, day, index, compact, selected, openPanel }: ChipProps) {
+type ChipProps = {
+  share: Share;
+  day: number;
+  index: number;
+  compact: boolean;
+  selected: boolean;
+  dragging: boolean;
+  openPanel: (id: ShareId) => void;
+  onPointerDown: ((e: PointerEvent<HTMLElement>) => void) | undefined;
+};
+
+function Chip({ share: s, day, index, compact, selected, dragging, openPanel, onPointerDown }: ChipProps) {
   const st = s.status.kind;
   const status = st === "upcoming" ? null : text.calendar.status[st];
   const time = s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.calendar.noTime;
@@ -106,9 +142,11 @@ function Chip({ share: s, day, index, compact, selected, openPanel }: ChipProps)
       data-share={s.id}
       data-day={day}
       data-index={index}
+      data-dragging={dragging || undefined}
       aria-current={selected ? "true" : undefined}
       aria-label={[time, text.formats[s.platform], s.content.title, status].filter(Boolean).join(", ")}
       onClick={() => openPanel(s.id)}
+      onPointerDown={onPointerDown}
     >
       {/* The status goes under the time as a whole when the two do not fit on one line. */}
       <span className="chip-meta">

@@ -85,6 +85,19 @@
   background: var(--color-selected);
 }
 
+/* While a card is carried, only the day under the pointer lights up. */
+.calendar-column[data-drop] {
+  background: var(--color-selected);
+}
+
+.calendar-grid:has([data-dragging]) .chip:hover {
+  background: var(--color-surface-raised);
+}
+
+.chip[data-dragging] {
+  opacity: var(--opacity-drag-source);
+}
+
 .chip-meta,
 .chip-title,
 .chip-status {
