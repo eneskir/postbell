@@ -110,9 +110,17 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                   </span>
                 </div>
                 <div className="card-pages">
-                  {s.pages.map((f) => (
-                    <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
-                  ))}
+                  {s.pages.map((f, i) =>
+                    // With a shape warning, the pages carry the numbers it names, and the pages it names are outlined.
+                    s.odd.length > 0 ? (
+                      <div key={f.id} className="card-page card-page-numbered" data-odd={s.odd.includes(i + 1) || undefined} style={{ "--page-ratio": f.width / f.height } as CSSProperties}>
+                        <Thumb file={f} url={urlOf(f)} className="card-preview-media" />
+                        <span className="card-preview-number">{i + 1}</span>
+                      </div>
+                    ) : (
+                      <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
+                    ),
+                  )}
                 </div>
                 {s.odd.length > 0 && <p className="card-limit">{t.odd(s.odd)}</p>}
                 {changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
