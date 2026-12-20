@@ -12,39 +12,40 @@ const BOX_OFFSET = { x: 12, y: 16 };
 const MENU_OFFSET = 4;
 const WEEK = 7;
 
-export type RowDrag = {
-  readonly dir: string;
-  // The row under the pointer, if its day can take the content; else null.
+export type DayDrag = {
+  // What moves: a package folder on the Approval page, a content on the Calendar.
+  readonly key: string;
+  // The day under the pointer, if it can take the content; else null.
   readonly day: LocalDate | null;
   readonly x: number;
   readonly y: number;
 };
 
-// A row's pointer drag onto another row: the drop moves the content to that row's day. A day before today, or the
+// A pointer drag onto anything marked with a day: the drop moves the content to that day. A day before today, or the
 // content's own day, takes no drop.
-export function useRowDrag(today: LocalDate, drop: (row: ApprovalRow, day: LocalDate) => void) {
-  const [active, setActive] = useState<RowDrag | null>(null);
+export function useDayDrag<T>(today: LocalDate, drop: (item: T, day: LocalDate) => void) {
+  const [active, setActive] = useState<DayDrag | null>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
-  const start = (row: ApprovalRow) => (e: ReactPointerEvent<HTMLElement>) => {
+  const start = (item: T, key: string, from: LocalDate) => (e: ReactPointerEvent<HTMLElement>) => {
       stop.current?.();
       if (e.button !== 0) return;
       const origin = { x: e.clientX, y: e.clientY };
-      let current: RowDrag | null = null;
+      let current: DayDrag | null = null;
       let cancelled = false;
       const move = (ev: PointerEvent) => {
         if (cancelled || (!current && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < THRESHOLD)) return;
         const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-move-day]")?.dataset.moveDay as LocalDate | undefined;
-        const day = over !== undefined && over >= today && over !== row.day ? over : null;
-        current = { dir: row.pkg.dir, day, x: ev.clientX, y: ev.clientY };
+        const day = over !== undefined && over >= today && over !== from ? over : null;
+        current = { key, day, x: ev.clientX, y: ev.clientY };
         setActive(current);
       };
       const end = (commit: boolean) => {
         const day = current?.day ?? null;
         current = null;
         setActive(null);
-        if (commit && day !== null) drop(row, day);
+        if (commit && day !== null) drop(item, day);
       };
       const up = () => {
         const dragged = current !== null || cancelled;
@@ -57,7 +58,7 @@ export function useRowDrag(today: LocalDate, drop: (row: ApprovalRow, day: Local
         stop.current?.();
         end(false);
       };
-      const key = (ev: globalThis.KeyboardEvent) => {
+      const onKey = (ev: globalThis.KeyboardEvent) => {
         if (ev.key !== "Escape" || !current) return;
         ev.preventDefault();
         ev.stopPropagation();
@@ -67,12 +68,12 @@ export function useRowDrag(today: LocalDate, drop: (row: ApprovalRow, day: Local
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", cancel);
-      window.addEventListener("keydown", key, true);
+      window.addEventListener("keydown", onKey, true);
       stop.current = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", cancel);
-        window.removeEventListener("keydown", key, true);
+        window.removeEventListener("keydown", onKey, true);
         stop.current = null;
       };
     };
@@ -81,7 +82,7 @@ export function useRowDrag(today: LocalDate, drop: (row: ApprovalRow, day: Local
 }
 
 // Fixed at the end of body, beside the pointer.
-export function MoveBox({ drag }: { drag: RowDrag | null }) {
+export function MoveBox({ drag }: { drag: DayDrag | null }) {
   if (!drag?.day) return null;
   return createPortal(
     <div className="tip move-box" style={{ left: drag.x + BOX_OFFSET.x, top: drag.y + BOX_OFFSET.y }} aria-hidden="true">
@@ -93,10 +94,10 @@ export function MoveBox({ drag }: { drag: RowDrag | null }) {
 
 // A line where the dragged row will stand after the drop: under the row before it in the moved list, or else over the
 // row after it. A day's rows keep their own order, so the drop can land above the row the pointer is on.
-export function DropLine({ drag, moved }: { drag: RowDrag | null; moved: ApprovalView }) {
+export function DropLine({ drag, moved }: { drag: DayDrag | null; moved: ApprovalView }) {
   if (!drag?.day) return null;
-  const rows = moved.weeks.find((w) => w.rows.some((r) => r.pkg.dir === drag.dir))?.rows ?? [];
-  const at = rows.findIndex((r) => r.pkg.dir === drag.dir);
+  const rows = moved.weeks.find((w) => w.rows.some((r) => r.pkg.dir === drag.key))?.rows ?? [];
+  const at = rows.findIndex((r) => r.pkg.dir === drag.key);
   const near = (r: ApprovalRow | undefined) => (r ? document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(r.pkg.dir)}"]`)?.getBoundingClientRect() : undefined);
   const before = near(rows[at - 1]);
   const box = before ?? near(rows[at + 1]);

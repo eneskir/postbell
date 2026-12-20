@@ -14,7 +14,7 @@ import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
-import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
+import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
@@ -232,6 +232,11 @@ export function App({ port }: { port: Port }) {
     say(text.approval.move.moved(day), undo === null ? undefined : { label: text.approval.move.undo, onClick: () => void moveTo(brand, dir, undo, null) });
   };
   const moveRow = (row: ApprovalRow, day: LocalDate) => moveTo(row.pkg.brand, row.pkg.dir, day, row.day);
+  const moveShare = (share: Share, day: LocalDate) => {
+    const dir = packagesNow.current?.packages.dirs.get(contentKeyOf(share.brand, share.content.id as ContentId));
+    if (dir === undefined) return say(text.approval.move.failed("package-changed"));
+    void moveTo(share.brand, dir, day, plannedDate(share));
+  };
 
   useEffect(() => {
     const onFocus = () => void reloadPackages();
@@ -861,6 +866,7 @@ export function App({ port }: { port: Port }) {
         selected={panel.kind === "share" ? panel.share : null}
         compact={panel.kind !== "closed"}
         openPanel={pickShare}
+        move={writing ? null : moveShare}
         go={go}
         reread={() => void reloadPackages()}
       />
