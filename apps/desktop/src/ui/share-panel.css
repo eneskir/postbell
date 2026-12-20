@@ -141,6 +141,10 @@
   flex: none;
 }
 
+.share-item-text > .button {
+  align-self: flex-start;
+}
+
 .share-item-thumb {
   display: block;
   flex: none;
@@ -160,12 +164,14 @@
 }
 
 .share-item-name,
-.share-item-alt {
+.share-item-alt,
+.share-item-cropped {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.share-item-name {
+.share-item-name,
+.share-item-cropped {
   color: var(--color-text-muted);
   font: var(--text-label);
 }

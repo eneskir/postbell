@@ -10,6 +10,7 @@ import { markShare } from "../core/panel-steps.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
+import { pageShapes } from "../core/crop.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
@@ -40,6 +41,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { loadDump, type Dump, type ImageProbe } from "./dev-dump.ts";
 import { HomePage } from "./home-page.tsx";
 import { alarmPlan } from "./notify.ts";
+import { usePageCrops } from "./page-crops.ts";
 import { PageContent } from "./pages.tsx";
 import { isRefreshKey } from "./refresh-keys.ts";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
@@ -321,6 +323,12 @@ export function App({ port }: { port: Port }) {
     () => (panel.kind === "approval" && approval ? (approval.weeks.flatMap((w) => w.rows).find((r) => r.pkg.brand === panel.brand && r.pkg.dir === panel.dir) ?? null) : null),
     [panel, approval],
   );
+  // The package whose Instagram pages can be cropped: the card in the panel, or the Instagram post the panel shares.
+  const instagramShare = panel.kind === "share" ? shares.find((s) => s.id === panel.share && s.platform === "instagram-post") : undefined;
+  const cropOwner = approvalRow ? { brand: approvalRow.pkg.brand, content: approvalRow.pkg.content } : instagramShare;
+  const cropFolder = cropOwner && store?.brands.find((b) => b.id === cropOwner.brand)?.folder;
+  const cropDir = cropOwner && packages?.packages.dirs.get(contentKeyOf(cropOwner.brand, cropOwner.content.id as ContentId));
+  const pageCrops = usePageCrops(port, cropOwner && cropFolder !== undefined && cropDir !== undefined ? { folder: cropFolder, dir: cropDir, content: cropOwner.content } : null, packages);
 
   const showPanel = useCallback((next: PanelState) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -951,6 +959,19 @@ export function App({ port }: { port: Port }) {
     undo: () => unrecord(s.id),
     addAccount: () => addAccountFor(s),
   });
+  // An Instagram page cropped to its post's first page: the crop's picture and the button that shows its file.
+  const croppedOf = (s: Share, f: ContentFile) => {
+    if (s.platform !== "instagram-post") return null;
+    const [n, crop] = [...pageShapes(s.entry.files, pageCrops.crops).cropped].find(([n]) => s.entry.files[n - 1]?.path === f.path) ?? [];
+    if (n === undefined || !crop) return null;
+    return {
+      url: port.crops.url(crop.file),
+      reveal: () =>
+        void port.crops.reveal(crop.file).then((r) => {
+          if (!r.ok) say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
+        }),
+    };
+  };
   const removingBrand = removing && store?.brands.find((b) => b.id === removing.brand);
   const removedAccount = removingAccount && store?.accounts.find((a) => a.id === removingAccount.id);
   const shownAccount = panel.kind === "account" ? store?.accounts.find((a) => a.id === panel.account) : undefined;
@@ -982,7 +1003,7 @@ export function App({ port }: { port: Port }) {
       });
     },
   });
-  const shownCard = approvalRow && cardOf(approvalRow.pkg.content);
+  const shownCard = approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops);
   const decidablePkg = approvalRow && decidable(approvalRow.pkg);
   // Notes are added and platforms skipped only before a decision; a decided package shows no notes until it is undone.
   const open = decidablePkg !== null && !standingDecision(decidablePkg);
@@ -998,6 +1019,7 @@ export function App({ port }: { port: Port }) {
             share={selectedShare}
             sizeOf={(f) => shareFile(selectedShare, f)?.size ?? undefined}
             urlOf={(f) => urlOf(shareFile(selectedShare, f))}
+            cropOf={(f) => croppedOf(selectedShare, f)}
             go={go}
             actions={actionsOf(selectedShare)}
           />
@@ -1013,6 +1035,7 @@ export function App({ port }: { port: Port }) {
               row={approvalRow}
               card={shownCard}
               urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
+              crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => pageCrops.save(f.path, rect, bytes), remove: pageCrops.remove }}
               copy={copyText}
               notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
               skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canSkip, cardOf, noteTargets, sharedSections, sharingOnly, type CardText, type TargetPlace } from "./approval-card.ts";
 import { parseManifest, type Content } from "./manifest.ts";
+import type { Sha256 } from "./sha256.ts";
 import { testContent } from "./test-content.ts";
 
 const image = (id: string, role: string, extra: object = {}) => ({ id, kind: "image", role, path: `images/${id}.png`, width: 1080, height: 1440, ...extra });
@@ -262,6 +263,18 @@ test("Instagram names the pages, videos too, whose shape differs from the first;
   const many = Array.from({ length: 5 }, (_, i) => image(`p${i}`, "detail"));
   const bluesky = cardOf(v2({ works: [], rights: "own", files: many, entries: [{ platform: "bluesky", files: many.map((f) => f.id), text: "Five.", aiLabel: false, replies: [] }] })).sections[0]!.text;
   assert.deepEqual(bluesky.photos, { n: 5, max: 4, quiet: true });
+});
+
+test("an Instagram page cropped to the first page's shape drops out of the odd pages and shows cropped", () => {
+  const files = [image("cover", "cover"), image("work-1", "work", { work: "field", width: 1080, height: 1080 }), image("work-2", "work", { work: "harbor", width: 1440, height: 1080 })];
+  const content = v2({ files, entries: [{ platform: "instagram-post", files: ["cover", "work-1", "work-2"], text: "Swipe.", aiLabel: false }] });
+  const crop = { source: "c".repeat(64) as Sha256, file: "0123456789abcdef.png", x: 135, y: 0, w: 810, h: 1080 };
+  assert.deepEqual(cardOf(content).sections[0]!.odd, [2, 3]);
+  const s = cardOf(content, new Map([["images/work-1.png", crop]])).sections[0]!;
+  assert.deepEqual([s.odd, [...s.cropped]], [[3], [[2, crop]]]);
+  // A crop of a file X also posts changes nothing on X.
+  const x = cardOf(v2({ files, entries: [{ platform: "x", files: ["cover", "work-1"], text: "Two.", aiLabel: false, replies: [] }] }), new Map([["images/work-1.png", crop]])).sections[0]!;
+  assert.deepEqual([x.odd, x.cropped.size], [[], 0]);
 });
 
 test("Threads, Facebook and Bluesky show no page a section above shows, and their first text counts the files", () => {

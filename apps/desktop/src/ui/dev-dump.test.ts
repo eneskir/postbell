@@ -29,6 +29,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
     tray: { set: async () => ({ ok: true, value: undefined }) },
     autostart: { set: async () => ({ ok: true, value: undefined }) },
     boards: { read: async () => ({ ok: true, value: { text: null, rev: null } }), write: async () => ({ ok: true, value: "" }), remove: async () => ({ ok: true, value: undefined }), putImage: async () => ({ ok: false, error: { code: "board-image", detail: "" } }), imageUrl: () => "" },
+    crops: { find: async (_f, _d, paths) => ({ ok: true, value: paths.map(() => null) }), put: async () => ({ ok: false, error: { code: "crop-image", detail: "" } }), remove: async () => ({ ok: true, value: undefined }), url: () => "", reveal: async () => ({ ok: true, value: undefined }) },
     data: { save: async () => ({ ok: true, value: null }), open: async () => ({ ok: true, value: null }), keep: async () => ({ ok: true, value: undefined }), removeAll: async () => ({ ok: true, value: undefined }) },
     vault: {
       status: async () => ({ ok: true, value: [] }),

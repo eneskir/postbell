@@ -27,11 +27,15 @@ type Props = {
   // A file's bytes, undefined when the package folder lacks it.
   readonly sizeOf: (f: ContentFile) => number | undefined;
   readonly urlOf: (f: ContentFile) => string | null;
+  // An Instagram page cropped in Postbell: its picture, and the button that shows its file in Postbell's data folder.
+  readonly cropOf: (f: ContentFile) => Cropped | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
-export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
+export type Cropped = { readonly url: string; readonly reveal: () => void };
+
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, go, actions }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -122,7 +126,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, go, actions }: Props) {
   }, []);
   const toSettings = () => go({ kind: "brand-settings", brand: s.brand });
   const post = (p: StepPost, title: string, hint: string | null) => (
-    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} sizeOf={sizeOf} urlOf={urlOf} actions={actions} restore={restore} />
+    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} sizeOf={sizeOf} urlOf={urlOf} cropOf={cropOf} actions={actions} restore={restore} />
   );
   const step = (st: FlowStep): ReactNode => {
     switch (st.kind) {
@@ -253,12 +257,13 @@ type PostProps = {
   readonly listed: boolean;
   readonly sizeOf: Props["sizeOf"];
   readonly urlOf: (f: ContentFile) => string | null;
+  readonly cropOf: Props["cropOf"];
   readonly actions: ShareActions;
   readonly restore: (f: ContentFile) => void;
 };
 
 // A text to post, the button that copies it, its files' folder and, when the files are listed, each file with its alt text.
-function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, actions, restore }: PostProps) {
+function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, cropOf, actions, restore }: PostProps) {
   const present = p.files.find((f) => sizeOf(f.file) !== undefined)?.file;
   return (
     <section className="share-step">
@@ -273,23 +278,33 @@ function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, actio
           </Button>
         )}
       </div>
-      {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} actions={actions} restore={restore} />)}
+      {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} cropped={cropOf(f.file)} actions={actions} restore={restore} />)}
     </section>
   );
 }
 
-type RowProps = { item: StepFile; size: number | undefined; url: string | null; actions: ShareActions; restore: (f: ContentFile) => void };
+type RowProps = { item: StepFile; size: number | undefined; url: string | null; cropped: Cropped | null; actions: ShareActions; restore: (f: ContentFile) => void };
 
-// A file without an alt text shows its name and size instead; a missing one says so and offers to choose it.
-function FileRow({ item: { file, label }, size, url, actions, restore }: RowProps) {
+// A file without an alt text shows its name and size instead; a missing one says so and offers to choose it. A cropped
+// page shows its crop, which lives in Postbell's data folder, with a button that shows it there.
+function FileRow({ item: { file, label }, size, url, cropped, actions, restore }: RowProps) {
   const missing = size === undefined;
+  const crop = missing ? null : cropped;
   return (
     <div className="share-item">
-      <Thumb file={file} url={missing ? null : url} className="share-item-thumb" />
+      <Thumb file={file} url={missing ? null : (crop?.url ?? url)} className="share-item-thumb" />
       <div className="share-item-text">
         <p className="share-item-name">{text.share.item(label)}</p>
         {file.alt !== undefined && <p className="share-item-alt">{file.alt}</p>}
         {(missing || file.alt === undefined) && <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, size ?? null)}</p>}
+        {crop && (
+          <>
+            <p className="share-item-cropped">{text.share.cropped}</p>
+            <Button variant="tertiary" onClick={crop.reveal}>
+              {text.share.reveal}
+            </Button>
+          </>
+        )}
       </div>
       {missing ? (
         <Button variant="tertiary" onClick={() => restore(file)}>

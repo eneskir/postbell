@@ -771,6 +771,20 @@ function french() {
           pages.length === 1
             ? `La page ${pages[0]} a\u00a0une forme différente. Instagram impose à\u00a0chaque page l'orientation que vous choisissez, elle sera donc recadrée.`
             : `Les pages ${andList(pages.map(String))} ont une forme différente. Instagram impose à\u00a0chaque page l'orientation que vous choisissez, elles seront donc recadrées.`,
+        // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+        crop: {
+          button: (n: number) => `Recadrer la page ${n}`,
+          cropped: (pages: readonly number[]) =>
+            pages.length === 1 ? `La\u00a0page ${pages[0]} est recadrée à\u00a0la\u00a0forme de\u00a0la\u00a0première.` : `Les pages ${andList(pages.map(String))} sont recadrées à\u00a0la\u00a0forme de\u00a0la\u00a0première.`,
+          title: (n: number) => `Recadrer la page ${n}`,
+          body: "Instagram affiche chaque page dans la\u00a0forme de\u00a0la\u00a0première. Faites glisser le\u00a0cadre ou\u00a0ses coins, ou\u00a0utilisez les flèches, +\u00a0et\u00a0−.",
+          area: "Zone de recadrage",
+          save: "Enregistrer",
+          remove: "Retirer le recadrage",
+          cancel: "Annuler",
+          failed: "Impossible d'enregistrer le recadrage.",
+          unreadable: "Impossible de lire l'image.",
+        },
         alts: "Texte alternatif",
         // «Couverture · Instagram», «Image 1 · X et Instagram», a work's second picture «Image 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -1059,6 +1073,8 @@ function french() {
       copy: "Copier la légende",
       reveal: "Afficher dans le dossier",
       revealMany: "Afficher dans le dossier",
+      // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+      cropped: "Recadrée comme la première page",
       item: fileLabel,
       copyAlt: "Copier",
       missingFiles: missingLabels,

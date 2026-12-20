@@ -764,6 +764,20 @@ function english(locale: "en-US" | "en-GB") {
           pages.length === 1
             ? `Page ${pages[0]} has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.`
             : `Pages ${andList(pages.map(String))} have a different shape. Instagram gives every page the orientation you choose, so they will be cropped.`,
+        // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+        crop: {
+          button: (n: number) => `Crop page ${n}`,
+          cropped: (pages: readonly number[]) =>
+            pages.length === 1 ? `Page ${pages[0]} is\u00a0cropped to\u00a0the first page's shape.` : `Pages ${andList(pages.map(String))} are cropped to\u00a0the first page's shape.`,
+          title: (n: number) => `Crop page ${n}`,
+          body: "Instagram shows every page in\u00a0the first page's shape. Drag the frame or\u00a0its corners, or\u00a0use the arrow keys, +\u00a0and\u00a0−.",
+          area: "Crop area",
+          save: "Save",
+          remove: "Remove crop",
+          cancel: "Cancel",
+          failed: "Couldn't save the crop.",
+          unreadable: "Couldn't read the image.",
+        },
         alts: "Alt text",
         // «Cover · Instagram», «Image 1 · X and Instagram», a work's second picture «Image 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -1042,6 +1056,8 @@ function english(locale: "en-US" | "en-GB") {
       copy: "Copy caption",
       reveal: "Show in folder",
       revealMany: "Show in folder",
+      // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+      cropped: "Cropped to the first page's shape",
       item: fileLabel,
       copyAlt: "Copy",
       missingFiles: missingLabels,

@@ -291,7 +291,7 @@ pub fn parse(text: &str) -> Result<Board, String> {
 
 /// FNV-1a: the same in the window and in the MCP process, and it changes with any edit, even one that keeps the size
 /// and lands in the same millisecond.
-fn fnv(bytes: &[u8]) -> String {
+pub(crate) fn fnv(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in bytes {
         h ^= u64::from(*b);

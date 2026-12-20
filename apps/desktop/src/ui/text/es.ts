@@ -773,6 +773,20 @@ function spanish() {
           pages.length === 1
             ? `La página ${pages[0]} tiene una forma distinta. Instagram\u00a0da\u00a0a\u00a0todas las páginas la orientación que elijas, así que se\u00a0recortará.`
             : `Las páginas ${andList(pages.map(String))} tienen una forma distinta. Instagram\u00a0da\u00a0a\u00a0todas las páginas la orientación que elijas, así que se\u00a0recortarán.`,
+        // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+        crop: {
+          button: (n: number) => `Recortar la página ${n}`,
+          cropped: (pages: readonly number[]) =>
+            pages.length === 1 ? `La\u00a0página ${pages[0]} está recortada con la\u00a0forma de\u00a0la\u00a0primera.` : `Las páginas ${andList(pages.map(String))} están recortadas con la\u00a0forma de\u00a0la\u00a0primera.`,
+          title: (n: number) => `Recortar la página ${n}`,
+          body: "Instagram muestra todas las páginas con la\u00a0forma de\u00a0la\u00a0primera. Arrastra el\u00a0marco o\u00a0sus esquinas, o\u00a0usa las flechas, +\u00a0y\u00a0−.",
+          area: "Área de recorte",
+          save: "Guardar",
+          remove: "Quitar el recorte",
+          cancel: "Cancelar",
+          failed: "No se pudo guardar el recorte.",
+          unreadable: "No se pudo leer la imagen.",
+        },
         alts: "Texto alternativo",
         // «Portada · Instagram», «Imagen 1 · X e Instagram», a work's second picture «Imagen 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -1054,6 +1068,8 @@ function spanish() {
       copy: "Copiar descripción",
       reveal: "Mostrar en carpeta",
       revealMany: "Mostrar en carpeta",
+      // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+      cropped: "Recortada como la primera página",
       item: fileLabel,
       copyAlt: "Copiar",
       missingFiles: missingLabels,

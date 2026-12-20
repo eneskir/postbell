@@ -176,6 +176,23 @@ const posters = async (time) => {
   await sleep(300);
 };
 // The 09:00 row, as the language writes that time.
+// Waits up to 5 s for a page expression to hold.
+const until = async (expr, what) => {
+  for (let i = 0; i < 50; i++) {
+    if (await ev(expr).catch(() => false)) return;
+    await sleep(100);
+  }
+  throw new Error(`waited for ${what}`);
+};
+// The sample carousel's card in Approval, scrolled to its crop button, and the crop window it opens.
+const cropCard = async () => {
+  await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Two paintings of the same coast");
+  await ev(`document.querySelector("aside.panel .card-page-actions").scrollIntoView({ block: "center" })`);
+};
+const cropOpen = async () => {
+  await tap("aside.panel .card-page-actions button", t.approval.card.crop.button(2));
+  await until(`!!document.querySelector(".crop-stage")`, "the crop window's page");
+};
 const NINE = t.time(9 * 60);
 const NARROW = { width: 1248, height: 900 };
 const pick = async (label, value) => {
@@ -483,6 +500,45 @@ const scenes = [
       await away();
     },
   ],
+  // Cropping: the sample carousel's square page 2 under a 4:5 first page gets «Crop page 2»; the window's frame keeps
+  // the first page's shape, moved once with an arrow key; after «Save» the page shows cropped and the warning is gone.
+  ["app--crop-button", "", async () => { await cropCard(); await away(); }],
+  ["app--crop-dialog", "", async () => { await cropCard(); await cropOpen(); await key("ArrowRight", "ArrowRight", 39); }],
+  ["app--crop-saved", "", async () => {
+    await cropCard(); await cropOpen();
+    await tap(".dialog button", t.approval.card.crop.save);
+    await until(`!document.querySelector(".crop-stage") && !!document.querySelector(".card-cropped")`, "the crop to be saved");
+    await ev(`document.querySelector("aside.panel .card-cropped").scrollIntoView({ block: "center" })`);
+    await away();
+  }],
+  // Opened again, the window starts at the saved crop and offers to remove it.
+  ["app--crop-remove", "", async () => {
+    await cropCard(); await cropOpen();
+    await tap(".dialog button", t.approval.card.crop.save);
+    await until(`!document.querySelector(".crop-stage")`, "the crop to be saved");
+    await cropOpen();
+  }],
+  // Approved on its day, the Instagram post lists the cropped page with its crop and a button that shows its file.
+  ["app--crop-share", "?day=2026-11-16&store=post-time", async () => {
+    await cropCard(); await cropOpen();
+    await tap(".dialog button", t.approval.card.crop.save);
+    await until(`!document.querySelector(".crop-stage")`, "the crop to be saved");
+    await tap(".panel-bar button", t.approval.decision.approve);
+    await until(`!document.querySelector(".panel-bar button[aria-disabled]")`, "the approval to be written");
+    await tap(".nav-row", t.page.today);
+    await until(`[...document.querySelectorAll(".share-row-main")].some((x) => x.innerText.includes("Two paintings of the same coast") && x.innerText.includes("Instagram"))`, "the post's row");
+    await ev(`[...document.querySelectorAll(".share-row-main")].find((x) => x.innerText.includes("Two paintings of the same coast") && x.innerText.includes("Instagram")).click()`);
+    await sleep(300);
+    const row = `[...document.querySelectorAll("aside.panel .share-item")].find((r) => r.innerText.includes(${JSON.stringify(t.share.cropped)}))`;
+    await until(`!!${row}`, "the cropped page's row");
+    await ev(`${row}.scrollIntoView({ block: "center" })`);
+    await ev(`${row}.querySelector("button").click()`);
+    await sleep(200);
+    const revealed = await ev(`window.postbellCrops.revealed ?? "none"`);
+    if (!/^[0-9a-f]{16}[.]png$/.test(revealed)) throw new Error(`«${t.share.reveal}» showed ${revealed}, not the crop`);
+    say("  revealed:", revealed);
+    await away();
+  }],
   ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--decision-busy", "?packages=card-carousel&decision=busy", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],
   ["approval_v1--decision-write-error", "?packages=card&decision=write-error", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await tap(".panel-bar button", t.approval.decision.approve); await away(); }],

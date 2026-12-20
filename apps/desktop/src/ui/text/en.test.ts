@@ -172,6 +172,9 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.card.pageCount": [["instagram-post", [still, still], 20], ["x", [still, still], null], ["tiktok", [video], null], ["instagram-post", Array(21).fill(still), 20]],
   "approval.card.missing": [[["source"]], [["year", "source"]], [["maker", "title", "year", "source"]]],
   "approval.card.odd": [[[4]], [[4, 7]]],
+  "approval.card.crop.button": [[4]],
+  "approval.card.crop.cropped": [[[4]], [[4, 7]]],
+  "approval.card.crop.title": [[4]],
   "approval.card.previewHint": [[grid("x", 1)], [grid("x", 2)], [grid("x", 3)], [grid("bluesky", 4)], [grid("facebook", 2)], [grid("facebook", 3)], [grid("facebook", 4)], [grid("facebook", 5)], [grid("facebook", 11)], [{ kind: "row", files: [] }], [{ kind: "profile", first: still }]],
   "approval.card.alt": [
     [{ role: "cover", n: null, part: null }, ["instagram"], ["x"]],
@@ -522,6 +525,10 @@ test("the card names Threads, Bluesky and Facebook texts, their counts and an al
   assert.deepEqual(
     [c.missing(["source"]), c.missing(["year", "source"]), c.odd([4]), c.odd([4, 7])],
     ["Source missing", "Year and source missing", "Page 4 has a different shape. Instagram gives every page the orientation you choose, so it will be cropped.", "Pages 4 and 7 have a different shape. Instagram gives every page the orientation you choose, so they will be cropped."],
+  );
+  assert.deepEqual(
+    [c.crop.button(4), c.crop.cropped([4]), c.crop.cropped([4, 7])],
+    ["Crop page 4", "Page 4 is\u00a0cropped to\u00a0the first page's shape.", "Pages 4 and 7 are cropped to\u00a0the first page's shape."],
   );
   const blocked = en.approval.decision.blocked;
   assert.deepEqual(

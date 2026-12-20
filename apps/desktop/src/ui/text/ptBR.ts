@@ -770,6 +770,20 @@ function portuguese() {
           pages.length === 1
             ? `A página ${pages[0]} tem um formato diferente. O Instagram aplica a todas as páginas a orientação que você escolher, então ela será cortada.`
             : `As páginas ${andList(pages.map(String))} têm um formato diferente. O Instagram aplica a todas as páginas a orientação que você escolher, então elas serão cortadas.`,
+        // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
+        crop: {
+          button: (n: number) => `Cortar a página ${n}`,
+          cropped: (pages: readonly number[]) =>
+            pages.length === 1 ? `A\u00a0página ${pages[0]} está cortada no\u00a0formato da\u00a0primeira.` : `As\u00a0páginas ${andList(pages.map(String))} estão cortadas no\u00a0formato da\u00a0primeira.`,
+          title: (n: number) => `Cortar a página ${n}`,
+          body: "O\u00a0Instagram mostra todas as\u00a0páginas no\u00a0formato da\u00a0primeira. Arraste o\u00a0quadro ou\u00a0os\u00a0cantos dele, ou\u00a0use as\u00a0setas, +\u00a0e\u00a0−.",
+          area: "Área de corte",
+          save: "Salvar",
+          remove: "Remover corte",
+          cancel: "Cancelar",
+          failed: "Não foi possível salvar o corte.",
+          unreadable: "Não foi possível ler a imagem.",
+        },
         alts: "Texto alternativo",
         // «Capa · Instagram», «Imagem 1 · X e Instagram», a work's second picture «Imagem 1b · X».
         alt: (name: AltName, networks: readonly Network[], others: readonly Network[]) => `${fileName(name)} · ${postedOn(networks, others)}`,
@@ -1051,6 +1065,8 @@ function portuguese() {
       copy: "Copiar legenda",
       reveal: "Mostrar na pasta",
       revealMany: "Mostrar na pasta",
+      // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
+      cropped: "Cortada como a primeira página",
       item: fileLabel,
       copyAlt: "Copiar",
       missingFiles: missingLabels,

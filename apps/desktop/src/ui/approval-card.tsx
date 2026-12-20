@@ -2,14 +2,17 @@ import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode }
 import type { ApprovalRow } from "../core/approval.ts";
 import { canSkip, noteTargets, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
 import { cardChanges, type CardChanges, type Split, type TextChange } from "../core/card-changes.ts";
+import type { Crop, Rect } from "../core/crop.ts";
 import { historyOf } from "../core/decision-history.ts";
 import { instantOf, targetKey, type DecisionFile, type Note, type NoteTarget } from "../core/decision.ts";
 import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform } from "../core/manifest.ts";
 import type { Preview } from "../core/preview.ts";
+import type { PortResult } from "../core/port.ts";
 import type { LocalDate } from "../core/time.ts";
 import { localNow } from "./clock.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
+import { CropDialog } from "./crop-dialog.tsx";
 import { assertNever } from "./route.ts";
 import { text } from "./text.ts";
 
@@ -35,10 +38,21 @@ export type CardSkips = {
   readonly run: (platform: EntryPlatform, skip: boolean) => Promise<WriteOutcome>;
 };
 
+// Instagram pages of another shape cropped in Postbell (the card's `cropped`): the stored image's address, and the
+// writes the crop window makes.
+export type CardCrops = {
+  // False while the shell looks the crops up: the shape warning and the crop buttons wait.
+  readonly known: boolean;
+  readonly url: (c: Crop) => string;
+  readonly save: (page: ContentFile, rect: Rect, bytes: Uint8Array) => Promise<PortResult<Crop>>;
+  readonly remove: (crop: Crop) => Promise<PortResult<void>>;
+};
+
 type Props = {
   readonly row: ApprovalRow;
   readonly card: Card;
   readonly urlOf: (f: ContentFile) => string | null;
+  readonly crops: CardCrops;
   readonly copy: (text: string) => Promise<boolean>;
   readonly notes: CardNotes;
   // Null for a package whose decision Postbell does not write.
@@ -49,7 +63,7 @@ type Props = {
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, today }: Props) {
+export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -110,19 +124,23 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
                   </span>
                 </div>
                 <div className="card-pages">
-                  {s.pages.map((f, i) =>
-                    // With a shape warning, the pages carry the numbers it names, and the pages it names are outlined.
-                    s.odd.length > 0 ? (
-                      <div key={f.id} className="card-page card-page-numbered" data-odd={s.odd.includes(i + 1) || undefined} style={{ "--page-ratio": f.width / f.height } as CSSProperties}>
-                        <Thumb file={f} url={urlOf(f)} className="card-preview-media" />
+                  {s.pages.map((f, i) => {
+                    // With a shape warning or a crop, the pages carry the numbers they name, the pages the warning names are
+                    // outlined, and a cropped page shows its crop.
+                    const crop = s.cropped.get(i + 1);
+                    return s.odd.length > 0 || s.cropped.size > 0 ? (
+                      <div key={f.id} className="card-page card-page-numbered" data-odd={(crops.known && s.odd.includes(i + 1)) || undefined} style={{ "--page-ratio": crop ? crop.w / crop.h : f.width / f.height } as CSSProperties}>
+                        <Thumb file={f} url={crop ? crops.url(crop) : urlOf(f)} className="card-preview-media" />
                         <span className="card-preview-number">{i + 1}</span>
                       </div>
                     ) : (
                       <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
-                {s.odd.length > 0 && <p className="card-limit">{t.odd(s.odd)}</p>}
+                {crops.known && s.odd.length > 0 && <p className="card-limit">{t.odd(s.odd)}</p>}
+                {s.cropped.size > 0 && <p className="card-cropped">{t.crop.cropped([...s.cropped.keys()])}</p>}
+                {crops.known && <PageCrops section={s} urlOf={urlOf} crops={crops} />}
                 {changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
               </div>
             )}
@@ -150,6 +168,37 @@ export function ApprovalCard({ row, card, urlOf, copy, notes, skips, decisions, 
       )}
       {decisions && decisions.history.length > 0 && <DecisionHistory card={card} file={decisions} today={today} />}
     </>
+  );
+}
+
+// «2. sayfayı kırp» for each Instagram image page of another shape, cropped or not, and the crop window it opens.
+function PageCrops({ section: s, urlOf, crops }: { section: CardSection; urlOf: (f: ContentFile) => string | null; crops: CardCrops }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const lead = s.pages[0];
+  const pages = s.pages.flatMap((f, i) => ((s.odd.includes(i + 1) && f.kind === "image") || s.cropped.has(i + 1) ? [{ n: i + 1, file: f, crop: s.cropped.get(i + 1) ?? null }] : []));
+  const shown = pages.find((p) => p.n === open);
+  const saved = shown?.crop;
+  if (!lead || pages.length === 0) return null;
+  return (
+    <div className="card-page-actions">
+      {pages.map((p) => (
+        <Button key={p.n} variant="tertiary" onClick={() => setOpen(p.n)}>
+          {text.approval.card.crop.button(p.n)}
+        </Button>
+      ))}
+      {shown && (
+        <CropDialog
+          n={shown.n}
+          url={urlOf(shown.file)}
+          png={shown.file.path.toLowerCase().endsWith(".png")}
+          ratio={lead.width / lead.height}
+          crop={shown.crop}
+          save={(rect, bytes) => crops.save(shown.file, rect, bytes)}
+          remove={saved ? () => crops.remove(saved) : null}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </div>
   );
 }
 
