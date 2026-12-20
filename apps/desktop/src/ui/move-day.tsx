@@ -91,7 +91,20 @@ export function MoveBox({ drag }: { drag: RowDrag | null }) {
   );
 }
 
-export type MenuAt = { readonly row: ApprovalRow; readonly x: number; readonly y: number };
+// A line where the dragged row will stand after the drop: under the row before it in the moved list, or else over the
+// row after it. A day's rows keep their own order, so the drop can land above the row the pointer is on.
+export function DropLine({ drag, moved }: { drag: RowDrag | null; moved: ApprovalView }) {
+  if (!drag?.day) return null;
+  const rows = moved.weeks.find((w) => w.rows.some((r) => r.pkg.dir === drag.dir))?.rows ?? [];
+  const at = rows.findIndex((r) => r.pkg.dir === drag.dir);
+  const near = (r: ApprovalRow | undefined) => (r ? document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(r.pkg.dir)}"]`)?.getBoundingClientRect() : undefined);
+  const before = near(rows[at - 1]);
+  const box = before ?? near(rows[at + 1]);
+  if (!box) return null;
+  return createPortal(<div className="nav-drop-line" style={{ left: box.left, top: (before ? box.bottom : box.top) - 1, width: box.width }} aria-hidden="true" />, document.body);
+}
+
+export type MenuAt ={ readonly row: ApprovalRow; readonly x: number; readonly y: number };
 
 type MenuProps = {
   readonly at: MenuAt | null;

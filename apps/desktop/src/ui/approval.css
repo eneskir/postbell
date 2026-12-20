@@ -38,6 +38,11 @@
   font: var(--text-caption);
 }
 
+/* While a row is carried, only the drop line marks a place: no row under the pointer lights up. */
+.today-groups[data-moving] .share-row:not(.share-row-selected):hover {
+  background: transparent;
+}
+
 .share-row[data-dragging] {
   opacity: var(--opacity-drag-source);
 }
@@ -292,6 +297,15 @@
   overflow: hidden;
   border-radius: var(--radius-s);
   background: var(--color-border);
+}
+
+.card-page-numbered {
+  position: relative;
+}
+
+.card-page-numbered[data-odd] {
+  outline: 2px solid var(--color-danger);
+  outline-offset: 2px;
 }
 
 .decision-bar {

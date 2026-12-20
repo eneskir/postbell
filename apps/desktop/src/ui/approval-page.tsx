@@ -6,7 +6,7 @@ import type { BrandId } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { EmptyState, Tag, Thumb } from "./components.tsx";
-import { MoveBox, MoveMenu, useRowDrag, type MenuAt } from "./move-day.tsx";
+import { DropLine, MoveBox, MoveMenu, useRowDrag, type MenuAt } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { text } from "./text.ts";
@@ -58,7 +58,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
     <div className="contents">
       <RejectedNotice reading={reading} reread={reread} />
       <p className="page-summary">{text.approval.summary(view.total, view.tally.pending, view.tally.revision)}</p>
-      <div className="today-groups">
+      <div className="today-groups" data-moving={drag.active ? true : undefined}>
         {view.weeks.map((w) => {
           const c = counted.weeks.find((x) => x.start === w.start) ?? w;
           const foldable = allApproved(w) && !w.rows.some((r) => r.pkg.dir === selected);
@@ -91,7 +91,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
                     url={thumbUrl(r)}
                     selected={r.pkg.dir === selected}
                     dragging={dragging}
-                    lit={(!dragging && drag.active?.day === r.day) || menu?.row.pkg.dir === r.pkg.dir}
+                    lit={menu?.row.pkg.dir === r.pkg.dir}
                     openPanel={openPanel}
                     onPointerDown={movable && !writing ? drag.start(r) : undefined}
                     openMenu={movable ? (x, y) => setMenu({ row: r, x, y }) : undefined}
@@ -103,6 +103,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
           );
         })}
       </div>
+      <DropLine drag={drag.active} moved={counted} />
       <MoveBox drag={drag.active} />
       <MoveMenu at={menu} view={view} today={today} ready={!writing} close={() => setMenu(null)} pick={moveRow} />
     </div>
@@ -114,7 +115,7 @@ type RowProps = {
   readonly url: string | null;
   readonly selected: boolean;
   readonly dragging: boolean;
-  // A dragged row would land on this row's day, or this row's menu is open.
+  // This row's menu is open.
   readonly lit: boolean;
   readonly openPanel: (dir: string) => void;
   readonly onPointerDown: ((e: PointerEvent<HTMLElement>) => void) | undefined;
