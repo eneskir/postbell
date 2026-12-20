@@ -756,12 +756,19 @@ export function App({ port }: { port: Port }) {
     const b = store?.brands.find((x) => x.id === id);
     return { name: b?.name ?? id, sticker: stickerOf(b ?? { id, sticker: "" }) };
   };
+  // A post an AI app wrote from a board item: Approval opens on it, or on its list until the folder is read again.
+  const openBoardPost = (brand: BrandId, post: string) => {
+    const dir = packagesNow.current?.packages.dirs.get(contentKeyOf(brand, post as ContentId));
+    go({ kind: "brand", brand, page: "approval" });
+    if (dir === undefined) void reloadPackages();
+    else showPanel({ kind: "approval", brand, dir });
+  };
   const view = viewOf(route, brandOf);
   const brandReading = (b: BrandId) => (packages ? readingOf(packages, b) : null);
   const settingsOf = route.kind === "brand-settings" ? store?.brands.find((b) => b.id === route.brand) : undefined;
   const page =
     route.kind === "board" && store ? (
-      <BoardPage brands={store.brands} read={(b) => port.boards.read(b)} write={(b, t, p) => port.boards.write(b, t, p)} putImage={(bytes) => port.boards.putImage(bytes)} imageUrl={(f) => port.boards.imageUrl(f)} />
+      <BoardPage brands={store.brands} read={(b) => port.boards.read(b)} write={(b, t, p) => port.boards.write(b, t, p)} putImage={(bytes) => port.boards.putImage(bytes)} imageUrl={(f) => port.boards.imageUrl(f)} openPost={openBoardPost} />
     ) : route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (

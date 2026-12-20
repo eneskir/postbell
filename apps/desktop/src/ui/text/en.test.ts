@@ -71,6 +71,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "board.removeFailed": [["board-write"]],
   "board.sent": [[1, "Initech", true], [3, "General", false]],
   "board.findCount": [[0, 0], [2, 5]],
+  "board.requestText": [["card", "Teaser", "General", "general", "u-1"], ["frame", "Week 1", "Initech", "initech", "f-1"]],
   "removeBrand.body": [[0], [1], [3]],
   "accounts.summary": [[1, 0], [5, 0], [3, 3], [5, 2]],
   "accounts.network": [["x"], ["threads"], ["facebook"]],

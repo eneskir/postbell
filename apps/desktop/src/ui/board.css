@@ -254,6 +254,32 @@
   font: var(--text-caption);
 }
 
+/* A requested item's tag, or the link to its post: under a card's text, at the end of a frame's name row. */
+.board-post {
+  display: flex;
+  margin-top: var(--space-xs);
+}
+
+.board-frame-title .board-post {
+  flex: none;
+  margin: 0 0 0 auto;
+  padding-left: var(--space-xs);
+}
+
+.board-post-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--text-label);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.board-post-link:hover {
+  text-decoration: underline;
+}
+
 .board-note,
 .board-empty {
   position: absolute;

@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "cards": [
+    {
+      "id": "c-1",
+      "x": 16,
+      "y": 48,
+      "w": 240,
+      "text": "Teaser: the bell drawn by hand",
+      "by": "user",
+      "post": {
+        "state": "requested"
+      }
+    },
+    {
+      "id": "ai-1",
+      "x": 272,
+      "y": 48,
+      "w": 240,
+      "text": "Thread: why the data stays on your computer",
+      "by": "ai",
+      "color": "green"
+    }
+  ],
+  "frames": [
+    {
+      "id": "f-1",
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 360,
+      "title": "Week 1",
+      "post": {
+        "state": "made",
+        "brand": "initech",
+        "post": "initech-week-1"
+      }
+    }
+  ],
+  "images": [
+    {
+      "id": "i-1",
+      "x": 528,
+      "y": 48,
+      "w": 200,
+      "h": 100,
+      "file": "0123456789abcdef.png",
+      "flip": false,
+      "by": "user"
+    }
+  ]
+}
