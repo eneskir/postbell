@@ -15,6 +15,10 @@ export const COLORS = ["red", "yellow", "green", "purple"] as const;
 export type Color = (typeof COLORS)[number];
 const isColor = (v: unknown): v is Color => COLORS.includes(v as Color);
 
+// A post the designer asked for from a card or frame: requested until an AI app writes it with `create_post`, then made,
+// naming the brand and the post it wrote.
+export type PostRequest = { readonly state: "requested" } | { readonly state: "made"; readonly brand: BrandId; readonly post: string };
+
 export type Card = {
   readonly id: CardId;
   readonly x: number;
@@ -23,6 +27,7 @@ export type Card = {
   readonly text: string;
   readonly by: By;
   readonly color?: Color;
+  readonly post?: PostRequest;
 };
 
 // `file` names an image the shell keeps in `boards/files`; `flip` mirrors it left to right.
@@ -45,6 +50,7 @@ export type Frame = {
   readonly h: number;
   readonly title: string;
   readonly color?: Color;
+  readonly post?: PostRequest;
 };
 
 export type Board = { readonly cards: readonly Card[]; readonly frames: readonly Frame[]; readonly images: readonly Image[] };
@@ -71,7 +77,8 @@ export function parseStoredImage(raw: unknown): StoredImage | null {
   return isImageFile(file) && px(width) && px(height) ? { file, width, height } : null;
 }
 
-export const BOARD_VERSION = 1;
+// Version 2 adds `post` to cards and frames; a version 1 file is still read, and is written back as version 2.
+export const BOARD_VERSION = 2;
 export const EMPTY_BOARD: Board = { cards: [], frames: [], images: [] };
 // Limits a hostile or broken file cannot get past.
 export const LIMITS = { cards: 500, frames: 100, images: 300, text: 2000, title: 120, coord: 100_000, cardW: [120, 640], frameSide: [160, 8000], imageSide: [16, 8000] } as const;
@@ -82,14 +89,28 @@ const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const finite = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 const text = (v: unknown, max: number): v is string => typeof v === "string" && [...v].length <= max;
 const place = (x: unknown, y: unknown) => finite(x, -LIMITS.coord, LIMITS.coord) && finite(y, -LIMITS.coord, LIMITS.coord);
+// A brand or post id as `postbell --mcp` takes it: lowercase letters and digits joined by single hyphens.
+const key = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
+
+// Absent stays absent; a broken one is null, which refuses the whole file.
+function parsePost(raw: unknown): { readonly post?: PostRequest } | null {
+  if (raw === undefined) return {};
+  if (typeof raw !== "object" || raw === null) return null;
+  const { state, brand, post, ...rest } = raw as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return null;
+  if (state === "requested" && brand === undefined && post === undefined) return { post: { state } };
+  return state === "made" && key(brand, 40) && key(post, 80) ? { post: { state, brand: brand as BrandId, post } } : null;
+}
 
 function parseCard(raw: unknown): Card | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { id, x, y, w, text: t, by, color, ...rest } = raw as Record<string, unknown>;
+  const { id, x, y, w, text: t, by, color, post, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return null;
   if (typeof id !== "string" || !ID.test(id) || !place(x, y) || !finite(w, LIMITS.cardW[0], LIMITS.cardW[1])) return null;
   if (!text(t, LIMITS.text) || (by !== "user" && by !== "ai") || (color !== undefined && !isColor(color))) return null;
-  return { id: id as CardId, x: x as number, y: y as number, w, text: t, by, ...(color === undefined ? {} : { color }) };
+  const asked = parsePost(post);
+  if (!asked) return null;
+  return { id: id as CardId, x: x as number, y: y as number, w, text: t, by, ...(color === undefined ? {} : { color }), ...asked };
 }
 
 function parseImage(raw: unknown): Image | null {
@@ -104,12 +125,14 @@ function parseImage(raw: unknown): Image | null {
 
 function parseFrame(raw: unknown): Frame | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { id, x, y, w, h, title, color, ...rest } = raw as Record<string, unknown>;
+  const { id, x, y, w, h, title, color, post, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0) return null;
   const [min, max] = LIMITS.frameSide;
   if (typeof id !== "string" || !ID.test(id) || !place(x, y) || !finite(w, min, max) || !finite(h, min, max)) return null;
   if (!text(title, LIMITS.title) || (color !== undefined && !isColor(color))) return null;
-  return { id: id as FrameId, x: x as number, y: y as number, w, h, title, ...(color === undefined ? {} : { color }) };
+  const asked = parsePost(post);
+  if (!asked) return null;
+  return { id: id as FrameId, x: x as number, y: y as number, w, h, title, ...(color === undefined ? {} : { color }), ...asked };
 }
 
 export function parseBoard(json: string): ParseResult<Board> {
@@ -121,7 +144,7 @@ export function parseBoard(json: string): ParseResult<Board> {
   }
   if (typeof raw !== "object" || raw === null) return { ok: false, code: "BOARD_INVALID" };
   const { version, cards, frames, images, ...rest } = raw as Record<string, unknown>;
-  if (version !== BOARD_VERSION) return { ok: false, code: "BOARD_VERSION" };
+  if (version !== 1 && version !== BOARD_VERSION) return { ok: false, code: "BOARD_VERSION" };
   if (Object.keys(rest).length > 0 || !Array.isArray(cards) || !Array.isArray(frames) || !Array.isArray(images)) return { ok: false, code: "BOARD_INVALID" };
   if (cards.length > LIMITS.cards || frames.length > LIMITS.frames || images.length > LIMITS.images) return { ok: false, code: "BOARD_TOO_BIG" };
   const c = cards.map(parseCard);
@@ -219,7 +242,8 @@ export function pick(b: Board, ids: ReadonlySet<string>): Board {
 }
 
 // Adds every item of `from` to `to`, moved by `dx`, `dy`, as the designer's own and under new ids that `id` makes from
-// each kind's prefix; the new ids come back so they can be selected. Items past a limit are left out.
+// each kind's prefix; the new ids come back so they can be selected. Items past a limit are left out. A copy asks for no
+// post: a request and its link belong to the item they were made from.
 export function copyItems(to: Board, from: Board, id: (prefix: "u" | "f" | "i") => string, dx: number, dy: number): { readonly board: Board; readonly ids: ReadonlySet<string> } {
   const made = new Set<string>();
   let next = to;
@@ -227,11 +251,11 @@ export function copyItems(to: Board, from: Board, id: (prefix: "u" | "f" | "i") 
     if (n !== next) made.add(nid);
     next = n;
   };
-  for (const f of from.frames) {
+  for (const { post: _asked, ...f } of from.frames) {
     const nid = id("f") as FrameId;
     keep(addFrame(next, { ...f, id: nid, x: f.x + dx, y: f.y + dy }), nid);
   }
-  for (const c of from.cards) {
+  for (const { post: _asked, ...c } of from.cards) {
     const nid = id("u") as CardId;
     keep(addCard(next, { ...c, id: nid, x: c.x + dx, y: c.y + dy, by: "user" }), nid);
   }
@@ -313,6 +337,16 @@ export function colorItems(b: Board, ids: ReadonlySet<string>, color: Color | nu
     return (color === null ? rest : { ...rest, color }) as T;
   };
   return { ...b, cards: b.cards.map(paint), frames: b.frames.map(paint) };
+}
+
+// Asks for a post from the card or frame `id`, or takes the ask and its link off (null).
+export function askPost(b: Board, id: CardId | FrameId, post: PostRequest | null): Board {
+  const mark = <T extends { readonly id: string; readonly post?: PostRequest }>(k: T): T => {
+    if (k.id !== id) return k;
+    const { post: _old, ...rest } = k;
+    return (post === null ? rest : { ...rest, post }) as T;
+  };
+  return { ...b, cards: b.cards.map(mark), frames: b.frames.map(mark) };
 }
 
 // A card line that is a to-do: «- [ ] text» or «- [x] text».

@@ -4,6 +4,7 @@ import {
   addFrame,
   addImage,
   alignItems,
+  askPost,
   bounds,
   CARD_W,
   colorItems,
@@ -37,12 +38,14 @@ import {
   type Color,
   type FrameId,
   type ImageId,
+  type PostRequest,
   type StoredImage,
 } from "../core/board.ts";
 import type { PortResult } from "../core/port.ts";
+import type { BrandId } from "../core/shares.ts";
 import type { Brand } from "../core/store.ts";
 import { stickers } from "./assets.gen.ts";
-import { Button, Notice } from "./components.tsx";
+import { Button, Notice, Tag } from "./components.tsx";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger, SubMenu } from "./menu.tsx";
 import { stickerOf } from "./stickers.ts";
 import { text } from "./text.ts";
@@ -53,6 +56,8 @@ type Props = {
   readonly write: (board: BoardName, text: string, previous: string | null) => Promise<PortResult<string>>;
   readonly putImage: (bytes: Uint8Array) => Promise<PortResult<StoredImage>>;
   readonly imageUrl: (file: string) => string;
+  // Approval, open on the post an AI app wrote from a board item.
+  readonly openPost: (brand: BrandId, post: string) => void;
 };
 
 type View = { readonly x: number; readonly y: number; readonly z: number };
@@ -90,7 +95,7 @@ let copiedText = "";
 const clipText = (b: Board) => [...b.frames.map((f) => f.title), ...b.cards.map((c) => c.text)].filter((s) => s !== "").join("\n\n") || "Postbell";
 const CLIP_TYPE = "application/x-postbell-board";
 
-export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
+export function BoardPage({ brands, read, write, putImage, imageUrl, openPost }: Props) {
   const [name, setName] = useState<BoardName>("general");
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState<"open" | "save" | null>(null);
@@ -738,6 +743,35 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
   // The item a rename or edit applies to: the one selected card or frame.
   const [lone] = selected.size === 1 ? selected : [];
   const loneKind = lone === undefined || !board ? null : board.cards.some((c) => c.id === lone) ? "card" : board.frames.some((f) => f.id === lone) ? "frame" : "image";
+  const asked = loneKind === "card" ? board?.cards.find((c) => c.id === lone) : loneKind === "frame" ? board?.frames.find((f) => f.id === lone) : undefined;
+  // The request goes to the clipboard first: the item is marked only once there is a request to paste.
+  const requestPost = () => {
+    if (!asked) return;
+    const n = name;
+    const card = "text" in asked;
+    const named = (card ? asked.text : asked.title).trim().split(/\s+/).join(" ").slice(0, 80) || text.board.framePlaceholder;
+    navigator.clipboard.writeText(text.board.requestText(card ? "card" : "frame", named, current.label, n, asked.id)).then(
+      () => {
+        const b = live.current.board;
+        if (b && live.current.name === n && asked.post?.state !== "requested") save(askPost(b, asked.id, { state: "requested" }));
+        setNote(text.board.requestCopied);
+      },
+      () => setNote(text.board.requestFailed),
+    );
+  };
+  // A requested item's tag, or the link to the post an AI app wrote from it while its brand is still in Postbell.
+  const postMark = (post: PostRequest | undefined) =>
+    post?.state === "requested" ? (
+      <span className="board-post">
+        <Tag tone="neutral">{text.board.requested}</Tag>
+      </span>
+    ) : post?.state === "made" && brands.some((b) => b.id === post.brand) ? (
+      <span className="board-post">
+        <button type="button" className="board-post-link" aria-label={text.board.inApprovalLabel} onPointerDown={(e) => e.stopPropagation()} onClick={() => openPost(post.brand, post.post)}>
+          {text.board.inApproval} <span aria-hidden="true">↗</span>
+        </button>
+      </span>
+    ) : null;
 
   const openMenu = (clientX: number, clientY: number, item: string | null) => {
     if (!board) return;
@@ -910,6 +944,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   title={text.board.frameHint}
                 >
                   <span className="board-frame-name">{f.title || text.board.framePlaceholder}</span>
+                  {postMark(f.post)}
                 </div>
               )}
             </div>
@@ -1011,6 +1046,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   })}
                 </div>
               )}
+              {postMark(c.post)}
               {c.by === "ai" && (
                 <span className="board-ai" title={text.board.aiLabel}>
                   {text.board.ai}
@@ -1060,6 +1096,8 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                     {text.board.edit}
                   </MenuItem>
                 )}
+                {asked && <MenuItem onSelect={requestPost}>{text.board.request}</MenuItem>}
+                {asked?.post?.state === "requested" && <MenuItem onSelect={() => board && save(askPost(board, asked.id, null))}>{text.board.unrequest}</MenuItem>}
                 {selectedImages.length > 0 && (
                   <MenuItem keys="H" onSelect={flipAll}>
                     {text.board.flip}

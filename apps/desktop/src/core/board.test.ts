@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCard, alignItems, cardsIn, colorItems, copyItems, distributeItems, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, moveItems, parseBoard, parseBoardText, parseStoredImage, pick, removeItems, resizeImage, restack, serializeBoard, sizeOf, toggleTodo, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
+import { addCard, alignItems, askPost, cardsIn, colorItems, copyItems, distributeItems, EMPTY_BOARD, flipImage, imagesIn, LIMITS, moveFrame, moveItems, parseBoard, parseBoardText, parseStoredImage, pick, removeItems, resizeImage, restack, serializeBoard, sizeOf, toggleTodo, type Board, type Card, type CardId, type Frame, type FrameId, type Image, type ImageId } from "./board.ts";
+import type { BrandId } from "./shares.ts";
+import fixture from "./board.fixture.json" with { type: "json" };
 
 const card = (id: string, x: number, y: number, text = "idea"): Card => ({ id: id as CardId, x, y, w: 240, text, by: "user" });
 const image = (id: string, x: number, y: number, w = 200, h = 100): Image => ({ id: id as ImageId, x, y, w, h, file: "0123456789abcdef.png", flip: false, by: "user" });
@@ -20,7 +22,7 @@ test("a broken or hostile board file is refused, never half read", () => {
     return parseBoard(JSON.stringify(o));
   };
   assert.deepEqual(parseBoard("{"), { ok: false, code: "BOARD_INVALID" });
-  assert.deepEqual(bad((o) => (o.version = 2)), { ok: false, code: "BOARD_VERSION" });
+  assert.deepEqual(bad((o) => (o.version = 3)), { ok: false, code: "BOARD_VERSION" });
   assert.deepEqual(bad((o) => (o.extra = 1)), { ok: false, code: "BOARD_INVALID" });
   assert.deepEqual(bad((o) => ((o.cards as Record<string, unknown>[])[0]!.x = Infinity)), { ok: false, code: "BOARD_INVALID" });
   assert.deepEqual(bad((o) => ((o.cards as Record<string, unknown>[])[0]!.id = "../x")), { ok: false, code: "BOARD_INVALID" });
@@ -139,4 +141,43 @@ test("a to-do line ticks and unticks; another line is left as it is", () => {
   assert.equal(toggleTodo(b, id, 1).cards[0]!.text, "# Launch\n- [x] Teaser\n- [x] Logo\nNote");
   assert.equal(toggleTodo(b, id, 2).cards[0]!.text, "# Launch\n- [ ] Teaser\n- [ ] Logo\nNote");
   assert.equal(toggleTodo(b, id, 3), b);
+});
+
+test("a version 1 board is read, and written back as version 2", () => {
+  const v1 = JSON.stringify({ version: 1, cards: [card("a", 0, 0)], frames: [], images: [] });
+  const r = parseBoard(v1);
+  assert.ok(r.ok);
+  assert.equal(JSON.parse(serializeBoard(r.value)).version, 2);
+});
+
+test("a post request and its link survive writing and reading back; a broken one refuses the file", () => {
+  const made = { state: "made", brand: "initech" as BrandId, post: "initech-week-1" } as const;
+  const b: Board = { cards: [{ ...card("a", 0, 0), post: { state: "requested" } }], frames: [{ ...frame("f", 0, 0, 400, 300), post: made }], images: [] };
+  assert.deepEqual(parseBoard(serializeBoard(b)), { ok: true, value: b });
+  for (const post of [{ state: "done" }, { state: "requested", post: "x" }, { state: "made", post: "x" }, { state: "made", brand: "initech", post: "../x" }, { state: "made", brand: "Initech", post: "x" }, null, "requested"]) {
+    const o = JSON.parse(serializeBoard(b));
+    o.cards[0].post = post;
+    assert.deepEqual(parseBoard(JSON.stringify(o)), { ok: false, code: "BOARD_INVALID" }, JSON.stringify(post));
+  }
+});
+
+test("the shared board file reads here as board.rs reads it, and is written back as it is", () => {
+  const text = JSON.stringify(fixture, null, 2) + "\n";
+  const r = parseBoard(text);
+  assert.ok(r.ok);
+  assert.deepEqual(
+    [...r.value.cards, ...r.value.frames].map((k) => [k.id, k.post ?? null]),
+    [["c-1", { state: "requested" }], ["ai-1", null], ["f-1", { state: "made", brand: "initech", post: "initech-week-1" }]],
+  );
+  assert.equal(r.value.images[0]?.file, "0123456789abcdef.png");
+  assert.equal(serializeBoard(r.value), text);
+});
+
+test("asking marks only the named card or frame, null takes the ask off, and a copy asks for nothing", () => {
+  const b: Board = { cards: [card("a", 0, 10), card("b", 300, 10)], frames: [frame("f", 0, 0, 600, 400)], images: [] };
+  const asked = askPost(askPost(b, "a" as CardId, { state: "requested" }), "f" as FrameId, { state: "requested" });
+  assert.deepEqual([...asked.cards, ...asked.frames].map((k) => k.post?.state ?? null), ["requested", null, "requested"]);
+  assert.equal("post" in askPost(asked, "a" as CardId, null).cards[0]!, false);
+  const copy = copyItems(asked, pick(asked, new Set(["f"])), (p) => `${p}-new`, 24, 24).board;
+  assert.deepEqual([...copy.cards, ...copy.frames].filter((k) => k.id.endsWith("-new")).map((k) => "post" in k), [false, false, false]);
 });

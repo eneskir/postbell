@@ -10,7 +10,8 @@ use std::sync::Mutex;
 
 pub const DIR: &str = "boards";
 pub const GENERAL: &str = "general";
-const VERSION: u32 = 1;
+/// Version 2 adds `post` to cards and frames; version 1 files are read and written back as version 2.
+const VERSION: u32 = 2;
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_CARDS: usize = 500;
 pub const MAX_FRAMES: usize = 100;
@@ -45,6 +46,21 @@ pub enum Color {
     Purple,
 }
 
+/// An optional field that is there must hold a value: board.ts refuses a `null`, so this side does too.
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
+}
+
+/// A post asked for from a card or frame (`PostRequest` in board.ts): requested until `create_post` writes it, then made,
+/// naming the brand and the post.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase", deny_unknown_fields)]
+pub enum PostRequest {
+    // A struct variant: serde lets a unit variant of a tagged enum carry unknown fields.
+    Requested {},
+    Made { brand: String, post: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Card {
@@ -54,8 +70,10 @@ pub struct Card {
     pub w: f64,
     pub text: String,
     pub by: By,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub post: Option<PostRequest>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,8 +85,10 @@ pub struct Frame {
     pub w: f64,
     pub h: f64,
     pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
     pub color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub post: Option<PostRequest>,
 }
 
 /// An image placed on the board; `file` names a file in `boards/files`. `flip` mirrors it left to right.
@@ -202,7 +222,7 @@ pub fn file(dir: &Path, board: &str) -> Result<PathBuf, PortErr> {
     Ok(dir.join(DIR).join(name))
 }
 
-fn is_id(s: &str) -> bool {
+pub fn is_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 40 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
@@ -210,9 +230,16 @@ fn within(v: f64, min: f64, max: f64) -> bool {
     v.is_finite() && v >= min && v <= max
 }
 
+fn check_post(id: &str, post: Option<&PostRequest>) -> Result<(), String> {
+    match post {
+        Some(PostRequest::Made { brand, post }) if !crate::mcp::is_key(brand, 40) || !crate::mcp::is_key(post, 80) => Err(format!("{id} links to no post: brand {brand:?}, post {post:?}")),
+        _ => Ok(()),
+    }
+}
+
 pub fn check(b: &Board) -> Result<(), String> {
-    if b.version != VERSION {
-        return Err(format!("version {} is not {VERSION}", b.version));
+    if b.version != 1 && b.version != VERSION {
+        return Err(format!("version {} is not 1 or {VERSION}", b.version));
     }
     if b.cards.len() > MAX_CARDS || b.frames.len() > MAX_FRAMES || b.images.len() > MAX_IMAGES {
         return Err(format!("at most {MAX_CARDS} cards, {MAX_FRAMES} frames and {MAX_IMAGES} images"));
@@ -228,6 +255,7 @@ pub fn check(b: &Board) -> Result<(), String> {
         if c.text.chars().count() > MAX_TEXT {
             return Err(format!("card {} is longer than {MAX_TEXT} characters", c.id));
         }
+        check_post(&c.id, c.post.as_ref())?;
     }
     for f in &b.frames {
         if !is_id(&f.id) || !ids.insert(f.id.as_str()) {
@@ -239,6 +267,7 @@ pub fn check(b: &Board) -> Result<(), String> {
         if f.title.chars().count() > MAX_TITLE {
             return Err(format!("frame {} has a title longer than {MAX_TITLE} characters", f.id));
         }
+        check_post(&f.id, f.post.as_ref())?;
     }
     for i in &b.images {
         if !is_id(&i.id) || !ids.insert(i.id.as_str()) {
@@ -355,6 +384,7 @@ pub fn edit<T>(dir: &Path, board: &str, mut change: impl FnMut(&mut Board) -> Re
             None => Board::default(),
         };
         let out = change(&mut b)?;
+        b.version = VERSION;
         check(&b)?;
         let text = serde_json::to_string_pretty(&b).map_err(|e| e.to_string())? + "\n";
         match write(dir, board, &text, t.rev.as_deref()) {
@@ -429,7 +459,7 @@ mod tests {
     use crate::test_dir::TestDir;
 
     fn card(id: &str, x: f64, y: f64) -> Card {
-        Card { id: id.into(), x, y, w: CARD_WIDTH, text: "idea".into(), by: By::User, color: None }
+        Card { id: id.into(), x, y, w: CARD_WIDTH, text: "idea".into(), by: By::User, color: None, post: None }
     }
 
     #[test]
@@ -498,19 +528,52 @@ mod tests {
             check(&b).is_err()
         };
         assert!(check(&ok).is_ok());
-        assert!(bad(&|b| b.version = 2));
+        assert!(bad(&|b| b.version = 3));
+        assert!(!bad(&|b| b.version = 1));
         assert!(bad(&|b| b.cards[0].x = f64::NAN));
         assert!(bad(&|b| b.cards[0].x = 1e9));
         assert!(bad(&|b| b.cards[0].id = "../a".into()));
         assert!(bad(&|b| b.cards[0].text = "x".repeat(MAX_TEXT + 1)));
         assert!(bad(&|b| b.cards.push(card("a", 1.0, 1.0))));
-        assert!(bad(&|b| b.frames.push(Frame { id: "a".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, title: String::new(), color: None })));
+        assert!(bad(&|b| b.frames.push(Frame { id: "a".into(), x: 0.0, y: 0.0, w: 400.0, h: 300.0, title: String::new(), color: None, post: None })));
         assert!(parse(r#"{"version":1,"cards":[],"frames":[],"images":[],"extra":1}"#).is_err());
+        assert!(parse(r#"{"version":2,"cards":[{"id":"a","x":0,"y":0,"w":240,"text":"i","by":"user","color":null}],"frames":[],"images":[]}"#).is_err(), "a null color, as board.ts");
         let image = Image { id: "i".into(), x: 0.0, y: 0.0, w: 100.0, h: 80.0, file: "0123456789abcdef.png".into(), flip: false, by: By::User };
         assert!(!bad(&|b| b.images.push(image.clone())));
         assert!(bad(&|b| b.images.push(Image { file: "../store.json".into(), ..image.clone() })));
         assert!(bad(&|b| b.images.push(Image { file: "0123456789abcdef.exe".into(), ..image.clone() })));
         assert!(bad(&|b| b.images.push(Image { w: 1e6, ..image.clone() })));
+    }
+
+    #[test]
+    fn a_version_1_board_is_read_and_written_back_as_version_2() {
+        let d = TestDir::new("board-v1");
+        let v1 = r#"{"version":1,"cards":[{"id":"a","x":0,"y":0,"w":240,"text":"idea","by":"user"}],"frames":[],"images":[]}"#;
+        write(&d, "general", v1, None).unwrap();
+        edit(&d, "general", |_| Ok(())).unwrap();
+        let b = parse(&read(&d, "general").unwrap().text.unwrap()).unwrap();
+        assert_eq!((b.version, b.cards.len()), (2, 1));
+    }
+
+    #[test]
+    fn a_broken_post_request_refuses_the_file() {
+        let with = |post: &str| format!(r#"{{"version":2,"cards":[{{"id":"a","x":0,"y":0,"w":240,"text":"idea","by":"user","post":{post}}}],"frames":[],"images":[]}}"#);
+        assert_eq!(parse(&with(r#"{"state":"requested"}"#)).unwrap().cards[0].post, Some(PostRequest::Requested {}));
+        assert!(parse(&with(r#"{"state":"made","brand":"initech","post":"week-1"}"#)).is_ok());
+        for bad in [r#"{"state":"done"}"#, r#"{"state":"requested","post":"x"}"#, r#"{"state":"made","post":"x"}"#, r#"{"state":"made","brand":"initech","post":"../x"}"#, r#"{"state":"made","brand":"Initech","post":"x"}"#, "null", r#""requested""#] {
+            assert!(parse(&with(bad)).is_err(), "{bad}");
+        }
+    }
+
+    /// `src/core/board.ts` reads the same file in `board.test.ts`; both must agree on it, version included.
+    #[test]
+    fn the_shared_board_file_reads_as_board_ts_reads_it() {
+        let b = parse(include_str!("../../src/core/board.fixture.json")).unwrap();
+        assert_eq!(b.version, VERSION);
+        let posts: Vec<(&str, Option<&PostRequest>)> = b.cards.iter().map(|c| (c.id.as_str(), c.post.as_ref())).chain(b.frames.iter().map(|f| (f.id.as_str(), f.post.as_ref()))).collect();
+        let made = PostRequest::Made { brand: "initech".into(), post: "initech-week-1".into() };
+        assert_eq!(posts, [("c-1", Some(&PostRequest::Requested {})), ("ai-1", None), ("f-1", Some(&made))]);
+        assert_eq!(b.images[0].file, "0123456789abcdef.png");
     }
 
     fn png(w: u32, h: u32) -> Vec<u8> {
@@ -557,7 +620,7 @@ mod tests {
     fn new_cards_fill_a_frame_then_go_right_of_the_board() {
         let mut b = Board::default();
         assert_eq!(place(&b, None), (0.0, 0.0));
-        b.frames.push(Frame { id: "f".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: "Week 1".into(), color: None });
+        b.frames.push(Frame { id: "f".into(), x: 0.0, y: 0.0, w: 600.0, h: 400.0, title: "Week 1".into(), color: None, post: None });
         let f = b.frames[0].clone();
         assert_eq!(place(&b, Some(&f)), (16.0, 48.0));
         b.cards.push(card("a", 16.0, 48.0));

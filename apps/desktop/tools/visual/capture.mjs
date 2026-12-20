@@ -603,6 +603,32 @@ const scenes = [
   ["history_v1--search", "?store=history", async () => { await tap(".nav-row", t.page.history); await ev(`document.querySelector("#history-search").focus()`); await retype("globex"); }],
   ["board_v1", "?board=sample", async () => { await tap(".nav-row", t.page.board); await away(); }],
   ["board_v1--empty", "", async () => { await tap(".nav-row", t.page.board); await away(); }],
+  ["board_v1--request-menu", "?board=sample", async () => {
+    await tap(".nav-row", t.page.board);
+    await away();
+    await rightClick(await at(".board-card", "Ask followers which network to add next"));
+  }],
+  // «Request a post» puts the request on the clipboard and only then marks the card in the board file.
+  ["app--board-request", "?board=sample", async () => {
+    await tap(".nav-row", t.page.board);
+    await away();
+    await rightClick(await at(".board-card", "Teaser: the bell icon drawn by hand, 3 frames"));
+    await tap('[role="menuitem"]', t.board.request);
+    await sleep(700);
+    const asked = await ev(`JSON.stringify(JSON.parse(window.postbellBoards.general.text).cards.find((c) => c.id === "c-1").post ?? null)`);
+    const pasted = await ev(`navigator.clipboard.readText()`);
+    say("  clipboard:", pasted);
+    if (asked !== JSON.stringify({ state: "requested" }) || !pasted.includes('"item": "c-1"')) throw new Error(`request: ${asked}`);
+  }],
+  // «In Approval» on Week 1 opens the post an AI app wrote from it.
+  ["app--board-in-approval", "?board=sample", async () => {
+    await tap(".nav-row", t.page.board);
+    await away();
+    await tap(".board-post-link");
+    const shown = await ev(`(document.querySelector(".crumbs")?.innerText ?? "") + " | " + (document.querySelector("aside.panel")?.innerText.slice(0, 120) ?? "no panel")`);
+    say("  opened:", shown);
+    if (!shown.includes(t.page.approval) || shown.includes("no panel")) throw new Error("not opened");
+  }],
   ["history_v1--search-none", "?store=history", async () => { await tap(".nav-row", t.page.history); await ev(`document.querySelector("#history-search").focus()`); await retype("zzz"); }],
   ["app--history-skipped", "?store=history", async () => {
     await tap(".nav-row", t.page.history);
