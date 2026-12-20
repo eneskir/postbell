@@ -62,8 +62,10 @@
   cursor: grabbing;
 }
 
+/* Drawn over the 1px border: the global 2px offset made a second line outside it. */
 .board-viewport:focus-visible {
   outline: 1px solid var(--color-border-strong);
+  outline-offset: -1px;
 }
 
 .board-world {
