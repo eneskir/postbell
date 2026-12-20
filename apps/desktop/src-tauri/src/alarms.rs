@@ -37,10 +37,24 @@ pub struct Texts {
 /// «Snooze» waits this long; the toast then comes back only for posts still not shared or skipped.
 pub const SNOOZE_MS: i64 = 15 * 60_000;
 
+/// A day's morning notice: no buttons, and a click opens Home.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Digest {
+    pub id: String,
+    pub at: i64,
+    pub title: String,
+    pub body: String,
+}
+
+/// A digest missed by more than this (the computer slept through the morning) is dropped, not shown late.
+pub const DIGEST_STALE_MS: i64 = 2 * 60 * 60_000;
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
     pub alarms: Vec<Alarm>,
+    pub digests: Vec<Digest>,
     pub texts: Texts,
 }
 
@@ -53,6 +67,8 @@ pub struct Toast {
     pub action: String,
     pub snooze: String,
     pub target: Option<Target>,
+    /// False for a digest: it shows no open or snooze button.
+    pub buttons: bool,
     /// Every post in the toast, so a snoozed toast can check they still wait.
     pub targets: Vec<Target>,
 }
@@ -61,11 +77,13 @@ pub struct Schedule {
     plan: Option<Plan>,
     mark: i64, // alarms due up to this instant were shown or predate launch
     snoozed: Vec<(i64, Toast)>,
+    /// Toasts due in the same look as one already returned, shown on the next calls.
+    queued: Vec<Toast>,
 }
 
 impl Schedule {
     pub fn new(now: i64) -> Self {
-        Schedule { plan: None, mark: now, snoozed: Vec::new() }
+        Schedule { plan: None, mark: now, snoozed: Vec::new(), queued: Vec::new() }
     }
 
     pub fn set(&mut self, plan: Plan) -> usize {
@@ -88,15 +106,37 @@ impl Schedule {
                 return Some(Toast { at: now, ..toast });
             }
         }
+        if !self.queued.is_empty() {
+            return Some(self.queued.remove(0));
+        }
         let from = self.mark;
         self.mark = self.mark.max(now);
         let batch: Vec<&Alarm> = plan.alarms.iter().filter(|a| a.at > from && a.at <= now).collect();
-        toast_of(&batch, &plan.texts)
+        let posts = toast_of(&batch, &plan.texts);
+        // Several days missed in one look give only the latest digest.
+        let digest = plan.digests.iter().filter(|d| d.at > from && d.at <= now && now - d.at <= DIGEST_STALE_MS).max_by_key(|d| d.at);
+        match digest {
+            Some(d) => {
+                self.queued.extend(posts);
+                Some(Toast {
+                    ids: vec![d.id.clone()],
+                    at: d.at,
+                    title: d.title.clone(),
+                    body: d.body.clone(),
+                    action: String::new(),
+                    snooze: String::new(),
+                    target: None,
+                    buttons: false,
+                    targets: Vec::new(),
+                })
+            }
+            None => posts,
+        }
     }
 
     pub fn next(&self) -> Option<i64> {
         let plan = self.plan.as_ref()?;
-        plan.alarms.iter().map(|a| a.at).filter(|&at| at > self.mark).chain(self.snoozed.iter().map(|(at, _)| *at)).min()
+        plan.alarms.iter().map(|a| a.at).chain(plan.digests.iter().map(|d| d.at)).filter(|&at| at > self.mark).chain(self.snoozed.iter().map(|(at, _)| *at)).min()
     }
 }
 
@@ -114,7 +154,7 @@ fn toast_of(batch: &[&Alarm], texts: &Texts) -> Option<Toast> {
     let targets = unique.iter().map(|a| a.target.clone()).collect();
     let snooze = texts.snooze.clone();
     if let [one] = unique.as_slice() {
-        return Some(Toast { ids, at, title: one.title.clone(), body: one.body.clone(), action: texts.open.clone(), snooze, target: Some(one.target.clone()), targets });
+        return Some(Toast { ids, at, title: one.title.clone(), body: one.body.clone(), action: texts.open.clone(), snooze, target: Some(one.target.clone()), buttons: true, targets });
     }
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
     for a in &unique {
@@ -124,7 +164,7 @@ fn toast_of(batch: &[&Alarm], texts: &Texts) -> Option<Toast> {
         }
     }
     let body = groups.iter().map(|(b, labels)| format!("{b}: {}.", labels.join(", "))).collect::<Vec<_>>().join(" ");
-    Some(Toast { ids, at, title: texts.many.replace("{n}", &unique.len().to_string()), body, action: texts.open_home.clone(), snooze, target: None, targets })
+    Some(Toast { ids, at, title: texts.many.replace("{n}", &unique.len().to_string()), body, action: texts.open_home.clone(), snooze, target: None, buttons: true, targets })
 }
 
 /// `buttons` is the open button's label and the snooze button's; a toast without them has no button.
@@ -284,7 +324,8 @@ mod winrt {
 
     pub fn show(app: &AppHandle, t: &Toast) -> windows::core::Result<()> {
         let (handle, toast) = (app.clone(), t.clone());
-        show_xml(app, &toast_xml(&t.title, &t.body, Some((&t.action, &t.snooze))), move |args| match (args == SNOOZE_ARG, handle.try_state::<Arc<Service>>()) {
+        let buttons = t.buttons.then_some((t.action.as_str(), t.snooze.as_str()));
+        show_xml(app, &toast_xml(&t.title, &t.body, buttons), move |args| match (args == SNOOZE_ARG, handle.try_state::<Arc<Service>>()) {
             (true, Some(service)) => service.snooze(toast.clone()),
             _ => open(&handle, toast.target.clone()),
         })
@@ -343,7 +384,46 @@ mod tests {
     }
 
     fn plan(alarms: Vec<Alarm>) -> Plan {
-        Plan { alarms, texts: texts() }
+        Plan { alarms, digests: Vec::new(), texts: texts() }
+    }
+
+    fn digest(day: &str, at: i64) -> Digest {
+        Digest { id: format!("digest:{day}"), at, title: "Bugün 2 paylaşım".into(), body: "Initech: X 09:00, TikTok 18:30.".into() }
+    }
+
+    #[test]
+    fn digest_opens_home_without_buttons() {
+        // Must match `src/ui/notify.test.ts`.
+        let raw = serde_json::json!({
+            "alarms": [],
+            "digests": [{ "id": "digest:2026-11-12", "at": T0, "title": "Bugün 2 paylaşım", "body": "Initech: X 09:00, TikTok 18:30." }],
+            "texts": { "open": "", "openHome": "", "many": "", "snooze": "" }
+        });
+        let p: Plan = serde_json::from_value(raw).unwrap();
+        let mut s = Schedule::new(T0 - 1);
+        s.set(p);
+        let t = s.take(T0).unwrap();
+        assert_eq!((t.title.as_str(), t.buttons, t.target), ("Bugün 2 paylaşım", false, None));
+        assert!(s.take(T0).is_none());
+    }
+
+    #[test]
+    fn digest_and_post_due_together_both_show_digest_first() {
+        let mut s = Schedule::new(T0 - 1);
+        s.set(Plan { digests: vec![digest("d", T0)], ..plan(vec![alarm("a#due", T0, "Initech", "X", "a")]) });
+        assert_eq!(s.take(T0).unwrap().ids, vec!["digest:d".to_string()]);
+        assert_eq!(s.take(T0).unwrap().ids, vec!["a#due".to_string()]);
+        assert!(s.take(T0).is_none());
+    }
+
+    #[test]
+    fn digest_missed_by_hours_is_dropped_and_only_the_latest_day_shows() {
+        let mut s = Schedule::new(T0 - 1);
+        s.set(Plan { digests: vec![digest("old", T0)], ..plan(Vec::new()) });
+        assert!(s.take(T0 + DIGEST_STALE_MS + 1).is_none());
+        let mut s = Schedule::new(T0 - 1);
+        s.set(Plan { digests: vec![digest("a", T0), digest("b", T0 + 60_000)], ..plan(Vec::new()) });
+        assert_eq!(s.take(T0 + 120_000).unwrap().ids, vec!["digest:b".to_string()]);
     }
 
     #[test]
@@ -352,31 +432,32 @@ mod tests {
         let raw = serde_json::json!({
             "alarms": [{ "id": "initech/a/x#due", "at": T0, "title": "Saati geldi: @initech · X", "body": "Body",
                          "brand": "Initech", "label": "X", "target": { "brand": "initech", "share": "initech/a/x" } }],
+            "digests": [],
             "texts": { "open": "Aç", "openHome": "Ana sayfayı aç", "many": "{n} paylaşımın saati geldi", "snooze": "15 dk ertele" }
         });
         let p: Plan = serde_json::from_value(raw).unwrap();
         assert_eq!(p.alarms[0].target, Target { brand: "initech".into(), share: "initech/a/x".into() });
         assert_eq!(p.texts.open_home, "Ana sayfayı aç");
-        let extra = serde_json::json!({ "alarms": [], "texts": { "open": "", "openHome": "", "many": "", "snooze": "", "extra": 1 } });
+        let extra = serde_json::json!({ "alarms": [], "digests": [], "texts": { "open": "", "openHome": "", "many": "", "snooze": "", "extra": 1 } });
         assert!(serde_json::from_value::<Plan>(extra).is_err());
     }
 
     #[test]
     fn lone_surrogate_breaks_the_whole_plan() {
         // serde rejects an unpaired surrogate and drops the whole plan, which is why `src/core/manifest.ts` refuses such text.
-        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d","openHome":"","many":"","snooze":""}}"#;
+        let bad = r#"{"alarms":[],"digests":[],"texts":{"open":"\ud83d","openHome":"","many":"","snooze":""}}"#;
         assert!(serde_json::from_str::<Plan>(bad).is_err());
-        let paired = r#"{"alarms":[],"texts":{"open":"🐶","openHome":"","many":"","snooze":""}}"#;
+        let paired = r#"{"alarms":[],"digests":[],"texts":{"open":"🐶","openHome":"","many":"","snooze":""}}"#;
         assert_eq!(crate::parse_json::<Plan>(paired).unwrap().texts.open, "🐶");
     }
 
     #[test]
     fn rejected_plan_names_kind_and_place_but_no_content() {
-        let bad = r#"{"alarms":[],"texts":{"open":"\ud83d secret","openHome":"","many":"","snooze":""}}"#;
+        let bad = r#"{"alarms":[],"digests":[],"texts":{"open":"\ud83d secret","openHome":"","many":"","snooze":""}}"#;
         let e = crate::parse_json::<Plan>(bad).unwrap_err();
         assert!(e.starts_with("Syntax, line 1, column "), "{e}");
         assert!(!e.contains("secret"), "{e}");
-        let wrong = r#"{"alarms":[{"id":"a","at":"secret title","title":"","body":"","brand":"","label":"","target":{"brand":"","share":""}}],"texts":{"open":"","openHome":"","many":"","snooze":""}}"#;
+        let wrong = r#"{"alarms":[{"id":"a","at":"secret title","title":"","body":"","brand":"","label":"","target":{"brand":"","share":""}}],"digests":[],"texts":{"open":"","openHome":"","many":"","snooze":""}}"#;
         let e = crate::parse_json::<Plan>(wrong).unwrap_err();
         assert!(e.starts_with("Data, line 1"), "{e}");
         assert!(!e.contains("secret"), "{e}");
