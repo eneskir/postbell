@@ -233,6 +233,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "notify.due": [["@initech", "x"]],
   "notify.late": [[30, "@initech", "instagram-reels"], [60, "@initech", "x"], [120, "@initech", "tiktok"]],
   "notify.format": [["instagram-post"]],
+  "notify.digest": [[1], [4]],
   "share.eyebrow": [[timed], [untimed], [noAccount]],
   "share.late": [[5], [125]],
   "share.done": [[T("09:00")]],

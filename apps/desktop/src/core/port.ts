@@ -138,8 +138,16 @@ export type WireAlarm = {
   readonly label: string;
   readonly target: AlarmTarget;
 };
+// The morning notice of a day; it opens Home and has no buttons.
+export type WireDigest = {
+  readonly id: string;
+  readonly at: number;
+  readonly title: string;
+  readonly body: string;
+};
 export type AlarmPlan = {
   readonly alarms: readonly WireAlarm[];
+  readonly digests: readonly WireDigest[];
   readonly texts: { readonly open: string; readonly openHome: string; readonly many: string; readonly snooze: string };
 };
 

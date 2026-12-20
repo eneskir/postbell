@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmsOf } from "./alarms.ts";
+import { alarmsOf, digestsOf } from "./alarms.ts";
 import { DEFAULT_SETTINGS, REMINDER_INTERVALS } from "./settings.ts";
 import type { Content } from "./manifest.ts";
 import { deriveShares, fileKeyOf, shareIdOf, type Account, type AccountId, type BrandId, type ContentId, type ShareRecord } from "./shares.ts";
@@ -94,4 +94,25 @@ test("equal times sort by brand order, then format order; a brand not in the lis
   assert.deepEqual(due([P, O]), ["initech/p1/x#due", "initech/p1/instagram-reels#due", "globex/o1/x#due", "globex/o1/instagram-reels#due"]);
   assert.deepEqual(due([O, P]).slice(0, 2), ["globex/o1/x#due", "globex/o1/instagram-reels#due"]);
   assert.deepEqual(due([P]), ["initech/p1/x#due", "initech/p1/instagram-reels#due"]);
+});
+
+test("a day with waiting shares gives one digest at 09:00, in brand order then by time", () => {
+  const all = shares([content(O, "a", "2026-11-12", ["x", "pinterest"]), content(P, "b", "2026-11-12", ["tiktok", "x"]), content(P, "c", "2026-11-13", ["x"])], NOW("2026-11-12", "07:00"));
+  const list = digestsOf(all, [P, O], DEFAULT_SETTINGS);
+  assert.deepEqual(
+    list.map((d) => `${formatLocal(d.at)} ${d.shares.map((s) => s.id).join(" ")}`),
+    ["2026-11-12T09:00 initech/b/x initech/b/tiktok globex/a/x globex/a/pinterest", "2026-11-13T09:00 initech/c/x"],
+  );
+});
+
+test("a day whose shares are all shared or skipped has no digest, and turning notifications off drops them all", () => {
+  const records: ShareRecord[] = [{ share: shareIdOf(P, "b" as ContentId, "x"), status: "done", at: NOW("2026-11-12", "06:00") }];
+  const all = shares([content(P, "b", "2026-11-12", ["x"]), content(P, "c", "2026-11-13", ["x"])], NOW("2026-11-12", "07:00"), records);
+  assert.deepEqual(digestsOf(all, [P], DEFAULT_SETTINGS).map((d) => d.id), ["digest:2026-11-13"]);
+  assert.deepEqual(digestsOf(all, [P], { ...DEFAULT_SETTINGS, notifyOnTime: false }), []);
+});
+
+test("a brand left out of the order gives no digest", () => {
+  const all = shares([content(O, "a", "2026-11-12", ["x"])], NOW("2026-11-12", "07:00"));
+  assert.deepEqual(digestsOf(all, [P], DEFAULT_SETTINGS), []);
 });

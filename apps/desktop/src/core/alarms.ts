@@ -1,6 +1,6 @@
-import { FORMATS, type BrandId, type Share, type ShareId } from "./shares.ts";
+import { FORMATS, plannedDate, type BrandId, type Share, type ShareId } from "./shares.ts";
 import type { Settings } from "./settings.ts";
-import { MINUTE, type LocalMs } from "./time.ts";
+import { at as atTime, MINUTE, parseTime, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 export type NotifySettings = Pick<Settings, "notifyOnTime" | "reminderInterval">;
 
@@ -34,4 +34,34 @@ export function alarmsOf(shares: readonly Share[], brands: readonly BrandId[], s
   }
   out.sort((a, b) => a.alarm.at - b.alarm.at || a.brand - b.brand || a.format - b.format || (a.alarm.id < b.alarm.id ? -1 : a.alarm.id > b.alarm.id ? 1 : 0));
   return out.map((e) => e.alarm);
+}
+
+export const DIGEST_TIME = parseTime("09:00") as TimeOfDay;
+
+// The morning notice of a day: every share planned that day and not yet shared or skipped, in brand order, then by time.
+export type Digest = {
+  readonly id: string;
+  readonly at: LocalMs;
+  readonly shares: readonly Share[];
+};
+
+// One digest for each day that has a share waiting; it follows the same switch as the share alarms.
+export function digestsOf(shares: readonly Share[], brands: readonly BrandId[], settings: NotifySettings): Digest[] {
+  if (!settings.notifyOnTime) return [];
+  const rank = new Map(brands.map((b, i) => [b, i]));
+  const days = new Map<LocalDate, Share[]>();
+  for (const s of shares) {
+    const k = s.status.kind;
+    if (!rank.has(s.brand) || k === "done" || k === "skipped") continue;
+    const day = plannedDate(s);
+    days.set(day, [...(days.get(day) ?? []), s]);
+  }
+  const time = (s: Share) => (s.plannedAt.kind === "at" ? s.plannedAt.at : Infinity);
+  return [...days.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([day, list]) => ({
+      id: `digest:${day}`,
+      at: atTime(day, DIGEST_TIME),
+      shares: list.sort((a, b) => rank.get(a.brand)! - rank.get(b.brand)! || time(a) - time(b) || FORMATS.indexOf(a.platform) - FORMATS.indexOf(b.platform)),
+    }));
 }

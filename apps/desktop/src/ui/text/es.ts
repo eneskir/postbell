@@ -995,6 +995,7 @@ function spanish() {
       openHome: "Abrir Inicio",
       snooze: "Posponer 15 min",
       many: "Es hora de {n} publicaciones",
+      digest: (n: number) => (n === 1 ? "Hoy, 1 publicación" : `Hoy, ${n} publicaciones`),
     },
     tray: {
       labels: {

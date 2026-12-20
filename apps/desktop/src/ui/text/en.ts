@@ -985,6 +985,7 @@ function english(locale: "en-US" | "en-GB") {
       openHome: "Open Home",
       snooze: "Snooze 15 min",
       many: "It's time for {n} posts",
+      digest: (n: number) => (n === 1 ? "1 post today" : `${n} posts today`),
     },
     tray: {
       labels: {

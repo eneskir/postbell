@@ -1000,6 +1000,7 @@ function french() {
       openHome: "Ouvrir l'accueil",
       snooze: "Reporter de 15 min",
       many: "C'est l'heure de {n} publications",
+      digest: (n: number) => (n === 1 ? "Aujourd'hui, 1 publication" : `Aujourd'hui, ${n} publications`),
     },
     tray: {
       labels: {

@@ -967,6 +967,7 @@ export const de = {
     openHome: "Start öffnen",
     snooze: "15 Min. später",
     many: "Es ist Zeit für {n} Beiträge",
+    digest: (n: number) => (n === 1 ? "Heute 1 Beitrag" : `Heute ${n} Beiträge`),
   },
   tray: {
     labels: {

@@ -1052,6 +1052,7 @@ export const tr = {
     openHome: "Ana sayfayı aç",
     snooze: "15 dk ertele",
     many: "{n} paylaşımın saati geldi",
+    digest: (n: number) => `Bugün ${n} paylaşım`,
   },
   tray: {
     labels: {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alarmsOf } from "../core/alarms.ts";
+import { alarmsOf, digestsOf } from "../core/alarms.ts";
 import { DEFAULT_SETTINGS } from "../core/settings.ts";
 import { parseAlarmTarget } from "../core/port.ts";
 import { deriveShares, type Account, type AccountId, type BrandId } from "../core/shares.ts";
@@ -31,7 +31,7 @@ test("notification texts match the design; local time becomes a real instant; th
     missingFiles: new Set(),
     now: at(day, T("08:00")),
   });
-  const plan = alarmPlan(alarmsOf(shares, [P], DEFAULT_SETTINGS), shares, () => "Initech", (l) => l + 1);
+  const plan = alarmPlan(alarmsOf(shares, [P], DEFAULT_SETTINGS), digestsOf(shares, [P], DEFAULT_SETTINGS), shares, () => "Initech", (l) => l + 1);
   assert.deepEqual(
     plan.alarms.map((a) => [a.title, a.body, a.label]),
     [
@@ -51,8 +51,10 @@ test("notification texts match the design; local time becomes a real instant; th
     label: "X",
     target: { brand: "initech", share: "initech/dog/x" },
   });
+  // Must match `digest_opens_home_without_buttons` in `src-tauri/src/alarms.rs`.
+  assert.deepEqual(plan.digests, [{ id: "digest:2026-11-12", at: at(day, T("09:00")) + 1, title: "Bugün 2 paylaşım", body: "Initech: X 09:00, TikTok 18:30." }]);
   assert.deepEqual(plan.texts, { open: "Aç", openHome: "Ana sayfayı aç", many: "{n} paylaşımın saati geldi", snooze: "15 dk ertele" });
-  const hour = alarmPlan(alarmsOf(shares, [P], { notifyOnTime: true, reminderInterval: 60 }), shares, () => "Initech", (l) => l);
+  const hour = alarmPlan(alarmsOf(shares, [P], { notifyOnTime: true, reminderInterval: 60 }), [], shares, () => "Initech", (l) => l);
   assert.equal(hour.alarms[1]?.title, "1 saat gecikti: @initech · X");
 });
 
