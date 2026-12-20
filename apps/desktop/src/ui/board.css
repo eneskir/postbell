@@ -86,6 +86,14 @@
   border-color: var(--color-border-strong);
 }
 
+/* A selected item keeps a 2 px ring at every zoom: a border scaled with the board fades to nothing when zoomed out. */
+.board-frame[data-selected],
+.board-card[data-selected],
+.board-image[data-selected] {
+  outline: calc(2px / var(--board-z, 1)) solid var(--color-accent);
+  outline-offset: calc(1px / var(--board-z, 1));
+}
+
 .board-frame-top {
   position: absolute;
   height: var(--size-control);
@@ -219,6 +227,7 @@
 
 .board-card-input {
   display: block;
+  field-sizing: content;
   width: 100%;
   padding: 0;
   border: 0;
@@ -272,9 +281,13 @@
 
 .board-hint {
   position: absolute;
+  z-index: 1;
   bottom: var(--space-xs);
   left: var(--space-s);
   margin: 0;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-s);
+  background: var(--color-bg);
   color: var(--color-text-muted);
   font: var(--text-caption);
   pointer-events: none;

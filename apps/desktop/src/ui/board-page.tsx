@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import {
   addCard,
   addFrame,
@@ -881,7 +881,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
         }}
         onDrop={onDrop}
       >
-        <div className="board-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+        <div className="board-world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, "--board-z": view.z } as CSSProperties}>
           {frames.map((f, n) => (
             <Fragment key={f.id}>
             <section className="board-frame" data-id={f.id} data-color={f.color} data-match={matches.includes(f.id) || undefined} aria-label={f.title || text.board.frameLabel} data-selected={selected.has(f.id) || undefined} style={{ left: f.x, top: f.y, width: f.w, height: f.h, zIndex: 2 * n + 1 }} />
@@ -980,6 +980,7 @@ export function BoardPage({ brands, read, write, putImage, imageUrl }: Props) {
                   placeholder={text.board.cardPlaceholder}
                   aria-label={text.board.cardLabel}
                   rows={Math.max(3, c.text.split("\n").length)}
+                  onFocus={(e) => e.currentTarget.setSelectionRange(c.text.length, c.text.length)}
                   onBlur={(e) => finishCard(c.id, e.currentTarget.value)}
                   onKeyDown={(e) => {
                     e.stopPropagation();
