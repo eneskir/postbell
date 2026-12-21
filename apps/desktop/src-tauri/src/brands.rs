@@ -139,43 +139,142 @@ fn key_of(p: &Path) -> String {
 }
 
 fn overlaps(a: &str, b: &str) -> bool {
-    let inside = |x: &str, y: &str| x == y || x.starts_with(&format!("{y}\\"));
     inside(a, b) || inside(b, a)
+}
+
+/// `a` is `b` or below it; both are keys from `key_of`, and an empty `b` holds nothing.
+fn inside(a: &str, b: &str) -> bool {
+    !b.is_empty() && (a == b || a.starts_with(&format!("{b}\\")))
+}
+
+/// A folder's key as named and, when it exists, at its real place.
+fn keys(p: &Path) -> Vec<String> {
+    let mut out = vec![key_of(p)];
+    out.extend(fs::canonicalize(p).ok().map(|c| key_of(&c)));
+    out
 }
 
 fn refused(path: &Path, protected: &[PathBuf]) -> Option<String> {
     let k = key_of(path);
-    let canonical = |p: &Path| fs::canonicalize(p).ok().map(|c| key_of(&c));
-    protected.iter().find(|p| overlaps(&k, &key_of(p)) || canonical(p).is_some_and(|c| overlaps(&k, &c))).map(|p| p.display().to_string())
+    protected.iter().find(|p| keys(p).iter().any(|c| overlaps(&k, c))).map(|p| p.display().to_string())
+}
+
+/// The current user's own folders, where an AI app may take files from and make brand folders: the profile folder and
+/// Documents, without AppData and Public. A file elsewhere (Public, another user's profile, a system folder) may be
+/// private to someone, and an AI app could be talked into copying it into a folder others can read.
+pub struct UserFolders {
+    pub profile: PathBuf,
+    /// Where a brand folder goes when the AI app names none, as `Documents\Postbell\<brand id>`; it may be moved out of
+    /// the profile, and is the user's own all the same.
+    pub documents: PathBuf,
+    pub excluded: Vec<PathBuf>,
+}
+
+impl UserFolders {
+    /// Read from Windows, then from `USERPROFILE`; with neither, the profile is empty and holds nothing.
+    pub fn of_user() -> UserFolders {
+        let profile = user_folder("profile").or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).unwrap_or_default();
+        let documents = user_folder("documents").unwrap_or_else(|| profile.join("Documents"));
+        let mut excluded: Vec<PathBuf> = ["roaming", "local", "locallow", "public"].iter().filter_map(|f| user_folder(f)).collect();
+        excluded.push(profile.join("AppData"));
+        UserFolders { profile, documents, excluded }
+    }
+
+    /// Whether the real path `real` is in the profile or Documents and in none of the excluded folders.
+    pub fn hold(&self, real: &Path) -> bool {
+        let k = key_of(real);
+        let any = |p: &Path| keys(p).iter().any(|c| inside(&k, c));
+        (any(&self.profile) || any(&self.documents)) && !self.excluded.iter().any(|p| any(p))
+    }
+}
+
+#[cfg(windows)]
+fn user_folder(name: &str) -> Option<PathBuf> {
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_Profile, FOLDERID_Public, FOLDERID_RoamingAppData};
+    let id = match name {
+        "profile" => FOLDERID_Profile,
+        "documents" => FOLDERID_Documents,
+        "roaming" => FOLDERID_RoamingAppData,
+        "local" => FOLDERID_LocalAppData,
+        "locallow" => FOLDERID_LocalAppDataLow,
+        "public" => FOLDERID_Public,
+        _ => return None,
+    };
+    crate::setup_win::known_folder(&id)
+}
+
+#[cfg(not(windows))]
+fn user_folder(_: &str) -> Option<PathBuf> {
+    None
+}
+
+/// Where `path` really is: the deepest part that exists followed to its real place (a short 8.3 name, a trailing dot,
+/// a junction, a mapped network drive), and the rest as named.
+pub fn real_path(path: &Path) -> Result<PathBuf, String> {
+    let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("no drive for {}", path.display()))?;
+    let real_found = fs::canonicalize(found).map_err(|e| format!("cannot open {}: {e}", found.display()))?;
+    Ok(real_found.join(path.strip_prefix(found).unwrap_or(Path::new(""))))
+}
+
+/// The folders an AI app's files may come from besides the user's own: Postbell's board images and crops, and every
+/// brand's folder, which the designer chose.
+pub fn copy_sources(data_dir: &Path, brand_folders: &[String]) -> Vec<PathBuf> {
+    let mut out = vec![data_dir.join(crate::board::DIR).join(crate::board::FILES), data_dir.join(crate::crop::DIR)];
+    let named = |f: &PathBuf| crate::packages::is_local(f) && f.components().any(|c| matches!(c, Component::Normal(_)));
+    out.extend(brand_folders.iter().map(PathBuf::from).filter(named));
+    out
+}
+
+/// Whether the file at its real place `real`, read from the open file's handle, may be copied by an AI app: on a drive of
+/// this computer, and in the user's own folders or one of `sources`.
+pub fn source_allowed(real: &Path, user: &UserFolders, sources: &[PathBuf]) -> Result<(), String> {
+    if !crate::packages::is_local(real) {
+        return Err("it is on a network drive: Postbell copies only files on this computer".into());
+    }
+    let k = key_of(real);
+    if user.hold(real) || sources.iter().any(|s| keys(s).iter().any(|c| inside(&k, c))) {
+        return Ok(());
+    }
+    let shown = real.display().to_string();
+    Err(format!(
+        "{} is not one of the designer's own files: Postbell copies only files in the user folder {} (not AppData), in Documents, in a brand's folder or on a board; ask the designer to put the file in one of them",
+        shown.strip_prefix(r"\\?\").unwrap_or(&shown),
+        user.profile.display()
+    ))
 }
 
 /// The brand folder an AI app names: an absolute path on a drive of this computer, below a drive's root, with no `..`,
-/// away from the `protected` folders; it is created when missing. The part that exists is followed to its real place
-/// first (a short 8.3 name, a trailing dot, a junction, a mapped network drive), so nothing is made in a refused folder.
-pub fn brand_folder(raw: &str, protected: &[PathBuf]) -> Result<String, String> {
+/// away from the `protected` folders and inside the user's own folders; it is created when missing. The part that exists
+/// is followed to its real place first, so nothing is made in a refused folder.
+pub fn brand_folder(raw: &str, protected: &[PathBuf], user: &UserFolders) -> Result<String, String> {
     let folder = raw.trim();
     let path = Path::new(folder);
     let normal = path.components().filter(|c| matches!(c, Component::Normal(_))).count();
     if !crate::packages::is_local(path) || normal == 0 || path.components().any(|c| c == Component::ParentDir) {
-        return Err("folder: an absolute path to a folder on a drive of this computer, such as C:\\Brands\\acme; not a drive's root, a network path or a path with ..".into());
+        return Err("folder: an absolute path to a folder on a drive of this computer, such as <user folder>\\Documents\\Postbell\\acme; not a drive's root, a network path or a path with ..".into());
     }
     let wrong = |p: &Path| refused(p, protected).or_else(|| (!crate::packages::is_local(p)).then(|| "a network drive".to_string()));
-    let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("folder: no drive for {folder}"))?;
-    let real_found = fs::canonicalize(found).map_err(|e| format!("folder: cannot open {}: {e}", found.display()))?;
-    let real = real_found.join(path.strip_prefix(found).unwrap_or(Path::new("")));
+    let real = real_path(path).map_err(|e| format!("folder: {e}"))?;
+    if !user.hold(path) || !user.hold(&real) {
+        return Err(format!(
+            "folder: an AI app makes brand folders only in the user folder {} (not AppData), such as {}; leave folder out for that default. A folder elsewhere, on another drive for example, is set in Postbell's window",
+            user.profile.display(),
+            user.documents.join("Postbell").join("acme").display()
+        ));
+    }
     if let Some(p) = wrong(path).or_else(|| wrong(&real)) {
         return Err(format!("folder: {folder} is, holds or leads to a system or app data folder or a network drive ({p}): choose a folder of its own on this computer"));
     }
     fs::create_dir_all(path).map_err(|e| format!("folder: cannot create {folder}: {e}"))?;
     // Checked again as made, in case the folder changed in between.
     let made = fs::canonicalize(path).map_err(|e| format!("folder: cannot open {folder}: {e}"))?;
-    if !made.is_dir() || wrong(&made).is_some() {
-        return Err(format!("folder: {folder} leads to a system or app data folder, or is not a folder"));
+    if !made.is_dir() || wrong(&made).is_some() || !user.hold(&made) {
+        return Err(format!("folder: {folder} leads to a system or app data folder or out of the user folder, or is not a folder"));
     }
     Ok(folder.to_string())
 }
 
-/// An account as typed: `network`, `handle` (with or without its `@`) and `language`.
+// An account as typed: `network`, `handle` (with or without its `@`) and `language`.
 pub struct AccountDraft {
     pub network: String,
     pub handle: String,
@@ -289,25 +388,26 @@ mod tests {
         let data = d.join("data");
         let windows = d.join("windows");
         let guarded = [data.clone(), windows.clone()];
+        let user = UserFolders { profile: d.to_path_buf(), documents: d.join("Documents"), excluded: vec![d.join("AppData")] };
         let ok = d.join("brands").join("acme");
-        assert_eq!(brand_folder(&ok.display().to_string(), &guarded).unwrap(), ok.display().to_string());
+        assert_eq!(brand_folder(&ok.display().to_string(), &guarded, &user).unwrap(), ok.display().to_string());
         assert!(ok.is_dir(), "a missing folder is created");
-        assert!(brand_folder("relative/acme", &guarded).is_err());
-        assert!(brand_folder(r"\\host\share\acme", &guarded).is_err());
-        assert!(brand_folder(&format!("{}/../x", ok.display()), &guarded).is_err());
-        assert!(brand_folder(&data.join("boards").display().to_string(), &guarded).is_err(), "inside Postbell's data");
-        assert!(brand_folder(&d.display().to_string(), &guarded).is_err(), "a folder holding Postbell's data");
-        assert!(brand_folder(&windows.join("acme").display().to_string(), &guarded).is_err());
-        assert!(brand_folder("C:/", &guarded).is_err());
+        assert!(brand_folder("relative/acme", &guarded, &user).is_err());
+        assert!(brand_folder(r"\\host\share\acme", &guarded, &user).is_err());
+        assert!(brand_folder(&format!("{}/../x", ok.display()), &guarded, &user).is_err());
+        assert!(brand_folder(&data.join("boards").display().to_string(), &guarded, &user).is_err(), "inside Postbell's data");
+        assert!(brand_folder(&d.display().to_string(), &guarded, &user).is_err(), "a folder holding Postbell's data");
+        assert!(brand_folder(&windows.join("acme").display().to_string(), &guarded, &user).is_err());
+        assert!(brand_folder("C:/", &guarded, &user).is_err());
         // Spellings that reach a protected folder by its real place are refused before anything is made there.
         fs::create_dir_all(&windows).unwrap();
-        assert!(brand_folder(&format!("{}./acme", windows.display()), &guarded).is_err(), "a trailing dot");
+        assert!(brand_folder(&format!("{}./acme", windows.display()), &guarded, &user).is_err(), "a trailing dot");
         #[cfg(windows)]
         {
             let link = d.join("brands").join("link");
             let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&windows).output().unwrap();
             assert!(made.status.success(), "{made:?}");
-            assert!(brand_folder(&link.join("acme").display().to_string(), &guarded).is_err(), "a junction");
+            assert!(brand_folder(&link.join("acme").display().to_string(), &guarded, &user).is_err(), "a junction");
             fs::remove_dir(&link).unwrap();
         }
         assert!(!windows.join("acme").exists(), "nothing made in the protected folder");
@@ -317,6 +417,36 @@ mod tests {
         assert_eq!(known_folders().len(), 7, "read from Windows, with no environment variable");
         if let Some(w) = std::env::var_os("windir") {
             assert!(names.contains(&w.to_string_lossy().to_string()));
+        }
+    }
+
+    #[test]
+    fn an_ai_brand_folder_stays_in_the_user_s_own_folders() {
+        let d = TestDir::new("brands-user");
+        let other = TestDir::new("brands-user-other");
+        let profile = d.join("profile");
+        let public = d.join("Public");
+        fs::create_dir_all(&public).unwrap();
+        let user = UserFolders { profile: profile.clone(), documents: profile.join("Documents"), excluded: vec![profile.join("AppData"), public.clone()] };
+        let mine = profile.join("Documents").join("Postbell").join("acme");
+        assert!(brand_folder(&mine.display().to_string(), &[], &user).is_ok() && mine.is_dir());
+        let refused = |p: &Path, why: &str| assert!(brand_folder(&p.display().to_string(), &[], &user).unwrap_err().contains("only in the user folder"), "{why}");
+        refused(&public.join("acme"), "Public");
+        refused(&profile.join("AppData").join("Local").join("acme"), "AppData");
+        refused(&other.join("acme"), "another folder outside the profile");
+        #[cfg(windows)]
+        {
+            let link = profile.join("link");
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&public).output().unwrap();
+            assert!(made.status.success(), "{made:?}");
+            refused(&link.join("acme"), "a junction from the profile to Public");
+            fs::remove_dir(&link).unwrap();
+        }
+        assert!(!public.join("acme").exists() && !other.join("acme").exists(), "nothing made outside");
+        #[cfg(windows)]
+        {
+            let real = UserFolders::of_user();
+            assert!(real.profile.is_dir() && real.excluded.contains(&real.profile.join("AppData")) && real.excluded.len() == 5, "read from Windows");
         }
     }
 }
