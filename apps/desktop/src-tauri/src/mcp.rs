@@ -247,7 +247,7 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
     // Tried on the store as read before the folder is made, so a refused brand leaves no new folder behind.
     let mut dry = store(data_dir)?;
     let folder = match opt_str(args, "folder")? {
-        Some(f) => f.trim().to_string(),
+        Some(f) => crate::brands::trim_folder(f).to_string(),
         None => default_folder(&dry, name, user)?,
     };
     let id = crate::brands::add_brand(&mut dry, name, &folder)?;
@@ -1327,17 +1327,20 @@ mod tests {
         assert!(!err, "{msg}");
         let made: Value = serde_json::from_str(&msg).unwrap();
         assert_eq!(made["id"], "cicek-studio", "the id comes from the folder's name");
-        assert_eq!(made["accounts"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["cicek-studio-instagram", "cicek-studio-x"]);
+        let ids: Vec<&str> = made["accounts"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
+        let fresh = |id: &str, base: &str| id.strip_prefix(base).is_some_and(|t| t.len() == 8 && t.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)));
+        assert!(fresh(ids[0], "cicek-studio-instagram-") && fresh(ids[1], "cicek-studio-x-"), "{ids:?}");
         assert!(folder.is_dir(), "a missing folder is created");
         let s = stored(&data);
         assert_eq!(s["brands"][1], json!({"id": "cicek-studio", "name": "Çiçek", "sticker": "camera", "folder": folder.display().to_string(), "madeBy": "ai"}), "the first sticker no brand shows: acme's unknown «x» shows as frame");
-        assert_eq!(s["accounts"][2], json!({"id": "cicek-studio-x", "brand": "cicek-studio", "network": "x", "handle": "@cicek_en", "language": "en", "times": {}}));
+        assert_eq!(s["accounts"][2], json!({"id": ids[1], "brand": "cicek-studio", "network": "x", "handle": "@cicek_en", "language": "en", "times": {}}));
         let (_, brands) = tool(&data, "list_brands", json!({}));
         assert!(brands.contains(&format!("\"folder\":{}", json!(folder.display().to_string()))), "{brands}");
 
         let (err, msg) = tool(&data, "add_account", json!({"brand": "cicek-studio", "network": "instagram", "handle": "cicek.en", "language": "en"}));
         assert!(!err, "{msg}");
-        assert_eq!(serde_json::from_str::<Value>(&msg).unwrap()["id"], "cicek-studio-instagram-2");
+        let again = serde_json::from_str::<Value>(&msg).unwrap()["id"].as_str().unwrap().to_string();
+        assert!(fresh(&again, "cicek-studio-instagram-") && again != ids[0], "a later account never takes an earlier id, whose vault entry may be left: {again}");
 
         let refused = |name: &str, args: Value, why: &str| {
             let before = fs::read_to_string(crate::store::path(&data)).unwrap();

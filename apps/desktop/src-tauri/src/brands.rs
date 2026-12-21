@@ -300,11 +300,25 @@ pub fn source_allowed(real: &Path, reach: &Reach, sources: &Sources) -> Result<(
     })
 }
 
+/// A folder as typed, without the blanks around it. U+FEFF goes too: the window's trim takes it, so a folder kept with
+/// it would be checked here under one name and respelled by the window into another.
+pub fn trim_folder(raw: &str) -> &str {
+    raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+/// Eight hex digits no earlier account id is likely to have: from this process's random hash keys and the clock.
+fn fresh_part() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    format!("{:08x}", h.finish() as u32)
+}
+
 /// The brand folder an AI app names: an absolute path on a drive of this computer, below a drive's root, with no `..`,
 /// away from the `protected` folders and, without `Reach::Anywhere`, inside the user's own folders; it is created when
 /// missing. The part that exists is followed to its real place first, so nothing is made in a refused folder.
 pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<String, String> {
-    let folder = raw.trim();
+    let folder = trim_folder(raw);
     if folder.chars().count() > FOLDER_MAX {
         return Err(format!("folder: at most {FOLDER_MAX} characters"));
     }
@@ -383,7 +397,9 @@ pub fn add_account(store: &mut Value, brand: &str, d: &AccountDraft, at: &str) -
         return Err(format!("{at}.language: {brand} already posts in {} on {} as {}", d.language, d.network, text(a, "handle")));
     }
     let taken: Vec<&str> = list(store, "accounts").iter().map(|a| text(a, "id")).collect();
-    let id = unique_id(&format!("{brand}-{}", d.network), &taken);
+    // The password vault keeps entries by account id, and one a removed or imported-away account left behind must never
+    // show as this account's: so an id no account had before, unlike the window's own, which replaces the vault entry.
+    let id = unique_id(&format!("{brand}-{}-{}", d.network, fresh_part()), &taken);
     let account = json!({"id": id, "brand": brand, "network": d.network, "handle": handle, "language": d.language, "times": {}});
     store["accounts"].as_array_mut().ok_or("Postbell's data file has no account list")?.push(account);
     Ok(json!({"id": id, "network": d.network, "handle": handle, "language": d.language}))
@@ -435,6 +451,7 @@ mod tests {
         assert_eq!(clean_name("  Acme   Studio "), Some("Acme Studio".into()));
         assert_eq!(name_key("INITECH"), name_key("initech"));
         assert_eq!(folder_key("C:/Brands//Acme/"), folder_key(r"c:\brands\acme"));
+        assert_eq!(trim_folder(" C:/Brands/Acme\u{feff}\t"), "C:/Brands/Acme", "what the window's trim takes goes here too");
     }
 
     #[test]

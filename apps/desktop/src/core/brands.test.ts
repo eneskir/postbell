@@ -169,6 +169,12 @@ test("an AI app's mark on a brand stays through the window's changes until the d
   const moved = updateBrand(renamed.store, b("initech"), { folder: "E:/archive/initech" });
   assert.ok(moved.ok);
   assert.deepEqual(moved.store.brands[0], { id: "initech", name: "Initech Studio", sticker: "rocket", folder: "E:/archive/initech" });
+  // A folder the window would spell differently (JavaScript's trim takes U+FEFF, Rust's does not) keeps the mark too.
+  const odd: StoreFile = { ...base, brands: [{ ...base.brands[0]!, folder: "D:/content/initech\uFEFF", madeBy: "ai" }, base.brands[1]!] };
+  const restyled = updateBrand(odd, b("initech"), { sticker: "rocket" });
+  assert.ok(restyled.ok);
+  assert.equal(restyled.store.brands[0]?.folder, "D:/content/initech\uFEFF");
+  assert.equal(restyled.store.brands[0]?.madeBy, "ai");
   // Taken in from the file as the AI app wrote it.
   const disk: StoreFile = { ...base, brands: [...base.brands, { id: b("globex"), name: "Globex", sticker: "tv", folder: "D:/content/globex", madeBy: "ai" }] };
   assert.equal(withOutsideAdds(base, base, disk).brands.at(-1)?.madeBy, "ai");
