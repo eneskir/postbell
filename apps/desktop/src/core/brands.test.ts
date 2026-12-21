@@ -158,3 +158,18 @@ test("an AI app's added brands and accounts join the window's store; the window'
   assert.equal(kept.brands.find((b) => b.id === "globex")?.name, "Globex Two");
   assert.ok(!kept.accounts.some((a) => a.brand === "globex"), "the AI app's account stays out of the window's brand");
 });
+
+test("an AI app's mark on a brand stays through the window's changes until the designer sets its folder", () => {
+  const ai: StoreFile = { ...base, brands: [{ ...base.brands[0]!, madeBy: "ai" }, base.brands[1]!] };
+  const renamed = updateBrand(ai, b("initech"), { name: "Initech Studio", sticker: "rocket" });
+  assert.ok(renamed.ok);
+  assert.equal(renamed.store.brands[0]?.madeBy, "ai");
+  const same = updateBrand(ai, b("initech"), { folder: "D:/content/initech" });
+  assert.ok(same.ok && same.store === ai, "the same folder set again changes nothing");
+  const moved = updateBrand(renamed.store, b("initech"), { folder: "E:/archive/initech" });
+  assert.ok(moved.ok);
+  assert.deepEqual(moved.store.brands[0], { id: "initech", name: "Initech Studio", sticker: "rocket", folder: "E:/archive/initech" });
+  // Taken in from the file as the AI app wrote it.
+  const disk: StoreFile = { ...base, brands: [...base.brands, { id: b("globex"), name: "Globex", sticker: "tv", folder: "D:/content/globex", madeBy: "ai" }] };
+  assert.equal(withOutsideAdds(base, base, disk).brands.at(-1)?.madeBy, "ai");
+});

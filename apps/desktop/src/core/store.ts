@@ -11,8 +11,8 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // page as a last page; version 6 the interface language; version 7 the Facebook and Bluesky networks and the Threads,
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
-// an older file. An older file reads with the newer fields at their defaults; the next
-// save writes the current version.
+// an older file, and the mark on a brand an AI app made, added to version 11 in place as no release wrote version 11
+// before it. An older file reads with the newer fields at their defaults; the next save writes the current version.
 export const STORE_VERSION = 11;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
@@ -23,6 +23,9 @@ export type Brand = {
   // An unknown sticker name falls back to one derived from the id, so the file stays readable.
   readonly sticker: string;
   readonly folder: string;
+  // Set by `postbell --mcp` on a brand it adds: that folder was the AI app's choice, so it widens no AI file access.
+  // Dropped when the designer sets the folder in the window.
+  readonly madeBy?: "ai";
 };
 export type Group = { readonly id: string; readonly name: string; readonly open: boolean; readonly brands: readonly BrandId[] };
 export type Sidebar = { readonly collapsed: boolean; readonly width: number; readonly openBrands: readonly BrandId[] };
@@ -119,12 +122,16 @@ const storeSchema = (version: Version): Schema => {
   version: { type: "integer", const: version },
   brands: {
     type: "array",
-    items: obj({
-      id: str(40, { pattern: SLUG }),
-      name: str(80),
-      sticker: str(40, { pattern: SLUG }),
-      folder: str(1000),
-    }),
+    items: obj(
+      {
+        id: str(40, { pattern: SLUG }),
+        name: str(80),
+        sticker: str(40, { pattern: SLUG }),
+        folder: str(1000),
+        ...(version >= 11 ? { madeBy: { type: "string", enum: ["ai"] } } : {}),
+      },
+      ["id", "name", "sticker", "folder"],
+    ),
   },
   groups: {
     type: "array",
@@ -189,7 +196,7 @@ export function parseStoreText(text: string | null): StoreState {
   const brands: Brand[] = [];
   for (const [i, b] of r.brands.entries()) {
     if (brands.some((x) => x.id === b.id)) return { kind: "unreadable", reason: "invalid-shape", path: `brands[${i}].id`, rule: "unique" };
-    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder });
+    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}) });
   }
   const known = new Set<string>(brands.map((b) => b.id));
   const groupIds = new Set<string>();
@@ -240,7 +247,7 @@ export function parseStoreText(text: string | null): StoreState {
 
 // Versions 1 to 7 are version 8 without the newer fields.
 type RawStore = {
-  brands: { id: string; name: string; sticker: string; folder: string }[];
+  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai" }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
   records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true }[];
@@ -295,7 +302,7 @@ const timesText = (t: Times): Record<string, string> =>
 export function serializeStore(s: StoreFile): string {
   const raw = {
     version: s.version,
-    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder })),
+    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}) })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands })),
     accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a.network, a) })),
     records: s.records.map((r) => ({

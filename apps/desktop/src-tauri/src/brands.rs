@@ -219,13 +219,46 @@ pub fn real_path(path: &Path) -> Result<PathBuf, String> {
     Ok(real_found.join(path.strip_prefix(found).unwrap_or(Path::new(""))))
 }
 
-/// The folders an AI app's files may come from besides the user's own: Postbell's board images and crops, and every
-/// brand's folder, which the designer chose.
-pub fn copy_sources(data_dir: &Path, brand_folders: &[String]) -> Vec<PathBuf> {
-    let mut out = vec![data_dir.join(crate::board::DIR).join(crate::board::FILES), data_dir.join(crate::crop::DIR)];
+/// Whether `postbell --mcp` added the brand: its folder was then the AI app's choice, not the designer's.
+pub fn made_by_ai(brand: &Value) -> bool {
+    text(brand, "madeBy") == "ai"
+}
+
+/// The folders an AI app's files may come from besides where `Reach` lets it.
+pub struct Sources {
+    /// Postbell's board images and crops: any file in them.
+    postbell: Vec<PathBuf>,
+    /// The folders the designer set for brands in Postbell's window.
+    designer: Vec<PathBuf>,
+    /// The folders no file below a designer's brand folder may come from: AppData, Public and the protected folders.
+    closed: Vec<PathBuf>,
+}
+
+impl Sources {
+    /// Whether the real path `real` is in Postbell's own folders, or below a designer's brand folder through no folder
+    /// whose name starts with a dot or is AppData, and in no closed folder that lies below the brand folder. A broad folder
+    /// the designer chose, such as the folder of all users, so never opens an app's settings or keys to AI apps.
+    fn hold(&self, real: &Path) -> bool {
+        let k = key_of(real);
+        if self.postbell.iter().any(|s| keys(s).iter().any(|c| inside(&k, c))) {
+            return true;
+        }
+        let closed: Vec<String> = self.closed.iter().flat_map(|p| keys(p)).collect();
+        let below = |c: &str| {
+            !k[c.len()..].split('\\').any(|part| part.starts_with('.') || part == "appdata") && !closed.iter().any(|p| p.len() > c.len() && inside(p, c) && inside(&k, p))
+        };
+        self.designer.iter().any(|b| keys(b).iter().any(|c| inside(&k, c) && below(c)))
+    }
+}
+
+/// The copy sources of the store `store`. A brand an AI app made gives none: its folder must pass `Reach` on its own, so
+/// an AI app cannot widen its own reach by naming a folder, nor keep a reach the designer has since turned off.
+pub fn copy_sources(data_dir: &Path, user: &UserFolders, store: &Value) -> Sources {
     let named = |f: &PathBuf| crate::packages::is_local(f) && f.components().any(|c| matches!(c, Component::Normal(_)));
-    out.extend(brand_folders.iter().map(PathBuf::from).filter(named));
-    out
+    let designer = list(store, "brands").iter().filter(|b| !made_by_ai(b)).map(|b| PathBuf::from(text(b, "folder"))).filter(named).collect();
+    let mut closed = user.excluded.clone();
+    closed.extend(protected(data_dir));
+    Sources { postbell: vec![data_dir.join(crate::board::DIR).join(crate::board::FILES), data_dir.join(crate::crop::DIR)], designer, closed }
 }
 
 /// Where an AI app may reach: only the user's own folders (the default), or, when the designer turned on «Let AI apps
@@ -235,32 +268,34 @@ pub enum Reach<'a> {
     Anywhere(Vec<PathBuf>),
 }
 
+impl Reach<'_> {
+    /// Whether the real path `real` is where an AI app may reach.
+    pub fn holds(&self, real: &Path) -> bool {
+        match self {
+            Reach::Own(user) => user.hold(real),
+            Reach::Anywhere(protected) => refused(real, protected).is_none(),
+        }
+    }
+}
+
 /// Whether the file at its real place `real`, read from the open file's handle, may be copied by an AI app: on a drive of
 /// this computer, and in one of `sources` or where `reach` allows.
-pub fn source_allowed(real: &Path, reach: &Reach, sources: &[PathBuf]) -> Result<(), String> {
+pub fn source_allowed(real: &Path, reach: &Reach, sources: &Sources) -> Result<(), String> {
     if !crate::packages::is_local(real) {
         return Err("it is on a network drive: Postbell copies only files on this computer".into());
     }
-    let k = key_of(real);
-    if sources.iter().any(|s| keys(s).iter().any(|c| inside(&k, c))) {
+    if sources.hold(real) || reach.holds(real) {
         return Ok(());
     }
     let shown = real.display().to_string();
-    let user = match reach {
-        Reach::Own(user) if user.hold(real) => return Ok(()),
-        Reach::Own(user) => user,
-        Reach::Anywhere(protected) => {
-            return match refused(real, protected) {
-                None => Ok(()),
-                Some(p) => Err(format!("{} is in a system or app data folder ({p}): Postbell does not copy files from there", shown.strip_prefix(r"\\?\").unwrap_or(&shown))),
-            }
-        }
-    };
-    Err(format!(
-        "{} is not one of the designer's own files: Postbell copies only files in the user folder {} (not AppData or a folder whose name starts with a dot), in Documents, in a brand's folder or on a board; ask the designer to put the file in one of them",
-        shown.strip_prefix(r"\\?\").unwrap_or(&shown),
-        user.profile.display()
-    ))
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown);
+    Err(match reach {
+        Reach::Own(user) => format!(
+            "{shown} is not one of the designer's own files: Postbell copies only files in the user folder {} (not AppData or a folder whose name starts with a dot), in Documents, in a folder the designer set for a brand in Postbell's window or on a board; ask the designer to put the file in one of them",
+            user.profile.display()
+        ),
+        Reach::Anywhere(protected) => format!("{shown} is in a system or app data folder ({}): Postbell does not copy files from there", refused(real, protected).unwrap_or_default()),
+    })
 }
 
 /// The brand folder an AI app names: an absolute path on a drive of this computer, below a drive's root, with no `..`,
@@ -350,7 +385,7 @@ pub fn add_account(store: &mut Value, brand: &str, d: &AccountDraft, at: &str) -
 }
 
 /// Adds a brand as `addBrand` does: the id from the folder's name (the `brand` its packages carry), else from the name;
-/// the first sticker no brand shows yet. `folder` is checked by `brand_folder` first.
+/// the first sticker no brand shows yet; marked as made by an AI app (`made_by_ai`). `folder` is checked by `brand_folder` first.
 pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, String> {
     let name = clean_name(name).ok_or("name: the brand's name, 1 to 80 characters")?;
     let brands = list(store, "brands");
@@ -374,7 +409,7 @@ pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, 
     let id = unique_id(&first, &taken);
     let shown: Vec<&str> = brands.iter().map(|b| sticker_of(text(b, "id"), text(b, "sticker"))).collect();
     let sticker = STICKERS.iter().find(|s| !shown.contains(s)).unwrap_or(&"camera");
-    let brand = json!({"id": id, "name": name, "sticker": sticker, "folder": folder});
+    let brand = json!({"id": id, "name": name, "sticker": sticker, "folder": folder, "madeBy": "ai"});
     store["brands"].as_array_mut().ok_or("Postbell's data file has no brand list")?.push(brand);
     Ok(id)
 }
@@ -469,6 +504,55 @@ mod tests {
         assert!(brand_folder(&mine.display().to_string(), &[], &Reach::Own(&user)).is_ok() && mine.is_dir(), "Documents not made yet");
         assert!(brand_folder(&profile.join("AppData").join("x").display().to_string(), &[], &Reach::Own(&user)).is_err());
         assert!(refused(&real_path(&profile.join("AppData").join("y")).unwrap(), &[short(&d).join("Long Profile Name").join("AppData")]).is_some(), "a protected folder named by a short name");
+    }
+
+    #[test]
+    fn only_the_designer_s_brand_folders_widen_where_ai_files_come_from() {
+        let d = TestDir::new("brands-sources");
+        let users = d.join("Users");
+        let profile = users.join("me");
+        let data = profile.join("AppData").join("Local").join("Postbell");
+        let work = d.join("Work");
+        let user = UserFolders { profile: profile.clone(), documents: profile.join("Documents"), excluded: vec![profile.join("AppData"), users.join("Public")] };
+        let store = json!({"brands": [
+            {"id": "all", "folder": users},
+            {"id": "work", "folder": work},
+            {"id": "pictures", "folder": profile.join("Pictures"), "madeBy": "ai"},
+            {"id": "public", "folder": users.join("Public").join("brand"), "madeBy": "ai"}
+        ]});
+        let sources = copy_sources(&data, &user, &store);
+        let file = |p: PathBuf| {
+            fs::create_dir_all(&p).unwrap();
+            fs::write(p.join("pic.png"), b"x").unwrap();
+            fs::canonicalize(p.join("pic.png")).unwrap()
+        };
+        let allowed = |p: PathBuf, reach: &Reach| source_allowed(&file(p), reach, &sources).is_ok();
+        let own = Reach::Own(&user);
+        assert!(allowed(work.join("2026").join("work.v2"), &own), "a designer's brand folder, below the user folder or not");
+        assert!(allowed(users.join("other").join("Pictures"), &own), "below a broad folder the designer chose");
+        assert!(allowed(profile.join("Pictures").join("trip"), &own), "an AI app's brand folder the user folder's rules allow");
+        assert!(allowed(data.join("boards").join("files"), &own) && allowed(data.join("crops"), &own), "Postbell's own boards and crops");
+        for (p, why) in [
+            (profile.join("Pictures").join(".hidden"), "a dot folder in an AI app's brand folder"),
+            (users.join("Public").join("brand"), "an AI app's brand folder outside the user folder's rules"),
+            (profile.join("AppData").join("Roaming").join("app"), "AppData below a designer's broad folder"),
+            (users.join("other").join("AppData").join("Local"), "another user's AppData"),
+            (users.join("other").join(".ssh"), "a dot folder below a designer's broad folder"),
+            (work.join(".git"), "a dot folder below a designer's brand folder"),
+            (users.join("Public").join("shared"), "Public below a designer's broad folder"),
+            (data.join("store"), "Postbell's data below a designer's broad folder"),
+        ] {
+            assert!(!allowed(p, &own), "{why}");
+        }
+        // A closed folder the designer chose, or one holding it, is the designer's choice.
+        let inside_public = TestDir::new("brands-sources-public");
+        let user = UserFolders { profile: profile.clone(), documents: profile.join("Documents"), excluded: vec![inside_public.to_path_buf()] };
+        let chosen = copy_sources(&data, &user, &json!({"brands": [{"id": "p", "folder": inside_public.join("brand")}]}));
+        assert!(source_allowed(&file(inside_public.join("brand").join("set")), &Reach::Own(&user), &chosen).is_ok());
+        // With AI apps allowed anywhere, an AI app's brand folder is reached as any folder is, and AppData still is not.
+        let anywhere = Reach::Anywhere(vec![profile.join("AppData")]);
+        assert!(allowed(users.join("Public").join("brand"), &anywhere));
+        assert!(!allowed(profile.join("AppData").join("Local").join("app"), &anywhere));
     }
 
     #[test]
