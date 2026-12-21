@@ -147,10 +147,11 @@ fn inside(a: &str, b: &str) -> bool {
     !b.is_empty() && (a == b || a.starts_with(&format!("{b}\\")))
 }
 
-/// A folder's key as named and, when it exists, at its real place.
+/// A folder's key as named and at its real place (`real_path`, so a folder not made yet resolves through the part that
+/// exists): Windows may name a known folder by a short 8.3 name or through a link, while a path checked against it is resolved.
 fn keys(p: &Path) -> Vec<String> {
     let mut out = vec![key_of(p)];
-    out.extend(fs::canonicalize(p).ok().map(|c| key_of(&c)));
+    out.extend(real_path(p).ok().map(|c| key_of(&c)));
     out
 }
 
@@ -278,7 +279,7 @@ pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<S
         Reach::Own(user) => user.hold(p),
         Reach::Anywhere(_) => true,
     };
-    if let (Reach::Own(user), false) = (reach, own(path) && own(&real)) {
+    if let (Reach::Own(user), false) = (reach, own(&real)) {
         return Err(format!(
             "folder: an AI app makes brand folders only in the user folder {} (not AppData), such as {}; leave folder out for that default. A folder elsewhere, on another drive for example, is set in Postbell's window",
             user.profile.display(),
@@ -441,6 +442,33 @@ mod tests {
         if let Some(w) = std::env::var_os("windir") {
             assert!(names.contains(&w.to_string_lossy().to_string()));
         }
+    }
+
+    /// The 8.3 short name Windows gives `p`, as a known folder may be named.
+    #[cfg(windows)]
+    fn short(p: &Path) -> PathBuf {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("cmd").raw_arg(format!("/C for %I in (\"{}\") do @echo %~sI", p.display())).output().unwrap();
+        PathBuf::from(String::from_utf8_lossy(&out.stdout).trim())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn user_folders_named_by_short_names_still_hold_their_files() {
+        let d = TestDir::new("brands-user-short-name-folder");
+        let profile = d.join("Long Profile Name");
+        fs::create_dir_all(profile.join("Pictures")).unwrap();
+        let named = short(&profile);
+        if named == profile {
+            return; // short names are off on this drive
+        }
+        let user = UserFolders { documents: named.join("Documents"), excluded: vec![named.join("AppData")], profile: named };
+        assert!(user.hold(&fs::canonicalize(profile.join("Pictures")).unwrap()), "a real path under a profile named by its short name");
+        assert!(!user.hold(&profile.join("AppData").join("Local")), "an excluded folder that does not exist yet");
+        let mine = profile.join("Documents").join("Postbell").join("acme");
+        assert!(brand_folder(&mine.display().to_string(), &[], &Reach::Own(&user)).is_ok() && mine.is_dir(), "Documents not made yet");
+        assert!(brand_folder(&profile.join("AppData").join("x").display().to_string(), &[], &Reach::Own(&user)).is_err());
+        assert!(refused(&real_path(&profile.join("AppData").join("y")).unwrap(), &[short(&d).join("Long Profile Name").join("AppData")]).is_some(), "a protected folder named by a short name");
     }
 
     #[test]
