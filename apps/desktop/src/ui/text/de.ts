@@ -516,6 +516,8 @@ export const de = {
     aiDesktopNote: "Füge es in Settings > Developer > Edit Config unter \"mcpServers\" ein und starte Claude neu.",
     aiCopyCommand: "Befehl kopieren",
     aiCopyConfig: "Einstellung kopieren",
+    aiAnywhere: "KI-Apps Dateien und Ordner überall auf diesem Computer nutzen lassen",
+    aiAnywhereNote: "Eine KI-App könnte deine Dateien dann in jeden Ordner kopieren, auch in freigegebene.",
     launchAtLogin: "Mit Windows starten",
     launchAtLoginNote: "Startet im Hintergrund.",
     launchAtLoginFailed: (code: string) => coded("Die Starteinstellung konnte nicht gespeichert werden.", code),

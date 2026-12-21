@@ -10,9 +10,10 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // records; version 3 the vault backup state; version 4 the app settings and the last open page; version 5 the Onay
 // page as a last page; version 6 the interface language; version 7 the Facebook and Bluesky networks and the Threads,
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
-// French and Portuguese as interface languages. An older file reads with the newer fields at their defaults; the next
+// French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
+// an older file. An older file reads with the newer fields at their defaults; the next
 // save writes the current version.
-export const STORE_VERSION = 10;
+export const STORE_VERSION = 11;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
 
@@ -94,7 +95,7 @@ const recordV1: Record<string, Schema> = {
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -105,6 +106,7 @@ const settingsSchema = (version: Version): Schema => obj(
     launchAtLogin: { type: "boolean" },
     closeToTray: { type: "boolean" },
     ...(version >= 6 ? { language: { type: "string", enum: version >= 10 ? LANGUAGE_SETTINGS : LANGUAGE_SETTINGS_V6 } } : {}),
+    ...(version >= 11 ? { aiFilesAnywhere: { type: "boolean" } } : {}),
   },
   [],
 );
@@ -160,7 +162,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 ? version : STORE_VERSION), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -312,6 +314,7 @@ export function serializeStore(s: StoreFile): string {
       launchAtLogin: s.settings.launchAtLogin,
       closeToTray: s.settings.closeToTray,
       language: s.settings.language,
+      aiFilesAnywhere: s.settings.aiFilesAnywhere,
     },
     sidebar: { collapsed: s.sidebar.collapsed, width: s.sidebar.width, openBrands: s.sidebar.openBrands },
     backup: {
@@ -327,11 +330,12 @@ export function serializeStore(s: StoreFile): string {
 // «Veriler»: the exported file is the store itself, named by the day.
 export const dataFileName = (day: LocalDate): string => `postbell-veriler-${day}.json`;
 
-// An import replaces everything except this computer's own state: the vault backup record and the Run value.
+// An import replaces everything except this computer's own state: the vault backup record, the Run value and whether
+// AI apps may use files anywhere, which a file from elsewhere must never turn on.
 // With no readable store that state is unknown, so it starts as on a first launch.
 export const importedStore = (current: StoreFile | null, file: StoreFile): StoreFile => {
   const here = current ?? emptyStore();
-  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin } };
+  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin, aiFilesAnywhere: here.settings.aiFilesAnywhere } };
 };
 
 export const withRecord = (s: StoreFile, r: ShareRecord): StoreFile => ({

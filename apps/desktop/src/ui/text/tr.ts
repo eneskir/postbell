@@ -591,6 +591,8 @@ export const tr = {
     aiDesktopNote: "Settings > Developer > Edit Config içinde \"mcpServers\" altına yapıştır, sonra Claude'u yeniden başlat.",
     aiCopyCommand: "Komutu kopyala",
     aiCopyConfig: "Ayarı kopyala",
+    aiAnywhere: "Yapay zekâ uygulamaları bilgisayardaki her dosyayı ve klasörü kullanabilsin",
+    aiAnywhereNote: "Bir yapay zekâ uygulaması dosyalarını paylaşılanlar da dahil her klasöre kopyalayabilir.",
     launchAtLogin: "Bilgisayar açılınca başlat",
     launchAtLoginNote: "Arka planda açılır.",
     launchAtLoginFailed: (code: string) => coded("Açılış kaydı yazılamadı.", code),

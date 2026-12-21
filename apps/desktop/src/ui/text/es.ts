@@ -542,6 +542,8 @@ function spanish() {
       aiDesktopNote: "En Settings > Developer > Edit Config, pégalo dentro de \"mcpServers\" y reinicia Claude.",
       aiCopyCommand: "Copiar comando",
       aiCopyConfig: "Copiar ajuste",
+      aiAnywhere: "Permitir que las apps de IA usen archivos y carpetas de todo el equipo",
+      aiAnywhereNote: "Una app de IA podría copiar tus archivos a cualquier carpeta, también a las compartidas.",
       launchAtLogin: "Abrir al iniciar Windows",
       launchAtLoginNote: "Se abre en segundo plano.",
       launchAtLoginFailed: (code: string) => coded("No se pudo guardar el ajuste de inicio.", code),
