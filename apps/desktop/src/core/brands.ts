@@ -93,9 +93,12 @@ export function withOutsideAdds(base: StoreFile, local: StoreFile, disk: StoreFi
     if (known.has(b.id) || next.brands.some((x) => x.id === b.id) || brandProblems(next, b).length) continue;
     next = { ...next, brands: [...next.brands, b] };
   }
+  // An account joins a brand the file had before, or one taken in above; never a brand of the window's that only shares
+  // the id of one the AI app added.
+  const brands = new Set([...base.brands.map((b) => b.id), ...next.brands.filter((b) => !local.brands.includes(b)).map((b) => b.id)]);
   const had = new Set(base.accounts.map((a) => a.id));
   for (const a of disk.accounts) {
-    if (had.has(a.id) || next.accounts.some((x) => x.id === a.id) || !next.brands.some((b) => b.id === a.brand) || accountProblems(next, a.brand, a).length) continue;
+    if (had.has(a.id) || next.accounts.some((x) => x.id === a.id) || !brands.has(a.brand) || !next.brands.some((b) => b.id === a.brand) || accountProblems(next, a.brand, a).length) continue;
     next = { ...next, accounts: [...next.accounts, a] };
   }
   return next;

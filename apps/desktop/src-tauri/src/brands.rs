@@ -104,16 +104,30 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-/// The folders an AI app may not make a brand folder: a drive's root, Windows, the program folders, the app data folders
-/// and Postbell's own data folder, nor any folder that holds one of them.
+/// The folders an AI app may not make a brand folder: Windows, the program folders, the app data folders and Postbell's
+/// own data folder, nor any folder that holds one of them. Read from Windows itself, as an AI app may start this server
+/// with few environment variables, then from those variables, then at their usual places on the system drive.
 pub fn protected(data_dir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA", "LOCALAPPDATA"]
-        .iter()
-        .filter_map(std::env::var_os)
-        .map(PathBuf::from)
-        .collect();
+    let mut out: Vec<PathBuf> = known_folders();
+    out.extend(["SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA", "LOCALAPPDATA"].iter().filter_map(std::env::var_os).map(PathBuf::from));
+    let drive = std::env::var("SystemDrive").ok().filter(|d| d.len() == 2 && d.ends_with(':')).unwrap_or_else(|| "C:".into());
+    out.extend(["Windows", "Program Files", "Program Files (x86)", "ProgramData"].iter().map(|f| PathBuf::from(format!("{drive}{}{f}", std::path::MAIN_SEPARATOR))));
     out.push(data_dir.to_path_buf());
     out
+}
+
+#[cfg(windows)]
+fn known_folders() -> Vec<PathBuf> {
+    use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData, FOLDERID_Windows};
+    [FOLDERID_Windows, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_ProgramFilesX64, FOLDERID_ProgramData, FOLDERID_RoamingAppData, FOLDERID_LocalAppData]
+        .iter()
+        .filter_map(crate::setup_win::known_folder)
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn known_folders() -> Vec<PathBuf> {
+    Vec::new()
 }
 
 /// Lower case, `\` separators, no `\\?\` prefix and no trailing separator, for comparing paths.
@@ -134,7 +148,8 @@ fn refused(path: &Path, protected: &[PathBuf]) -> Option<String> {
 }
 
 /// The brand folder an AI app names: an absolute path on a drive of this computer, below a drive's root, with no `..`,
-/// away from the `protected` folders; it is created when missing.
+/// away from the `protected` folders; it is created when missing. The part that exists is followed to its real place
+/// first (a short 8.3 name, a trailing dot, a junction, a mapped network drive), so nothing is made in a refused folder.
 pub fn brand_folder(raw: &str, protected: &[PathBuf]) -> Result<String, String> {
     let folder = raw.trim();
     let path = Path::new(folder);
@@ -142,13 +157,17 @@ pub fn brand_folder(raw: &str, protected: &[PathBuf]) -> Result<String, String> 
     if !crate::packages::is_local(path) || normal == 0 || path.components().any(|c| c == Component::ParentDir) {
         return Err("folder: an absolute path to a folder on a drive of this computer, such as C:\\Brands\\acme; not a drive's root, a network path or a path with ..".into());
     }
-    if let Some(p) = refused(path, protected) {
-        return Err(format!("folder: {folder} is or holds a system or app data folder ({p}): choose a folder of its own"));
+    let wrong = |p: &Path| refused(p, protected).or_else(|| (!crate::packages::is_local(p)).then(|| "a network drive".to_string()));
+    let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("folder: no drive for {folder}"))?;
+    let real_found = fs::canonicalize(found).map_err(|e| format!("folder: cannot open {}: {e}", found.display()))?;
+    let real = real_found.join(path.strip_prefix(found).unwrap_or(Path::new("")));
+    if let Some(p) = wrong(path).or_else(|| wrong(&real)) {
+        return Err(format!("folder: {folder} is, holds or leads to a system or app data folder or a network drive ({p}): choose a folder of its own on this computer"));
     }
     fs::create_dir_all(path).map_err(|e| format!("folder: cannot create {folder}: {e}"))?;
-    // A link inside an allowed folder may still point into a protected one.
-    let real = fs::canonicalize(path).map_err(|e| format!("folder: cannot open {folder}: {e}"))?;
-    if !real.is_dir() || refused(&real, protected).is_some() || !crate::packages::is_local(&real) {
+    // Checked again as made, in case the folder changed in between.
+    let made = fs::canonicalize(path).map_err(|e| format!("folder: cannot open {folder}: {e}"))?;
+    if !made.is_dir() || wrong(&made).is_some() {
         return Err(format!("folder: {folder} leads to a system or app data folder, or is not a folder"));
     }
     Ok(folder.to_string())
@@ -275,8 +294,22 @@ mod tests {
         assert!(brand_folder(&d.display().to_string(), &guarded).is_err(), "a folder holding Postbell's data");
         assert!(brand_folder(&windows.join("acme").display().to_string(), &guarded).is_err());
         assert!(brand_folder("C:/", &guarded).is_err());
+        // Spellings that reach a protected folder by its real place are refused before anything is made there.
+        fs::create_dir_all(&windows).unwrap();
+        assert!(brand_folder(&format!("{}./acme", windows.display()), &guarded).is_err(), "a trailing dot");
+        #[cfg(windows)]
+        {
+            let link = d.join("brands").join("link");
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&windows).output().unwrap();
+            assert!(made.status.success(), "{made:?}");
+            assert!(brand_folder(&link.join("acme").display().to_string(), &guarded).is_err(), "a junction");
+            fs::remove_dir(&link).unwrap();
+        }
+        assert!(!windows.join("acme").exists(), "nothing made in the protected folder");
         let names: Vec<String> = protected(&data).iter().map(|p| p.display().to_string()).collect();
         assert!(names.contains(&data.display().to_string()));
+        #[cfg(windows)]
+        assert_eq!(known_folders().len(), 7, "read from Windows, with no environment variable");
         if let Some(w) = std::env::var_os("windir") {
             assert!(names.contains(&w.to_string_lossy().to_string()));
         }

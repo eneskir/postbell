@@ -1,6 +1,6 @@
 import { withOutsideAdds } from "../core/brands.ts";
-import type { Port, PortResult } from "../core/port.ts";
-import { emptyStore, parseStoreText, type StoreFile } from "../core/store.ts";
+import type { Port, PortError, PortResult } from "../core/port.ts";
+import { emptyStore, parseStoreText, STORE_VERSION, type StoreFile } from "../core/store.ts";
 
 // The window keeps the store in memory and saves it whole; an AI app (`postbell --mcp`) may add brands and accounts to
 // the same file. Each save names the text it replaces, so the shell refuses one over a file changed since: the file is
@@ -9,17 +9,31 @@ import { emptyStore, parseStoreText, type StoreFile } from "../core/store.ts";
 export type StoreSync = {
   // The window's latest store, saved. Null when there is nothing to save.
   readonly save: () => Promise<PortResult<string> | null>;
-  // Reads the file and takes in what an AI app added since.
-  readonly check: () => Promise<void>;
+  // Reads the file again when its stamp changed, or always with `force`, and takes in what an AI app added since; the
+  // result of the save that follows, null with none.
+  readonly check: (force?: boolean) => Promise<PortResult<string> | null>;
 };
 
 type Loaded = { readonly text: string | null; readonly rev: string | null };
 
+// A store the window read but the file does not hold yet: none on first launch, or an older version brought up to date
+// in memory. Postbell saves it at once, so `postbell --mcp` can add a brand while the window is open.
+export function unsavedOnDisk(text: string | null): boolean {
+  if (text === null) return true;
+  try {
+    const version: unknown = (JSON.parse(text) as { version?: unknown } | null)?.version;
+    return typeof version === "number" && version < STORE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 // `start`: the store as first read, and its `rev`. `get` gives the window's store; `set` shows one with an AI app's additions.
-export function storeSync(port: Pick<Port["store"], "load" | "save">, start: Loaded & { readonly store: StoreFile | null }, get: () => StoreFile | null, set: (s: StoreFile) => void): StoreSync {
+export function storeSync(port: Pick<Port["store"], "load" | "save" | "stamp">, start: Loaded & { readonly store: StoreFile | null }, get: () => StoreFile | null, set: (s: StoreFile) => void): StoreSync {
   let rev = start.rev;
-  // The store as the file holds it at `rev`; null when the file was not a readable store.
-  let base = start.store;
+  // The store as the file holds it at `rev`; null when the file holds none the window could read, so any store is saved.
+  let base = unsavedOnDisk(start.text) ? null : start.store;
+  let stamp: string | null | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   const run = <T>(job: () => Promise<T>): Promise<T> => {
     const next = queue.then(job);
@@ -27,18 +41,26 @@ export function storeSync(port: Pick<Port["store"], "load" | "save">, start: Loa
     return next;
   };
 
-  // The file as read: its additions taken into the window's store. False when it is not a store the window can read.
-  const adopt = (loaded: Loaded): boolean => {
+  // The file as read: its additions taken into the window's store. An error when it is not a store the window can read.
+  const adopt = (loaded: Loaded): PortError | null => {
     const state = parseStoreText(loaded.text);
     const local = get();
-    if (state.kind !== "ready" || !local) return false;
+    if (!local) return { code: "store-read", detail: "no store in the window" };
+    if (state.kind === "newer-version") return { code: "store-newer-version", detail: `store on disk is version ${state.version}` };
+    if (state.kind === "unreadable") return { code: "store-read", detail: `store on disk is unreadable: ${state.reason}` };
+    if (state.kind === "empty") {
+      // The file is gone: the window's store is written again.
+      rev = null;
+      base = null;
+      return null;
+    }
     const unsaved = local !== base;
     const merged = withOutsideAdds(base ?? emptyStore(), local, state.store);
     rev = loaded.rev;
     // With no change of its own the window now holds the file's store: nothing to save back.
     base = unsaved ? state.store : merged;
     if (merged !== local) set(merged);
-    return true;
+    return null;
   };
 
   const saveNow = async (): Promise<PortResult<string> | null> => {
@@ -54,19 +76,26 @@ export function storeSync(port: Pick<Port["store"], "load" | "save">, start: Loa
       if (r.error.code !== "store-changed") return r;
       const loaded = await port.load();
       if (!loaded.ok) return loaded;
-      if (!adopt(loaded.value)) return r;
+      const error = adopt(loaded.value);
+      if (error) return { ok: false, error };
     }
     return { ok: false, error: { code: "store-changed", detail: "the store kept changing while it was saved" } };
   };
 
   return {
     save: () => run(saveNow),
-    check: () =>
+    check: (force = false) =>
       run(async () => {
-        if (!get()) return;
+        if (!get()) return null;
+        const now = await port.stamp();
+        if (!now.ok) return now;
+        if (!force && now.value === stamp) return null;
+        stamp = now.value;
         const loaded = await port.load();
-        if (!loaded.ok || loaded.value.rev === rev || !adopt(loaded.value)) return;
-        await saveNow();
+        if (!loaded.ok) return loaded;
+        if (loaded.value.rev === rev) return null;
+        const error = adopt(loaded.value);
+        return error ? { ok: false, error } : saveNow();
       }),
   };
 }

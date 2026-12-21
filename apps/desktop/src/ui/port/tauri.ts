@@ -190,6 +190,10 @@ export const tauriPort: Port = {
       }
       return { ok: true, value: { path, text, rev } };
     },
+    stamp: async () => {
+      const r = await call<unknown>("store_stamp");
+      return !r.ok || r.value === null || typeof r.value === "string" ? (r as PortResult<string | null>) : { ok: false, error: { code: "shell-unavailable", detail: "STORE_STAMP_SHAPE" } };
+    },
     save: async (store, previous) => {
       const r = await call<unknown>("store_save", { text: serializeStore(store), previous });
       return !r.ok || typeof r.value === "string" ? (r as PortResult<string>) : { ok: false, error: { code: "shell-unavailable", detail: "STORE_SAVE_SHAPE" } };

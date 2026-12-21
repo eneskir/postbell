@@ -503,6 +503,9 @@ export const fakePort: Port = {
       const text = scenario === "missing" ? null : scenario === "corrupt" ? "{bozuk" : scenario === "newer" ? JSON.stringify({ version: STORE_VERSION + 1 }) : serializeStore(store);
       return { ok: true, value: { path: "bellek (sahte kabuk)", text, rev: text === null ? null : String(saves) } };
     },
+    async stamp() {
+      return { ok: true, value: String(saves) };
+    },
     // No AI app writes the fake shell's store, so a save never finds it changed.
     async save(next) {
       store = next;
