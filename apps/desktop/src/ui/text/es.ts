@@ -656,8 +656,12 @@ function spanish() {
       },
       none: "–",
       tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} ${late(t.count)}` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-      eyebrow: (file: ContentFile) =>
-        file.kind === "video" ? ["Contenido", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenido · Imagen",
+      eyebrow: (file: ContentFile | null) =>
+        file === null
+          ? "Contenido · Texto"
+          : file.kind === "video" ? ["Contenido", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenido · Imagen",
+      // A type sample in a text-only content's thumbnail.
+      textTile: "Aa",
       sharesTitle: (done: number, total: number) => `Publicaciones · ${done} / ${total}`,
       shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · sin cuenta`),
       late: "Atrasada",
@@ -1091,6 +1095,7 @@ function spanish() {
       addAccount: (platform: Platform) => `Agregar ${anAccount(networkOf(platform))}`,
       noAccount: (platform: Platform) => `Esta marca no tiene una cuenta de ${NETWORK_NAMES[networkOf(platform)]}.`,
       fileWait: "Elige primero el archivo.",
+      mediaNeeded: (platform: Platform) => `${NETWORK_NAMES[networkOf(platform)]} necesita una imagen o un video. Esta publicación no tiene ninguno.`,
       missingNotice: "El archivo se movió o se eliminó.",
       restore: "Elegir archivo",
       mark: "Marcar como compartida",

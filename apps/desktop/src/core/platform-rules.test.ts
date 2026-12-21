@@ -176,3 +176,12 @@ test("each composer's own to-dos: Instagram's and Threads' sister apps, Threads'
   assert.deepEqual(todos({ ...entry("bluesky", image(1080, 1440)), replies: [{ text: "R.", files: [] }] })[1], { todo: "language", replies: true });
   assert.deepEqual(todos(entry("x", image(1080, 1440))), [{ todo: "account" }], "X and the video platforms add none");
 });
+
+test("a text-only post is measured by its text alone and has no upload to wait for", () => {
+  const textOnly = (platform: Platform, text: string): PlatformEntry<Platform> => ({ platform, files: [], text, aiLabel: false, replies: [] });
+  assert.deepEqual(measured(checklistOf(textOnly("x", "Short news."), bytes())), { text: true });
+  assert.deepEqual(measured(checklistOf(textOnly("x", "a".repeat(281)), bytes())), { text: false });
+  assert.deepEqual(measured(checklistOf(textOnly("instagram-post", "#a #b #c #d #e #f"), bytes())), { text: true, hashtags: false });
+  assert.deepEqual(todos(checklistOf(textOnly("threads", "News."), bytes())), ["account", "no-crosspost", "link-preview"]);
+  assert.deepEqual(todos(checklistOf(textOnly("facebook", "News."), bytes())), ["page", "page-switches"]);
+});

@@ -13,6 +13,8 @@ pub const AI_DIR: &str = "ai";
 const PLATFORMS: [&str; 10] = ["x", "instagram-reels", "instagram-post", "threads", "facebook", "bluesky", "tiktok", "youtube-shorts", "youtube", "pinterest"];
 const TITLED: [&str; 2] = ["youtube", "youtube-shorts"];
 const REPLIES: [&str; 3] = ["x", "threads", "bluesky"];
+// The platforms that post text on its own; on the others a post needs an image or a video.
+const TEXT_POSTS: [&str; 4] = ["x", "threads", "facebook", "bluesky"];
 const ROLES: [&str; 7] = ["main", "detail", "card", "cover", "work", "note", "thumbnail"];
 const DECISION: &str = "postbell-decision.json";
 /// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
@@ -75,21 +77,21 @@ fn tools() -> Value {
         "height": {"type": "integer", "description": "Videos only: pixels."},
         "durationSec": {"type": "number", "description": "Videos only."}
     }});
-    let entry = json!({"type": "object", "required": ["platform", "files", "text"], "properties": {
+    let entry = json!({"type": "object", "required": ["platform", "text"], "properties": {
         "platform": {"enum": PLATFORMS},
-        "files": {"type": "array", "items": {"type": "string"}, "description": "File ids, in order."},
+        "files": {"type": "array", "items": {"type": "string"}, "description": "File ids, in order. Empty or left out for a text-only post, on x, threads, facebook and bluesky only."},
         "text": {"type": "string", "description": "The share text, at most 5000 characters."},
         "title": {"type": "string", "description": "Video title; required on youtube and youtube-shorts, not allowed elsewhere."},
         "aiLabel": {"type": "boolean", "description": "Whether the platform's AI label must be turned on. Default true when the visuals or voice are AI-made."},
         "replies": {"type": "array", "description": "x, threads and bluesky only: a thread's following posts.", "items": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}}}}
     }});
-    let post = json!({"type": "object", "required": ["brand", "id", "date", "language", "title", "files", "entries", "aiUsage"], "properties": {
+    let post = json!({"type": "object", "required": ["brand", "id", "date", "language", "title", "entries", "aiUsage"], "properties": {
         "brand": {"type": "string", "description": "A brand id from list_brands."},
         "id": {"type": "string", "description": "The post id: lowercase letters and digits joined by hyphens, at most 80 characters."},
         "date": {"type": "string", "description": "Share day, YYYY-MM-DD. The time comes from the account's schedule in Postbell."},
         "language": {"enum": ["en", "tr"]},
         "title": {"type": "string", "description": "The post's name in Postbell's lists."},
-        "files": {"type": "array", "items": file},
+        "files": {"type": "array", "items": file, "description": "Empty or left out for a text-only post."},
         "entries": {"type": "array", "items": entry, "description": "One per platform."},
         "aiUsage": {"type": "object", "required": ["voice", "visuals", "text"], "properties": {"voice": {"type": "boolean"}, "visuals": {"type": "boolean"}, "text": {"type": "boolean"}}},
         "risk": {"type": "string", "description": "Optional note to the designer on rights or facts."},
@@ -270,8 +272,8 @@ pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
 
     let none = vec![];
     let files_in = args.get("files").and_then(Value::as_array).unwrap_or(&none);
-    if files_in.is_empty() || files_in.len() > 60 {
-        return Err("files: 1 to 60 files".into());
+    if files_in.len() > 60 {
+        return Err("files: at most 60 files".into());
     }
     let mut files = vec![];
     let mut copies = vec![];
@@ -347,8 +349,11 @@ pub fn build(args: &Value) -> Result<(Value, Vec<(PathBuf, String)>), String> {
         let own = ids(e.get("files"), &format!("entries[{i}].files"))?;
         let has_video = own.iter().any(|x| kinds[x].0 == "video");
         let thumbs = own.iter().filter(|x| kinds[*x].1 == "thumbnail").count();
-        if own.is_empty() || own.len() > 20 || thumbs > 1 || (thumbs == 1 && !has_video) {
-            return Err(format!("entries[{i}].files: 1 to 20 file ids; at most one thumbnail, only beside a video"));
+        if own.len() > 20 || thumbs > 1 || (thumbs == 1 && !has_video) {
+            return Err(format!("entries[{i}].files: at most 20 file ids; at most one thumbnail, only beside a video"));
+        }
+        if own.is_empty() && !TEXT_POSTS.contains(&platform) {
+            return Err(format!("entries[{i}].files: {platform} needs an image or a video; only {TEXT_POSTS:?} post text on its own"));
         }
         let mut out = json!({"platform": platform, "files": own.clone(), "text": text,
             "aiLabel": e.get("aiLabel").and_then(Value::as_bool).unwrap_or(visuals || voice)});
@@ -894,6 +899,34 @@ mod tests {
         assert!(dir.join(DECISION).is_file(), "an update keeps Postbell's decision file");
         assert!(!tool(&data, "withdraw_post", json!({"brand": "acme", "id": "first-post"})).0);
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_text_only_post_has_no_files_and_needs_a_text_platform() {
+        let (_d, data, brand) = setup("mcp-text-only");
+        let text_only = json!({"brand": "acme", "id": "news", "date": "2026-12-25", "language": "en", "title": "News",
+            "files": [], "entries": [{"platform": "x", "files": [], "text": "Today's news", "replies": [{"text": "Part two"}, {"text": "Part three"}]}],
+            "aiUsage": {"voice": false, "visuals": false, "text": true}});
+        let (err, msg) = tool(&data, "create_post", text_only.clone());
+        assert!(!err, "{msg}");
+        let dir = brand.join("ai").join("news");
+        let m: Value = serde_json::from_str(&fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["files"], json!([]));
+        assert_eq!(m["entries"][0], json!({"platform": "x", "files": [], "text": "Today's news", "aiLabel": false, "replies": [{"text": "Part two"}, {"text": "Part three"}]}));
+        let names: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(names, ["manifest.json"]);
+
+        let mut no_files_key = text_only.clone();
+        no_files_key.as_object_mut().unwrap().remove("files");
+        no_files_key["entries"][0].as_object_mut().unwrap().remove("files");
+        assert!(!tool(&data, "update_post", no_files_key).0, "files may be left out");
+
+        let mut instagram = text_only;
+        instagram["id"] = json!("news-instagram");
+        instagram["entries"] = json!([{"platform": "instagram-post", "files": [], "text": "Today's news"}]);
+        let (err, msg) = tool(&data, "create_post", instagram);
+        assert!(err && msg.contains("needs an image or a video"), "{msg}");
+        assert!(!brand.join("ai").join("news-instagram").exists());
     }
 
     #[test]

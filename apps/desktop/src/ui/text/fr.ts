@@ -652,8 +652,12 @@ function french() {
       },
       none: "–",
       tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} en retard` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-      eyebrow: (file: ContentFile) =>
-        file.kind === "video" ? ["Contenu", "Vidéo", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenu · Image",
+      eyebrow: (file: ContentFile | null) =>
+        file === null
+          ? "Contenu · Texte"
+          : file.kind === "video" ? ["Contenu", "Vidéo", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Contenu · Image",
+      // A type sample in a text-only content's thumbnail.
+      textTile: "Aa",
       sharesTitle: (done: number, total: number) => `Publications · ${done} / ${total}`,
       shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · sans compte`),
       late: "En retard",
@@ -1097,6 +1101,7 @@ function french() {
       addAccount: (platform: Platform) => `Ajouter ${anAccount(networkOf(platform))}`,
       noAccount: (platform: Platform) => `Cette marque n'a pas de compte ${NETWORK_NAMES[networkOf(platform)]}.`,
       fileWait: "Choisissez d'abord le fichier.",
+      mediaNeeded: (platform: Platform) => `${NETWORK_NAMES[networkOf(platform)]} demande une image ou une vidéo. Cette publication n'en a pas.`,
       missingNotice: "Le fichier a été déplacé ou supprimé.",
       restore: "Choisir le fichier",
       mark: "Marquer comme partagée",

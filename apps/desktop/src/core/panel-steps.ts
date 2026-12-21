@@ -15,7 +15,9 @@ export type PanelSteps = {
 
 const finished = (s: Share) => s.status.kind === "done" || s.status.kind === "skipped";
 
+// No account or file fixes a post that has no picture or video where one is needed, so that comes first.
 function firstBlocker(s: Share): ShareBlocker | null {
+  if (s.blockers.includes("media-missing")) return "media-missing";
   if (s.blockers.includes("account-missing")) return "account-missing";
   if (s.blockers.includes("file-missing")) return "file-missing";
   return null;

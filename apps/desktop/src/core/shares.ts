@@ -94,7 +94,11 @@ export type ShareStatus =
   | { readonly kind: "done"; readonly at: LocalMs }
   | { readonly kind: "skipped"; readonly at: LocalMs };
 
-export type ShareBlocker = "file-missing" | "account-missing";
+// `media-missing`: a post with no file on a platform that posts only a picture or a video.
+export type ShareBlocker = "media-missing" | "file-missing" | "account-missing";
+
+// The platforms that post text on its own; the others need at least one picture or video.
+const TEXT_POSTS: ReadonlySet<Platform> = new Set(["x", "threads", "facebook", "bluesky"]);
 
 export type Share = {
   readonly id: ShareId;
@@ -148,6 +152,7 @@ export function deriveShares(input: DeriveInput): Share[] {
       const time = account?.times[entry.platform];
       const plannedAt: PlannedAt = time === undefined ? { kind: "unscheduled", date } : { kind: "at", at: at(date, time) };
       const blockers: ShareBlocker[] = [];
+      if (entry.files.length === 0 && !TEXT_POSTS.has(entry.platform)) blockers.push("media-missing");
       if (filesOf(entry).some((f) => input.missingFiles.has(fileKeyOf(brand, content.id as ContentId, f.path)))) blockers.push("file-missing");
       if (!account) blockers.push("account-missing");
       out.push({

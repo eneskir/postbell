@@ -37,8 +37,8 @@ export type Reply = { readonly text: string; readonly files: readonly ContentFil
 
 export type PlatformEntry<P extends EntryPlatform = EntryPlatform> = {
   readonly platform: P;
-  // In posting order.
-  readonly files: readonly [ContentFile, ...ContentFile[]];
+  // In posting order; empty for a text-only post.
+  readonly files: readonly ContentFile[];
   readonly title?: string;
   readonly text: string;
   readonly aiLabel: boolean;
@@ -223,9 +223,6 @@ function fromV2(m: ManifestV2): ManifestResult {
 
     const own = take(e.files, `${at}.files`, false);
     if (!Array.isArray(own)) return own;
-    const [first, ...rest] = own;
-    // The schema's minItems, repeated so that the type knows the list is not empty.
-    if (!first) return shape(`${at}.files`, "minItems");
     const replies: Reply[] = [];
     for (const [k, r] of (e.replies ?? []).entries()) {
       const taken = take(r.files ?? [], `${at}.replies[${k}].files`, true);
@@ -235,7 +232,7 @@ function fromV2(m: ManifestV2): ManifestResult {
     platforms.add(e.platform);
     entries.push({
       platform: e.platform,
-      files: [first, ...rest],
+      files: own,
       ...(e.title === undefined ? {} : { title: e.title }),
       text: e.text,
       aiLabel: e.aiLabel,

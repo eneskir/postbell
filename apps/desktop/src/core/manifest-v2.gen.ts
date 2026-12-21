@@ -98,7 +98,7 @@ export const manifestSchemaV2: Schema = {
     },
     "files": {
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 60,
       "items": {
         "type": "object",
@@ -194,7 +194,7 @@ export const manifestSchemaV2: Schema = {
           },
           "files": {
             "type": "array",
-            "minItems": 1,
+            "minItems": 0,
             "maxItems": 20,
             "items": {
               "type": "string",

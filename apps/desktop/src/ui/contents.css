@@ -8,6 +8,15 @@
   background: var(--color-border);
 }
 
+/* A text-only content: a type sample on the thumbnail's own background. */
+.content-thumb-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+}
+
 .content-thumb-media {
   display: block;
   width: 100%;

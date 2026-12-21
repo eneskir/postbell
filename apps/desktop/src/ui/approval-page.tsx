@@ -5,7 +5,7 @@ import type { Review } from "../core/packages.ts";
 import type { BrandId } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
-import { EmptyState, Tag, Thumb } from "./components.tsx";
+import { EmptyState, Tag, TextThumb, Thumb } from "./components.tsx";
 import { DropLine, MoveBox, MoveMenu, useDayDrag, type MenuAt } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
@@ -153,7 +153,7 @@ function ApprovalRowView({ row: r, url, selected, dragging, lit, openPanel, onPo
     >
       <button type="button" className="share-row-main" aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.pkg.dir)} onPointerDown={onPointerDown} onKeyDown={onKeyDown}>
         <span className="approval-day">{text.calendar.day(r.day)}</span>
-        <Thumb file={r.file} url={url} />
+        {r.file ? <Thumb file={r.file} url={url} /> : <TextThumb />}
         <span className="share-title">{content.title}</span>
         <span className="approval-rights">{content.rights && text.approval.rights[content.rights]}</span>
         <span className="approval-risk">{content.risk !== null && text.approval.risk}</span>

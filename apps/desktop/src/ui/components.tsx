@@ -265,6 +265,15 @@ export function SkeletonList({ label, groups = SKELETON.length }: { label?: stri
   );
 }
 
+// A text-only content's row picture: a type sample where the thumbnail would be.
+export function TextThumb() {
+  return (
+    <span className="content-thumb content-thumb-text" aria-hidden="true">
+      {text.contents.textTile}
+    </span>
+  );
+}
+
 // A video loads its first frame only once its row scrolls into view: a list can grow long (İçerikler's Bitenler).
 // `className` sizes the box; a row's thumbnail by default.
 export function Thumb({ file, url, className = "content-thumb", style }: { file: ContentFile; url: string | null; className?: string; style?: CSSProperties }) {

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 2,
+  "id": "initech-2026-11-18-text-only",
+  "brand": "initech",
+  "date": "2026-11-18",
+  "language": "en",
+  "title": "The archive opens on Saturdays",
+  "rights": "own",
+  "files": [],
+  "entries": [
+    {
+      "platform": "x",
+      "files": [],
+      "text": "The sample archive now opens on Saturdays.",
+      "aiLabel": false,
+      "replies": [
+        {
+          "text": "Hours are 10:00 to 16:00, and entry stays free."
+        },
+        {
+          "text": "The reading room keeps its weekday hours."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "title": "Sample archive, opening hours page",
+      "url": "https://example.com/archive/hours"
+    }
+  ],
+  "aiUsage": {
+    "voice": false,
+    "visuals": false,
+    "text": false
+  }
+}

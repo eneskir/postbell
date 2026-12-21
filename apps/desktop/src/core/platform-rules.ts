@@ -240,13 +240,13 @@ export type Failed = { readonly measure: Measure; readonly value: number; readon
 export type Checklist = { readonly todos: readonly Todo[]; readonly failed: readonly Failed[]; readonly passed: readonly Measure[] };
 
 // `sizeOf` gives a file's bytes when the package folder has the file; a file without one is left out of the size limit.
-// A limit applies when the entry or a reply has a file of its kind; it fails once, with the first failing file's value.
+// A media limit applies when the entry or a reply has a file of its kind; a text limit applies to a text-only post too.
+// A limit fails once, with the first failing file's value.
 export function checklistOf(entry: PlatformEntry<Platform>, sizeOf: (f: ContentFile) => number | undefined): Checklist {
   const rules = PLATFORM_RULES[entry.platform];
   const all = filesOf(entry);
   const valuesOf = (l: Limit): readonly number[] => {
     const files = l.kind === undefined ? all : all.filter((f) => f.kind === l.kind);
-    if (files.length === 0) return [];
     switch (l.measure) {
       case "text":
         return [textLength(entry.text, rules.counting)];
@@ -280,14 +280,16 @@ export function checklistOf(entry: PlatformEntry<Platform>, sizeOf: (f: ContentF
 // drop a file, Instagram and Threads also share to their sister apps, Threads adds a link card, a Page post offers a
 // story and a boost, and Bluesky marks each post with the app's language.
 function composerTodos(e: PlatformEntry<Platform>): readonly Todo[] {
-  const video = filesOf(e).some((f) => f.kind === "video");
+  const files = filesOf(e);
+  // A text-only post has no upload to wait for.
+  const uploaded: readonly Todo[] = files.length === 0 ? [] : [{ todo: "uploaded", video: files.some((f) => f.kind === "video") }];
   switch (e.platform) {
     case "instagram-post":
       return [{ todo: "no-crosspost" }];
     case "threads":
-      return [{ todo: "uploaded", video }, { todo: "no-crosspost" }, { todo: "link-preview" }];
+      return [...uploaded, { todo: "no-crosspost" }, { todo: "link-preview" }];
     case "facebook":
-      return [{ todo: "page-switches", aiLabel: e.aiLabel }, { todo: "uploaded", video }];
+      return [{ todo: "page-switches", aiLabel: e.aiLabel }, ...uploaded];
     case "bluesky":
       return [{ todo: "language", replies: e.replies.length > 0 }];
     default:

@@ -14,7 +14,8 @@ export type ContentRow = {
   readonly key: ContentKey;
   readonly brand: BrandId;
   readonly content: Content;
-  readonly file: ContentFile;
+  // Null for a text-only content.
+  readonly file: ContentFile | null;
   readonly group: ContentGroup;
   // Sorted by planned time, then format.
   readonly shares: readonly Share[];
@@ -37,8 +38,8 @@ const timeKey = (s: Share): number => (s.plannedAt.kind === "at" ? s.plannedAt.a
 const byTime = (a: Share, b: Share) => timeKey(a) - timeKey(b) || FORMATS.indexOf(a.platform) - FORMATS.indexOf(b.platform);
 const finishedAt = (r: ContentRow): number => Math.max(...r.shares.map((s) => (s.status.kind === "done" || s.status.kind === "skipped" ? s.status.at : 0)));
 
-// The preview file: the package's main file, which every manifest has.
-export const mainFile = (c: Content): ContentFile => c.files.find((f) => f.role === "main") ?? c.files[0]!;
+// The preview file: the package's main file, else its first; null for a text-only package, which has no files.
+export const mainFile = (c: Content): ContentFile | null => c.files.find((f) => f.role === "main") ?? c.files[0] ?? null;
 
 function tagOf(left: readonly Share[], done: number): ContentTag | null {
   const late = left.filter((s) => s.status.kind === "late").length;
