@@ -18,6 +18,8 @@ const NAME_MAX: usize = 80;
 /// The most brands an AI app adds up to; the window sets no limit of its own.
 const MAX_BRANDS: usize = 100;
 const HANDLE_MAX: usize = 100;
+/// The window's store schema caps a brand folder at 1000 characters (`folder: str(1000)` in store.ts).
+const FOLDER_MAX: usize = 1000;
 
 /// Turkish casing by hand, as `lower` in names.ts.
 fn lower(c: char) -> String {
@@ -303,6 +305,9 @@ pub fn source_allowed(real: &Path, reach: &Reach, sources: &Sources) -> Result<(
 /// missing. The part that exists is followed to its real place first, so nothing is made in a refused folder.
 pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<String, String> {
     let folder = raw.trim();
+    if folder.chars().count() > FOLDER_MAX {
+        return Err(format!("folder: at most {FOLDER_MAX} characters"));
+    }
     let path = Path::new(folder);
     let normal = path.components().filter(|c| matches!(c, Component::Normal(_))).count();
     if !crate::packages::is_local(path) || normal == 0 || path.components().any(|c| c == Component::ParentDir) {
@@ -553,6 +558,18 @@ mod tests {
         let anywhere = Reach::Anywhere(vec![profile.join("AppData")]);
         assert!(allowed(users.join("Public").join("brand"), &anywhere));
         assert!(!allowed(profile.join("AppData").join("Local").join("app"), &anywhere));
+    }
+
+    #[test]
+    fn a_brand_folder_longer_than_the_store_allows_is_refused() {
+        let store_ts = include_str!("../../src/core/store.ts");
+        assert!(store_ts.contains(&format!("folder: str({FOLDER_MAX})")), "the limit matches the window's store schema");
+        let d = TestDir::new("brands-long");
+        let user = UserFolders { profile: d.to_path_buf(), documents: d.join("Documents"), excluded: vec![] };
+        let long = d.join("a".repeat(FOLDER_MAX));
+        let err = brand_folder(&long.display().to_string(), &[], &Reach::Own(&user)).unwrap_err();
+        assert!(err.contains("at most 1000 characters"), "{err}");
+        assert!(!long.exists(), "nothing made");
     }
 
     #[test]
