@@ -45,6 +45,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
     },
     store: {
       load: async () => ({ ok: true, value: { path: "C:/data/store.json", text, rev: text === null ? null : "1" } }),
+      stamp: async () => ({ ok: true, value: null }),
       save: async (s) => (saved.push(s), { ok: true, value: "2" }),
       backup: async () => (backups++, { ok: true, value: "C:/data/store.unreadable-1.json" }),
     },

@@ -38,15 +38,20 @@ pub fn keep(dir: &Path, unix_secs: u64) -> Result<(), PortErr> {
 pub fn remove_all(dir: &Path) -> Result<usize, PortErr> {
     let fail = |e: std::io::Error| PortErr::new("DATA_WRITE", e);
     let mut n = 0;
+    // Held so a save by an AI app cannot write the store back between the reads and the removals.
+    let held = crate::store::hold(dir).map_err(fail)?;
     for entry in std::fs::read_dir(dir).map_err(fail)? {
         let entry = entry.map_err(fail)?;
-        if entry.file_name() == "logs" {
+        if entry.file_name() == "logs" || entry.file_name() == crate::store::LOCK_FILE {
             continue;
         }
         let path = entry.path();
         if entry.file_type().map_err(fail)?.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) }.map_err(fail)?;
         n += 1;
     }
+    drop(held);
+    // The empty lock file goes last; a writer that took it meanwhile finds no store and stops.
+    let _ = std::fs::remove_file(dir.join(crate::store::LOCK_FILE));
     Ok(n)
 }
 

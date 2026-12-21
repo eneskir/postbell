@@ -132,6 +132,8 @@ export interface Port extends ReadyPort {
     // The file path and raw text; `text` is null when the file does not exist. `rev` names the text for the next save,
     // null with no file.
     load(): Promise<PortResult<{ readonly path: string; readonly text: string | null; readonly rev: string | null }>>;
+    // The file's size and time, null with no file: when it is unchanged, `load` would read the same text.
+    stamp(): Promise<PortResult<string | null>>;
     // Writes a temporary file and renames it, and returns the new `rev`. The shell refuses when the file on disk is a newer
     // version, and with `store-changed` when it is no longer the text `previous` names: an AI app wrote it meanwhile.
     save(store: StoreFile, previous: string | null): Promise<PortResult<string>>;

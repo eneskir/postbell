@@ -151,4 +151,10 @@ test("an AI app's added brands and accounts join the window's store; the window'
   assert.deepEqual(clash.brands.map((b) => b.name), ["Initech", "Old", "Globex"]);
   assert.equal(clash.brands.find((b) => b.name === "Globex")?.folder, "C:/Brands/globex-mine");
   assert.deepEqual(clash.accounts.map((a) => a.handle), ["@initech", "@initech_en2", "@old"]);
+
+  // Both sides made a brand with the same id: the AI app's account never joins the window's brand.
+  const sameId = added(base, "Globex", "C:/Brands/globex");
+  const kept = withOutsideAdds(base, { ...sameId, brands: sameId.brands.map((b) => (b.id === "globex" ? { ...b, name: "Globex Two" } : b)) }, disk);
+  assert.equal(kept.brands.find((b) => b.id === "globex")?.name, "Globex Two");
+  assert.ok(!kept.accounts.some((a) => a.brand === "globex"), "the AI app's account stays out of the window's brand");
 });

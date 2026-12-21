@@ -49,7 +49,7 @@ import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { stickerOf } from "./stickers.ts";
-import { storeSync, type StoreSync } from "./store-sync.ts";
+import { storeSync, unsavedOnDisk, type StoreSync } from "./store-sync.ts";
 import { setLanguage, text, type Message } from "./text.ts";
 import { TodayPage } from "./today-page.tsx";
 
@@ -137,6 +137,8 @@ export function App({ port }: { port: Port }) {
       setScreen(r.screen);
       setStore(r.store);
       storeRef.current = r.store;
+      // A first launch or an older file brought up to date is written at once, so an AI app can add a brand meanwhile.
+      if (loaded.ok && r.store && unsavedOnDisk(loaded.value.text)) void sync.current.save().then((s) => live && setSaveError(!s || s.ok ? null : s.error.code));
       if (attempt === 0 && r.store?.settings.startScreen === "last") setRoute(r.store.lastPage);
       // Windows startup follows the saved setting once per start, so a moved exe or a value removed elsewhere is written again;
       // a Store package's startup task turned off in Windows wins over the setting instead.
@@ -256,14 +258,19 @@ export function App({ port }: { port: Port }) {
     if (!prev || foldersOf(next) !== foldersOf(prev)) void reloadPackages();
   };
 
-  // An AI app may add a brand while the window is open: the file is read again now and then, and when the window is focused.
+  // An AI app may add a brand while the window is open: the file is read again when its stamp changes, checked now and
+  // then while the window shows, and always when it is focused. A save the reread brings on shows its error like any other.
   useEffect(() => {
-    const check = () => void sync.current?.check();
-    const timer = window.setInterval(check, STORE_CHECK_MS);
-    window.addEventListener("focus", check);
+    const check = (force: boolean) => {
+      if (!force && document.visibilityState === "hidden") return;
+      void sync.current?.check(force).then((r) => r && setSaveError(r.ok ? null : r.error.code));
+    };
+    const timer = window.setInterval(() => check(false), STORE_CHECK_MS);
+    const onFocus = () => check(true);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener("focus", check);
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 

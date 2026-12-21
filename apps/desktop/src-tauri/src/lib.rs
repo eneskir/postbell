@@ -148,14 +148,27 @@ fn self_test_options(options: State<Options>) -> SelfTestOptions {
     SelfTestOptions { active: options.self_test.is_some(), add_record: options.add_record }
 }
 
+/// On the blocking pool: reading the store and finding each brand folder's real path touches the disk.
 #[tauri::command]
-fn store_load(dir: State<DataDir>, registry: State<Registry>) -> Result<StoreText, PortErr> {
-    let text = store::load(&dir.0)?;
-    if let Some(t) = &text {
-        remember_folders(&registry, t);
-    }
-    let rev = text.as_deref().map(store::rev);
-    Ok(StoreText { path: store::path(&dir.0).to_string_lossy().into_owned(), text, rev })
+async fn store_load(app: AppHandle) -> Result<StoreText, PortErr> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = &app.state::<DataDir>().0;
+        let text = store::load(dir)?;
+        if let Some(t) = &text {
+            remember_folders(&app.state::<Registry>(), t);
+        }
+        let rev = text.as_deref().map(store::rev);
+        Ok(StoreText { path: store::path(dir).to_string_lossy().into_owned(), text, rev })
+    })
+    .await
+    .map_err(|e| PortErr::new("STORE_READ", e))?
+}
+
+/// The store file's size and time, for the window to notice a change cheaply before it reads the file again.
+#[tauri::command]
+async fn store_stamp(app: AppHandle) -> Result<Option<String>, PortErr> {
+    let dir = app.state::<DataDir>().0.clone();
+    tauri::async_runtime::spawn_blocking(move || store::stamp(&dir)).await.map_err(|e| PortErr::new("STORE_READ", e))?
 }
 
 /// On the blocking pool like `board_write`: the save waits for `store.lock`, which `postbell --mcp` may hold.
@@ -816,7 +829,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

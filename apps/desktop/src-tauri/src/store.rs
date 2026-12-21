@@ -26,6 +26,8 @@ pub fn path(dir: &Path) -> PathBuf {
 }
 
 pub fn cleanup(dir: &Path) -> std::io::Result<bool> {
+    // A temporary file another writer is filling right now is not a leftover.
+    let _held = hold(dir)?;
     match fs::remove_file(dir.join(TMP)) {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
@@ -37,6 +39,18 @@ pub fn cleanup(dir: &Path) -> std::io::Result<bool> {
 pub fn load(dir: &Path) -> Result<Option<String>, PortErr> {
     match fs::read_to_string(path(dir)) {
         Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(PortErr::new("STORE_READ", e)),
+    }
+}
+
+/// The file's size and last change, or None with no file: a cheap sign that it may have changed.
+pub fn stamp(dir: &Path) -> Result<Option<String>, PortErr> {
+    match fs::metadata(path(dir)) {
+        Ok(m) => {
+            let at = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+            Ok(Some(format!("{}-{at}", m.len())))
+        }
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(PortErr::new("STORE_READ", e)),
     }
@@ -61,6 +75,22 @@ enum Cut {
 /// One writer at a time: the mutex within this process, a lock on `store.lock` between the window and `postbell --mcp`.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Held while the store's files change; released when dropped.
+pub struct Held {
+    _file: fs::File,
+    _one: std::sync::MutexGuard<'static, ()>,
+}
+
+pub const LOCK_FILE: &str = LOCK;
+
+pub fn hold(dir: &Path) -> std::io::Result<Held> {
+    fs::create_dir_all(dir)?;
+    let one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let file = fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK))?;
+    file.lock()?;
+    Ok(Held { _file: file, _one: one })
+}
+
 /// Replaces the store when it is still the text named by `previous` (None: no file yet), and returns the new `rev`; a
 /// store changed since gives `STORE_CHANGED`, so neither the window nor an AI app writes over the other's change.
 pub fn save(dir: &Path, text: &str, previous: Option<&str>) -> Result<String, PortErr> {
@@ -72,10 +102,7 @@ fn save_cut(dir: &Path, text: &str, previous: Option<&str>, cut: Cut) -> Result<
         return Err(PortErr::new("STORE_WRITE", format!("store to write is not version {SUPPORTED_VERSION}")));
     }
     let w = |e: std::io::Error| PortErr::new("STORE_WRITE", e);
-    fs::create_dir_all(dir).map_err(w)?;
-    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK)).map_err(w)?;
-    lock.lock().map_err(w)?;
+    let _held = hold(dir).map_err(w)?;
     let current = load(dir)?;
     if current.as_deref().map(rev).as_deref() != previous {
         return Err(PortErr::new("STORE_CHANGED", "the store changed since it was read"));
@@ -155,6 +182,17 @@ mod tests {
 
     fn now(d: &Path) -> Option<String> {
         load(d).ok().flatten().as_deref().map(rev)
+    }
+
+    #[test]
+    fn the_stamp_changes_with_the_file() {
+        let d = TestDir::new("test-stamp");
+        assert_eq!(stamp(&d).unwrap(), None);
+        save(&d, CURRENT_A).unwrap();
+        let a = stamp(&d).unwrap().unwrap();
+        assert_eq!(stamp(&d).unwrap().as_deref(), Some(a.as_str()));
+        save(&d, CURRENT_B).unwrap();
+        assert_ne!(stamp(&d).unwrap().unwrap(), a);
     }
 
     #[test]
