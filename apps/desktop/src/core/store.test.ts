@@ -330,6 +330,21 @@ test("version 11: the AI file setting is stored and read back the same, off by d
   assert.equal(importedStore(null, on).settings.aiFilesAnywhere, false);
 });
 
+test("version 11: a brand an AI app made keeps its mark through a save, an import keeps it, and a brand without it is the designer's", () => {
+  const ai: StoreFile = { ...full, brands: [{ ...full.brands[0]!, madeBy: "ai" }] };
+  const text = serializeStore(ai);
+  assert.equal(text, FILE.replace('"folder": "D:/content/initech"', '"folder": "D:/content/initech",\n      "madeBy": "ai"'));
+  assert.deepEqual(parseStoreText(text), { kind: "ready", store: ai });
+  assert.equal((parseStoreText(FILE) as { store: StoreFile }).store.brands[0]?.madeBy, undefined);
+  assert.equal(importedStore(full, ai).brands[0]?.madeBy, "ai", "the file's marks come with it");
+  assert.equal(importedStore(ai, full).brands[0]?.madeBy, undefined);
+  const cases: Array<[string, unknown]> = [
+    [text.replace('"madeBy": "ai"', '"madeBy": "designer"'), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "enum" }],
+    [text.replace('"version": 11', '"version": 10').replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "additionalProperties" }],
+  ];
+  for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
+});
+
 test("Veriler: with no readable store, an import gives the file's data with a first launch's backup state and Run value", () => {
   const file: StoreFile = { ...full, settings: { ...DEFAULT_SETTINGS, launchAtLogin: true }, backup: { pending: "new-account" } };
   const imported = importedStore(null, file);

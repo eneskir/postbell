@@ -200,7 +200,7 @@ fn call(data_dir: &Path, user: &UserFolders, params: &Value) -> Value {
         "create_post" => write_post(data_dir, user, &args, false),
         "update_post" => write_post(data_dir, user, &args, true),
         "list_posts" => list_posts(data_dir, &args),
-        "withdraw_post" => withdraw(data_dir, &args),
+        "withdraw_post" => withdraw(data_dir, user, &args),
         "read_board" => read_board(data_dir, &args),
         "edit_board" => edit_board(data_dir, user, &args),
         other => Err(format!("unknown tool {other}")),
@@ -291,16 +291,15 @@ fn add_account(data_dir: &Path, args: &Value) -> Result<Value, String> {
     crate::store::edit(data_dir, |s| crate::brands::add_account(s, brand, &draft, "account"))
 }
 
-/// The folder of a brand, which must be in Postbell's store.
-fn brand_folder(data_dir: &Path, brand: &str) -> Result<PathBuf, String> {
-    let s = store(data_dir)?;
-    s.get("brands")
+/// A brand in Postbell's store `s`, and its folder.
+fn brand_folder<'a>(s: &'a Value, brand: &str) -> Result<(&'a Value, PathBuf), String> {
+    let b = s
+        .get("brands")
         .and_then(Value::as_array)
         .and_then(|list| list.iter().find(|b| b.get("id").and_then(Value::as_str) == Some(brand)))
-        .and_then(|b| b.get("folder").and_then(Value::as_str))
-        .map(PathBuf::from)
-        .ok_or_else(|| format!("no brand {brand:?}: call list_brands"))
-        .and_then(|p| if crate::packages::is_local(&p) { Ok(p) } else { Err(format!("the brand folder {} is not on a drive of this computer", p.display())) })
+        .ok_or_else(|| format!("no brand {brand:?}: call list_brands"))?;
+    let p = PathBuf::from(b.get("folder").and_then(Value::as_str).unwrap_or_default());
+    if crate::packages::is_local(&p) { Ok((b, p)) } else { Err(format!("the brand folder {} is not on a drive of this computer", p.display())) }
 }
 
 fn str_arg<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -324,10 +323,9 @@ fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs:
         return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths are refused".into());
     }
     let s = store(data_dir)?;
-    let folders: Vec<String> = s.get("brands").and_then(Value::as_array).map_or(vec![], |l| l.iter().filter_map(|b| b.get("folder")?.as_str().map(String::from)).collect());
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
     let real = crate::packages::final_path(&file).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
-    crate::brands::source_allowed(&real, &reach(&s, data_dir, user), &crate::brands::copy_sources(data_dir, &folders))?;
+    crate::brands::source_allowed(&real, &reach(&s, data_dir, user), &crate::brands::copy_sources(data_dir, user, &s))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
         return Err(format!("{} is not a file", source.display()));
     }
@@ -357,10 +355,17 @@ pub fn is_date(s: &str) -> bool {
 }
 
 /// `<brand folder>/ai/<id>`, refused when `ai` or the post's folder is a link, so a junction someone put in the brand
-/// folder cannot send the writes and the clean-up below to another folder (the scan refuses links the same way).
-fn post_dir(data_dir: &Path, brand: &str, id: &str) -> Result<PathBuf, String> {
-    let root = brand_folder(data_dir, brand)?;
+/// folder cannot send the writes and the clean-up below to another folder (the scan refuses links the same way). A brand
+/// an AI app made is written to only while its folder is where AI apps may reach now.
+fn post_dir(data_dir: &Path, user: &UserFolders, brand: &str, id: &str) -> Result<PathBuf, String> {
+    let s = store(data_dir)?;
+    let (b, root) = brand_folder(&s, brand)?;
     let root = fs::canonicalize(&root).map_err(|e| format!("cannot open the brand folder {}: {e}", root.display()))?;
+    if crate::brands::made_by_ai(b) && !reach(&s, data_dir, user).holds(&root) {
+        return Err(format!(
+            "the folder of {brand}, which an AI app chose, is outside where AI apps may use files now: ask the designer to set the brand's folder in Postbell's window"
+        ));
+    }
     let ai = root.join(AI_DIR);
     let dir = ai.join(id);
     for p in [&ai, &dir] {
@@ -574,7 +579,7 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     let brand = str_arg(args, "brand")?;
     let id = str_arg(args, "id")?;
     let from = from_board(data_dir, args)?;
-    let dir = post_dir(data_dir, brand, id)?;
+    let dir = post_dir(data_dir, user, brand, id)?;
     let exists = fs::symlink_metadata(&dir).is_ok();
     if exists && !replace {
         return Err(if dir.join("manifest.json").exists() {
@@ -706,14 +711,14 @@ fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()
 
 fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
     let brand = str_arg(args, "brand")?;
-    let root = brand_folder(data_dir, brand)?;
+    let s = store(data_dir)?;
+    let (_, root) = brand_folder(&s, brand)?;
     let Ok(root) = fs::canonicalize(&root) else { return Ok(json!([])) };
     let ai = root.join(AI_DIR);
     // Only real folders, read with the scan's caps: a link put in the brand folder never leads the reads elsewhere.
     if !fs::symlink_metadata(&ai).is_ok_and(|m| m.is_dir()) {
         return Ok(json!([]));
     }
-    let s = store(data_dir)?;
     let records = s.get("records").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     let mut posts = vec![];
     let Ok(list) = fs::read_dir(&ai) else { return Ok(json!([])) };
@@ -747,13 +752,13 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
     Ok(Value::Array(posts))
 }
 
-fn withdraw(data_dir: &Path, args: &Value) -> Result<Value, String> {
+fn withdraw(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, String> {
     let id = str_arg(args, "id")?;
     if !is_key(id, 80) {
         return Err("id: a post id from list_posts".into());
     }
     let brand = str_arg(args, "brand")?;
-    let dir = post_dir(data_dir, brand, id)?;
+    let dir = post_dir(data_dir, user, brand, id)?;
     if !dir.join("manifest.json").is_file() {
         return Err(format!("no post {id}"));
     }
@@ -1325,7 +1330,7 @@ mod tests {
         assert_eq!(made["accounts"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect::<Vec<_>>(), ["cicek-studio-instagram", "cicek-studio-x"]);
         assert!(folder.is_dir(), "a missing folder is created");
         let s = stored(&data);
-        assert_eq!(s["brands"][1], json!({"id": "cicek-studio", "name": "Çiçek", "sticker": "camera", "folder": folder.display().to_string()}), "the first sticker no brand shows: acme's unknown «x» shows as frame");
+        assert_eq!(s["brands"][1], json!({"id": "cicek-studio", "name": "Çiçek", "sticker": "camera", "folder": folder.display().to_string(), "madeBy": "ai"}), "the first sticker no brand shows: acme's unknown «x» shows as frame");
         assert_eq!(s["accounts"][2], json!({"id": "cicek-studio-x", "brand": "cicek-studio", "network": "x", "handle": "@cicek_en", "language": "en", "times": {}}));
         let (_, brands) = tool(&data, "list_brands", json!({}));
         assert!(brands.contains(&format!("\"folder\":{}", json!(folder.display().to_string()))), "{brands}");
@@ -1606,6 +1611,10 @@ mod tests {
         // A brand folder outside the user folder, but never in Postbell's data.
         let (err, msg) = tool(&data, "create_brand", json!({"name": "Globex", "folder": elsewhere.join("globex")}));
         assert!(!err, "{msg}");
+        assert!(!tool(&data, "create_brand", json!({"name": "Hooli", "folder": d.join("Public").join("hooli")})).0);
+        let mut globex = with(&d.join("pic.png"), "theirs-too");
+        globex["brand"] = json!("globex");
+        assert!(!tool(&data, "create_post", globex).0, "written while it is on");
         assert!(tool(&data, "create_brand", json!({"name": "Initech", "folder": data.join("initech")})).1.contains("system or app data folder"));
         assert_eq!(stored(&data)["settings"], json!({"aiFilesAnywhere": true}), "a tool's store write keeps the setting as it was");
         // Turned off again, the user-folder rule is back at the next call.
@@ -1613,6 +1622,28 @@ mod tests {
         s["settings"]["aiFilesAnywhere"] = json!(false);
         fs::write(crate::store::path(&data), s.to_string()).unwrap();
         assert!(tool(&data, "create_post", with(&elsewhere.join("pic.png"), "later")).1.contains("not one of the designer's own files"));
+        // A brand folder an AI app made while it was on gives no reach once it is off: not as a source, nor as a destination.
+        for (brand, folder) in [("globex", elsewhere.join("globex")), ("hooli", d.join("Public").join("hooli"))] {
+            png(&folder.join("pic.png"), 1080, 1350);
+            let source = with(&folder.join("pic.png"), "source");
+            assert!(tool(&data, "create_post", source).1.contains("not one of the designer's own files"), "{brand}");
+            let mut own = with(&d.join("pic.png"), "theirs-too");
+            own["brand"] = json!(brand);
+            for name in ["create_post", "update_post", "withdraw_post"] {
+                let (err, msg) = tool(&data, name, own.clone());
+                assert!(err && msg.contains("ask the designer to set the brand's folder"), "{brand} {name}: {msg}");
+            }
+        }
+        assert!(elsewhere.join("globex").join("ai").join("theirs-too").join("manifest.json").is_file(), "the post written while it was on stays");
+        assert!(!d.join("Public").join("hooli").join("ai").exists());
+        // Set again in the window, the folder is the designer's.
+        let mut s = stored(&data);
+        s["brands"][1].as_object_mut().unwrap().remove("madeBy");
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let mut own = with(&elsewhere.join("globex").join("pic.png"), "theirs-too");
+        own["brand"] = json!("globex");
+        let (err, msg) = tool(&data, "update_post", own);
+        assert!(!err, "{msg}");
         let names: Vec<String> = tools().as_array().unwrap().iter().map(|t| t.to_string()).collect();
         assert!(!names.iter().any(|t| t.contains("aiFilesAnywhere") || t.contains("settings")), "no tool takes the setting");
     }
@@ -1621,7 +1652,14 @@ mod tests {
     #[test]
     fn files_in_dot_folders_of_the_user_folder_are_refused() {
         let (d, data, _brand) = setup("mcp-dot");
-        for dir in [d.join(".ssh"), d.join("Documents").join(".cache"), d.join("Pictures").join(".hidden").join("deep")] {
+        // An AI app names Pictures as a brand's folder, and the designer set the whole user folder as another's, as one may
+        // set the folder of all users: neither opens what the user folder's own rules keep closed.
+        let (err, msg) = tool(&data, "create_brand", json!({"name": "Pictures", "folder": d.join("Pictures")}));
+        assert!(!err, "{msg}");
+        let mut s = stored(&data);
+        s["brands"].as_array_mut().unwrap().push(json!({"id": "all", "name": "All", "sticker": "x", "folder": d.0}));
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        for dir in [d.join(".ssh"), d.join("Documents").join(".cache"), d.join("Pictures").join(".hidden").join("deep"), d.join("AppData").join("Local").join("Other"), d.join("Public")] {
             fs::create_dir_all(&dir).unwrap();
             png(&dir.join("pic.png"), 1080, 1350);
             let mut p = post(&d);
@@ -1631,6 +1669,9 @@ mod tests {
         }
         let (err, msg) = tool(&data, "create_brand", json!({"name": "Globex", "folder": d.join(".config").join("globex")}));
         assert!(err && msg.contains("only in the user folder"), "{msg}");
+        let mut p = post(&d);
+        p["brand"] = json!("pictures");
+        assert!(!tool(&data, "create_post", p).0, "a brand folder an AI app made in the user folder takes posts");
         fs::create_dir_all(d.join("Pictures").join("work.v2")).unwrap();
         png(&d.join("Pictures").join("work.v2").join("pic.png"), 1080, 1350);
         let mut p = post(&d);
