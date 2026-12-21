@@ -180,11 +180,13 @@ impl UserFolders {
         UserFolders { profile, documents, excluded }
     }
 
-    /// Whether the real path `real` is in the profile or Documents and in none of the excluded folders.
+    /// Whether the real path `real` is in the profile or Documents and in none of the excluded folders. Below them, a name
+    /// starting with a dot (`.ssh`, `.aws`, `.config`) holds an app's settings or keys, not the user's work, so it is out too.
     pub fn hold(&self, real: &Path) -> bool {
         let k = key_of(real);
+        let own = |p: &Path| keys(p).iter().any(|c| inside(&k, c) && !k[c.len()..].split('\\').any(|part| part.starts_with('.')));
         let any = |p: &Path| keys(p).iter().any(|c| inside(&k, c));
-        (any(&self.profile) || any(&self.documents)) && !self.excluded.iter().any(|p| any(p))
+        (own(&self.profile) || own(&self.documents)) && !self.excluded.iter().any(|p| any(p))
     }
 }
 
@@ -254,7 +256,7 @@ pub fn source_allowed(real: &Path, reach: &Reach, sources: &[PathBuf]) -> Result
         }
     };
     Err(format!(
-        "{} is not one of the designer's own files: Postbell copies only files in the user folder {} (not AppData), in Documents, in a brand's folder or on a board; ask the designer to put the file in one of them",
+        "{} is not one of the designer's own files: Postbell copies only files in the user folder {} (not AppData or a folder whose name starts with a dot), in Documents, in a brand's folder or on a board; ask the designer to put the file in one of them",
         shown.strip_prefix(r"\\?\").unwrap_or(&shown),
         user.profile.display()
     ))
