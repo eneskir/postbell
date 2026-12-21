@@ -63,7 +63,8 @@ export function updateBrand(s: StoreFile, id: BrandId, patch: BrandPatch): Updat
   const draft: BrandDraft = { name: patch.name ?? b.name, sticker: patch.sticker ?? b.sticker, folder: patch.folder ?? b.folder };
   const problems = brandProblems(s, draft, id).filter((p) => patch[p.field] !== undefined);
   if (problems.length) return { ok: false, problems };
-  const folder = draft.folder?.trim() || b.folder;
+  // Only a folder the patch sets is respelled: an AI app's folder stays byte for byte through a name or sticker change.
+  const folder = patch.folder === undefined ? b.folder : patch.folder.trim() || b.folder;
   // A folder the designer sets is theirs, so an AI app's mark goes with the old one.
   const next: Brand = { id, name: cleanName(draft.name) ?? b.name, sticker: draft.sticker, folder, ...(b.madeBy && folder === b.folder ? { madeBy: b.madeBy } : {}) };
   if (next.name === b.name && next.sticker === b.sticker && next.folder === b.folder) return { ok: true, store: s };
