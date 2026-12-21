@@ -57,6 +57,8 @@ function withWritten(folder: string, p: PackageDir): PackageDir {
 // `?decision=`: busy (the fourth file hashed for a decision never answers), write-error (every decision write fails).
 const decisionScenario = () => new URLSearchParams(location.search).get("decision");
 let decisionHashes = 0;
+// The fake store's saves so far: its `rev`.
+let saves = 0;
 
 const fixtureFolders = [...new Set(Object.keys(manifests).map((p) => `fixtures/${p.slice(ROOT.length).split("/")[0]}`))];
 
@@ -499,11 +501,13 @@ export const fakePort: Port = {
           store = withRecord(store, r);
       }
       const text = scenario === "missing" ? null : scenario === "corrupt" ? "{bozuk" : scenario === "newer" ? JSON.stringify({ version: STORE_VERSION + 1 }) : serializeStore(store);
-      return { ok: true, value: { path: "bellek (sahte kabuk)", text } };
+      return { ok: true, value: { path: "bellek (sahte kabuk)", text, rev: text === null ? null : String(saves) } };
     },
+    // No AI app writes the fake shell's store, so a save never finds it changed.
     async save(next) {
       store = next;
-      return { ok: true, value: undefined };
+      saves++;
+      return { ok: true, value: String(saves) };
     },
     async backup() {
       return { ok: false, error: { code: "store-backup", detail: "no files in the fake shell" } };

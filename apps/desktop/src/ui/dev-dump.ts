@@ -36,7 +36,7 @@ export async function loadDump(port: Port, now: LocalMs, addRecord: boolean, pro
   }
   if (addRecord && canWrite(state)) {
     const next = withRecord(state.kind === "ready" ? state.store : emptyStore(), { share: SELF_TEST_SHARE, status: "done", at: now });
-    const saved = await port.store.save(next);
+    const saved = await port.store.save(next, loaded.value.rev);
     if (saved.ok) state = { kind: "ready", store: next };
     else errors.push(saved.error);
   }

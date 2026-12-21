@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 pub const SUPPORTED_VERSION: u64 = 10;
 const FILE: &str = "store.json";
 const TMP: &str = "store.json.tmp";
+const LOCK: &str = "store.lock";
 
 /// Error sent to the UI: `code` is one of `PortErrorCode` in `src/core/port.ts`, and `detail` is only for diagnosis.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -41,6 +42,11 @@ pub fn load(dir: &Path) -> Result<Option<String>, PortErr> {
     }
 }
 
+/// Names a store text for the next save, as `board::read` names a board's: the window and `postbell --mcp` compute the same.
+pub fn rev(text: &str) -> String {
+    crate::board::fnv(text.as_bytes())
+}
+
 fn version_of(text: &str) -> Option<u64> {
     serde_json::from_str::<serde_json::Value>(text).ok()?.get("version")?.as_u64()
 }
@@ -52,17 +58,30 @@ enum Cut {
     HalfWritten,
 }
 
-pub fn save(dir: &Path, text: &str) -> Result<(), PortErr> {
-    save_cut(dir, text, Cut::Never)
+/// One writer at a time: the mutex within this process, a lock on `store.lock` between the window and `postbell --mcp`.
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Replaces the store when it is still the text named by `previous` (None: no file yet), and returns the new `rev`; a
+/// store changed since gives `STORE_CHANGED`, so neither the window nor an AI app writes over the other's change.
+pub fn save(dir: &Path, text: &str, previous: Option<&str>) -> Result<String, PortErr> {
+    save_cut(dir, text, previous, Cut::Never)
 }
 
-fn save_cut(dir: &Path, text: &str, cut: Cut) -> Result<(), PortErr> {
+fn save_cut(dir: &Path, text: &str, previous: Option<&str>, cut: Cut) -> Result<String, PortErr> {
     if version_of(text) != Some(SUPPORTED_VERSION) {
         return Err(PortErr::new("STORE_WRITE", format!("store to write is not version {SUPPORTED_VERSION}")));
     }
     let w = |e: std::io::Error| PortErr::new("STORE_WRITE", e);
+    fs::create_dir_all(dir).map_err(w)?;
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(LOCK)).map_err(w)?;
+    lock.lock().map_err(w)?;
+    let current = load(dir)?;
+    if current.as_deref().map(rev).as_deref() != previous {
+        return Err(PortErr::new("STORE_CHANGED", "the store changed since it was read"));
+    }
     // A store that cannot be read cannot be checked for a newer version, so it is not overwritten.
-    if let Some(v) = load(dir)?.as_deref().and_then(version_of) {
+    if let Some(v) = current.as_deref().and_then(version_of) {
         if v > SUPPORTED_VERSION {
             return Err(PortErr::new("STORE_NEWER_VERSION", format!("store on disk is version {v}")));
         }
@@ -72,7 +91,6 @@ fn save_cut(dir: &Path, text: &str, cut: Cut) -> Result<(), PortErr> {
             fs::copy(path(dir), &old).map_err(w)?;
         }
     }
-    fs::create_dir_all(dir).map_err(w)?;
     let tmp = dir.join(TMP);
     {
         let mut f = fs::File::create(&tmp).map_err(w)?;
@@ -84,7 +102,28 @@ fn save_cut(dir: &Path, text: &str, cut: Cut) -> Result<(), PortErr> {
         f.sync_all().map_err(w)?;
     }
     // On Windows `rename` replaces the existing file (MoveFileExW with MOVEFILE_REPLACE_EXISTING).
-    fs::rename(&tmp, path(dir)).map_err(w)
+    fs::rename(&tmp, path(dir)).map_err(w)?;
+    Ok(rev(text))
+}
+
+/// Reads, changes and saves the store for `postbell --mcp`, again from the top when the window saved in between. Only a
+/// store of the version this build writes is changed: an older one is the window's to bring up to date first.
+pub fn edit<T>(dir: &Path, mut change: impl FnMut(&mut serde_json::Value) -> Result<T, String>) -> Result<T, String> {
+    for _ in 0..5 {
+        let text = load(dir).map_err(|e| e.detail)?.ok_or("Postbell has no data yet: open Postbell once first.")?;
+        if version_of(&text) != Some(SUPPORTED_VERSION) {
+            return Err("Postbell's data file is from another version of Postbell: open Postbell once, then try again.".into());
+        }
+        let mut v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("Postbell's data file cannot be read: {e}"))?;
+        let out = change(&mut v)?;
+        let next = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? + "\n";
+        match save(dir, &next, Some(&rev(&text))) {
+            Ok(_) => return Ok(out),
+            Err(e) if e.code == "STORE_CHANGED" => continue,
+            Err(e) => return Err(e.detail),
+        }
+    }
+    Err("Postbell keeps saving its data: try again".into())
 }
 
 pub fn backup(dir: &Path, unix_secs: u64) -> Result<PathBuf, PortErr> {
@@ -109,6 +148,50 @@ mod tests {
     const CURRENT_A: &str = r#"{"version":10,"brands":[{"folder":"C:/a"}]}"#;
     const CURRENT_B: &str = r#"{"version":10,"brands":[]}"#;
 
+    /// A save over whatever is on disk now, as a window that has just read the store.
+    fn save(d: &Path, text: &str) -> Result<String, PortErr> {
+        super::save(d, text, now(d).as_deref())
+    }
+
+    fn now(d: &Path) -> Option<String> {
+        load(d).ok().flatten().as_deref().map(rev)
+    }
+
+    #[test]
+    fn a_save_from_a_stale_read_is_refused_and_changes_nothing() {
+        let d = TestDir::new("test-stale");
+        assert_eq!(super::save(&d, CURRENT_A, Some("0")).unwrap_err().code, "STORE_CHANGED", "no file yet, but the writer expected one");
+        let r1 = super::save(&d, CURRENT_A, None).unwrap();
+        assert_eq!(r1, rev(CURRENT_A));
+        assert_eq!(super::save(&d, CURRENT_B, None).unwrap_err().code, "STORE_CHANGED", "a file appeared since");
+        let r2 = super::save(&d, CURRENT_B, Some(&r1)).unwrap();
+        assert_eq!(super::save(&d, CURRENT_A, Some(&r1)).unwrap_err().code, "STORE_CHANGED");
+        assert_eq!(load(&d).unwrap().as_deref(), Some(CURRENT_B));
+        super::save(&d, CURRENT_A, Some(&r2)).unwrap();
+    }
+
+    #[test]
+    fn an_edit_starts_again_from_the_window_s_save() {
+        let d = TestDir::new("test-edit");
+        assert!(edit(&d, |_| Ok(())).unwrap_err().contains("open Postbell once"));
+        save(&d, CURRENT_B).unwrap();
+        let mut runs = 0;
+        edit(&d, |v| {
+            runs += 1;
+            if runs == 1 {
+                // The window saves while the edit runs: the edit's write is refused and it reads again.
+                save(&d, r#"{"version":10,"brands":[{"folder":"C:/w"}]}"#).unwrap();
+            }
+            v["brands"].as_array_mut().unwrap().push(serde_json::json!({"folder": "C:/ai"}));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(runs, 2);
+        assert_eq!(brand_folders(&load(&d).unwrap().unwrap()), ["C:/w", "C:/ai"]);
+        fs::write(path(&d), r#"{"version":9,"brands":[]}"#).unwrap();
+        assert!(edit(&d, |_| Ok(())).unwrap_err().contains("another version"));
+    }
+
     #[test]
     fn missing_file_is_first_launch() {
         let d = TestDir::new("test-missing");
@@ -128,7 +211,7 @@ mod tests {
     fn cut_mid_write_keeps_old_file_and_cleanup_removes_tmp() {
         let d = TestDir::new("test-cut");
         save(&d, CURRENT_A).unwrap();
-        let r = save_cut(&d, CURRENT_B, Cut::HalfWritten);
+        let r = save_cut(&d, CURRENT_B, now(&d).as_deref(), Cut::HalfWritten);
         assert_eq!(r.unwrap_err().code, "STORE_WRITE");
         assert!(d.join(TMP).exists(), "the partial temp file stays");
         assert_eq!(load(&d).unwrap().as_deref(), Some(CURRENT_A), "the old store is intact");

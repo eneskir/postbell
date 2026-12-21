@@ -182,15 +182,18 @@ export const tauriPort: Port = {
   },
   store: {
     async load() {
-      const r = await call<{ path?: unknown; text?: unknown }>("store_load");
+      const r = await call<{ path?: unknown; text?: unknown; rev?: unknown }>("store_load");
       if (!r.ok) return r;
-      const { path, text } = r.value;
-      if (typeof path !== "string" || !(text === null || typeof text === "string")) {
+      const { path, text, rev } = r.value;
+      if (typeof path !== "string" || !(text === null || typeof text === "string") || !(rev === null || typeof rev === "string") || (text === null) !== (rev === null)) {
         return { ok: false, error: { code: "shell-unavailable", detail: "STORE_LOAD_SHAPE" } };
       }
-      return { ok: true, value: { path, text } };
+      return { ok: true, value: { path, text, rev } };
     },
-    save: (store) => call<void>("store_save", { text: serializeStore(store) }),
+    save: async (store, previous) => {
+      const r = await call<unknown>("store_save", { text: serializeStore(store), previous });
+      return !r.ok || typeof r.value === "string" ? (r as PortResult<string>) : { ok: false, error: { code: "shell-unavailable", detail: "STORE_SAVE_SHAPE" } };
+    },
     backup: () => call<string>("store_backup"),
   },
 };
