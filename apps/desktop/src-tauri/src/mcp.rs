@@ -24,18 +24,42 @@ const MAX_AI_POSTS: usize = 500;
 /// Enough for any image header, EXIF and colour profile included; the rest of the file is never read to measure it.
 const IMAGE_HEAD: u64 = 1 << 20;
 
+/// The longest message read: a post's text is at most 1 MiB, so a longer line is refused without being held whole.
+const MAX_LINE: usize = 4 << 20;
+
 /// Reads one JSON-RPC message per line until stdin closes.
 pub fn serve(data_dir: &Path) {
-    let stdin = io::stdin();
-    let mut out = io::stdout().lock();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    serve_from(data_dir, io::stdin().lock(), io::stdout().lock());
+}
+
+fn serve_from(data_dir: &Path, mut input: impl BufRead, mut out: impl Write) {
+    let mut send = |reply: Value| {
+        let _ = writeln!(out, "{reply}");
+        let _ = out.flush();
+    };
+    loop {
+        let mut buf = Vec::new();
+        let Ok(n) = io::Read::take(&mut input, MAX_LINE as u64 + 1).read_until(b'\n', &mut buf) else { break };
+        if n == 0 {
+            break;
+        }
+        if buf.len() > MAX_LINE && buf.last() != Some(&b'\n') {
+            // The rest of the line is skipped as it comes, never kept.
+            if input.skip_until(b'\n').is_err() {
+                break;
+            }
+            send(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32600, "message": format!("message longer than {} MiB", MAX_LINE >> 20)}}));
+            continue;
+        }
+        let Ok(line) = std::str::from_utf8(&buf) else {
+            send(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "message is not UTF-8"}}));
+            continue;
+        };
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = handle(data_dir, &line) {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
+        if let Some(reply) = handle(data_dir, line) {
+            send(reply);
         }
     }
 }
@@ -219,12 +243,24 @@ fn create_brand(data_dir: &Path, args: &Value) -> Result<Value, String> {
     for (i, d) in drafts.iter().enumerate() {
         crate::brands::add_account(&mut dry, &id, d, &format!("accounts[{i}]"))?;
     }
-    let folder = crate::brands::brand_folder(str_arg(args, "folder")?, &crate::brands::protected(data_dir))?;
-    crate::store::edit(data_dir, |s| {
+    // The folders this call makes, deepest first, so a brand that is not saved leaves none of them behind.
+    let raw = Path::new(str_arg(args, "folder")?.trim());
+    let made: Vec<PathBuf> = raw.ancestors().take_while(|a| fs::symlink_metadata(a).is_err()).map(Path::to_path_buf).collect();
+    // `remove_dir` removes only an empty folder: anything put in it meanwhile keeps it.
+    let forget = || {
+        for d in &made {
+            if fs::remove_dir(d).is_err() {
+                break;
+            }
+        }
+    };
+    let folder = crate::brands::brand_folder(str_arg(args, "folder")?, &crate::brands::protected(data_dir)).inspect_err(|_| forget())?;
+    let saved = crate::store::edit(data_dir, |s| {
         let id = crate::brands::add_brand(s, name, &folder)?;
         let accounts = drafts.iter().enumerate().map(|(i, d)| crate::brands::add_account(s, &id, d, &format!("accounts[{i}]"))).collect::<Result<Vec<_>, _>>()?;
         Ok(json!({"id": id, "folder": folder, "accounts": accounts, "next": "The brand is in Postbell. The designer adds the accounts' passwords and posting times there."}))
-    })
+    });
+    saved.inspect_err(|_| forget())
 }
 
 fn add_account(data_dir: &Path, args: &Value) -> Result<Value, String> {
@@ -451,14 +487,20 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     let id = str_arg(args, "id")?;
     let from = from_board(data_dir, args)?;
     let dir = post_dir(data_dir, brand, id)?;
-    let exists = dir.join("manifest.json").exists();
+    let exists = fs::symlink_metadata(&dir).is_ok();
     if exists && !replace {
-        return Err(format!("post {id} exists: use update_post, or another id"));
+        return Err(if dir.join("manifest.json").exists() {
+            format!("post {id} exists: use update_post, or another id")
+        } else {
+            format!("the folder {} exists and Postbell did not make it: use another id", dir.display())
+        });
     }
     if !exists && replace {
         return Err(format!("no post {id}: use create_post"));
     }
-    if !exists {
+    if replace {
+        owned(&dir, brand, id)?;
+    } else {
         let posts = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).map_or(0, |l| l.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
         if posts >= MAX_AI_POSTS {
             return Err(format!("this brand already has {posts} AI posts, the most Postbell keeps: withdraw posts that were shared or dropped first"));
@@ -468,23 +510,53 @@ fn write_post(data_dir: &Path, args: &Value, replace: bool) -> Result<Value, Str
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
     }
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    if !replace {
+        let ai = dir.parent().ok_or("no folder for AI posts")?;
+        fs::create_dir_all(ai).map_err(|e| format!("cannot create {}: {e}", ai.display()))?;
+        // Fails when the folder appeared since the check: only a folder made here becomes a post.
+        fs::create_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    }
     // Held until the post is written: while it is open, Windows refuses to rename the post's folder or any folder above
     // it, so no name on the path can be swapped for a link after the check.
-    let _pinned = crate::decision::pin(&dir).map_err(|e| format!("{} changed while it was being written: {}", dir.display(), e.detail))?;
-    // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
-    for (source, name) in &copies {
-        let mut from = fs::File::open(source).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
-        put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?;
+    let pinned = match crate::decision::pin(&dir) {
+        Ok(p) => p,
+        Err(e) => {
+            if !replace {
+                let _ = fs::remove_dir(&dir);
+            }
+            return Err(format!("{} changed while it was being written: {}", dir.display(), e.detail));
+        }
+    };
+    let written = (|| {
+        if !replace {
+            put(&dir, MARKER, |to| to.write_all(marker(brand, id).as_bytes())).map_err(|e| format!("cannot write {MARKER}: {e}"))?;
+        }
+        // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
+        for (source, name) in &copies {
+            let mut from = fs::File::open(source).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+            put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?;
+        }
+        put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))
+    })();
+    if let Err(e) = written {
+        // A new post cut halfway leaves no folder behind, so its id can be used again; only the names written here go.
+        if !replace {
+            drop(pinned);
+            for name in copies.iter().map(|(_, n)| n.as_str()).chain([MARKER]) {
+                let _ = fs::remove_file(dir.join(name));
+            }
+            let _ = fs::remove_dir(&dir);
+        }
+        return Err(e);
     }
-    put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))?;
     // Files a replaced post no longer lists are removed, so the folder holds only this version; a link is removed, never followed.
     let keep: Vec<&str> = copies.iter().map(|(_, n)| n.as_str()).collect();
     if let Ok(list) = fs::read_dir(&dir) {
         for f in list.flatten() {
             let name = f.file_name().to_string_lossy().to_string();
             let file = f.file_type().is_ok_and(|t| !t.is_dir());
-            if file && name != "manifest.json" && !name.starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
+            // `postbell-*` in any letter case is Postbell's own: the designer's decision and this tool's marker.
+            if file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
                 let _ = fs::remove_file(f.path());
             }
         }
@@ -579,12 +651,54 @@ fn withdraw(data_dir: &Path, args: &Value) -> Result<Value, String> {
     if !is_key(id, 80) {
         return Err("id: a post id from list_posts".into());
     }
-    let dir = post_dir(data_dir, str_arg(args, "brand")?, id)?;
+    let brand = str_arg(args, "brand")?;
+    let dir = post_dir(data_dir, brand, id)?;
     if !dir.join("manifest.json").is_file() {
         return Err(format!("no post {id}"));
     }
-    fs::remove_dir_all(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
+    let pinned = crate::decision::pin(&dir).map_err(|e| format!("{} changed while it was being withdrawn: {}", dir.display(), e.detail))?;
+    owned(&dir, brand, id)?;
+    // The whole post goes, the designer's decision included, as the contract says; only plain files, and a folder or a
+    // link inside, which Postbell never writes there, stops it before anything is removed.
+    let mut files = vec![];
+    for f in fs::read_dir(&dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))? {
+        let f = f.map_err(|e| e.to_string())?;
+        if !f.file_type().is_ok_and(|t| t.is_file()) {
+            return Err(format!("{} holds {}, which Postbell did not write: remove it first", dir.display(), f.file_name().to_string_lossy()));
+        }
+        files.push(f.path());
+    }
+    // The marker goes last, so a withdrawal cut halfway can be done again.
+    files.sort_by_key(|p| p.file_name().is_some_and(|n| n == MARKER));
+    for f in files {
+        fs::remove_file(&f).map_err(|e| format!("cannot remove {}: {e}", f.display()))?;
+    }
+    drop(pinned);
+    fs::remove_dir(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
     Ok(json!({"withdrawn": id}))
+}
+
+/// Marks a post's folder as made by this tool, so it changes or removes only folders it made.
+const MARKER: &str = "postbell-ai.json";
+
+fn marker(brand: &str, id: &str) -> String {
+    json!({"brand": brand, "id": id}).to_string()
+}
+
+/// The post's folder holds this tool's marker for the same brand and id, and a version 2 manifest of that post.
+fn owned(dir: &Path, brand: &str, id: &str) -> Result<(), String> {
+    let read = |name: &str| match crate::packages::read_capped(&dir.join(name), crate::packages::MAX_MANIFEST) {
+        crate::packages::Capped::Bytes(b) => serde_json::from_slice::<Value>(&b).ok(),
+        _ => None,
+    };
+    let same = |v: &Value| v.get("brand").and_then(Value::as_str) == Some(brand) && v.get("id").and_then(Value::as_str) == Some(id);
+    if !read(MARKER).is_some_and(|m| same(&m)) {
+        return Err(format!("{} was not written by Postbell's tool for this post ({MARKER} is missing or names another): the designer can remove it in the folder", dir.display()));
+    }
+    if !read("manifest.json").is_some_and(|m| same(&m) && m.get("schemaVersion") == Some(&json!(2))) {
+        return Err(format!("the manifest in {} is not this post's: the designer can remove the folder", dir.display()));
+    }
+    Ok(())
 }
 
 /// `general` or a brand in Postbell's store.
@@ -947,6 +1061,90 @@ mod tests {
     }
 
     #[test]
+    fn only_folders_this_tool_made_are_changed_or_removed() {
+        let (d, data, brand) = setup("mcp-own");
+        let refused = |name: &str, args: Value, why: &str| {
+            let (err, msg) = tool(&data, name, args);
+            assert!(err && msg.contains(why), "{name}: {msg}");
+        };
+        // A folder the designer keeps under ai/ is never taken for a post, with or without a manifest.
+        let theirs = brand.join("ai").join("first-post");
+        fs::create_dir_all(&theirs).unwrap();
+        fs::write(theirs.join("notes.txt"), "keep").unwrap();
+        refused("create_post", post(&d), "did not make it");
+        fs::write(theirs.join("manifest.json"), "{}").unwrap();
+        refused("create_post", post(&d), "use update_post");
+        refused("update_post", post(&d), "missing or names another");
+        refused("withdraw_post", json!({"brand": "acme", "id": "first-post"}), "missing or names another");
+        // A marker for another post, or a manifest that is not the post's, does not count.
+        fs::write(theirs.join(MARKER), marker("acme", "other")).unwrap();
+        refused("update_post", post(&d), "missing or names another");
+        fs::write(theirs.join(MARKER), marker("acme", "first-post")).unwrap();
+        refused("withdraw_post", json!({"brand": "acme", "id": "first-post"}), "not this post's");
+        assert_eq!(fs::read_to_string(theirs.join("notes.txt")).unwrap(), "keep");
+        assert!(theirs.join("manifest.json").is_file());
+
+        // In a post this tool made, an update keeps a file it did not write, the decision and any `postbell-*` file.
+        let mut mine = post(&d);
+        mine["id"] = json!("mine");
+        assert!(!tool(&data, "create_post", mine.clone()).0);
+        let dir = brand.join("ai").join("mine");
+        assert_eq!(serde_json::from_str::<Value>(&fs::read_to_string(dir.join(MARKER)).unwrap()).unwrap(), json!({"brand": "acme", "id": "mine"}));
+        fs::write(dir.join(DECISION), "{}").unwrap();
+        fs::write(dir.join("Postbell-Notes.txt"), "the designer's").unwrap();
+        assert!(!tool(&data, "update_post", mine.clone()).0);
+        assert!(dir.join(DECISION).is_file() && dir.join("Postbell-Notes.txt").is_file() && dir.join(MARKER).is_file());
+        // A folder inside stops a withdrawal before anything is removed.
+        fs::create_dir(dir.join("extra")).unwrap();
+        refused("withdraw_post", json!({"brand": "acme", "id": "mine"}), "did not write");
+        assert!(dir.join("manifest.json").is_file() && dir.join(DECISION).is_file());
+        fs::remove_dir(dir.join("extra")).unwrap();
+        assert!(!tool(&data, "withdraw_post", json!({"brand": "acme", "id": "mine"})).0);
+        assert!(!dir.exists(), "the whole post goes, the decision included");
+    }
+
+    #[test]
+    fn a_brand_that_is_not_saved_leaves_no_folder_it_made() {
+        let (_d, data, _brand) = setup("mcp-brand-unsaved");
+        let out = OutsideAppData::new("mcp-brand-unsaved");
+        // A store of another version: the dry run passes, the save is refused after the folder is made.
+        let mut s: Value = serde_json::from_str(&fs::read_to_string(crate::store::path(&data)).unwrap()).unwrap();
+        s["version"] = json!(9);
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let (err, msg) = tool(&data, "create_brand", json!({"name": "Globex", "folder": out.0.join("new").join("globex")}));
+        assert!(err && msg.contains("another version"), "{msg}");
+        assert!(!out.0.join("new").exists(), "both folders it made are gone");
+        fs::create_dir_all(out.0.join("kept")).unwrap();
+        assert!(tool(&data, "create_brand", json!({"name": "Globex", "folder": out.0.join("kept")})).0);
+        assert!(out.0.join("kept").is_dir(), "a folder that was there stays");
+    }
+
+    #[test]
+    fn an_ai_app_adds_brands_up_to_a_limit() {
+        let mut s = json!({"version": 10, "brands": [], "accounts": []});
+        for i in 0..100 {
+            crate::brands::add_brand(&mut s, &format!("Brand {i}"), &format!("C:/b/{i}")).unwrap();
+        }
+        assert!(crate::brands::add_brand(&mut s, "One more", "C:/b/more").unwrap_err().contains("100 brands"));
+    }
+
+    #[test]
+    fn an_oversized_line_is_refused_unread_and_the_next_one_answered() {
+        let d = TestDir::new("mcp-long-line");
+        let mut input = vec![b'x'; MAX_LINE + 10];
+        input.extend_from_slice(b"\n{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\n");
+        let mut out = Vec::new();
+        serve_from(&d, io::Cursor::new(input), &mut out);
+        let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[0]["error"]["code"], -32600);
+        assert_eq!(replies[1]["id"], 7);
+        // A lone surrogate never becomes a Rust string, so it cannot reach the store.
+        let lone = handle(&d, r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_brand","arguments":{"name":"\ud800","folder":"C:/x"}}}"#).unwrap();
+        assert_eq!(lone["error"]["code"], -32700);
+    }
+
+    #[test]
     fn a_text_only_post_has_no_files_and_needs_a_text_platform() {
         let (_d, data, brand) = setup("mcp-text-only");
         let text_only = json!({"brand": "acme", "id": "news", "date": "2026-12-25", "language": "en", "title": "News",
@@ -959,7 +1157,7 @@ mod tests {
         assert_eq!(m["files"], json!([]));
         assert_eq!(m["entries"][0], json!({"platform": "x", "files": [], "text": "Today's news", "aiLabel": false, "replies": [{"text": "Part two"}, {"text": "Part three"}]}));
         let names: Vec<String> = fs::read_dir(&dir).unwrap().flatten().map(|f| f.file_name().to_string_lossy().to_string()).collect();
-        assert_eq!(names, ["manifest.json"]);
+        assert_eq!(names, ["manifest.json", "postbell-ai.json"]);
 
         let mut no_files_key = text_only.clone();
         no_files_key.as_object_mut().unwrap().remove("files");
@@ -1124,7 +1322,7 @@ mod tests {
         assert!(fs::metadata(&written).unwrap().modified().unwrap() > old + std::time::Duration::from_secs(1_000_000));
         assert_eq!(fs::read(&written).unwrap(), fs::read(d.join("pic.png")).unwrap());
         let names: Vec<String> = fs::read_dir(written.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect();
-        assert_eq!(names.len(), 2, "no temporary file is left: {names:?}");
+        assert_eq!(names.len(), 3, "no temporary file is left: {names:?}");
     }
 
     #[test]
