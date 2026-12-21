@@ -2,7 +2,7 @@ import { CONTENT_GROUPS, type ContentRow, type ContentsView, type ContentTag } f
 import type { ContentKey, Share } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
-import { Button, EmptyState, SkeletonList, Tag, Thumb, type Tone } from "./components.tsx";
+import { Button, EmptyState, SkeletonList, Tag, TextThumb, Thumb, type Tone } from "./components.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { Preview } from "./share-panel.tsx";
@@ -83,7 +83,7 @@ function ContentRowView({ row: r, today, url, selected, openPanel }: RowProps) {
   return (
     <li className={`share-row${r.group === "done" ? " share-row-finished" : ""}${selected ? " share-row-selected" : ""}`}>
       <button type="button" className="share-row-main" data-content={r.key} aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.key)}>
-        <Thumb file={r.file} url={url} />
+        {r.file ? <Thumb file={r.file} url={url} /> : <TextThumb />}
         <span className="share-title">{r.content.title}</span>
         <span className="content-count">{text.contents.shared(r.done, r.shares.length)}</span>
         <span className="content-next">{r.next ? text.contents.next(r.next, today) : text.contents.none}</span>
@@ -110,12 +110,16 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
         {r.tag && <Tag tone={TAG_TONE[r.tag.kind]}>{text.contents.tag(r.tag)}</Tag>}
         <h2 className="panel-heading">{r.content.title}</h2>
       </div>
-      <Preview file={r.file} url={missing ? null : url} />
-      <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(r.file, size)}</p>
-      {!missing && (
-        <Button variant="tertiary" onClick={actions.reveal}>
-          {text.share.reveal}
-        </Button>
+      {r.file && (
+        <>
+          <Preview file={r.file} url={missing ? null : url} />
+          <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(r.file, size)}</p>
+          {!missing && (
+            <Button variant="tertiary" onClick={actions.reveal}>
+              {text.share.reveal}
+            </Button>
+          )}
+        </>
       )}
       <hr className="share-divider" />
       <section className="share-step">

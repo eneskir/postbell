@@ -649,8 +649,12 @@ function english(locale: "en-US" | "en-GB") {
       },
       none: "–",
       tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} late` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-      eyebrow: (file: ContentFile) =>
-        file.kind === "video" ? ["Content", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Content · Image",
+      eyebrow: (file: ContentFile | null) =>
+        file === null
+          ? "Content · Text"
+          : file.kind === "video" ? ["Content", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Content · Image",
+      // A type sample in a text-only content's thumbnail.
+      textTile: "Aa",
       sharesTitle: (done: number, total: number) => `Posts · ${done} / ${total}`,
       shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · no account added`),
       late: "Late",
@@ -1078,6 +1082,7 @@ function english(locale: "en-US" | "en-GB") {
       addAccount: (platform: Platform) => `Add ${anAccount(networkOf(platform))}`,
       noAccount: (platform: Platform) => `This brand has no ${NETWORK_NAMES[networkOf(platform)]} account.`,
       fileWait: "Choose the file first.",
+      mediaNeeded: (platform: Platform) => `${NETWORK_NAMES[networkOf(platform)]} needs an image or a video. This post has none.`,
       missingNotice: "The file was moved or deleted.",
       restore: "Choose file",
       mark: "Mark as shared",

@@ -273,3 +273,16 @@ for (const [name, breakIt, path, rule] of V2_RULES)
     breakIt(m);
     assert.deepEqual(errorOf(m), { code: "invalid-shape", path, rule });
   });
+
+test("version 2 may list no files: a text-only X thread parses; version 1 still needs a file", () => {
+  const common = { id: "news", brand: "initech", date: "2026-11-18", language: "en", title: "News", sources: [], aiUsage: { voice: false, visuals: false, text: false } };
+  const r = parseManifest({
+    ...common, schemaVersion: 2, rights: "own", files: [],
+    entries: [{ platform: "x", files: [], text: "News.", aiLabel: false, replies: [{ text: "Part two." }, { text: "Part three." }] }],
+  });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.content.files, []);
+  assert.deepEqual(r.content.entries.map((e) => [e.platform, e.files.length, e.replies.map((x) => x.files.length)]), [["x", 0, [0, 0]]]);
+  const v1 = parseManifest({ ...common, schemaVersion: 1, approval: "approved", files: [], entries: [], sources: [{ title: "s", url: "https://example.com", license: "CC0-1.0" }] });
+  assert.equal(v1.ok, false);
+});

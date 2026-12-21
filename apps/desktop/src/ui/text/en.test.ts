@@ -121,7 +121,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "contents.shared": [[1, 3]],
   "contents.next": [[timed, today], [untimed, today], ...["2026-11-11", "2026-11-13", "2026-11-15", "2026-11-24"].map((d) => [byPlatform(shares(D(d)), "x"), today])],
   "contents.tag": [[{ kind: "late", count: 2 }], [{ kind: "file-missing" }], [{ kind: "due" }], [{ kind: "skipped" }]],
-  "contents.eyebrow": [[video], [image.files[0]]],
+  "contents.eyebrow": [[video], [image.files[0]], [null]],
   "contents.sharesTitle": [[1, 3]],
   "contents.shareLine": [[timed], [noAccount]],
   "contents.goLate": [["instagram-post"]],
@@ -264,6 +264,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   ],
   "share.addAccount": [["youtube-shorts"]],
   "share.noAccount": [["instagram-reels"]],
+  "share.mediaNeeded": [["instagram-post"], ["tiktok"]],
   "share.returned": [["instagram-reels"]],
   "share.steps.prepare": [[1]],
   "share.steps.post": [[2, 2]],
@@ -447,6 +448,8 @@ test("a content's next post fits its cell: today, near days by name, later by sh
   assert.equal(en.contents.shareLine(noAccount), "TikTok · no account added");
   assert.ok(video);
   assert.equal(en.contents.eyebrow(video), "Content · Video · 0:38");
+  assert.equal(en.contents.eyebrow(null), "Content · Text");
+  assert.equal(en.share.mediaNeeded("instagram-post"), "Instagram needs an image or a video. This post has none.");
 });
 
 test("a package's rejection reads as a reason after its folder", () => {

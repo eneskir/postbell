@@ -267,3 +267,15 @@ test("the shell's hash answer is taken only with one valid item per requested pa
     assert.equal(parseHashedFiles(wrong, paths), null, JSON.stringify(wrong));
   }
 });
+
+test("a text-only package is fingerprinted by its manifest alone, and a changed text is its field", () => {
+  const m = { ...manifest(), works: [], rights: "own", files: [], entries: [{ platform: "x", files: [], text: "News.", aiLabel: false, replies: [{ text: "More." }] }] };
+  const text = textOf(m);
+  const before = scan(text, disk({ "manifest.json": text, "postbell-decision.json": "{}" }), null);
+  assert.deepEqual([before.hashed, before.fingerprint], [[], { manifest: sha256Hex(text), files: [] }]);
+  assert.ok(matches(before.fingerprint, scan(text, disk({ "manifest.json": text }), before.fingerprint).fingerprint));
+  const edited = textOf({ ...m, entries: [{ ...m.entries[0]!, text: "Newer." }] });
+  const after = scan(edited, disk({ "manifest.json": edited }), before.fingerprint).fingerprint;
+  assert.equal(matches(before.fingerprint, after), false);
+  assert.deepEqual(changedSince(before.fingerprint, text, after, edited), [{ kind: "field", path: "entries[x].text", before: "News.", after: "Newer." }]);
+});

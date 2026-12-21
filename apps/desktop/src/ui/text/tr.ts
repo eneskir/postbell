@@ -703,8 +703,12 @@ export const tr = {
     },
     none: "–",
     tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} gecikti` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-    eyebrow: (file: ContentFile) =>
-      file.kind === "video" ? ["İçerik", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "İçerik · Görsel",
+    eyebrow: (file: ContentFile | null) =>
+      file === null
+        ? "İçerik · Metin"
+        : file.kind === "video" ? ["İçerik", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "İçerik · Görsel",
+    // A type sample in a text-only content's thumbnail.
+    textTile: "Aa",
     sharesTitle: (done: number, total: number) => `Paylaşımlar · ${done} / ${total}`,
     shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · hesap eklenmedi`),
     late: "Gecikti",
@@ -1146,6 +1150,7 @@ export const tr = {
     addAccount: (platform: Platform) => (networkOf(platform) === "facebook" ? "Facebook Sayfasını ekle" : `${networkName(platform)} hesabını ekle`),
     noAccount: (platform: Platform) => `Bu markada ${networkName(platform)} hesabı yok.`,
     fileWait: "Önce dosyayı seç.",
+    mediaNeeded: (platform: Platform) => `${networkName(platform)} için görsel ya da video gerekir. Bu gönderide hiç yok.`,
     missingNotice: "Dosya taşınmış ya da silinmiş.",
     restore: "Dosyayı seç",
     mark: "Paylaşıldı olarak işaretle",

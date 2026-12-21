@@ -825,7 +825,7 @@ export function App({ port }: { port: Port }) {
         pending={pending(route.brand)}
         today={dateOf(now)}
         selected={panel.kind === "content" ? panel.content : null}
-        thumbUrl={(r) => urlOf(placeOfFile(r.brand, r.content.id as ContentId, r.file.path))}
+        thumbUrl={(r) => (r.file ? urlOf(placeOfFile(r.brand, r.content.id as ContentId, r.file.path)) : null)}
         openPanel={(content) => pickRow({ kind: "content", content })}
         go={go}
         reread={() => void reloadPackages()}
@@ -836,7 +836,7 @@ export function App({ port }: { port: Port }) {
         reading={brandReading(route.brand)}
         view={approval}
         today={dateOf(now)}
-        thumbUrl={(r) => urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path))}
+        thumbUrl={(r) => (r.file ? urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path)) : null)}
         selected={panel.kind === "approval" ? panel.dir : null}
         openPanel={(dir) => pickRow({ kind: "approval", brand: route.brand, dir })}
         move={moveRow}
@@ -977,7 +977,7 @@ export function App({ port }: { port: Port }) {
   const shownAccount = panel.kind === "account" ? store?.accounts.find((a) => a.id === panel.account) : undefined;
   const selectedShare = panel.kind === "share" ? shares.find((s) => s.id === panel.share) : undefined;
   const selectedContent = panel.kind === "content" && contents ? contentRowOf(contents, panel.content) : null;
-  const contentPlace = selectedContent ? placeOfFile(selectedContent.brand, selectedContent.content.id as ContentId, selectedContent.file.path) : null;
+  const contentPlace = selectedContent?.file ? placeOfFile(selectedContent.brand, selectedContent.content.id as ContentId, selectedContent.file.path) : null;
   const contentActionsOf = (r: ContentRow): ContentActions => ({
     reveal: () => {
       if (!contentPlace) return say(text.toast.fileMissing);

@@ -39,7 +39,8 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, go, actions }: Pro
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
-  const file = s.entry.files[0];
+  // Null for a text-only post, which has no file to show.
+  const file = s.entry.files[0] ?? null;
   const tag = headTag(s);
   const steps = panelSteps(s);
   const [returnStep, move] = useReducer(nextReturnStep, "idle");
@@ -219,18 +220,20 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, go, actions }: Pro
       {flow.listed ? (
         missingLabels.length > 0 && <p className="share-missing-text">{text.share.missingFiles(missingLabels)}</p>
       ) : (
-        <>
-          <Preview file={file} url={missing ? null : urlOf(file)} />
-          <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
-          {missing && (
-            <div className="share-missing">
-              <p className="share-missing-text">{text.share.missingNotice}</p>
-              <Button variant="primary" onClick={() => restore(file)}>
-                {text.share.restore}
-              </Button>
-            </div>
-          )}
-        </>
+        file && (
+          <>
+            <Preview file={file} url={missing ? null : urlOf(file)} />
+            <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
+            {missing && (
+              <div className="share-missing">
+                <p className="share-missing-text">{text.share.missingNotice}</p>
+                <Button variant="primary" onClick={() => restore(file)}>
+                  {text.share.restore}
+                </Button>
+              </div>
+            )}
+          </>
+        )
       )}
       <hr className="share-divider" />
       {flow.steps.map(step)}
@@ -318,6 +321,7 @@ function FileRow({ item: { file, label }, size, url, cropped, actions, restore }
 }
 
 function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
+  if (state.kind === "blocked" && state.reason === "media-missing") return <p className="share-hint share-hint-muted">{text.share.mediaNeeded(s.platform)}</p>;
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
     return (

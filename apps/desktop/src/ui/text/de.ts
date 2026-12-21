@@ -631,8 +631,12 @@ export const de = {
     },
     none: "–",
     tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} verspätet` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
-    eyebrow: (file: ContentFile) =>
-      file.kind === "video" ? ["Inhalt", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Inhalt · Bild",
+    eyebrow: (file: ContentFile | null) =>
+      file === null
+        ? "Inhalt · Text"
+        : file.kind === "video" ? ["Inhalt", "Video", ...(file.durationSec === undefined ? [] : [duration(file.durationSec)])].join(" · ") : "Inhalt · Bild",
+    // A type sample in a text-only content's thumbnail.
+    textTile: "Aa",
     sharesTitle: (done: number, total: number) => `Beiträge · ${done} / ${total}`,
     shareLine: (s: Share) => (s.account ? `${s.account.handle} · ${FORMATS[s.platform]}` : `${FORMATS[s.platform]} · kein Konto`),
     late: "Verspätet",
@@ -1060,6 +1064,7 @@ export const de = {
     addAccount: (platform: Platform) => `${accountNoun(networkOf(platform))} hinzufügen`,
     noAccount: (platform: Platform) => `Diese Marke hat kein ${NETWORK_NAMES[networkOf(platform)]}-Konto.`,
     fileWait: "Wähle zuerst die Datei.",
+    mediaNeeded: (platform: Platform) => `${NETWORK_NAMES[networkOf(platform)]} braucht ein Bild oder ein Video. Dieser Beitrag hat keins.`,
     missingNotice: "Die Datei wurde verschoben oder gelöscht.",
     restore: "Datei wählen",
     mark: "Als geteilt markieren",

@@ -27,8 +27,8 @@ export type ApprovalRow = {
   readonly pkg: ReviewedPackage;
   // The designer's day when moved, else the manifest's.
   readonly day: LocalDate;
-  // The row's picture: the main file, as in İçerikler.
-  readonly file: ContentFile;
+  // The row's picture: the main file, as in İçerikler; null for a text-only package.
+  readonly file: ContentFile | null;
 };
 
 export type ApprovalWeek = {

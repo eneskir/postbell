@@ -384,6 +384,18 @@ const scenes = [
     await tap("aside.panel button", t.contents.skipLeft);
     await away();
   }],
+  // The sample text-only X thread: its row and card on Approval, then, approved, its share panel on its day.
+  ["app--approval-text-only", "?day=2026-11-18", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "The archive opens on Saturdays"); await away(); }],
+  ["app--share-text-only", "?day=2026-11-18", async () => {
+    await ungroup();
+    await open("Initech", t.page.approval);
+    await tap(".share-row-main", "The archive opens on Saturdays");
+    await tap(".decision-bar .button", t.approval.decision.approve);
+    await sleep(800);
+    await tap(".nav-row", t.page.today);
+    await tap(".share-row-main", "The archive opens on Saturdays");
+    await away();
+  }],
   ["approval_v1--week", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
   // The week approved in full opens again; a decision by its key moves the card on to the next item still waiting.
   ["approval_v1--unfolded", "?packages=weeks", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".week-label .share-group-action", t.approval.showWeek); await away(); }],

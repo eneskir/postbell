@@ -135,7 +135,7 @@ test("the row's picture is the main file, as in İçerikler, even when a still i
   const card = { ...testContent({ id: "card", platforms: ["x"] }).files[0]!, id: "card", role: "card", path: "card.png" } as const;
   const p = pkg({ id: "video", date: "2026-11-12" });
   const v = approvalView([{ ...p, content: { ...p.content, files: [card, ...video.files] } }], P, TODAY);
-  assert.equal(v.weeks[0]?.rows[0]?.file.path, "main.mp4");
+  assert.equal(v.weeks[0]?.rows[0]?.file?.path, "main.mp4");
 });
 
 test("a dragged row shows both weeks as they would be after the drop; a second content on a day sits beside the first", () => {
@@ -220,4 +220,10 @@ test("after a decision the next waiting item opens, wrapping to the top; a week 
   assert.equal(nextPending(v, "thu"), "tue", "past the last one it wraps");
   assert.equal(nextPending(v, "mon"), "tue");
   assert.deepEqual(v.weeks.map(allApproved), [false, true]);
+});
+
+test("a text-only package's row has no picture", () => {
+  const p = pkg({ id: "news", date: "2026-11-12" });
+  const v = approvalView([{ ...p, content: { ...p.content, ...testContent({ id: "news", date: "2026-11-12", platforms: ["x"], textOnly: true }) } }], P, TODAY);
+  assert.equal(v.weeks[0]?.rows[0]?.file, null);
 });

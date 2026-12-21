@@ -92,7 +92,7 @@ test("return question: an answer closes it; opening again hides it until the nex
 
 const img = (id: string, alt?: string): ContentFile => ({ id, kind: "image", role: "detail", path: `${id}.png`, width: 1080, height: 1440, ...(alt === undefined ? {} : { alt }) });
 const entryOf = (platform: Platform, files: ContentFile[], replies: { text: string; files: ContentFile[] }[] = []): PlatformEntry =>
-  ({ platform, files: files as [ContentFile, ...ContentFile[]], text: "Post.", aiLabel: false, replies }) as PlatformEntry;
+  ({ platform, files, text: "Post.", aiLabel: false, replies }) as PlatformEntry;
 const label = (f: StepFile) => `${f.label.kind}${f.label.n ?? ""}:${f.file.id}`;
 // Each step as «at kind», with its post's text and labelled files.
 const shape = (flow: ShareFlow) =>
@@ -128,4 +128,20 @@ test("a video and its cover go by their role, unnumbered", () => {
   const video: ContentFile = { id: "v", kind: "video", role: "main", path: "v.mp4", width: 1080, height: 1920, durationSec: 20 };
   const cover: ContentFile = { id: "c", kind: "image", role: "thumbnail", path: "c.png", width: 1080, height: 1920 };
   assert.deepEqual(shareFlow(entryOf("instagram-reels", [video, cover])).files.map(label), ["video:v", "video-cover:c"]);
+});
+
+test("a text-only thread has only text steps; a platform that needs a picture or video blocks sharing it", () => {
+  const replies = [{ text: "Reply one.", files: [] }, { text: "Reply two.", files: [] }];
+  const flow = shareFlow(entryOf("x", [], replies));
+  assert.deepEqual(shape(flow), ["1 prepare Post. []", "2 share", "3 reply 1 Reply one. []", "4 reply 2 Reply two. []", "5 mark"]);
+  assert.deepEqual([flow.files, flow.listed], [[], false]);
+
+  const news = testContent({ id: "news", platforms: ["x", "threads", "facebook", "bluesky", "instagram-post", "instagram-reels", "tiktok", "youtube-shorts", "pinterest"], textOnly: true });
+  const all = deriveShares({ contents: [news], accounts, records: [], missingFiles: new Set(), now: NOW });
+  const blocked = all.filter((s) => s.blockers.includes("media-missing")).map((s) => s.platform);
+  assert.deepEqual(blocked, ["instagram-post", "instagram-reels", "tiktok", "youtube-shorts", "pinterest"]);
+  const x = all.find((s) => s.platform === "x");
+  assert.deepEqual(x && panelSteps(x).share, { kind: "ready" });
+  const instagram = all.find((s) => s.platform === "instagram-post");
+  assert.deepEqual(instagram && panelSteps(instagram), { share: { kind: "blocked", reason: "media-missing" }, mark: { kind: "ready" }, skip: true }, "before the missing account");
 });

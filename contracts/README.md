@@ -41,6 +41,7 @@ As version 1, except:
 - `risk` (optional): a note for the designer on rights or facts, in Turkish; Postbell shows it as written at the top of the card.
 - `works` (optional): every artwork the package shows, each with `id` and the optional credit fields `maker`, `title`, `year` and `source` (free text: where the image comes from, such as a museum). The credit is written once here, for the card and the credit check; the share texts carry whatever credit the post needs. An unknown value is written as the source gives it (`c. 1925`, `n.d.`).
 - `files`: roles add `cover` (a carousel's first page), `work` (shows a work), `note` (a page about a work) and `thumbnail` (a video's cover image, set when the video is uploaded). Optional `alt`, on images only: the alt text to paste for that image. `work`: the id of the work the file shows or is about; required on a `work` file, optional on the others. `durationSec` only on video.
+- `files` may be empty, as may an entry's `files`: a post with no files is a text-only post, which Postbell shares only on `x`, `threads`, `facebook` and `bluesky`.
 - `entries`: at most one per platform; `platform` adds `threads`, `facebook` (a Facebook Page post), `bluesky` and `youtube` (a long video). `title`: the video title, required on `youtube` and `youtube-shorts` and allowed only there. `files` (file ids in carousel order) instead of `file`; files no entry uses are allowed. `text` is the share text as posted and may be empty; it is complete, because Postbell never builds text from `works`. `replies`, only on `x`, `threads` and `bluesky`: the parts that follow the first, in order, each with `text` (not empty) and optional `files`. On `x` and `bluesky` they are posted in order as a thread, each reply under the one before it; on `threads` they are the post's later parts, while `text` and `files` are its first. The pipeline writes every text in full, mentions included with the platform's own account names; Postbell builds no text from another entry. `aiLabel`: the pipeline sets it from each platform's AI-label rules and `aiUsage`.
 - `sources`: the references behind the text, such as a note's source; may be empty; `url` and `license` are optional.
 
@@ -83,7 +84,7 @@ A decision file that fails gives `invalid-decision` with a path and a rule (`jso
 - Loader: `manifest-unreadable` (over 1 MiB or not UTF-8 text), `newer-version` (what the loader shows for `unknown-version` when the version is a whole number above the newest Postbell reads), `duplicate-id`, `brand-mismatch`.
 
 ## Sample packages (`fixtures/`)
-Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-17. Images are small flat-color PNGs; videos are empty placeholder files.
+Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-18. Images are small flat-color PNGs; videos are empty placeholder files.
 
 | Package | Expected |
 |---|---|
@@ -96,6 +97,7 @@ Made-up data, two brands (`initech`, `globex`), days 2026-11-12 to 2026-11-17. I
 | `initech/2026-11-16/not-approved` | `not-approved` `pending` |
 | `initech/2026-11-17/five-platforms` | version 2 package on X, Instagram, Threads (three parts), a Facebook Page and Bluesky, parses; waits for a decision |
 | `initech/2026-11-17/facebook-replies` | `invalid-shape` `entries[3].replies` `not-allowed` |
+| `initech/2026-11-18/text-only` | version 2 text-only package: an X post with two replies and no files, parses; waits for a decision |
 | `initech/2026-11-16/invalid-json` | `invalid-json` |
 
 Summary: `npm run packages` in `apps/desktop` prints a summary table.

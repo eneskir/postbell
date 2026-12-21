@@ -122,3 +122,8 @@ test("skipping the rest records only the shares still left, and undoing them res
   const undone = skips.reduce((s, r) => withoutRecord(s, r.share), store);
   assert.deepEqual(titles(view([c], undone.records)).today, ["c"]);
 });
+
+test("a text-only content has no row picture", () => {
+  const v = view([testContent({ id: "news", date: "2026-11-11", platforms: ["x"], textOnly: true })]);
+  assert.equal(v.groups.today[0]?.file, null);
+});
