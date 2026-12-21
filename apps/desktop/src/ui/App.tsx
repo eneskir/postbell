@@ -49,12 +49,15 @@ import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
 import { stickerOf } from "./stickers.ts";
+import { storeSync, type StoreSync } from "./store-sync.ts";
 import { setLanguage, text, type Message } from "./text.ts";
 import { TodayPage } from "./today-page.tsx";
 
 type Dev = { readonly info: ParseResult<AppInfo>; readonly dump: Dump };
 
 // The shell reads only folders already saved in the store, so packages are reread after the write.
+// How often the store file is read again for an AI app's additions.
+const STORE_CHECK_MS = 3000;
 const foldersOf = (s: StoreFile) => JSON.stringify(s.brands.map((b) => [b.id, b.folder]));
 
 let readySent = false;
@@ -72,6 +75,10 @@ export function App({ port }: { port: Port }) {
   // The ref holds the latest store so back-to-back updates do not overwrite each other.
   const [store, setStore] = useState<StoreFile | null>(null);
   const storeRef = useRef<StoreFile | null>(null);
+  // Saves the store and takes in the brands and accounts an AI app adds to the file meanwhile.
+  const sync = useRef<StoreSync | null>(null);
+  // Shows a store with an AI app's additions; set once the functions it calls exist.
+  const showOutside = useRef<(s: StoreFile) => void>(() => undefined);
   const [packages, setPackages] = useState<BrandPackages | null>(null);
   const [saveError, setSaveError] = useState<PortErrorCode | null>(null);
   const [vault, setVault] = useState<VaultView>({ kind: "loading" });
@@ -125,6 +132,7 @@ export function App({ port }: { port: Port }) {
       const loaded = await port.store.load();
       if (!live) return;
       const r = loadStore(loaded);
+      sync.current = storeSync(port.store, { ...(loaded.ok ? loaded.value : { text: null, rev: null }), store: r.store }, () => storeRef.current, (s) => showOutside.current(s));
       setDev(early);
       setScreen(r.screen);
       setStore(r.store);
@@ -240,6 +248,25 @@ export function App({ port }: { port: Port }) {
     void moveTo(share.brand, dir, day, plannedDate(share));
   };
 
+  showOutside.current = (next) => {
+    const prev = storeRef.current;
+    storeRef.current = next;
+    setStore(next);
+    setScreen(storeScreenOf(next));
+    if (!prev || foldersOf(next) !== foldersOf(prev)) void reloadPackages();
+  };
+
+  // An AI app may add a brand while the window is open: the file is read again now and then, and when the window is focused.
+  useEffect(() => {
+    const check = () => void sync.current?.check();
+    const timer = window.setInterval(check, STORE_CHECK_MS);
+    window.addEventListener("focus", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, []);
+
   useEffect(() => {
     const onFocus = () => void reloadPackages();
     const onKey = (e: KeyboardEvent) => {
@@ -261,13 +288,13 @@ export function App({ port }: { port: Port }) {
       storeRef.current = next;
       setStore(next);
       setScreen(storeScreenOf(next));
-      return port.store.save(next).then((r) => {
-        setSaveError(r.ok ? null : r.error.code);
+      return (sync.current?.save() ?? Promise.resolve(null)).then((r) => {
+        setSaveError(!r || r.ok ? null : r.error.code);
         // A failed save still rereads, so a new brand's page shows why its folder cannot be read instead of loading forever.
         if (!prev || foldersOf(next) !== foldersOf(prev)) void reloadPackages();
       });
     },
-    [port, reloadPackages],
+    [reloadPackages],
   );
 
   // With no readable store nothing is written, so an unreadable file stays as it was.

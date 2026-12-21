@@ -2,6 +2,7 @@ mod alarms;
 mod autostart;
 mod backup;
 mod board;
+mod brands;
 mod crop;
 mod data;
 mod decision;
@@ -115,6 +116,8 @@ struct SelfTestOptions {
 struct StoreText {
     path: String,
     text: Option<String>,
+    // Names `text` for the next save; none when there is no file yet.
+    rev: Option<String>,
 }
 
 fn info(app: &AppHandle) -> AppInfo {
@@ -151,14 +154,18 @@ fn store_load(dir: State<DataDir>, registry: State<Registry>) -> Result<StoreTex
     if let Some(t) = &text {
         remember_folders(&registry, t);
     }
-    Ok(StoreText { path: store::path(&dir.0).to_string_lossy().into_owned(), text })
+    let rev = text.as_deref().map(store::rev);
+    Ok(StoreText { path: store::path(&dir.0).to_string_lossy().into_owned(), text, rev })
 }
 
+/// On the blocking pool like `board_write`: the save waits for `store.lock`, which `postbell --mcp` may hold.
 #[tauri::command]
-fn store_save(text: String, dir: State<DataDir>, registry: State<Registry>) -> Result<(), PortErr> {
-    store::save(&dir.0, &text)?;
-    remember_folders(&registry, &text);
-    Ok(())
+async fn store_save(app: AppHandle, text: String, previous: Option<String>) -> Result<String, PortErr> {
+    let dir = app.state::<DataDir>().0.clone();
+    let saved = text.clone();
+    let rev = tauri::async_runtime::spawn_blocking(move || store::save(&dir, &saved, previous.as_deref())).await.map_err(|e| PortErr::new("STORE_WRITE", e))??;
+    remember_folders(&app.state::<Registry>(), &text);
+    Ok(rev)
 }
 
 #[tauri::command]

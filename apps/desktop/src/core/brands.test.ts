@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addBrand, brandIdFor, brandProblems, removeBrand, updateBrand, type BrandDraft } from "./brands.ts";
+import { addAccount } from "./accounts.ts";
+import { addBrand, brandIdFor, brandProblems, removeBrand, updateBrand, withOutsideAdds, type BrandDraft } from "./brands.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
 import { ungrouped } from "./sidebar.ts";
 import { emptyStore, parseStoreText, serializeStore, type StoreFile } from "./store.ts";
@@ -121,4 +122,33 @@ test("remove: the brand, its group slot, accounts, share records and open state 
   assert.equal(removeBrand(s, b("missing")), s);
   assert.deepEqual(s, before);
   assert.equal(parseStoreText(serializeStore(r)).kind, "ready");
+});
+
+test("an AI app's added brands and accounts join the window's store; the window's own changes and removals stay", () => {
+  const added = (s: StoreFile, name: string, folder: string) => {
+    const r = addBrand(s, { name, sticker: "camera", folder });
+    assert.ok(r.ok);
+    return r.store;
+  };
+  const account = (s: StoreFile, brand: string, handle: string, language: "en" | "tr" = "en") => {
+    const r = addAccount(s, brand as BrandId, { network: "x", handle, language });
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.store;
+  };
+  const base = account(added(added(emptyStore(), "Initech", "C:/Brands/initech"), "Old", "C:/Brands/old"), "initech", "@initech");
+  // The window removed Old and added Hooli; meanwhile the AI app added Globex with an account, and one to Initech.
+  const local = added(removeBrand(base, "old" as BrandId), "Hooli", "C:/Brands/hooli");
+  const disk = account(account(account(added(base, "Globex", "C:/Brands/globex"), "globex", "@globex"), "initech", "@initech_tr", "tr"), "old", "@old");
+  const merged = withOutsideAdds(base, local, disk);
+  assert.deepEqual(merged.brands.map((b) => b.id), ["initech", "hooli", "globex"]);
+  assert.deepEqual(merged.accounts.map((a) => a.id), ["initech-x", "globex-x", "initech-x-2"], "an account of the removed brand stays out");
+  assert.ok(parseStoreText(serializeStore(merged)).kind === "ready");
+  assert.equal(withOutsideAdds(base, local, base), local, "nothing new: the same store");
+
+  // Both sides added the same folder or name, or an account in the same language: the window's stays.
+  const mine = account(added(base, "Globex", "C:/Brands/globex-mine"), "initech", "@initech_en2", "tr");
+  const clash = withOutsideAdds(base, mine, disk);
+  assert.deepEqual(clash.brands.map((b) => b.name), ["Initech", "Old", "Globex"]);
+  assert.equal(clash.brands.find((b) => b.name === "Globex")?.folder, "C:/Brands/globex-mine");
+  assert.deepEqual(clash.accounts.map((a) => a.handle), ["@initech", "@initech_en2", "@old"]);
 });

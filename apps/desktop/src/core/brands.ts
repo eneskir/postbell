@@ -1,3 +1,4 @@
+import { accountProblems } from "./accounts.ts";
 import { cleanName, sameName, slug, uniqueId } from "./names.ts";
 import type { BrandId } from "./shares.ts";
 import { HOME } from "./settings.ts";
@@ -79,4 +80,23 @@ export function removeBrand(s: StoreFile, id: BrandId): StoreFile {
     sidebar: { ...s.sidebar, openBrands: s.sidebar.openBrands.filter((x) => x !== id) },
     lastPage: "brand" in s.lastPage && s.lastPage.brand === id ? HOME : s.lastPage,
   };
+}
+
+// The brands and accounts an AI app added to the file since the window last read or saved it (`base`), taken into the
+// window's store (`local`). `postbell --mcp` only adds them, so nothing else on the file is the AI app's. One that clashes
+// with what the window holds now (its id, a brand's name or folder, an account's handle or language) is left out: the
+// window's own change wins.
+export function withOutsideAdds(base: StoreFile, local: StoreFile, disk: StoreFile): StoreFile {
+  const known = new Set(base.brands.map((b) => b.id));
+  let next = local;
+  for (const b of disk.brands) {
+    if (known.has(b.id) || next.brands.some((x) => x.id === b.id) || brandProblems(next, b).length) continue;
+    next = { ...next, brands: [...next.brands, b] };
+  }
+  const had = new Set(base.accounts.map((a) => a.id));
+  for (const a of disk.accounts) {
+    if (had.has(a.id) || next.accounts.some((x) => x.id === a.id) || !next.brands.some((b) => b.id === a.brand) || accountProblems(next, a.brand, a).length) continue;
+    next = { ...next, accounts: [...next.accounts, a] };
+  }
+  return next;
 }

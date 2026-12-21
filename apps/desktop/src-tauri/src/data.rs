@@ -115,7 +115,7 @@ mod tests {
         keep(&d, 9).unwrap();
         assert_eq!(fs::read_to_string(d.join("store.before-import-9.json")).unwrap(), "{corrupt");
         let current = format!(r#"{{"version":{}}}"#, store::SUPPORTED_VERSION);
-        store::save(&d, &current).unwrap();
+        store::save(&d, &current, Some(&store::rev("{corrupt"))).unwrap();
         assert_eq!(store::load(&d).unwrap(), Some(current));
     }
 }
