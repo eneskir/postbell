@@ -534,6 +534,8 @@ function english(locale: "en-US" | "en-GB") {
       aiDesktopNote: "In Settings > Developer > Edit Config, paste it inside \"mcpServers\", then restart Claude.",
       aiCopyCommand: "Copy command",
       aiCopyConfig: "Copy setting",
+      aiAnywhere: "Let AI apps use files and folders anywhere on this computer",
+      aiAnywhereNote: "An AI app could then copy your files to any folder, including shared ones.",
       launchAtLogin: "Open when Windows starts",
       launchAtLoginNote: "Opens in the background.",
       launchAtLoginFailed: (code: string) => coded("Couldn't save the startup setting.", code),

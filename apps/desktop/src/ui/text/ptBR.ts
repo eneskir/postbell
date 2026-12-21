@@ -539,6 +539,8 @@ function portuguese() {
       aiDesktopNote: "Em Settings > Developer > Edit Config, cole dentro de \"mcpServers\" e reinicie o Claude.",
       aiCopyCommand: "Copiar comando",
       aiCopyConfig: "Copiar configuração",
+      aiAnywhere: "Permitir que apps de IA usem arquivos e pastas de todo o computador",
+      aiAnywhereNote: "Um app de IA poderia copiar seus arquivos para qualquer pasta, inclusive as compartilhadas.",
       launchAtLogin: "Abrir quando o Windows iniciar",
       launchAtLoginNote: "Abre em segundo plano.",
       launchAtLoginFailed: (code: string) => coded("Não foi possível salvar a opção de inicialização.", code),

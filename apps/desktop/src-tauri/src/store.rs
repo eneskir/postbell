@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-pub const SUPPORTED_VERSION: u64 = 10;
+pub const SUPPORTED_VERSION: u64 = 11;
 const FILE: &str = "store.json";
 const TMP: &str = "store.json.tmp";
 const LOCK: &str = "store.lock";
@@ -172,8 +172,8 @@ mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    const CURRENT_A: &str = r#"{"version":10,"brands":[{"folder":"C:/a"}]}"#;
-    const CURRENT_B: &str = r#"{"version":10,"brands":[]}"#;
+    const CURRENT_A: &str = r#"{"version":11,"brands":[{"folder":"C:/a"}]}"#;
+    const CURRENT_B: &str = r#"{"version":11,"brands":[]}"#;
 
     /// A save over whatever is on disk now, as a window that has just read the store.
     fn save(d: &Path, text: &str) -> Result<String, PortErr> {
@@ -218,7 +218,7 @@ mod tests {
             runs += 1;
             if runs == 1 {
                 // The window saves while the edit runs: the edit's write is refused and it reads again.
-                save(&d, r#"{"version":10,"brands":[{"folder":"C:/w"}]}"#).unwrap();
+                save(&d, r#"{"version":11,"brands":[{"folder":"C:/w"}]}"#).unwrap();
             }
             v["brands"].as_array_mut().unwrap().push(serde_json::json!({"folder": "C:/ai"}));
             Ok(())
@@ -226,7 +226,7 @@ mod tests {
         .unwrap();
         assert_eq!(runs, 2);
         assert_eq!(brand_folders(&load(&d).unwrap().unwrap()), ["C:/w", "C:/ai"]);
-        fs::write(path(&d), r#"{"version":9,"brands":[]}"#).unwrap();
+        fs::write(path(&d), r#"{"version":10,"brands":[]}"#).unwrap();
         assert!(edit(&d, |_| Ok(())).unwrap_err().contains("another version"));
     }
 
@@ -262,7 +262,7 @@ mod tests {
     #[test]
     fn newer_version_on_disk_is_never_overwritten() {
         let d = TestDir::new("test-newer");
-        let newer = r#"{"version":11,"future":true}"#;
+        let newer = r#"{"version":12,"future":true}"#;
         fs::write(path(&d), newer).unwrap();
         assert_eq!(save(&d, CURRENT_B).unwrap_err().code, "STORE_NEWER_VERSION");
         assert_eq!(load(&d).unwrap().as_deref(), Some(newer));
@@ -280,7 +280,8 @@ mod tests {
     #[test]
     fn only_current_version_is_written() {
         let d = TestDir::new("test-version");
-        assert_eq!(save(&d, r#"{"version":11}"#).unwrap_err().code, "STORE_WRITE");
+        assert_eq!(save(&d, r#"{"version":12}"#).unwrap_err().code, "STORE_WRITE");
+        assert_eq!(save(&d, r#"{"version":10}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":9}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":8}"#).unwrap_err().code, "STORE_WRITE");
         assert_eq!(save(&d, r#"{"version":7}"#).unwrap_err().code, "STORE_WRITE");

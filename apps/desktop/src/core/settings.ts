@@ -18,9 +18,12 @@ export type Settings = {
   // On: closing the window leaves the app running in the tray, so notifications keep coming.
   readonly closeToTray: boolean;
   readonly language: LanguageSetting;
+  // On: an AI app may copy files from anywhere on this computer and make brand folders there, not only in the user's
+  // own folders (`postbell --mcp`). Only the window changes it.
+  readonly aiFilesAnywhere: boolean;
 };
 
-export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true, language: "system" };
+export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true, language: "system", aiFilesAnywhere: false };
 
 export type BrandPage = "today" | "contents" | "calendar" | "approval" | "accounts";
 export const BRAND_PAGES: readonly BrandPage[] = ["today", "contents", "calendar", "approval", "accounts"];

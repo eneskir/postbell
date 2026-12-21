@@ -84,7 +84,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
           </SettingRow>
           <SettingRow title={t.shortcuts} description={t.shortcutsNote} />
         </SettingsGroup>
-        {mcpPath !== undefined && <AiSettings path={mcpPath} copy={copy} />}
+        {mcpPath !== undefined && <AiSettings path={mcpPath} copy={copy} anywhere={settings.aiFilesAnywhere} change={change} />}
         <SettingsGroup label={text.backup.group}>
           <SettingRow title={text.backup.row} description={text.backup.rowNote}>
             <span className="setting-value">{backup.last === undefined ? text.backup.never : text.backup.last(backup.last, today)}</span>
@@ -102,7 +102,9 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
   );
 }
 
-function AiSettings({ path, copy }: { path: string; copy: (value: string) => Promise<boolean> }) {
+type AiProps = { path: string; copy: (value: string) => Promise<boolean>; anywhere: boolean; change: Props["change"] };
+
+function AiSettings({ path, copy, anywhere, change }: AiProps) {
   const t = text.settings;
   return (
     <SettingsGroup label={t.aiGroup}>
@@ -111,6 +113,9 @@ function AiSettings({ path, copy }: { path: string; copy: (value: string) => Pro
           <CopyButton label={app.terminal ? t.aiCopyCommand : t.aiCopyConfig} copy={() => copy(app.value)} />
         </SettingRow>
       ))}
+      <SettingRow title={t.aiAnywhere} description={t.aiAnywhereNote} fieldId="setting-ai-anywhere">
+        <Switch id="setting-ai-anywhere" on={anywhere} onChange={(aiFilesAnywhere) => change({ aiFilesAnywhere })} />
+      </SettingRow>
     </SettingsGroup>
   );
 }

@@ -259,7 +259,7 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
             }
         }
     };
-    let folder = crate::brands::brand_folder(&folder, &crate::brands::protected(data_dir), user).inspect_err(|_| forget())?;
+    let folder = crate::brands::brand_folder(&folder, &crate::brands::protected(data_dir), &reach(&dry, data_dir, user)).inspect_err(|_| forget())?;
     let saved = crate::store::edit(data_dir, |s| {
         let id = crate::brands::add_brand(s, name, &folder)?;
         let accounts = drafts.iter().enumerate().map(|(i, d)| crate::brands::add_account(s, &id, d, &format!("accounts[{i}]"))).collect::<Result<Vec<_>, _>>()?;
@@ -302,6 +302,16 @@ fn str_arg<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
     v.get(key).and_then(Value::as_str).ok_or_else(|| format!("{key} is required"))
 }
 
+/// The user's own folders, or anywhere but the protected folders once the designer turned on «Let AI apps use files and
+/// folders anywhere» in Postbell's Settings. Read from the store on every call; no tool here ever writes it.
+fn reach<'a>(store: &Value, data_dir: &Path, user: &'a UserFolders) -> crate::brands::Reach<'a> {
+    if store.get("settings").and_then(|s| s.get("aiFilesAnywhere")).and_then(Value::as_bool) == Some(true) {
+        crate::brands::Reach::Anywhere(crate::brands::protected(data_dir))
+    } else {
+        crate::brands::Reach::Own(user)
+    }
+}
+
 /// Opens a file an AI app names to copy, then checks where it really is through the open handle (`brands::source_allowed`),
 /// so the check holds for the bytes then read even if a name on the path is swapped for a link meanwhile.
 fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs::File, String> {
@@ -312,7 +322,7 @@ fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs:
     let folders: Vec<String> = s.get("brands").and_then(Value::as_array).map_or(vec![], |l| l.iter().filter_map(|b| b.get("folder")?.as_str().map(String::from)).collect());
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
     let real = crate::packages::final_path(&file).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
-    crate::brands::source_allowed(&real, user, &crate::brands::copy_sources(data_dir, &folders))?;
+    crate::brands::source_allowed(&real, &reach(&s, data_dir, user), &crate::brands::copy_sources(data_dir, &folders))?;
     if !file.metadata().is_ok_and(|m| m.is_file()) {
         return Err(format!("{} is not a file", source.display()));
     }
@@ -1036,7 +1046,7 @@ mod tests {
         let brand = d.join("brand");
         fs::create_dir_all(&data).unwrap();
         fs::create_dir_all(&brand).unwrap();
-        let store = json!({"version": 10, "brands": [{"id": "acme", "name": "Acme", "sticker": "x", "folder": brand}],
+        let store = json!({"version": 11, "brands": [{"id": "acme", "name": "Acme", "sticker": "x", "folder": brand}],
             "accounts": [{"id": "a1", "brand": "acme", "network": "x", "handle": "@acme", "language": "en"}]});
         fs::write(crate::store::path(&data), store.to_string()).unwrap();
         png(&d.join("pic.png"), 1080, 1350);
@@ -1155,7 +1165,7 @@ mod tests {
         let (out, data, _brand) = setup("mcp-brand-unsaved");
         // A store of another version: the dry run passes, the save is refused after the folder is made.
         let mut s: Value = serde_json::from_str(&fs::read_to_string(crate::store::path(&data)).unwrap()).unwrap();
-        s["version"] = json!(9);
+        s["version"] = json!(10);
         fs::write(crate::store::path(&data), s.to_string()).unwrap();
         let (err, msg) = tool(&data, "create_brand", json!({"name": "Globex", "folder": out.0.join("new").join("globex")}));
         assert!(err && msg.contains("another version"), "{msg}");
@@ -1167,7 +1177,7 @@ mod tests {
 
     #[test]
     fn an_ai_app_adds_brands_up_to_a_limit() {
-        let mut s = json!({"version": 10, "brands": [], "accounts": []});
+        let mut s = json!({"version": 11, "brands": [], "accounts": []});
         for i in 0..100 {
             crate::brands::add_brand(&mut s, &format!("Brand {i}"), &format!("C:/b/{i}")).unwrap();
         }
@@ -1509,6 +1519,47 @@ mod tests {
         assert!(!err, "{msg}");
         assert!(brand.join("ai").join("from-board").join("pic.png").is_file());
         assert_eq!(fs::read_dir(brand.join("ai")).unwrap().count(), 2, "only the two allowed posts were written");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_designer_s_setting_lets_ai_apps_reach_anywhere_but_protected_folders() {
+        let (d, data, brand) = setup("mcp-anywhere");
+        let mut s = stored(&data);
+        s["settings"] = json!({"aiFilesAnywhere": true});
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let elsewhere = OutsideAppData::new("mcp-anywhere-elsewhere");
+        png(&elsewhere.join("pic.png"), 1080, 1350);
+        fs::create_dir_all(d.join("Public")).unwrap();
+        png(&d.join("Public").join("pic.png"), 1080, 1350);
+        let with = |source: &Path, id: &str| {
+            let mut p = post(&d);
+            p["files"][0]["source"] = json!(source);
+            p["id"] = json!(id);
+            p
+        };
+        assert!(!tool(&data, "create_post", with(&elsewhere.join("pic.png"), "elsewhere")).0, "a file outside the user folder");
+        assert!(!tool(&data, "create_post", with(&d.join("Public").join("pic.png"), "public")).0, "a file in Public");
+        // Postbell's data folder, network paths and the ownership marker still hold.
+        png(&data.join("pic.png"), 1080, 1350);
+        let (err, msg) = tool(&data, "create_post", with(&data.join("pic.png"), "data"));
+        assert!(err && msg.contains("system or app data folder"), "{msg}");
+        assert!(tool(&data, "create_post", with(Path::new(r"\\host\share\pic.png"), "network")).0);
+        fs::create_dir_all(brand.join("ai").join("theirs")).unwrap();
+        fs::write(brand.join("ai").join("theirs").join("manifest.json"), "{}").unwrap();
+        assert!(tool(&data, "update_post", with(&elsewhere.join("pic.png"), "theirs")).1.contains("missing or names another"));
+        // A brand folder outside the user folder, but never in Postbell's data.
+        let (err, msg) = tool(&data, "create_brand", json!({"name": "Globex", "folder": elsewhere.join("globex")}));
+        assert!(!err, "{msg}");
+        assert!(tool(&data, "create_brand", json!({"name": "Initech", "folder": data.join("initech")})).1.contains("system or app data folder"));
+        assert_eq!(stored(&data)["settings"], json!({"aiFilesAnywhere": true}), "a tool's store write keeps the setting as it was");
+        // Turned off again, the user-folder rule is back at the next call.
+        let mut s = stored(&data);
+        s["settings"]["aiFilesAnywhere"] = json!(false);
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        assert!(tool(&data, "create_post", with(&elsewhere.join("pic.png"), "later")).1.contains("not one of the designer's own files"));
+        let names: Vec<String> = tools().as_array().unwrap().iter().map(|t| t.to_string()).collect();
+        assert!(!names.iter().any(|t| t.contains("aiFilesAnywhere") || t.contains("settings")), "no tool takes the setting");
     }
 
     #[test]

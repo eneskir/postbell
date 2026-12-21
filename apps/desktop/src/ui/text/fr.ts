@@ -537,6 +537,8 @@ function french() {
       aiDesktopNote: "Dans Settings > Developer > Edit Config, collez-le dans \"mcpServers\", puis redémarrez Claude.",
       aiCopyCommand: "Copier la commande",
       aiCopyConfig: "Copier le réglage",
+      aiAnywhere: "Autoriser les apps d'IA à utiliser les fichiers et dossiers de tout l'ordinateur",
+      aiAnywhereNote: "Une app d'IA pourrait alors copier vos fichiers dans n'importe quel dossier, y compris les dossiers partagés.",
       launchAtLogin: "Ouvrir au démarrage de Windows",
       launchAtLoginNote: "S'ouvre en arrière-plan.",
       launchAtLoginFailed: (code: string) => coded("Impossible d'enregistrer le réglage de démarrage.", code),
