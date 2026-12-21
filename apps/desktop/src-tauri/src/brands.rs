@@ -15,6 +15,8 @@ const STICKERS: [&str; 24] = [
     "coffee-cup-1", "hot-air-balloon", "pizza", "ice-cream", "cake", "sunny", "snowflake", "thunderstorm",
 ];
 const NAME_MAX: usize = 80;
+/// The most brands an AI app adds up to; the window sets no limit of its own.
+const MAX_BRANDS: usize = 100;
 const HANDLE_MAX: usize = 100;
 
 /// Turkish casing by hand, as `lower` in names.ts.
@@ -229,6 +231,9 @@ pub fn add_account(store: &mut Value, brand: &str, d: &AccountDraft, at: &str) -
 pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, String> {
     let name = clean_name(name).ok_or("name: the brand's name, 1 to 80 characters")?;
     let brands = list(store, "brands");
+    if brands.len() >= MAX_BRANDS {
+        return Err(format!("Postbell already has {} brands, the most an AI app may reach: the designer adds more in Postbell", brands.len()));
+    }
     if let Some(b) = brands.iter().find(|b| name_key(text(b, "name")) == name_key(&name)) {
         return Err(format!("name: a brand named {:?} exists: call list_brands", text(b, "name")));
     }
