@@ -7,6 +7,7 @@ mod crop;
 mod data;
 mod decision;
 mod dialog;
+mod guides;
 #[cfg(windows)]
 mod language;
 mod log;
