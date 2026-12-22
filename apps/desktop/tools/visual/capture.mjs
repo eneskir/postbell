@@ -52,6 +52,8 @@ await send("Page.enable");
 await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+// Edge drops `--accept-lang` about 5 s after it starts and reports English; this keeps the language for the whole run.
+await send("Emulation.setUserAgentOverride", { userAgent: await ev("navigator.userAgent"), acceptLanguage: lang });
 // The clock starts at 14:20 on 2026-11-12 like the Figma mockups, or at `clock=HH:MM:ss` and `day=YYYY-MM-DD` from the URL; the
 // app never reads either.
 await send("Page.addScriptToEvaluateOnNewDocument", {
