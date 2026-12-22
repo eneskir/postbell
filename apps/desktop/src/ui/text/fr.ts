@@ -1241,6 +1241,7 @@ function french() {
       confirmTitle: "Désinstaller Postbell ?",
       confirmLine: "Les fichiers de vos dossiers de marque ne seront pas supprimés.",
       removeData: "Supprimer aussi les marques, comptes et données",
+      removeDataWarning: "Les mots de passe sont aussi supprimés ; c'est irréversible.",
       remove: "Désinstaller",
       removing: "Désinstallation…",
       cancel: "Annuler",

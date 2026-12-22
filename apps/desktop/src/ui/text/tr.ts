@@ -1295,6 +1295,7 @@ export const tr = {
     confirmTitle: "Postbell kaldırılsın mı?",
     confirmLine: "Marka klasörlerindeki dosyalar silinmez.",
     removeData: "Markaları, hesapları ve kayıtları da sil",
+    removeDataWarning: "Şifreler de silinir; geri alınamaz.",
     remove: "Kaldır",
     removing: "Kaldırılıyor…",
     cancel: "Vazgeç",

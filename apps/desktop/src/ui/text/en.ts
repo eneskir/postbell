@@ -1222,6 +1222,7 @@ function english(locale: "en-US" | "en-GB") {
       confirmTitle: "Uninstall Postbell?",
       confirmLine: "Files in your brand folders won't be deleted.",
       removeData: "Also delete brands, accounts and records",
+      removeDataWarning: "Passwords are deleted too; this can't be undone.",
       remove: "Uninstall",
       removing: "Uninstalling…",
       cancel: "Cancel",

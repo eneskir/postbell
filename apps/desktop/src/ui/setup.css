@@ -56,6 +56,17 @@
   color: var(--color-text-muted);
 }
 
+.setup-check {
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-warning {
+  margin: 0;
+  color: var(--color-danger);
+  font: var(--text-label);
+}
+
 .setup-actions {
   display: flex;
   flex: none;

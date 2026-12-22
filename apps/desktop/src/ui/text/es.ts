@@ -1234,6 +1234,7 @@ function spanish() {
       confirmTitle: "¿Desinstalar Postbell?",
       confirmLine: "Los archivos de las carpetas de tus marcas no se borrarán.",
       removeData: "Borrar también marcas, cuentas y registros",
+      removeDataWarning: "También se borran las contraseñas; no se puede deshacer.",
       remove: "Desinstalar",
       removing: "Desinstalando…",
       cancel: "Cancelar",

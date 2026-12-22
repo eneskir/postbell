@@ -1009,6 +1009,7 @@ const scenes = [
   ["setup_v1--newer", "?setup=setup&installed=newer", async () => {}, SETUP],
   ["setup_v1--error", "?setup=setup&error=SETUP_APP_RUNNING", async () => { await press(t.setup.install, ".setup-error"); }, SETUP],
   ["uninstall_v1--confirm", "?setup=uninstall", async () => {}, SETUP],
+  ["uninstall_v1--confirm-delete", "?setup=uninstall", async () => { await tap(".check", t.setup.removeData); await mouse("mouseMoved", 0, 0); if (!(await ev(`document.querySelector(".check input").getAttribute("aria-describedby") === document.querySelector(".setup-warning").id`))) throw new Error("the warning does not describe the box"); }, SETUP],
   ["uninstall_v1--done", "?setup=uninstall", async () => { await press(t.setup.remove, ".setup-done"); }, SETUP],
   ["uninstall_v1--error", "?setup=uninstall&error=UNINSTALL_DIR_LOCKED", async () => { await press(t.setup.remove, ".setup-error"); }, SETUP],
   // «Saati geldi» must appear from the timer alone: shoot before 18:30, then wait past it with no input events.

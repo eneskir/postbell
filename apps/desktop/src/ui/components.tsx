@@ -101,10 +101,10 @@ export function CopyButton({ label, copy, describedBy, variant = "tertiary", ico
   );
 }
 
-export function Check({ checked, disabled = false, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+export function Check({ checked, disabled = false, describedBy, onChange, children }: { checked: boolean; disabled?: boolean; describedBy?: string; onChange: (checked: boolean) => void; children: ReactNode }) {
   return (
     <label className="check">
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.currentTarget.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} aria-describedby={describedBy} onChange={(e) => onChange(e.currentTarget.checked)} />
       <span>{children}</span>
     </label>
   );

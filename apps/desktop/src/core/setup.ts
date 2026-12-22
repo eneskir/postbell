@@ -87,7 +87,8 @@ export type ErrorButton = "retry" | "force-close" | "close";
 
 export function errorButtons(job: Job, error: SetupError): readonly ErrorButton[] {
   if (job === "open-app") return ["close"];
-  return error.code === "SETUP_APP_RUNNING" ? ["retry", "force-close"] : ["retry"];
+  if (error.code === "SETUP_APP_RUNNING") return ["retry", "force-close"];
+  return job === "uninstall" ? ["retry", "close"] : ["retry"];
 }
 
 export const isUpdate = (info: SetupInfo) => info.mode === "setup" && info.installed.kind === "older";
