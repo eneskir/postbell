@@ -3,6 +3,7 @@ import navAccounts from "./assets/nav/accounts.svg?inline";
 import navApproval from "./assets/nav/approval.svg?inline";
 import navBoard from "./assets/nav/board.svg?inline";
 import navBrandAdd from "./assets/nav/brand-add.svg?inline";
+import navBrandSettings from "./assets/nav/brand-settings.svg?inline";
 import navCalendar from "./assets/nav/calendar.svg?inline";
 import navCollapse from "./assets/nav/collapse.svg?inline";
 import navContents from "./assets/nav/contents.svg?inline";
@@ -50,6 +51,7 @@ export const navIcons = {
   "approval": navApproval,
   "board": navBoard,
   "brand-add": navBrandAdd,
+  "brand-settings": navBrandSettings,
   "calendar": navCalendar,
   "collapse": navCollapse,
   "contents": navContents,

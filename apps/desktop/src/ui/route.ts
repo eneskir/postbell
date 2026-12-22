@@ -89,7 +89,7 @@ export function viewOf(route: Route, brandOf: (id: BrandId) => { readonly name: 
     case "brand":
       return branded(route.brand, text.page[route.page], pageIcon[route.page], route.page === "calendar");
     case "brand-settings":
-      return branded(route.brand, text.page.brandSettings, "settings", false);
+      return branded(route.brand, text.page.brandSettings, "brand-settings", false);
     default:
       return assertNever(route);
   }
