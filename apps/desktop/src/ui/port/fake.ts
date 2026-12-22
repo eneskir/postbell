@@ -72,10 +72,15 @@ const account = (network: Network, times: Times, language: Language = "en", deta
   times,
   ...details,
 });
+// `?snippets`: Initech has two snippets.
+const FAKE_SNIPPETS = [
+  { id: "signature", name: "Signature", text: "Drawn by hand in the studio. Prints at example.com", always: true },
+  { id: "tags", name: "Hashtags", text: "#illustration #poster #printmaking", always: false },
+];
 let store: StoreFile = {
   ...emptyStore(),
   brands: [
-    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech" },
+    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech", ...(new URLSearchParams(globalThis.location?.search).has("snippets") ? { snippets: FAKE_SNIPPETS } : {}) },
     { id: "globex" as BrandId, name: "Globex", sticker: "night", folder: "fixtures/globex" },
   ],
   groups: [{ id: "musteri-a", name: "Müşteri A", open: true, brands: ["globex" as BrandId] }],

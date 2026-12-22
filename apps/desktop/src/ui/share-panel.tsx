@@ -4,6 +4,7 @@ import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, ty
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import { LINK_MAX, postLinkOf, type LinkProblem } from "../core/post-link.ts";
 import type { Share } from "../core/shares.ts";
+import type { Snippet } from "../core/store.ts";
 import { timeOf } from "../core/time.ts";
 import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
@@ -29,13 +30,14 @@ type Props = {
   readonly urlOf: (f: ContentFile) => string | null;
   // An Instagram page cropped in Postbell: its picture, and the button that shows its file in Postbell's data folder.
   readonly cropOf: (f: ContentFile) => Cropped | null;
+  readonly snippets: readonly Snippet[];
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, go, actions }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -127,7 +129,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, go, actions }: Pro
   }, []);
   const toSettings = () => go({ kind: "brand-settings", brand: s.brand });
   const post = (p: StepPost, title: string, hint: string | null) => (
-    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} sizeOf={sizeOf} urlOf={urlOf} cropOf={cropOf} actions={actions} restore={restore} />
+    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} snippets={p.reply === null ? snippets : []} sizeOf={sizeOf} urlOf={urlOf} cropOf={cropOf} actions={actions} restore={restore} />
   );
   const step = (st: FlowStep): ReactNode => {
     switch (st.kind) {
@@ -258,6 +260,7 @@ type PostProps = {
   readonly title: string;
   readonly hint: string | null;
   readonly listed: boolean;
+  readonly snippets: readonly Snippet[];
   readonly sizeOf: Props["sizeOf"];
   readonly urlOf: (f: ContentFile) => string | null;
   readonly cropOf: Props["cropOf"];
@@ -266,7 +269,9 @@ type PostProps = {
 };
 
 // A text to post, the button that copies it, its files' folder and, when the files are listed, each file with its alt text.
-function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, cropOf, actions, restore }: PostProps) {
+function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, urlOf, cropOf, actions, restore }: PostProps) {
+  // A snippet the text already holds is left out, so it is not pasted twice.
+  const extra = snippets.filter((x) => !p.text.includes(x.text));
   const present = p.files.find((f) => sizeOf(f.file) !== undefined)?.file;
   return (
     <section className="share-step">
@@ -281,6 +286,14 @@ function PostStep({ share: s, post: p, title, hint, listed, sizeOf, urlOf, cropO
           </Button>
         )}
       </div>
+      {extra.length > 0 && (
+        <div className="share-snippets" role="group" aria-label={text.snippets.group}>
+          <span className="share-hint share-hint-muted">{text.snippets.group}</span>
+          {extra.map((x) => (
+            <CopyButton key={x.id} label={x.name} copy={() => actions.copy(x.text)} />
+          ))}
+        </div>
+      )}
       {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} cropped={cropOf(f.file)} actions={actions} restore={restore} />)}
     </section>
   );

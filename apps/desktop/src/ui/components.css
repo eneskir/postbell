@@ -387,6 +387,13 @@
   min-width: 0;
 }
 
+.snippet-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  padding: var(--space-s) var(--space-xs);
+}
+
 .setting-title {
   color: var(--color-text);
 }

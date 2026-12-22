@@ -814,7 +814,7 @@ export function App({ port }: { port: Port }) {
     ) : route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
-      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={updateBrand} onRemove={(back) => askRemove(settingsOf.id, back)} />
+      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={updateBrand} say={say} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
         <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} mcpPath={mcpPath} copy={(v) => copyText(v)} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />
@@ -1054,6 +1054,7 @@ export function App({ port }: { port: Port }) {
             sizeOf={(f) => shareFile(selectedShare, f)?.size ?? undefined}
             urlOf={(f) => urlOf(shareFile(selectedShare, f))}
             cropOf={(f) => croppedOf(selectedShare, f)}
+            snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
             go={go}
             actions={actionsOf(selectedShare)}
           />
