@@ -1,8 +1,9 @@
 import { FORMATS, plannedDate, type BrandId, type Share, type ShareId } from "./shares.ts";
 import type { Settings } from "./settings.ts";
-import { at as atTime, MINUTE, parseTime, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
+import { at as atTime, MINUTE, type LocalDate, type LocalMs } from "./time.ts";
 
 export type NotifySettings = Pick<Settings, "notifyOnTime" | "reminderInterval">;
+export type MorningSettings = Pick<Settings, "notifyOnTime" | "morningNotice" | "morningTime">;
 
 export type AlarmKind = "due" | "reminder";
 
@@ -36,8 +37,6 @@ export function alarmsOf(shares: readonly Share[], brands: readonly BrandId[], s
   return out.map((e) => e.alarm);
 }
 
-export const DIGEST_TIME = parseTime("09:00") as TimeOfDay;
-
 // The morning notice of a day: every share planned that day and not yet shared or skipped, in brand order, then by time.
 export type Digest = {
   readonly id: string;
@@ -45,9 +44,9 @@ export type Digest = {
   readonly shares: readonly Share[];
 };
 
-// One digest for each day that has a share waiting; it follows the same switch as the share alarms.
-export function digestsOf(shares: readonly Share[], brands: readonly BrandId[], settings: NotifySettings): Digest[] {
-  if (!settings.notifyOnTime) return [];
+// One digest for each day that has a share waiting; none while the share alarms are off.
+export function digestsOf(shares: readonly Share[], brands: readonly BrandId[], settings: MorningSettings): Digest[] {
+  if (!settings.notifyOnTime || !settings.morningNotice) return [];
   const rank = new Map(brands.map((b, i) => [b, i]));
   const days = new Map<LocalDate, Share[]>();
   for (const s of shares) {
@@ -61,7 +60,7 @@ export function digestsOf(shares: readonly Share[], brands: readonly BrandId[], 
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([day, list]) => ({
       id: `digest:${day}`,
-      at: atTime(day, DIGEST_TIME),
+      at: atTime(day, settings.morningTime),
       shares: list.sort((a, b) => rank.get(a.brand)! - rank.get(b.brand)! || time(a) - time(b) || FORMATS.indexOf(a.platform) - FORMATS.indexOf(b.platform)),
     }));
 }

@@ -112,6 +112,14 @@ test("a day whose shares are all shared or skipped has no digest, and turning no
   assert.deepEqual(digestsOf(all, [P], { ...DEFAULT_SETTINGS, notifyOnTime: false }), []);
 });
 
+test("the digest comes at the chosen time, and turning it off leaves the share alarms", () => {
+  const all = shares([content(P, "b", "2026-11-12", ["x"])], NOW("2026-11-12", "06:00"));
+  assert.deepEqual(digestsOf(all, [P], { ...DEFAULT_SETTINGS, morningTime: T("07:30") }).map((d) => formatLocal(d.at)), ["2026-11-12T07:30"]);
+  const off = { ...DEFAULT_SETTINGS, morningNotice: false };
+  assert.deepEqual(digestsOf(all, [P], off), []);
+  assert.equal(alarmsOf(all, [P], off).length, 2);
+});
+
 test("a brand left out of the order gives no digest", () => {
   const all = shares([content(O, "a", "2026-11-12", ["x"])], NOW("2026-11-12", "07:00"));
   assert.deepEqual(digestsOf(all, [P], DEFAULT_SETTINGS), []);

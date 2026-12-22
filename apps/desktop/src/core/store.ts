@@ -12,10 +12,16 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
 // an older file, and the mark on a brand an AI app made, added to version 11 in place as no release wrote version 11
-// before it. An older file reads with the newer fields at their defaults; the next save writes the current version.
-export const STORE_VERSION = 11;
+// before it; version 12 a brand's snippets and the morning notice's switch and time. An older file reads with the newer fields at their defaults; the next save writes the current version.
+export const STORE_VERSION = 12;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
+
+// Text the designer keeps for a brand's posts, such as a signature or a hashtag set; `always` asks an AI app to end
+// every post's text with it.
+export type Snippet = { readonly id: string; readonly name: string; readonly text: string; readonly always: boolean };
+export const SNIPPETS_MAX = 20;
+export const SNIPPET_TEXT_MAX = 500;
 
 export type Brand = {
   readonly id: BrandId;
@@ -26,6 +32,8 @@ export type Brand = {
   // Set by `postbell --mcp` on a brand it adds: that folder was the AI app's choice, so it widens no AI file access.
   // Dropped when the designer sets the folder in the window.
   readonly madeBy?: "ai";
+  // Absent when there are none.
+  readonly snippets?: readonly Snippet[];
 };
 export type Group = { readonly id: string; readonly name: string; readonly open: boolean; readonly brands: readonly BrandId[] };
 export type Sidebar = { readonly collapsed: boolean; readonly width: number; readonly openBrands: readonly BrandId[] };
@@ -98,7 +106,7 @@ const recordV1: Record<string, Schema> = {
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -110,9 +118,11 @@ const settingsSchema = (version: Version): Schema => obj(
     closeToTray: { type: "boolean" },
     ...(version >= 6 ? { language: { type: "string", enum: version >= 10 ? LANGUAGE_SETTINGS : LANGUAGE_SETTINGS_V6 } } : {}),
     ...(version >= 11 ? { aiFilesAnywhere: { type: "boolean" } } : {}),
+    ...(version >= 12 ? { morningNotice: { type: "boolean" }, morningTime: { type: "string", pattern: TIME_PATTERN } } : {}),
   },
   [],
 );
+const snippetSchema = obj({ id: str(40, { pattern: SLUG }), name: str(NAME_MAX), text: str(SNIPPET_TEXT_MAX), always: { type: "boolean" } });
 // Which fields a kind takes is checked in `placeOf`.
 const PLACE_KINDS: readonly Place["kind"][] = ["home", "history", "settings", "brand", "brand-settings"];
 const placeSchema = obj({ kind: { type: "string", enum: PLACE_KINDS }, brand: str(40, { pattern: SLUG }), page: { type: "string", enum: BRAND_PAGES } }, ["kind"]);
@@ -129,6 +139,7 @@ const storeSchema = (version: Version): Schema => {
         sticker: str(40, { pattern: SLUG }),
         folder: str(1000),
         ...(version >= 11 ? { madeBy: { type: "string", enum: ["ai"] } } : {}),
+        ...(version >= 12 ? { snippets: { type: "array", minItems: 1, maxItems: SNIPPETS_MAX, items: snippetSchema } } : {}),
       },
       ["id", "name", "sticker", "folder"],
     ),
@@ -169,7 +180,7 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 ? version : STORE_VERSION), raw);
+  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 ? version : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -196,7 +207,10 @@ export function parseStoreText(text: string | null): StoreState {
   const brands: Brand[] = [];
   for (const [i, b] of r.brands.entries()) {
     if (brands.some((x) => x.id === b.id)) return { kind: "unreadable", reason: "invalid-shape", path: `brands[${i}].id`, rule: "unique" };
-    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}) });
+    const snippets = b.snippets?.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always }));
+    const twice = snippets?.findIndex((x, j) => snippets.findIndex((y) => y.id === x.id) !== j) ?? -1;
+    if (twice >= 0) return { kind: "unreadable", reason: "invalid-shape", path: `brands[${i}].snippets[${twice}].id`, rule: "unique" };
+    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(snippets ? { snippets } : {}) });
   }
   const known = new Set<string>(brands.map((b) => b.id));
   const groupIds = new Set<string>();
@@ -237,7 +251,7 @@ export function parseStoreText(text: string | null): StoreState {
       groups: r.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands as BrandId[] })),
       accounts,
       records,
-      settings: { ...DEFAULT_SETTINGS, ...r.settings },
+      settings: settingsOf(r.settings),
       sidebar: { collapsed: r.sidebar.collapsed, width: r.sidebar.width, openBrands: r.sidebar.openBrands as BrandId[] },
       backup: { ...(last ? { last } : {}), ...(r.backup?.pending ? { pending: r.backup.pending } : {}), ...(r.backup?.later ? { later: true as const } : {}) },
       lastPage,
@@ -247,17 +261,22 @@ export function parseStoreText(text: string | null): StoreState {
 
 // Versions 1 to 7 are version 8 without the newer fields.
 type RawStore = {
-  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai" }[];
+  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[] }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
   records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true }[];
-  settings: Partial<Settings>;
+  settings: RawSettings;
   sidebar: { collapsed: boolean; width: number; openBrands: string[] };
   backup?: { last?: string; pending?: BackupPending; later?: true };
   lastPage?: RawPlace;
 };
+type RawSettings = Partial<Omit<Settings, "morningTime">> & { morningTime?: string };
 type RawDetails = { name?: string; email?: string; twoStep?: TwoStep; recoveryEmail?: string; note?: string };
 type RawPlace = { kind: Place["kind"]; brand?: string; page?: BrandPage };
+
+function settingsOf({ morningTime, ...rest }: RawSettings): Settings {
+  return { ...DEFAULT_SETTINGS, ...rest, ...(morningTime === undefined ? {} : { morningTime: parseTime(morningTime) as TimeOfDay }) };
+}
 
 // A brand place needs its brand, a brand page also its page; the others take neither.
 function placeOf(p: RawPlace): Place | null {
@@ -302,7 +321,7 @@ const timesText = (t: Times): Record<string, string> =>
 export function serializeStore(s: StoreFile): string {
   const raw = {
     version: s.version,
-    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}) })),
+    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(b.snippets?.length ? { snippets: b.snippets.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always })) } : {}) })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands })),
     accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a.network, a) })),
     records: s.records.map((r) => ({
@@ -322,6 +341,8 @@ export function serializeStore(s: StoreFile): string {
       closeToTray: s.settings.closeToTray,
       language: s.settings.language,
       aiFilesAnywhere: s.settings.aiFilesAnywhere,
+      morningNotice: s.settings.morningNotice,
+      morningTime: formatTime(s.settings.morningTime),
     },
     sidebar: { collapsed: s.sidebar.collapsed, width: s.sidebar.width, openBrands: s.sidebar.openBrands },
     backup: {

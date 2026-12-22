@@ -179,3 +179,11 @@ test("an AI app's mark on a brand stays through the window's changes until the d
   const disk: StoreFile = { ...base, brands: [...base.brands, { id: b("globex"), name: "Globex", sticker: "tv", folder: "D:/content/globex", madeBy: "ai" }] };
   assert.equal(withOutsideAdds(base, base, disk).brands.at(-1)?.madeBy, "ai");
 });
+
+test("a brand's snippets stay through a name, sticker or folder change", () => {
+  const snippets = [{ id: "tags", name: "Tags", text: "#paper", always: false }];
+  const s: StoreFile = { ...base, brands: [{ ...base.brands[0]!, snippets }, base.brands[1]!] };
+  const changed = updateBrand(s, base.brands[0]!.id, { name: "Hooli", sticker: "tv", folder: "D:/content/hooli" });
+  assert.ok(changed.ok);
+  assert.deepEqual(changed.store.brands[0]?.snippets, snippets);
+});
