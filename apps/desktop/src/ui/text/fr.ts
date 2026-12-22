@@ -429,7 +429,7 @@ function french() {
       same: "Vous avez déjà partagé ce texte",
       similar: "Vous avez partagé un texte très proche",
       line: (title: string, p: Platform, at: LocalMs) => `«\u00a0${title}\u00a0», ${FORMATS[p]}, ${monthDay(new Date(at))}.`,
-      noRepost: "Vous l'avez marquée «\u00a0Ne pas republier\u00a0».",
+      noRepost: "Vous\u00a0l'avez marquée «\u00a0Ne pas republier\u00a0».",
     },
     // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
     help: {

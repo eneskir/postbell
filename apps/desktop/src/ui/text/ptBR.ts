@@ -433,7 +433,7 @@ function portuguese() {
       same: "Você já compartilhou este texto",
       similar: "Você compartilhou um texto muito parecido",
       line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${monthDay(new Date(at))}.`,
-      noRepost: `Você marcou como "Não repostar".`,
+      noRepost: `Você\u00a0marcou como "Não repostar".`,
     },
     // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
     help: {
