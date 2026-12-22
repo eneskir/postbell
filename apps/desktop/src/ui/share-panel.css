@@ -89,6 +89,17 @@
   min-width: 0;
 }
 
+.share-snippets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.share-snippets > .button {
+  max-width: 100%;
+}
+
 .copy-label {
   position: relative;
 }
@@ -106,6 +117,18 @@
 
 .copy-tick-on {
   opacity: 1;
+}
+
+/* These buttons are as narrow as their label, so the tick takes its place instead of standing beside it. */
+.share-snippets .copy-tick {
+  left: 50%;
+  margin-left: 0;
+  color: var(--color-text);
+  transform: translate(-50%, -50%);
+}
+
+.share-snippets .copy-label:has(.copy-tick-on) {
+  color: transparent;
 }
 
 .share-hint {

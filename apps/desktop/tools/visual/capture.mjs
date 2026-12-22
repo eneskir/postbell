@@ -164,6 +164,8 @@ const settings = async (brand = "Initech") => {
   await open(brand);
   await brandSettings(brand);
 };
+// The snippets are under the posting times, below the window.
+const toSnippets = () => ev(`[...document.querySelectorAll(".settings-group")].at(-2).scrollIntoView({ block: "center" })`);
 // After the group menu Chromium keeps keyboard focus mode, so the blur keeps a :focus-visible ring out of the shot.
 const expand = async (brand = "Initech") => {
   await tap(".nav-brand", brand);
@@ -768,6 +770,10 @@ const scenes = [
   }],
   ["brand-new_v1--default", "", async () => { await tap(".nav-row", t.page.brandNew); await away(); }],
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
+  ["snippets_v1--list", "?snippets", async () => { await settings(); await toSnippets(); await away(); }],
+  ["snippets_v1--edit", "?snippets", async () => { await settings(); await toSnippets(); await tap(`[aria-label="${t.snippets.edit}: Signature"]`); await away(); }],
+  ["snippets_v1--errors", "", async () => { await settings(); await toSnippets(); await tap(".setting-row button", t.snippets.addButton); await toSnippets(); await tap(".snippet-form button", t.snippets.save); await away(); }],
+  ["snippets_v1--panel", "?snippets", async () => { await open(); await ungroup(); await row("TikTok"); await away(); }],
   ["brand-settings_v1--remove-confirm", "", async () => { await settings(); await tap("button", t.brandForm.removeOpen); await away(); }],
   ["brand-settings_v1--sticker-picker", "", async () => { await settings(); await tap("button", t.brandForm.stickerPick); await away(); }],
   ["brand-settings_v1--schedule-error", "", async () => {

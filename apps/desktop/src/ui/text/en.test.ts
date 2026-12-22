@@ -97,6 +97,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "accounts.languageTaken": [["instagram", "@initech"]],
   "accounts.added": [["@initech"]],
   "accounts.removed": [["@initech"]],
+  "snippets.removed": [["Signature"]],
   "removeAccount.title": [["@initech", "x"]],
   "removeAccount.body": [["x", false, null], ["instagram", true, null], ["x", false, "codes"], ["pinterest", true, "password"]],
   "settings.reminderOption": [[30], [60], [120]],
