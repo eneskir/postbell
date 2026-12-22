@@ -1,5 +1,6 @@
 import type { LanguageSetting } from "./language.ts";
 import type { BrandId } from "./shares.ts";
+import { parseTime, type TimeOfDay } from "./time.ts";
 
 export type ReminderInterval = 15 | 30 | 60 | 120;
 export const REMINDER_INTERVALS: readonly ReminderInterval[] = [15, 30, 60, 120];
@@ -9,10 +10,13 @@ export const START_SCREENS: readonly StartScreen[] = ["home", "last"];
 
 // The Ayarlar values; each one applies as soon as it changes.
 export type Settings = {
-  // Off: no alarm is set, reminders included.
+  // Off: no alarm is set, reminders and the morning notice included.
   readonly notifyOnTime: boolean;
   // Minutes after its time a share counts as late and is notified again.
   readonly reminderInterval: ReminderInterval;
+  // One notice of the day's posts at `morningTime`, on a day that has any left.
+  readonly morningNotice: boolean;
+  readonly morningTime: TimeOfDay;
   readonly startScreen: StartScreen;
   readonly launchAtLogin: boolean;
   // On: closing the window leaves the app running in the tray, so notifications keep coming.
@@ -23,7 +27,7 @@ export type Settings = {
   readonly aiFilesAnywhere: boolean;
 };
 
-export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, startScreen: "home", launchAtLogin: false, closeToTray: true, language: "system", aiFilesAnywhere: false };
+export const DEFAULT_SETTINGS: Settings = { notifyOnTime: true, reminderInterval: 30, morningNotice: true, morningTime: parseTime("09:00") as TimeOfDay, startScreen: "home", launchAtLogin: false, closeToTray: true, language: "system", aiFilesAnywhere: false };
 
 export type BrandPage = "today" | "contents" | "calendar" | "approval" | "accounts";
 export const BRAND_PAGES: readonly BrandPage[] = ["today", "contents", "calendar", "approval", "accounts"];
