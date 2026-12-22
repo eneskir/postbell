@@ -100,13 +100,17 @@ type FieldProps = {
   readonly onBlur?: () => void;
   readonly onEnter?: () => void;
   readonly size: "name" | "time";
+  // For a field its row does not name: its own name, and the row's note, which holds its error.
+  readonly label?: string;
+  readonly noteId?: string;
 };
 
-export function TextField({ id, value, onChange, invalid = false, maxLength, autoFocus = false, placeholder, onBlur, onEnter, size }: FieldProps) {
+export function TextField({ id, value, onChange, invalid = false, maxLength, autoFocus = false, placeholder, onBlur, onEnter, size, label, noteId = `${id}-note` }: FieldProps) {
   return (
     <input
       id={id}
       className={`field field-${size}`}
+      aria-label={label}
       type="text"
       value={value}
       maxLength={maxLength}
@@ -116,7 +120,7 @@ export function TextField({ id, value, onChange, invalid = false, maxLength, aut
       autoComplete="off"
       inputMode={size === "time" ? "numeric" : undefined}
       aria-invalid={invalid || undefined}
-      aria-describedby={invalid ? `${id}-note` : undefined}
+      aria-describedby={invalid ? noteId : undefined}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
       onKeyDown={onEnter && ((e) => e.key === "Enter" && onEnter())}
