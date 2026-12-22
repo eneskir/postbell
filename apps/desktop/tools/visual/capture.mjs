@@ -229,6 +229,7 @@ const scenes = [
   ["today_v2--nav-brand-drag", "", async () => { await open(); const p = await at(".nav-brand", "Initech"); await dragTo(p, p.x + 96, 308); return cancelDrag; }],
   ["today_v2--nav-toggle-hover", "", async () => { await open(); await ungroup(); await away(); await hover(".nav-row", t.nav.collapse); }],
   ["today_v2--nav-collapsed-tooltip", "", async () => { await open(); await collapse(); await away(); await hover(".nav-group"); await sleep(900); }],
+  ["today_v2--nav-collapsed-brand-tooltip", "", async () => { await open(); await collapse(); await away(); await hover(".nav-brand", "Initech"); await sleep(900); }],
   ["today_v2--nav-collapsed-clash", "", async () => {
     await open();
     await groupMenu();
@@ -601,6 +602,15 @@ const scenes = [
   ["calendar_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
   ["calendar_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
   ["calendar_v1--unscheduled", "", async () => { await ungroup(); await open(); await clearTime("Pinterest"); await tap(".nav-row", t.page.calendar); await away(); }],
+  ["app--calendar-finished-compact", "", async () => {
+    await ungroup();
+    await open("Initech", t.page.calendar);
+    await tap(".chip-late");
+    await tap("aside.panel button", t.share.mark);
+    await away();
+    const word = await ev(`document.querySelector(".chip-finished .chip-status")?.innerText`);
+    if (word !== t.calendar.status.done) throw new Error("finished card: " + word);
+  }],
   ["app--calendar-finished", "", async () => {
     await ungroup();
     await open("Initech", t.page.calendar);
@@ -713,12 +723,12 @@ const scenes = [
     await sleep(900);
     say("  tip:", await ev(`document.querySelector(".tip")?.innerText ?? "no tip"`));
   }],
-  ["app--history-gone", "?store=history", async () => {
+  ["history_v1--gone", "?store=history", async () => {
     await tap(".nav-row", t.page.history);
     await away();
     await hover(".share-row-main", "initech-2026-11-11-old-letter");
     await sleep(900);
-    say("  gone:", await ev(`[...document.querySelectorAll("[data-undo]")].filter((b) => b.disabled).length + " disabled of " + document.querySelectorAll("[data-undo]").length + " | " + (document.querySelector(".tip")?.innerText ?? "no tip")`));
+    say("  gone:", await ev(`document.querySelectorAll(".history-gone").length + " gone, " + document.querySelectorAll("[data-undo]").length + " can be undone | " + (document.querySelector(".tip")?.innerText ?? "no tip")`));
   }],
   // Five opens of Geçmiş with 5,000 records: click to the first painted frame with the first page in place (budget 200 ms).
   ["app--history-5000", "?store=many", async () => {

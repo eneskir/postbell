@@ -362,6 +362,8 @@ function english(locale: "en-US" | "en-GB") {
     },
     nav: {
       label: "Navigation",
+      // The narrow menu shows no count beside a name, so its tooltip says it.
+      lateTip: (name: string, late: number) => `${name} · ${late} late`,
       collapse: "Collapse",
       expand: "Expand",
       resize: "Menu width",
@@ -983,7 +985,7 @@ function english(locale: "en-US" | "en-GB") {
         return diff === 0 ? "Today" : diff === -1 ? `Yesterday · ${full}` : full;
       },
       marked: (status: ShareRecord["status"], at: LocalMs) => `Marked as ${status === "done" ? "shared" : "skipped"} on ${monthDay(new Date(at))} at ${clock(timeOf(at))}`,
-      gone: "The content is no longer in the folder, so this can't be undone.",
+      gone: "Missing",
       undone: "Undone.",
       post: "Post",
       postLabel: (title: string, format: string) => `Open the post for "${title}" (${format})`,

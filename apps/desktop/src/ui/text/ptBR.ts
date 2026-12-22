@@ -367,6 +367,8 @@ function portuguese() {
     },
     nav: {
       label: "Navegação",
+      // The narrow menu shows no count beside a name, so its tooltip says it.
+      lateTip: (name: string, late: number) => `${name} · ${late} em atraso`,
       collapse: "Recolher",
       expand: "Expandir",
       resize: "Largura do menu",
@@ -990,7 +992,7 @@ function portuguese() {
         return diff === 0 ? "Hoje" : diff === -1 ? `Ontem · ${fullDay(utc(day))}` : full;
       },
       marked: (status: ShareRecord["status"], at: LocalMs) => `Marcada como ${status === "done" ? "compartilhada" : "pulada"} em ${monthDay(new Date(at))} às ${clock(timeOf(at))}`,
-      gone: "O conteúdo não está mais na pasta, então não dá para desfazer.",
+      gone: "Ausente",
       undone: "Desfeito.",
       post: "Publicação",
       postLabel: (title: string, format: string) => `Abrir a publicação "${title}" (${format})`,

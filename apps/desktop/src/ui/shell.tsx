@@ -58,7 +58,7 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
         <aside className="panel" aria-label={text.panel.label}>
           <header className="bar bar-panel bar-last" {...DRAG}>
             <button type="button" className="panel-close" aria-label={text.panel.close} onClick={panel.onClose}>
-              <span aria-hidden="true">»</span>
+              <Icon name="collapse" />
             </button>
             <span className="panel-eyebrow">{panel.eyebrow}</span>
             <span className="bar-spacer" />

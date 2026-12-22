@@ -28,9 +28,14 @@
   font: var(--text-caption);
 }
 
-.share-undo:disabled {
-  opacity: var(--opacity-disabled);
-  text-decoration: none;
+.history-gone {
+  flex: none;
+  /* Takes the same room as «Undo», so the columns before it line up; a longer word uses some of the gap after it. */
+  width: calc(var(--size-cell-action) + var(--space-xs));
+  margin-right: calc(-1 * var(--space-xs));
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font: var(--text-label);
 }
 
 .history-more {

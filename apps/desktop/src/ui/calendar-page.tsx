@@ -133,8 +133,8 @@ function Chip({ share: s, day, index, compact, selected, dragging, openPanel, on
   const status = st === "upcoming" ? null : text.calendar.status[st];
   const time = s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.calendar.noTime;
   const tone = st === "late" || st === "due" ? ` chip-${st}` : st === "done" || st === "skipped" ? " chip-finished" : "";
-  // The short card swaps the title for the status word when the share needs action.
-  const urgent = compact && (st === "late" || st === "due");
+  // The short card has no room beside the time: its status word takes the title's line.
+  const swapped = compact && status !== null;
   return (
     <button
       type="button"
@@ -155,7 +155,7 @@ function Chip({ share: s, day, index, compact, selected, dragging, openPanel, on
       </span>
       {/* A day's column is too narrow for «Instagram Reels» at the smallest window: every card takes the short name. */}
       <span className="chip-platform">{text.shortFormats[s.platform]}</span>
-      <span className={urgent ? "chip-status" : "chip-title"}>{urgent ? status : s.content.title}</span>
+      <span className={swapped ? "chip-status" : "chip-title"}>{swapped ? status : s.content.title}</span>
     </button>
   );
 }
