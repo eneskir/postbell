@@ -143,7 +143,7 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
         <>
           <hr className="share-divider" />
           <div className="share-defer">
-            <Button variant="ghost" onClick={actions.skipLeft}>
+            <Button variant="ghost-action" onClick={actions.skipLeft}>
               {text.contents.skipLeft}
             </Button>
             <p className="share-note">{text.contents.skipLeftNote}</p>

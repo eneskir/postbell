@@ -185,7 +185,7 @@ function DataSettings({ exportData, importData, removeAll }: Partial<Pick<Props,
       {removeAll && (
         <SettingRow title={t.removeAll} description={t.removeAllNote} error={removeError}>
           <Button variant="danger" onClick={() => setConfirming(true)}>
-            {t.removeAllButton}
+            {t.removeAllOpen}
           </Button>
         </SettingRow>
       )}

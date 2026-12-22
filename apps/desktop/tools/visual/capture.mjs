@@ -256,7 +256,7 @@ const scenes = [
   // language.
   ["app--language-switch", "", async () => {
     await tap(".nav-row", t.page.settings);
-    const seen = () => ev(`[document.documentElement.lang, [...document.querySelectorAll(".nav-row")].map((e) => e.innerText.trim()).at(-2), document.activeElement?.id ?? ""].join(" | ")`);
+    const seen = () => ev(`[document.documentElement.lang, document.querySelector(".nav-row[aria-current=page]")?.innerText.trim(), document.activeElement?.id ?? ""].join(" | ")`);
     let system = t.settings.languageSystem;
     for (const target of ["tr", "en-GB", "en-US", "system"]) {
       await tap("#setting-language");
@@ -344,7 +344,7 @@ const scenes = [
     const time = await widest(".share-mini-time", minutes.map((m) => t.time(m)));
     const today = parseDate("2026-11-12");
     const minute = minutes.find((m) => t.time(m) === time.text);
-    const next = await widest(".content-next", [...Array(367).keys()].map((n) => t.contents.next({ plannedAt: { kind: "at", at: localTime(today, minute) + (n - 1) * DAY } }, today)));
+    const next = await widest(".content-next", [...Array(367).keys()].map((n) => t.contents.next({ plannedAt: { kind: "at", at: localTime(today, minute) + (n - 1) * DAY }, status: { kind: n <= 1 ? "late" : "upcoming" } }, today)));
     for (const w of [time, next]) say(`  widest: «${w.text}» is ${w.width.toFixed(1)} px in a cell of ${w.cell} px`);
   }],
   // Late posts of earlier days: their day before the time, whole days late, and the Late group's skip.
@@ -769,6 +769,16 @@ const scenes = [
     say("  today:", await ev(`[...document.querySelectorAll(".share-group")].map((g) => g.querySelector(".share-group-label").innerText.replace(/\\s+/g, " ") + ": " + [...g.querySelectorAll(".share-platform")].map((p) => p.innerText).join(", ")).join(" | ")`));
   }],
   ["brand-new_v1--default", "", async () => { await tap(".nav-row", t.page.brandNew); await away(); }],
+  ["app--brand-new-sticker", "", async () => {
+    await tap(".nav-row", t.page.brandNew);
+    const tiles = () => ev(`[...document.querySelectorAll("button.tile")].map((b) => b.getAttribute("aria-label") + "=" + b.getAttribute("aria-pressed"))`);
+    const [first, second] = await tiles();
+    if (!first?.endsWith("=true") || !second?.endsWith("=false")) throw new Error(`the first free sticker is not the picked one: ${first}, ${second}`);
+    await tap("button.tile[aria-pressed=false]");
+    const after = await tiles();
+    if (after[0] !== first.replace("true", "false") || after[1] !== second.replace("false", "true")) throw new Error(`the second sticker was not picked: ${after}`);
+    await away();
+  }],
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
   ["help_v1--guide", "", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
