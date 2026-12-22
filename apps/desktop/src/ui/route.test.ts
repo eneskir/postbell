@@ -33,7 +33,7 @@ test("a brand page's breadcrumb is «Brand / Page», a general page's only the p
   ]);
   assert.deepEqual(viewOf({ kind: "brand-settings", brand: initech }, names).crumbs, [
     { label: "Initech", sticker: "camera" },
-    { label: "Marka ayarları", icon: "settings" },
+    { label: "Marka ayarları", icon: "brand-settings" },
   ]);
   assert.deepEqual(viewOf(HOME, names).crumbs, [{ label: "Ana sayfa", icon: "home" }]);
   assert.deepEqual(viewOf({ kind: "history" }, names).crumbs, [{ label: "Geçmiş", icon: "history" }]);
