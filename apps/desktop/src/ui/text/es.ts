@@ -1,3 +1,4 @@
+import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
@@ -366,6 +367,7 @@ function spanish() {
       settings: "Ajustes",
       brandNew: "Agregar marca",
       brandSettings: "Ajustes de la marca",
+      help: "Ayuda",
       board: "Tablero",
     },
     nav: {
@@ -430,6 +432,36 @@ function spanish() {
       remove: "Quitar marca",
       removeHelp: "Quita la marca y sus registros de Postbell. Su carpeta de contenido y sus archivos no se tocan.",
       removeOpen: "Quitar…",
+    },
+    // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
+    help: {
+      guidesGroup: "Guías para IA",
+      eyebrow: "Guía para IA",
+      copyRequest: "Copiar petición",
+      requestNote: "Pégala en una app de IA conectada a Postbell. La\u00a0app\u00a0lee la\u00a0guía por su cuenta.",
+      request: (id: GuideId) => `Ayúdame con la guía "${id}" de Postbell. Léela con get_guide {"id": "${id}"} y acuerda las decisiones conmigo antes de crear nada.`,
+      guides: {
+        "news-collector": {
+          title: "Reunir noticias para una marca",
+          summary: "Tu app de IA revisa fuentes y escribe borradores con lo que elige.",
+          steps: [
+            { title: "Lo decidís juntos", body: "El tema, el idioma, las publicaciones al día y\u00a0de\u00a05 a\u00a020\u00a0fuentes." },
+            { title: "La app de IA escribe un script", body: "Se ejecuta en tu equipo. Postbell no lo ejecuta." },
+            { title: "Ves la lista", body: "Las 30 mejores noticias llegan en una lista corta con sus enlaces." },
+            { title: "Los borradores llegan a Aprobación", body: "La app abre antes la fuente original de cada noticia. Tú decides." },
+          ],
+        },
+        "phone-alerts": {
+          title: "Aviso de pendientes en el móvil",
+          summary: "Cuando hay publicaciones por aprobar, tu móvil recibe solo el número.",
+          steps: [
+            { title: "Eliges una app para el móvil", body: "Una app gratuita que muestra avisos. La instalas tú." },
+            { title: "La app de IA prepara un canal", body: "Su nombre es largo y aleatorio. No lo compartas: quien lo sepa puede leer los avisos." },
+            { title: "La app de IA escribe un script", body: "Solo cuenta las publicaciones en espera. No\u00a0puede cambiarlas." },
+            { title: "Lo pruebas una vez", body: "Si llega el aviso de prueba, eliges cuándo se\u00a0comprueba. El equipo debe estar encendido." },
+          ],
+        },
+      },
     },
     snippets: {
       group: "Textos guardados",

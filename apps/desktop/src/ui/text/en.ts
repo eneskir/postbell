@@ -1,3 +1,4 @@
+import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
@@ -358,6 +359,7 @@ function english(locale: "en-US" | "en-GB") {
       settings: "Settings",
       brandNew: "Add brand",
       brandSettings: "Brand settings",
+      help: "Help",
       board: "Board",
     },
     nav: {
@@ -422,6 +424,36 @@ function english(locale: "en-US" | "en-GB") {
       remove: "Remove brand",
       removeHelp: "Removes the brand and its records from Postbell. Its content folder and files aren't touched.",
       removeOpen: "Remove…",
+    },
+    // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
+    help: {
+      guidesGroup: "AI guides",
+      eyebrow: "AI guide",
+      copyRequest: "Copy request",
+      requestNote: "Paste it into an AI app connected to Postbell. The app reads the guide itself.",
+      request: (id: GuideId) => `Help me with Postbell's guide "${id}". Read it with get_guide {"id": "${id}"}, then agree on its choices with me before you build anything.`,
+      guides: {
+        "news-collector": {
+          title: "Collect news for a brand",
+          summary: "Your AI app scans sources and drafts posts from what it picks.",
+          steps: [
+            { title: "You decide together", body: "The field, the language, how many posts a day and 5\u00a0to 20\u00a0sources." },
+            { title: "The AI app writes a script", body: "It runs on your computer. Postbell does not run it." },
+            { title: "You see the list", body: "The 30 best stories come as a short list with their links." },
+            { title: "Drafts land on Approval", body: "The app opens each story's original source first. You\u00a0make the final call." },
+          ],
+        },
+        "phone-alerts": {
+          title: "Phone alert for waiting posts",
+          summary: "When posts wait for approval, your phone gets only their number.",
+          steps: [
+            { title: "You pick a phone app", body: "A free app that shows alerts. You install it yourself." },
+            { title: "The AI app sets up a channel", body: "Its name is long and random. Keep it to yourself: anyone who knows it may read the alerts." },
+            { title: "The AI app writes a script", body: "It only counts waiting posts. It cannot change them." },
+            { title: "You try it once", body: "If the test alert arrives, choose when it checks. Your\u00a0computer must be on." },
+          ],
+        },
+      },
     },
     snippets: {
       group: "Snippets",

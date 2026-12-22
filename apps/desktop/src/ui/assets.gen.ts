@@ -8,6 +8,7 @@ import navCollapse from "./assets/nav/collapse.svg?inline";
 import navContents from "./assets/nav/contents.svg?inline";
 import navCopy from "./assets/nav/copy.svg?inline";
 import navExpand from "./assets/nav/expand.svg?inline";
+import navHelp from "./assets/nav/help.svg?inline";
 import navHistory from "./assets/nav/history.svg?inline";
 import navHome from "./assets/nav/home.svg?inline";
 import navSearch from "./assets/nav/search.svg?inline";
@@ -54,6 +55,7 @@ export const navIcons = {
   "contents": navContents,
   "copy": navCopy,
   "expand": navExpand,
+  "help": navHelp,
   "history": navHistory,
   "home": navHome,
   "search": navSearch,

@@ -1,0 +1,28 @@
+.guide-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-s) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  text-align: left;
+}
+
+.guide-row:hover {
+  background: var(--color-surface-raised);
+}
+
+.guide-row-selected,
+.guide-row-selected:hover {
+  background: var(--color-selected);
+}
+
+.guide-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.guide-text {
+  margin: 0;
+  color: var(--color-text);
+}

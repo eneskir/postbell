@@ -12,6 +12,7 @@ import "./history.css";
 import "./board.css";
 import "./share-panel.css";
 import "./accounts.css";
+import "./help.css";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";

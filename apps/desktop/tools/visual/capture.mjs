@@ -770,6 +770,30 @@ const scenes = [
   }],
   ["brand-new_v1--default", "", async () => { await tap(".nav-row", t.page.brandNew); await away(); }],
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
+  ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
+  ["help_v1--guide", "", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
+  // Keyboard: Enter opens a guide, Escape closes it and gives the row its focus back.
+  ["help_v1--keys", "", async () => {
+    await tap(".nav-row", t.page.help);
+    await ev(`document.querySelectorAll(".guide-row")[1].focus()`);
+    // A native button is pressed only by a key event that carries its character.
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await sleep(300);
+    const heading = await ev(`document.querySelector("aside.panel .panel-heading")?.innerText`);
+    if (heading !== t.help.guides["phone-alerts"].title) throw new Error("opened: " + heading);
+    await esc();
+    const back = await ev(`!document.querySelector("aside.panel") && document.activeElement === document.querySelectorAll(".guide-row")[1]`);
+    if (!back) throw new Error("focus did not go back to the row");
+  }],
+  ["help_v1--guide-copied", "", async () => {
+    await tap(".nav-row", t.page.help);
+    await tap(".guide-row", t.help.guides["phone-alerts"].title);
+    await tap("aside.panel button", t.help.copyRequest);
+    await away();
+    const copied = await ev(`navigator.clipboard.readText()`);
+    if (copied !== t.help.request("phone-alerts")) throw new Error("copied: " + copied);
+  }],
   ["snippets_v1--list", "?snippets", async () => { await settings(); await toSnippets(); await away(); }],
   ["snippets_v1--edit", "?snippets", async () => { await settings(); await toSnippets(); await tap(`[aria-label="${t.snippets.edit}: Signature"]`); await away(); }],
   ["snippets_v1--errors", "", async () => { await settings(); await toSnippets(); await tap(".setting-row button", t.snippets.addButton); await toSnippets(); await tap(".snippet-form button", t.snippets.save); await away(); }],

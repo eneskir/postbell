@@ -70,7 +70,7 @@ const COPIED_MS = 1500;
 
 // `copy` resolves true once the text is on the clipboard; then the tick shows and the status line says so.
 // `icon`: shows the copy icon, for a label that does not say it copies («Signature»); the tick then takes the icon's place.
-export function CopyButton({ label, copy, describedBy, icon = false, copied: done = text.toast.copied }: { label: string; copy: () => Promise<boolean>; describedBy?: string; icon?: boolean; copied?: string }) {
+export function CopyButton({ label, copy, describedBy, variant = "tertiary", icon = false, copied: done = text.toast.copied }: { label: string; copy: () => Promise<boolean>; describedBy?: string; variant?: ButtonVariant; icon?: boolean; copied?: string }) {
   const [copied, setCopied] = useState(0);
   useEffect(() => {
     if (!copied) return;
@@ -79,7 +79,7 @@ export function CopyButton({ label, copy, describedBy, icon = false, copied: don
   }, [copied]);
   return (
     <>
-      <Button variant="tertiary" describedBy={describedBy} onClick={() => void copy().then((ok) => ok && setCopied(Date.now()))}>
+      <Button variant={variant} describedBy={describedBy} onClick={() => void copy().then((ok) => ok && setCopied(Date.now()))}>
         {icon ? (
           <span className="copy-named">
             <Icon name={copied ? "tick" : "copy"} />

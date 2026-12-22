@@ -44,6 +44,7 @@ import { alarmPlan } from "./notify.ts";
 import { usePageCrops } from "./page-crops.ts";
 import { PageContent } from "./pages.tsx";
 import { isRefreshKey } from "./refresh-keys.ts";
+import { GuidePanel, HelpPage } from "./help-page.tsx";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
@@ -322,8 +323,8 @@ export function App({ port }: { port: Port }) {
         return r;
       });
       setPanel({ kind: "closed" });
-      // The brand form is never a last page: going back from it lands on the page it was opened from. The board is none either (route.ts).
-      if (r.kind === "brand-new" || r.kind === "board") return;
+      // The brand form is never a last page: going back from it lands on the page it was opened from. The board and Help are none either (route.ts).
+      if (r.kind === "brand-new" || r.kind === "board" || r.kind === "help") return;
       update((s) => {
         const opened = r.kind === "brand" || r.kind === "brand-settings" ? openBrand(s, r.brand) : s;
         return sameRoute(opened.lastPage, r) ? opened : { ...opened, lastPage: r };
@@ -821,6 +822,8 @@ export function App({ port }: { port: Port }) {
       ) : (
         <RecoverySettings importData={importData} />
       )
+    ) : route.kind === "help" ? (
+      <HelpPage selected={panel.kind === "guide" ? panel.guide : null} open={(guide) => pickRow({ kind: "guide", guide })} />
     ) : route.kind === "home" && store ? (
       <HomePage
         brands={packages ? brandStatesOf(store, packages) : null}
@@ -1158,7 +1161,9 @@ export function App({ port }: { port: Port }) {
             ),
             onClose: closePanel,
           }
-        : null;
+        : panel.kind === "guide"
+          ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} />, onClose: closePanel }
+          : null;
   if (menuKept && panelView === null) setMenuKept(false);
   const yielding = narrow && panelView !== null && !menuKept;
   const sidebar = store && (yielding ? { ...store.sidebar, collapsed: true } : store.sidebar);
