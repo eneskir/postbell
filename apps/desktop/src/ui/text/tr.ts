@@ -416,6 +416,8 @@ export const tr = {
   },
   nav: {
     label: "Gezinme",
+    // The narrow menu shows no count beside a name, so its tooltip says it.
+    lateTip: (name: string, late: number) => `${name} · ${late} gecikti`,
     collapse: "Daralt",
     expand: "Genişlet",
     resize: "Menü genişliği",
@@ -1048,7 +1050,7 @@ export const tr = {
       const d = new Date(at);
       return `${status === "done" ? "Paylaşıldı" : "Atlandı"} olarak işaretlendi: ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${formatTime(timeOf(at))}`;
     },
-    gone: "İçerik klasörde yok, bu yüzden geri alınamaz.",
+    gone: "İçerik yok",
     undone: "Geri alındı.",
     post: "Gönderi",
     postLabel: (title: string, format: string) => `Gönderiyi aç: ${title}, ${format}`,

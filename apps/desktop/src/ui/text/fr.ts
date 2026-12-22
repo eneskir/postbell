@@ -362,6 +362,8 @@ function french() {
     },
     nav: {
       label: "Navigation",
+      // The narrow menu shows no count beside a name, so its tooltip says it.
+      lateTip: (name: string, late: number) => `${name} · ${late} en retard`,
       collapse: "Replier",
       expand: "Déployer",
       resize: "Largeur du menu",
@@ -998,7 +1000,7 @@ function french() {
         return diff === 0 ? "Aujourd'hui" : diff === -1 ? `Hier · ${full}` : full;
       },
       marked: (status: ShareRecord["status"], at: LocalMs) => `Marquée comme ${status === "done" ? "partagée" : "ignorée"} le ${monthDay(new Date(at))} à ${clock(timeOf(at))}`,
-      gone: "Ce contenu n'est plus dans le dossier, l'annulation est donc impossible.",
+      gone: "Absent",
       undone: "Annulé.",
       post: "Publication",
       postLabel: (title: string, format: string) => `Ouvrir la publication « ${title} » (${format})`,

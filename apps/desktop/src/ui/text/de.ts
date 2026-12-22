@@ -342,6 +342,8 @@ export const de = {
   },
   nav: {
     label: "Navigation",
+    // The narrow menu shows no count beside a name, so its tooltip says it.
+    lateTip: (name: string, late: number) => `${name} · ${late} verspätet`,
     collapse: "Einklappen",
     expand: "Ausklappen",
     resize: "Menübreite",
@@ -965,7 +967,7 @@ export const de = {
       return diff === 0 ? "Heute" : diff === -1 ? `Gestern · ${full}` : full;
     },
     marked: (status: ShareRecord["status"], at: LocalMs) => `Als ${status === "done" ? "geteilt" : "übersprungen"} markiert am ${monthDay(new Date(at))} um ${clock(timeOf(at))}`,
-    gone: "Der Inhalt liegt nicht mehr im Ordner, daher lässt sich das nicht rückgängig machen.",
+    gone: "Fehlt",
     undone: "Rückgängig gemacht.",
     post: "Beitrag",
     postLabel: (title: string, format: string) => `Beitrag „${title}“ öffnen (${format})`,

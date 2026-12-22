@@ -370,6 +370,8 @@ function spanish() {
     },
     nav: {
       label: "Navegación",
+      // The narrow menu shows no count beside a name, so its tooltip says it.
+      lateTip: (name: string, n: number) => `${name} · ${n} ${late(n)}`,
       collapse: "Contraer",
       expand: "Expandir",
       resize: "Ancho del menú",
@@ -993,7 +995,7 @@ function spanish() {
         return diff === 0 ? "Hoy" : diff === -1 ? `Ayer · ${full}` : capitalize(full);
       },
       marked: (status: ShareRecord["status"], at: LocalMs) => `Marcada como ${status === "done" ? "compartida" : "omitida"} el ${monthDay(new Date(at))} ${atTime(timeOf(at))}`,
-      gone: "El contenido ya no está en la carpeta, así que no se puede deshacer.",
+      gone: "Falta",
       undone: "Deshecho.",
       post: "Publicación",
       postLabel: (title: string, format: string) => `Abrir la publicación de "${title}" (${format})`,

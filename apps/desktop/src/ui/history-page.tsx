@@ -211,7 +211,6 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
   const format = r.platform === null ? (r.share.split("/").at(-1) ?? "") : text.formats[r.platform];
   const title = r.title ?? r.content;
   const marked = text.history.marked(r.status, r.markedAt);
-  const note = r.gone ? `${marked}. ${text.history.gone}` : marked;
   const { platform, link } = r;
   // A skipped share has nothing to open or mark.
   const hasMenu = r.status === "done" && platform !== null;
@@ -228,7 +227,7 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
     }
   };
   return (
-    <li className="share-row share-row-finished history-row" data-tip={note} data-share={r.share} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+    <li className="share-row share-row-finished history-row" data-tip={marked} data-share={r.share} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
       <div className="share-row-main">
         <span className="share-time">{r.time === null ? text.today.noTime : text.time(r.time)}</span>
         <span className="share-platform">{format}</span>
@@ -249,17 +248,13 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
           </button>
         )}
       </span>
-      <button
-        type="button"
-        className="share-undo"
-        data-undo={r.share}
-        disabled={r.gone}
-        aria-label={text.today.undoLabel(title, format)}
-        aria-description={note}
-        onClick={() => actions.undo(r.share)}
-      >
-        {text.today.undo}
-      </button>
+      {r.gone ? (
+        <span className="history-gone">{text.history.gone}</span>
+      ) : (
+        <button type="button" className="share-undo" data-undo={r.share} aria-label={text.today.undoLabel(title, format)} aria-description={marked} onClick={() => actions.undo(r.share)}>
+          {text.today.undo}
+        </button>
+      )}
       <span className="history-row-more">
         {hasMenu && (
           <Menu open={actions.menu === r.share} onOpenChange={(o) => actions.setMenu(o ? r.share : null)}>

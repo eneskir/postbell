@@ -281,7 +281,7 @@ function BrandRow({ brand, open, route, go, late, pending, dragging, onToggle, o
   return (
     <>
       <div className="nav-brand-row">
-        <Tip label={brand.name}>
+        <Tip label={late > 0 ? text.nav.lateTip(brand.name, late) : brand.name}>
           <button type="button" className="nav-row nav-brand" data-brand={brand.id} data-open={open || undefined} data-dragging={dragging || undefined} aria-expanded={open} onClick={onToggle} onPointerDown={onPointerDown}>
             <span className="nav-chevron" aria-hidden="true">
               {open ? "▾" : "▸"}
@@ -370,7 +370,7 @@ function GroupRow({ group, short, late, dragging, dropTarget, renaming, onToggle
       {renaming ? (
         <NameInput initial={group.name} onDone={actions.renameEnd} />
       ) : (
-        <Tip label={group.name}>
+        <Tip label={late > 0 ? text.nav.lateTip(group.name, late) : group.name}>
           <button type="button" className="nav-group-toggle" aria-expanded={group.open} aria-label={group.name} onClick={onToggle} onPointerDown={onPointerDown}>
             <span className="nav-group-name">{group.name}</span>
             <span className="nav-group-short" aria-hidden="true">

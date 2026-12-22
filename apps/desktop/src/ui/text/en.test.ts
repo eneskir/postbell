@@ -53,6 +53,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   appInfoError: [["app-info"]],
   delay: [[5], [60], [125]],
   lateBadge: [[1], [12]],
+  "nav.lateTip": [["Initech", 1]],
   pendingBadge: [[3], [1204]],
   "page.goApproval": [[], [4]],
   todaySummary: [[1, 0], [6, 1], [6, 1, 2], [1204, 0, 0]],

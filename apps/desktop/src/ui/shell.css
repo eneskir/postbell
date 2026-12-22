@@ -572,12 +572,14 @@
 }
 
 .panel-close {
+  display: flex;
   flex: none;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--color-text-muted);
-  font: var(--text-title);
+  /* The menu's collapse icon, mirrored: the panel closes to the right. */
+  transform: scaleX(-1);
 }
 
 .panel-close:hover {
