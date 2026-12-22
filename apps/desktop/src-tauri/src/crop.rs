@@ -1,7 +1,7 @@
 //! Instagram page crops (plan 13, phase 6): the window crops a page on its canvas and the result is kept in the data
 //! folder's `crops`, never in the package. `crops/index.json` names each crop by the source file's sha256, so a crop
 //! finds its page again after a rescan, a rename or a move, and is lost when the file's bytes change.
-use crate::packages::{Hashed, Registry};
+use crate::packages::{Failure, Hashed, Registry};
 use crate::store::PortErr;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -15,7 +15,7 @@ const VERSION: u32 = 1;
 const MAX_INDEX_BYTES: u64 = 2 * 1024 * 1024;
 /// The oldest crops go first past this many.
 const MAX_CROPS: usize = 5000;
-/// The largest cropped image kept, as the largest board image.
+/// The largest page read for a crop and the largest cropped image kept, as the largest board image.
 pub const MAX_IMAGE_BYTES: u64 = crate::board::MAX_IMAGE_BYTES;
 /// A crop file no entry names is removed only after this long, so one just written before its entry stays.
 const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
@@ -132,8 +132,9 @@ fn change_index(dir: &Path, change: impl FnOnce(&mut Vec<Crop>)) -> Result<(), P
 
 /// The sha256 of the page file, which must be in the registered brand folder's package.
 fn source_of(registry: &Registry, t: &Target) -> Result<String, PortErr> {
-    match crate::packages::hash(registry, &t.folder, &t.dir, std::slice::from_ref(&t.path))?.pop() {
+    match crate::packages::hash_up_to(registry, &t.folder, &t.dir, std::slice::from_ref(&t.path), MAX_IMAGE_BYTES)?.pop() {
         Some(Hashed::File { sha256, .. }) => Ok(sha256),
+        Some(Hashed::Failed { failure: Failure::TooLarge, .. }) => Err(PortErr::new("CROP_IMAGE", "the page is larger than 40 MiB")),
         _ => Err(PortErr::new("FILE_MISSING", &t.path)),
     }
 }
@@ -188,9 +189,9 @@ pub fn remove(dir: &Path, source: &str) -> Result<(), PortErr> {
     Ok(())
 }
 
-/// Each path's crop, by the file's content; None for a file without one, or missing. An index that cannot be read has none.
+/// Each path's crop, by the file's content; None for a file without one, missing or too large. An index that cannot be read has none.
 pub fn find(dir: &Path, registry: &Registry, folder_: &str, pkg: &str, paths: &[String]) -> Result<Vec<Option<Crop>>, PortErr> {
-    let hashed = crate::packages::hash(registry, folder_, pkg, paths)?;
+    let hashed = crate::packages::hash_up_to(registry, folder_, pkg, paths, MAX_IMAGE_BYTES)?;
     let crops = read_index(dir).ok().flatten().map(|i| i.crops).unwrap_or_default();
     Ok(hashed
         .into_iter()
@@ -306,6 +307,24 @@ mod tests {
         fs::write(outside.join("pkg").join("page.png"), png(100, 100, 1)).unwrap();
         assert_eq!(code(&Target { folder: outside.to_string_lossy().into_owned(), ..t.clone() }, &png(80, 100, 1)), "FOLDER_NOT_REGISTERED");
         assert!(!data.join(DIR).join(INDEX).exists(), "nothing refused is recorded");
+    }
+
+    #[test]
+    fn a_page_over_the_image_limit_gets_no_crop_and_the_others_keep_theirs() {
+        let (d, r, t) = package("large-page");
+        let data = d.join("data");
+        let crop = put(&data, &r, &t, &png(80, 100, 1)).unwrap();
+        let huge = d.join("brand").join("pkg").join("huge.png");
+        fs::write(&huge, png(100, 100, 1)).unwrap();
+        let size = |n: u64| fs::OpenOptions::new().write(true).open(&huge).unwrap().set_len(n).unwrap();
+        let large = Target { path: "huge.png".into(), ..t.clone() };
+        size(MAX_IMAGE_BYTES);
+        let edge = put(&data, &r, &large, &png(80, 100, 2)).unwrap();
+        let paths = ["huge.png", "page.png"].map(String::from);
+        assert_eq!(find(&data, &r, &t.folder, "pkg", &paths).unwrap(), vec![Some(edge), Some(crop.clone())]);
+        size(MAX_IMAGE_BYTES + 1);
+        assert_eq!(put(&data, &r, &large, &png(80, 100, 3)).unwrap_err().code, "CROP_IMAGE");
+        assert_eq!(find(&data, &r, &t.folder, "pkg", &paths).unwrap(), vec![None, Some(crop)]);
     }
 
     #[test]

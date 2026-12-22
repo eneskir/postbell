@@ -62,6 +62,8 @@ pub enum Hashed {
 pub enum Failure {
     Missing,
     NotFile,
+    /// Only from `hash_up_to`.
+    TooLarge,
 }
 
 /// An absolute path on a drive letter. Network (UNC, WebDAV) and device paths are never opened: a brand folder written in
@@ -206,12 +208,17 @@ fn plain_relative(p: &str) -> bool {
 /// Hashes files of the package at `dir` (as `read` gives it; empty for a package at the folder itself). Every path is
 /// checked before the disk is touched; one that leads outside the package, also through a link, refuses the whole call.
 pub fn hash(registry: &Registry, folder: &str, dir: &str, paths: &[String]) -> Result<Vec<Hashed>, PortErr> {
+    hash_up_to(registry, folder, dir, paths, u64::MAX)
+}
+
+/// As `hash`, but a file larger than `max` bytes fails as `TooLarge` and is never read past them.
+pub(crate) fn hash_up_to(registry: &Registry, folder: &str, dir: &str, paths: &[String], max: u64) -> Result<Vec<Hashed>, PortErr> {
     if let Some(p) = paths.iter().find(|p| !plain_relative(p)) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", p));
     }
     let root = package_root(registry, folder, dir)?;
     let mut buffer = vec![0; HASH_BUFFER];
-    paths.iter().map(|p| hash_one(&root, p, &mut buffer)).collect()
+    paths.iter().map(|p| hash_one(&root, p, &mut buffer, max)).collect()
 }
 
 /// The canonical folder of the package at `dir` in the registered `folder`: strictly inside it, or the folder itself for an
@@ -241,7 +248,7 @@ pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Resu
     Ok(root)
 }
 
-fn hash_one(root: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr> {
+fn hash_one(root: &Path, path: &str, buffer: &mut [u8], max: u64) -> Result<Hashed, PortErr> {
     let real = match fs::canonicalize(root.join(path)) {
         Ok(r) => r,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Hashed::Failed { path: path.to_string(), failure: Failure::Missing }),
@@ -250,11 +257,11 @@ fn hash_one(root: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortEr
     if !real.starts_with(root) {
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
     }
-    hash_at(&real, path, buffer)
+    hash_at(&real, path, buffer, max)
 }
 
 /// Hashes the file at `real` as `hash_one` checked it; a folder on its path may have been swapped for a link since.
-fn hash_at(real: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr> {
+fn hash_at(real: &Path, path: &str, buffer: &mut [u8], max: u64) -> Result<Hashed, PortErr> {
     let failed = |failure| Ok(Hashed::Failed { path: path.to_string(), failure });
     let unreadable = |e: std::io::Error| PortErr::new("FOLDER_READ", format!("{path}: {e}"));
     // Opening a folder fails on Windows, so a folder at a file's path is told apart first.
@@ -274,11 +281,19 @@ fn hash_at(real: &Path, path: &str, buffer: &mut [u8]) -> Result<Hashed, PortErr
     }
     let meta = file.metadata().map_err(unreadable)?;
     let modified_ms = ms_since_epoch(meta.modified().map_err(unreadable)?);
+    if meta.len() > max {
+        return failed(Failure::TooLarge);
+    }
     let mut hasher = Sha256::new();
+    let mut left = max;
     loop {
         match file.read(buffer) {
             Ok(0) => break,
-            Ok(n) => hasher.update(&buffer[..n]),
+            Ok(n) if n as u64 > left => return failed(Failure::TooLarge),
+            Ok(n) => {
+                left -= n as u64;
+                hasher.update(&buffer[..n]);
+            }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) => return Err(unreadable(e)),
         }
@@ -537,9 +552,9 @@ mod tests {
         fs::rename(root.join("images"), root.join("images-real")).unwrap();
         junction(&root.join("images"), &d.join("outside"));
         let mut buffer = vec![0; 4096];
-        assert_eq!(hash_at(&checked, "images/card.png", &mut buffer).unwrap_err().code, "FOLDER_NOT_REGISTERED");
+        assert_eq!(hash_at(&checked, "images/card.png", &mut buffer, u64::MAX).unwrap_err().code, "FOLDER_NOT_REGISTERED");
         let real = fs::canonicalize(root.join("images-real").join("card.png")).unwrap();
-        assert!(matches!(hash_at(&real, "images-real/card.png", &mut buffer), Ok(Hashed::File { .. })));
+        assert!(matches!(hash_at(&real, "images-real/card.png", &mut buffer, u64::MAX), Ok(Hashed::File { .. })));
     }
 
     /// The scan listed a folder that was swapped for a junction before its files were read: nothing is read through it.
