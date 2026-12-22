@@ -774,6 +774,18 @@ const scenes = [
   ["snippets_v1--edit", "?snippets", async () => { await settings(); await toSnippets(); await tap(`[aria-label="${t.snippets.edit}: Signature"]`); await away(); }],
   ["snippets_v1--errors", "", async () => { await settings(); await toSnippets(); await tap(".setting-row button", t.snippets.addButton); await toSnippets(); await tap(".snippet-form button", t.snippets.save); await away(); }],
   ["snippets_v1--panel", "?snippets", async () => { await open(); await ungroup(); await row("TikTok"); await away(); }],
+  // The copied button keeps its width: the tick takes the copy icon's place.
+  ["snippets_v1--copied", "?snippets", async () => {
+    await open();
+    await ungroup();
+    await row("TikTok");
+    const width = () => ev(`document.querySelector(".share-snippets .button").getBoundingClientRect().width`);
+    const before = await width();
+    await tap(".share-snippets .button");
+    await away();
+    const after = await width();
+    if (after !== before) throw new Error(`copied button: ${before} px, then ${after} px`);
+  }],
   ["brand-settings_v1--remove-confirm", "", async () => { await settings(); await tap("button", t.brandForm.removeOpen); await away(); }],
   ["brand-settings_v1--sticker-picker", "", async () => { await settings(); await tap("button", t.brandForm.stickerPick); await away(); }],
   ["brand-settings_v1--schedule-error", "", async () => {

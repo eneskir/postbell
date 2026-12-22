@@ -120,15 +120,16 @@
 }
 
 /* These buttons are as narrow as their label, so the tick takes its place instead of standing beside it. */
-.share-snippets .copy-tick {
-  left: 50%;
-  margin-left: 0;
-  color: var(--color-text);
-  transform: translate(-50%, -50%);
+.copy-named {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
 }
 
-.share-snippets .copy-label:has(.copy-tick-on) {
-  color: transparent;
+.copy-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .share-hint {

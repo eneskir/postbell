@@ -6,6 +6,7 @@ import navBrandAdd from "./assets/nav/brand-add.svg?inline";
 import navCalendar from "./assets/nav/calendar.svg?inline";
 import navCollapse from "./assets/nav/collapse.svg?inline";
 import navContents from "./assets/nav/contents.svg?inline";
+import navCopy from "./assets/nav/copy.svg?inline";
 import navExpand from "./assets/nav/expand.svg?inline";
 import navHistory from "./assets/nav/history.svg?inline";
 import navHome from "./assets/nav/home.svg?inline";
@@ -51,6 +52,7 @@ export const navIcons = {
   "calendar": navCalendar,
   "collapse": navCollapse,
   "contents": navContents,
+  "copy": navCopy,
   "expand": navExpand,
   "history": navHistory,
   "home": navHome,
