@@ -138,7 +138,6 @@ function dateRange(first: LocalDate, last: LocalDate, year: boolean): string {
 const TALLY_WORDS = { approved: "onaylı", pending: "bekliyor", revision: "değişsin", held: "bekletiliyor" } satisfies Record<Standing, string>;
 const MIX_WORDS = { "public-domain": "kamu malı", own: "kendi işin", recent: "yakın dönem" } satisfies Record<Rights, string>;
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60} saat` : `${minutes} dakika`);
 
 const FORMATS = {
   x: "X",
@@ -628,7 +627,7 @@ export const tr = {
     notifyOnTime: "Saati gelince bildir",
     reminder: "Gecikeni hatırlat",
     reminderNote: "Bu kadar geciken paylaşımı yeniden hatırlatır.",
-    reminderOption: (min: ReminderInterval) => (min < 60 ? `${min} dakika sonra` : `${min / 60} saat sonra`),
+    reminderOption: (min: ReminderInterval) => `${delay(min)} sonra`,
     morning: "Sabah özeti gönder",
     morningNote: "Günün paylaşımları tek bildirimde gelir.",
     morningTime: "Sabah özetinin saati",
@@ -740,9 +739,9 @@ export const tr = {
     fileMissing: TAGS.fileMissing,
     undo: "Geri al",
     undoLabel: (title: string, format: string) => `Geri al: ${title}, ${format}`,
-    emptyTitle: "Bugün boş",
-    next: (at: LocalMs, today: LocalDate) => `Sıradaki ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
-    later: (contents: number, first: LocalDate, today: LocalDate) => `Klasörde ${contents} içerik var. İlki ${dayAfter(first, today)}.`,
+    emptyTitle: "Bugün paylaşım yok",
+    next: (at: LocalMs, today: LocalDate, brand?: string) => `Sıradaki ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}${brand === undefined ? "" : `, ${brand}`}.`,
+    later: (contents: number) => `Klasörde ${contents} içerik var.`,
     noNext: "Planlanmış başka paylaşım yok.",
     skipEarlier: "Bugünden öncekileri atla",
     openCalendar: "Takvimi aç",
@@ -756,6 +755,7 @@ export const tr = {
     shared: (done: number, total: number) => `${done} / ${total} paylaşıldı`,
     next: (s: Share, today: LocalDate) => {
       const time = s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : NO_TIME;
+      if (s.status.kind === "late" && plannedDate(s) === today) return `Gecikti ${time}`;
       return `${dayWord(plannedDate(s), today)} ${time}`;
     },
     none: "–",
@@ -1115,7 +1115,6 @@ export const tr = {
     more: (hidden: number) => `Daha eskileri göster (${hidden.toLocaleString("tr-TR")} kayıt)`,
   },
   home: {
-    emptyTitle: "Bugün paylaşım yok",
     emptyBody: "Haftaya bakmak için markanın takvimini aç.",
     problems: (items: readonly NamedProblem[]) => {
       return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
@@ -1129,7 +1128,7 @@ export const tr = {
   // `many`: the shell fills {n}; several alarms can land at once, e.g. after sleep.
   notify: {
     due: (handle: string, platform: Platform) => `Saati geldi: ${handle} · ${FORMATS[platform]}`,
-    late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} gecikti: ${handle} · ${FORMATS[platform]}`,
+    late: (minutes: number, handle: string, platform: Platform) => `${delay(minutes)} gecikti: ${handle} · ${FORMATS[platform]}`,
     format: (platform: Platform) => FORMATS[platform],
     open: "Aç",
     openHome: "Ana sayfayı aç",

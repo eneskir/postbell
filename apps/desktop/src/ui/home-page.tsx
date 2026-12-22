@@ -41,12 +41,12 @@ export function HomePage({ brands, shares, now, selected, openPanel, undo, skipE
         {view.next && view.next.plannedAt.kind === "at" ? (
           <EmptyState
             drawing="whirl-3"
-            title={text.home.emptyTitle}
-            body={text.today.next(view.next.plannedAt.at, dateOf(now))}
+            title={text.today.emptyTitle}
+            body={text.today.next(view.next.plannedAt.at, dateOf(now), brandOf(view.next.brand).name)}
             action={{ label: text.today.openCalendar, onClick: () => view.next && go({ kind: "brand", brand: view.next.brand, page: "calendar" }) }}
           />
         ) : (
-          <EmptyState drawing="whirl-3" title={text.home.emptyTitle} body={text.home.emptyBody} />
+          <EmptyState drawing="whirl-3" title={text.today.emptyTitle} body={text.home.emptyBody} />
         )}
       </>
     );

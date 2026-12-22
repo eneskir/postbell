@@ -50,7 +50,6 @@ const withYear = (date: string, year: number | string) => `${date} de ${year}`;
 // «mañana», else «el jueves, 12 de noviembre».
 const dayAfter = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "mañana" : `el ${fullDay(utc(day))}`);
 // «a partir de mañana», else «a partir del jueves, 12 de noviembre».
-const dayFrom = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "a partir de mañana" : `a partir del ${fullDay(utc(day))}`);
 
 // The day of a content's next post, short for its narrow cell: «Hoy» for today, «Ayer», «Mañana», the weekday within the
 // next week, else «24 nov».
@@ -264,7 +263,6 @@ function decisionWhy(code: WriteFailure): string {
   }
 }
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hora") : plural(minutes, "minuto"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
 const SIZE_UNITS = [
@@ -579,7 +577,7 @@ function spanish() {
       notifyOnTime: "Avisarme cuando sea hora de publicar",
       reminder: "Recordarme las publicaciones atrasadas",
       reminderNote: "Postbell te avisa cuando una publicación lleva este retraso.",
-      reminderOption: (min: ReminderInterval) => (min < 60 ? `Después de ${min} minutos` : `Después de ${plural(min / 60, "hora")}`),
+      reminderOption: (min: ReminderInterval) => `Después de ${delay(min)}`,
       morning: "Enviar un resumen por la mañana",
       morningNote: "Una notificación con las publicaciones del día.",
       morningTime: "Hora del resumen de la mañana",
@@ -692,10 +690,9 @@ function spanish() {
       fileMissing: TAGS.fileMissing,
       undo: "Anular",
       undoLabel: (title: string, format: string) => `Deshacer "${title}" (${format})`,
-      emptyTitle: "Nada para hoy",
-      next: (at: LocalMs, today: LocalDate) => `La próxima publicación es ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
-      later: (contents: number, first: LocalDate, today: LocalDate) =>
-        contents === 1 ? `La carpeta tiene 1 contenido, previsto para ${dayAfter(first, today)}.` : `La carpeta tiene ${ITEMS(contents)}, ${dayFrom(first, today)}.`,
+      emptyTitle: "No hay publicaciones hoy",
+      next: (at: LocalMs, today: LocalDate, brand?: string) => `La próxima publicación${brand === undefined ? "" : `, para ${brand},`} es ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
+      later: (contents: number) => `La carpeta tiene ${ITEMS(contents)}.`,
       noNext: "No hay más publicaciones previstas.",
       skipEarlier: "Omitir todo lo anterior a hoy",
       openCalendar: "Abrir calendario",
@@ -709,6 +706,7 @@ function spanish() {
       shared: (done: number, total: number) => `${done} / ${total} compartidas`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        if (s.status.kind === "late" && plannedDate(s) === today) return `Atrasada ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
@@ -1060,7 +1058,6 @@ function spanish() {
       more: (hidden: number) => `Mostrar anteriores (${plural(hidden, "entrada")})`,
     },
     home: {
-      emptyTitle: "No hay publicaciones hoy",
       emptyBody: "Abre el calendario de una marca para ver la semana.",
       problems: (items: readonly NamedProblem[]) => {
         return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
@@ -1073,7 +1070,7 @@ function spanish() {
     },
     notify: {
       due: (handle: string, platform: Platform) => `Hora de publicar: ${handle} · ${FORMATS[platform]}`,
-      late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} de retraso: ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `${delay(minutes)} de retraso: ${handle} · ${FORMATS[platform]}`,
       format: (platform: Platform) => FORMATS[platform],
       open: "Abrir",
       openHome: "Abrir Inicio",

@@ -41,6 +41,11 @@
   white-space: nowrap;
 }
 
+.content-late {
+  color: var(--color-danger);
+  font: var(--text-label);
+}
+
 .share-row-finished .content-thumb-media {
   opacity: 0.5;
 }

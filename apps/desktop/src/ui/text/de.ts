@@ -238,7 +238,6 @@ function decisionWhy(code: WriteFailure): string {
   }
 }
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "Stunde", "Stunden") : plural(minutes, "Minute", "Minuten"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
 const SIZE_UNITS = [
@@ -553,7 +552,7 @@ export const de = {
     notifyOnTime: "Benachrichtige mich, wenn es Zeit zum Posten ist",
     reminder: "Erinnere mich an verspätete Beiträge",
     reminderNote: "Postbell erinnert dich, wenn ein Beitrag so spät dran ist.",
-    reminderOption: (min: ReminderInterval) => (min < 60 ? `Nach ${min} Minuten` : `Nach ${plural(min / 60, "Stunde", "Stunden")}`),
+    reminderOption: (min: ReminderInterval) => `Nach ${delay(min)}`,
     morning: "Morgens eine Übersicht senden",
     morningNote: "Eine Benachrichtigung mit den Beiträgen des Tages.",
     morningTime: "Uhrzeit der Morgenübersicht",
@@ -667,10 +666,9 @@ export const de = {
     fileMissing: TAGS.fileMissing,
     undo: "Zurück",
     undoLabel: (title: string, format: string) => `„${title}“ (${format}) rückgängig machen`,
-    emptyTitle: "Heute nichts",
-    next: (at: LocalMs, today: LocalDate) => `Der nächste Beitrag ist ${dayAfter(dateOf(at), today)} um ${clock(timeOf(at))}.`,
-    later: (contents: number, first: LocalDate, today: LocalDate) =>
-      contents === 1 ? `Im Ordner liegt 1 Inhalt, geplant ${dayAfter(first, today)}.` : `Im Ordner liegen ${plural(contents, "Inhalt", "Inhalte")}, der erste ${dayAfter(first, today)}.`,
+    emptyTitle: "Heute keine Beiträge",
+    next: (at: LocalMs, today: LocalDate, brand?: string) => `Der nächste Beitrag${brand === undefined ? "" : ` für ${brand}`} ist ${dayAfter(dateOf(at), today)} um ${clock(timeOf(at))}.`,
+    later: (contents: number) => `Im Ordner ${contents === 1 ? "liegt" : "liegen"} ${plural(contents, "Inhalt", "Inhalte")}.`,
     noNext: "Es sind keine weiteren Beiträge geplant.",
     skipEarlier: "Alle vor heute überspringen",
     openCalendar: "Kalender öffnen",
@@ -684,6 +682,7 @@ export const de = {
     shared: (done: number, total: number) => `${done} / ${total} geteilt`,
     next: (s: Share, today: LocalDate) => {
       const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+      if (s.status.kind === "late" && plannedDate(s) === today) return `Verspätet ${time}`;
       return `${dayWord(plannedDate(s), today)} ${time}`;
     },
     none: "–",
@@ -1032,7 +1031,6 @@ export const de = {
     more: (hidden: number) => `Ältere anzeigen (${plural(hidden, "Eintrag", "Einträge")})`,
   },
   home: {
-    emptyTitle: "Heute keine Beiträge",
     emptyBody: "Öffne den Kalender einer Marke, um die Woche zu sehen.",
     problems: (items: readonly NamedProblem[]) => {
       return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
@@ -1045,7 +1043,7 @@ export const de = {
   },
   notify: {
     due: (handle: string, platform: Platform) => `Zeit zum Posten: ${handle} · ${FORMATS[platform]}`,
-    late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} verspätet: ${handle} · ${FORMATS[platform]}`,
+    late: (minutes: number, handle: string, platform: Platform) => `${delay(minutes)} verspätet: ${handle} · ${FORMATS[platform]}`,
     format: (platform: Platform) => FORMATS[platform],
     open: "Öffnen",
     openHome: "Start öffnen",

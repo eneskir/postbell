@@ -36,9 +36,9 @@ test("notification texts match the design; local time becomes a real instant; th
     plan.alarms.map((a) => [a.title, a.body, a.label]),
     [
       ["Saati geldi: @initech · X", "The dog that should not be there", "X"],
-      ["30 dakika gecikti: @initech · X", "The dog that should not be there", "X"],
+      ["30 dk gecikti: @initech · X", "The dog that should not be there", "X"],
       ["Saati geldi: @initech · TikTok", "The self-portrait hidden in the mirror", "TikTok"],
-      ["30 dakika gecikti: @initech · TikTok", "The self-portrait hidden in the mirror", "TikTok"],
+      ["30 dk gecikti: @initech · TikTok", "The self-portrait hidden in the mirror", "TikTok"],
     ],
   );
   // Must match `plan_parses_the_ui_contract` in `src-tauri/src/alarms.rs`.
@@ -55,7 +55,7 @@ test("notification texts match the design; local time becomes a real instant; th
   assert.deepEqual(plan.digests, [{ id: "digest:2026-11-12", at: at(day, T("09:00")) + 1, title: "Bugün 2 paylaşım", body: "Initech: X 09:00, TikTok 18:30." }]);
   assert.deepEqual(plan.texts, { open: "Aç", openHome: "Ana sayfayı aç", many: "{n} paylaşımın saati geldi", snooze: "15 dk ertele" });
   const hour = alarmPlan(alarmsOf(shares, [P], { notifyOnTime: true, reminderInterval: 60 }), [], shares, () => "Initech", (l) => l);
-  assert.equal(hour.alarms[1]?.title, "1 saat gecikti: @initech · X");
+  assert.equal(hour.alarms[1]?.title, "1 sa gecikti: @initech · X");
 });
 
 test("tray texts use the shell's format", () => {

@@ -255,7 +255,6 @@ function decisionWhy(code: WriteFailure): string {
   }
 }
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "heure") : plural(minutes, "minute"));
 
 // File size in base 1024 like Windows Explorer (Go, Mo, Ko); one decimal below 10.
 const SIZE_UNITS = [
@@ -574,7 +573,7 @@ function french() {
       notifyOnTime: "Me prévenir quand il est l'heure de publier",
       reminder: "Me rappeler les publications en retard",
       reminderNote: "Postbell vous le rappelle quand une publication a ce retard.",
-      reminderOption: (min: ReminderInterval) => (min < 60 ? `Après ${min} minutes` : `Après ${plural(min / 60, "heure")}`),
+      reminderOption: (min: ReminderInterval) => `Après ${delay(min)}`,
       morning: "Envoyer un résumé le matin",
       morningNote: "Une notification avec les publications du jour.",
       morningTime: "Heure du résumé du matin",
@@ -688,10 +687,9 @@ function french() {
       fileMissing: TAGS.fileMissing,
       undo: "Annuler",
       undoLabel: (title: string, format: string) => `Annuler « ${title} » (${format})`,
-      emptyTitle: "Rien aujourd'hui",
-      next: (at: LocalMs, today: LocalDate) => `La prochaine publication est ${dayAfter(dateOf(at), today)} à ${clock(timeOf(at))}.`,
-      later: (contents: number, first: LocalDate, today: LocalDate) =>
-        contents === 1 ? `Le dossier contient 1 contenu, prévu ${dayAfter(first, today)}.` : `Le dossier contient ${plural(contents, "contenu")}, dès ${dayAfter(first, today)}.`,
+      emptyTitle: "Aucune publication aujourd'hui",
+      next: (at: LocalMs, today: LocalDate, brand?: string) => `La prochaine publication${brand === undefined ? "" : `, pour ${brand},`} est ${dayAfter(dateOf(at), today)} à ${clock(timeOf(at))}.`,
+      later: (contents: number) => `Le dossier contient ${plural(contents, "contenu")}.`,
       noNext: "Aucune autre publication n'est prévue.",
       skipEarlier: "Ignorer tout avant aujourd'hui",
       openCalendar: "Ouvrir le calendrier",
@@ -705,6 +703,7 @@ function french() {
       shared: (done: number, total: number) => `${done} / ${total} partagées`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        if (s.status.kind === "late" && plannedDate(s) === today) return `En retard ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
@@ -1065,7 +1064,6 @@ function french() {
       more: (hidden: number) => `Afficher les plus anciennes (${plural(hidden, "entrée")})`,
     },
     home: {
-      emptyTitle: "Aucune publication aujourd'hui",
       emptyBody: "Ouvrez le calendrier d'une marque pour voir la semaine.",
       problems: (items: readonly NamedProblem[]) => {
         return `${items.map(([n, p]) => `${n} : ${problemText(p)}`).join(". ")}.`;
@@ -1078,7 +1076,7 @@ function french() {
     },
     notify: {
       due: (handle: string, platform: Platform) => `C'est l'heure de publier : ${handle} · ${FORMATS[platform]}`,
-      late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} de retard : ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `${delay(minutes)} de retard : ${handle} · ${FORMATS[platform]}`,
       format: (platform: Platform) => FORMATS[platform],
       open: "Ouvrir",
       openHome: "Ouvrir l'accueil",

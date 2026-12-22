@@ -254,7 +254,6 @@ function decisionWhy(code: WriteFailure): string {
   }
 }
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hour") : plural(minutes, "minute"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
 const SIZE_UNITS = [
@@ -571,7 +570,7 @@ function english(locale: "en-US" | "en-GB") {
       notifyOnTime: "Notify me when it's time to post",
       reminder: "Remind me of late posts",
       reminderNote: "Postbell reminds you when a post is this late.",
-      reminderOption: (min: ReminderInterval) => (min < 60 ? `After ${min} minutes` : `After ${plural(min / 60, "hour")}`),
+      reminderOption: (min: ReminderInterval) => `After ${delay(min)}`,
       morning: "Send a morning summary",
       morningNote: "One notification with the day's posts.",
       morningTime: "Morning summary time",
@@ -685,10 +684,9 @@ function english(locale: "en-US" | "en-GB") {
       fileMissing: TAGS.fileMissing,
       undo: "Undo",
       undoLabel: (title: string, format: string) => `Undo "${title}" (${format})`,
-      emptyTitle: "Nothing today",
-      next: (at: LocalMs, today: LocalDate) => `The next post is ${dayAfter(dateOf(at), today)} at ${clock(timeOf(at))}.`,
-      later: (contents: number, first: LocalDate, today: LocalDate) =>
-        contents === 1 ? `The folder has 1 item, planned for ${dayAfter(first, today)}.` : `The folder has ${plural(contents, "item")}, starting ${dayAfter(first, today)}.`,
+      emptyTitle: "No posts today",
+      next: (at: LocalMs, today: LocalDate, brand?: string) => `The next post${brand === undefined ? "" : `, for ${brand},`} is ${dayAfter(dateOf(at), today)} at ${clock(timeOf(at))}.`,
+      later: (contents: number) => `The folder has ${plural(contents, "item")}.`,
       noNext: "No other posts are planned.",
       skipEarlier: "Skip all before today",
       openCalendar: "Open calendar",
@@ -702,6 +700,7 @@ function english(locale: "en-US" | "en-GB") {
       shared: (done: number, total: number) => `${done} / ${total} shared`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        if (s.status.kind === "late" && plannedDate(s) === today) return `Late ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
@@ -1050,7 +1049,6 @@ function english(locale: "en-US" | "en-GB") {
       more: (hidden: number) => `Show older (${plural(hidden, "entry", "entries")})`,
     },
     home: {
-      emptyTitle: "No posts today",
       emptyBody: "Open a brand's calendar to see the week.",
       problems: (items: readonly NamedProblem[]) => {
         return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
@@ -1063,7 +1061,7 @@ function english(locale: "en-US" | "en-GB") {
     },
     notify: {
       due: (handle: string, platform: Platform) => `Time to post: ${handle} · ${FORMATS[platform]}`,
-      late: (minutes: number, handle: string, platform: Platform) => `${interval(minutes)} late: ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `${delay(minutes)} late: ${handle} · ${FORMATS[platform]}`,
       format: (platform: Platform) => FORMATS[platform],
       open: "Open",
       openHome: "Open Home",

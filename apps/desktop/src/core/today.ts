@@ -12,8 +12,8 @@ export type DayList = {
 export type TodayView = DayList & {
   // When the day is empty: the time of the first timed pending share after today, else null.
   readonly next: LocalMs | null;
-  // When the day is empty and nothing timed is next but untimed shares wait on later days: the content count and the first waiting day, else null.
-  readonly later: { readonly contents: number; readonly firstDay: LocalDate } | null;
+  // When the day is empty and nothing timed is next but untimed shares wait on later days: the content count, else null.
+  readonly later: number | null;
 };
 
 function dayList(shares: readonly Share[], today: LocalDate): DayList {
@@ -27,21 +27,14 @@ export function todayView(shares: readonly Share[], brand: BrandId, today: Local
   const list = dayList(own, today);
   const first = list.total ? null : firstAfter(own, today);
   const next = first && first.plannedAt.kind === "at" ? first.plannedAt.at : null;
-  const later = list.total || next !== null ? null : laterDay(own, today);
+  const later = list.total || next !== null ? null : waitingAfter(own, today);
   return { ...list, next, later };
 }
 
 // Counts only the contents still waiting after today: those already shared or skipped are not ahead.
-function laterDay(shares: readonly Share[], today: LocalDate): TodayView["later"] {
-  let first: LocalDate | null = null;
-  const waiting = new Set<string>();
-  for (const s of shares) {
-    const d = plannedDate(s);
-    if (s.status.kind !== "upcoming" || d <= today) continue;
-    waiting.add(s.content.id);
-    if (first === null || d < first) first = d;
-  }
-  return first === null ? null : { contents: waiting.size, firstDay: first };
+function waitingAfter(shares: readonly Share[], today: LocalDate): number | null {
+  const contents = new Set(shares.filter((s) => s.status.kind === "upcoming" && plannedDate(s) > today).map((s) => s.content.id));
+  return contents.size || null;
 }
 
 export type BrandProblem =
