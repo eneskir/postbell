@@ -297,20 +297,32 @@ function BrandRow({ brand, open, route, go, late, pending, dragging, onToggle, o
         </Tip>
         <BrandMenu brand={brand} actions={actions} />
       </div>
-      {open &&
-        BRAND_PAGES.map((p) => (
+      {open && (
+        <>
+          {BRAND_PAGES.map((p) => (
+            <NavItem
+              key={p}
+              indent
+              icon={pageIcon[p]}
+              label={text.page[p]}
+              badge={p === "approval" && pending > 0 ? text.pendingBadge(pending) : undefined}
+              brandPage={brand.id}
+              dragging={dragging}
+              current={route.kind === "brand" && route.brand === brand.id && route.page === p}
+              onClick={() => go({ kind: "brand", brand: brand.id, page: p })}
+            />
+          ))}
           <NavItem
-            key={p}
             indent
-            icon={pageIcon[p]}
-            label={text.page[p]}
-            badge={p === "approval" && pending > 0 ? text.pendingBadge(pending) : undefined}
+            icon="brand-settings"
+            label={text.page.brandSettings}
             brandPage={brand.id}
             dragging={dragging}
-            current={route.kind === "brand" && route.brand === brand.id && route.page === p}
-            onClick={() => go({ kind: "brand", brand: brand.id, page: p })}
+            current={route.kind === "brand-settings" && route.brand === brand.id}
+            onClick={actions.settings}
           />
-        ))}
+        </>
+      )}
     </>
   );
 }
