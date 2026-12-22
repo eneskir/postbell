@@ -11,7 +11,7 @@ type View = {
   readonly tag?: string;
   readonly title: string;
   readonly line?: Message;
-  readonly check?: { readonly label: string; readonly checked: boolean; readonly set: (v: boolean) => void };
+  readonly check?: { readonly label: string; readonly checked: boolean; readonly set: (v: boolean) => void; readonly warning?: string };
   readonly busy: boolean;
   readonly buttons: readonly ViewButton[];
 };
@@ -95,9 +95,16 @@ export function SetupApp({ port }: { port: SetupPort }) {
             )}
           </div>
           {view.check && (
-            <Check checked={view.check.checked} disabled={view.busy} onChange={(c) => view.check?.set(c)}>
-              {view.check.label}
-            </Check>
+            <div className="setup-check">
+              <Check checked={view.check.checked} disabled={view.busy} describedBy={view.check.warning ? "setup-warning" : undefined} onChange={(c) => view.check?.set(c)}>
+                {view.check.label}
+              </Check>
+              {view.check.warning && (
+                <p id="setup-warning" className="setup-warning" role="alert">
+                  {view.check.warning}
+                </p>
+              )}
+            </div>
           )}
         </div>
         <div ref={actions} className={`setup-actions${view.busy ? " setup-actions-busy" : ""}`}>
@@ -174,7 +181,7 @@ function askView(info: SetupInfo, h: Handlers, install: () => void, openApp: () 
         name: ask,
         title: t.confirmTitle,
         line: t.confirmLine,
-        check: { label: t.removeData, checked: h.removeData, set: h.setRemoveData },
+        check: { label: t.removeData, checked: h.removeData, set: h.setRemoveData, ...(h.removeData && { warning: t.removeDataWarning }) },
         busy: false,
         buttons: [
           { label: t.remove, variant: "danger", act: () => void h.run("uninstall", false) },
@@ -196,7 +203,7 @@ function errorView(info: SetupInfo, job: Job, error: SetupError, h: Handlers): V
       case "force-close":
         return { label: t.forceClose, variant: "secondary", act: () => void h.run(work, true) };
       case "close":
-        return { label: t.close, variant: "secondary", act: h.close };
+        return { label: t.close, variant: job === "uninstall" ? "ghost" : "secondary", act: h.close };
     }
   });
   return { name: "error", tag, title, line, busy: false, buttons };

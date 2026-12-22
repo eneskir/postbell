@@ -48,6 +48,6 @@ test("error buttons: force close only for a running Postbell; no retry after an 
   const e = (code: string) => ({ code, detail: "" });
   assert.deepEqual(errorButtons("install", e("SETUP_APP_RUNNING")), ["retry", "force-close"]);
   assert.deepEqual(errorButtons("uninstall", e("SETUP_APP_RUNNING")), ["retry", "force-close"]);
-  assert.deepEqual(errorButtons("uninstall", e("UNINSTALL_DIR_LOCKED")), ["retry"]);
+  assert.deepEqual(errorButtons("uninstall", e("UNINSTALL_DIR_LOCKED")), ["retry", "close"]);
   assert.deepEqual(errorButtons("open-app", e("SETUP_OPEN_FAILED")), ["close"]);
 });

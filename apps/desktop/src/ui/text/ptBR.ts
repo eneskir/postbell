@@ -1230,6 +1230,7 @@ function portuguese() {
       confirmTitle: "Desinstalar o Postbell?",
       confirmLine: "Os arquivos das pastas das suas marcas não serão excluídos.",
       removeData: "Excluir também marcas, contas e registros",
+      removeDataWarning: "As senhas também são excluídas; não dá para desfazer.",
       remove: "Desinstalar",
       removing: "Desinstalando…",
       cancel: "Cancelar",

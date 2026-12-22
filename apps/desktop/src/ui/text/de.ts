@@ -1204,6 +1204,7 @@ export const de = {
     confirmTitle: "Postbell deinstallieren?",
     confirmLine: "Dateien in deinen Markenordnern werden nicht gelöscht.",
     removeData: "Auch Marken, Konten und Daten löschen",
+    removeDataWarning: "Auch Passwörter werden gelöscht; das lässt sich nicht rückgängig machen.",
     remove: "Deinstallieren",
     removing: "Wird deinstalliert…",
     cancel: "Abbrechen",
