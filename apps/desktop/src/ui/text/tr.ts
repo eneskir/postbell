@@ -1,3 +1,4 @@
+import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
@@ -412,6 +413,7 @@ export const tr = {
     settings: "Ayarlar",
     brandNew: "Marka ekle",
     brandSettings: "Marka ayarları",
+    help: "Yardım",
     board: "Tahta",
   },
   nav: {
@@ -479,6 +481,36 @@ export const tr = {
     remove: "Markayı kaldır",
     removeHelp: "Marka ve Postbell'deki kayıtları kaldırılır. İçerik klasörüne ve dosyalarına dokunulmaz.",
     removeOpen: "Kaldır…",
+  },
+  // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
+  help: {
+    guidesGroup: "Yapay zekâ rehberleri",
+    eyebrow: "Yapay zekâ rehberi",
+    copyRequest: "İsteği kopyala",
+    requestNote: "Postbell'e bağlı yapay zekâ uygulamana yapıştır. Rehberi\u00a0kendisi okur.",
+    request: (id: GuideId) => `Postbell'in "${id}" rehberini benimle uygula. Önce get_guide {"id": "${id}"} ile oku, sonra bir şey yapmadan önce seçimleri benimle kararlaştır.`,
+    guides: {
+      "news-collector": {
+        title: "Bir marka için haber topla",
+        summary: "Yapay zekân kaynakları tarar, seçtiklerinden gönderi taslağı yazar.",
+        steps: [
+          { title: "Birlikte karar verirsiniz", body: "Alan, dil, günlük gönderi sayısı ve 5\u00a0ile 20\u00a0arası kaynak." },
+          { title: "Yapay zekâ betiği yazar", body: "Betik bilgisayarında çalışır. Postbell onu çalıştırmaz." },
+          { title: "Listeyi görürsün", body: "En iyi 30 haber, bağlantılarıyla kısa bir listede gelir." },
+          { title: "Taslaklar Onay'a düşer", body: "Her haberin ilk kaynağı açılıp doğrulanır. Son\u00a0karar senin." },
+        ],
+      },
+      "phone-alerts": {
+        title: "Telefona onay bildirimi",
+        summary: "Onay bekleyen gönderi olunca telefonuna yalnız sayı gelir.",
+        steps: [
+          { title: "Telefon uygulamasını seçersin", body: "Bildirim gösteren ücretsiz bir uygulama. Kendin kurarsın." },
+          { title: "Yapay zekâ kanalı hazırlar", body: "Kanalın adı uzun ve rastgeledir. Kimseye verme: adı\u00a0bilen bildirimleri okuyabilir." },
+          { title: "Yapay zekâ betiği yazar", body: "Betik bekleyen gönderileri yalnız sayar, değiştiremez." },
+          { title: "Bir kez denersin", body: "Deneme bildirimi gelirse ne zaman bakacağını seçersin. Bilgisayarın açık olmalı." },
+        ],
+      },
+    },
   },
   snippets: {
     group: "Hazır metinler",

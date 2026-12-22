@@ -1,3 +1,4 @@
+import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
@@ -358,6 +359,7 @@ function french() {
       settings: "Paramètres",
       brandNew: "Ajouter une marque",
       brandSettings: "Paramètres de la marque",
+      help: "Aide",
       board: "Tableau",
     },
     nav: {
@@ -422,6 +424,36 @@ function french() {
       remove: "Retirer la marque",
       removeHelp: "Retire la marque et ses données de Postbell. Son dossier de contenu et ses fichiers ne sont pas modifiés.",
       removeOpen: "Retirer…",
+    },
+    // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
+    help: {
+      guidesGroup: "Guides pour IA",
+      eyebrow: "Guide pour IA",
+      copyRequest: "Copier la demande",
+      requestNote: "Collez-la dans une app d'IA connectée à Postbell. L'app lit le\u00a0guide elle-même.",
+      request: (id: GuideId) => `Aidez-moi à suivre le guide "${id}" de Postbell. Lisez-le avec get_guide {"id": "${id}"}, puis décidez des choix avec moi avant de créer quoi que ce soit.`,
+      guides: {
+        "news-collector": {
+          title: "Des actualités pour une marque",
+          summary: "Votre app d'IA parcourt des sources et rédige des brouillons à partir de sa sélection.",
+          steps: [
+            { title: "Vous décidez ensemble", body: "Le sujet, la langue, le nombre de publications par jour et 5 à 20 sources." },
+            { title: "L'app d'IA écrit un script", body: "Il s'exécute sur votre ordinateur. Postbell\u00a0ne\u00a0l'exécute pas." },
+            { title: "Vous voyez la liste", body: "Les 30 meilleures actualités arrivent dans une courte liste avec leurs liens." },
+            { title: "Les brouillons arrivent dans Validation", body: "L'app ouvre d'abord la source d'origine de chaque actualité. La décision vous revient." },
+          ],
+        },
+        "phone-alerts": {
+          title: "Alerte de validation sur téléphone",
+          summary: "Quand des publications attendent, votre téléphone reçoit seulement leur nombre.",
+          steps: [
+            { title: "Vous choisissez une app mobile", body: "Une app gratuite qui affiche des alertes. Vous\u00a0l'installez vous-même." },
+            { title: "L'app d'IA prépare un canal", body: "Son nom est long et aléatoire. Gardez-le pour vous\u00a0: qui le connaît peut lire les alertes." },
+            { title: "L'app d'IA écrit un script", body: "Il compte seulement les publications en attente. Il\u00a0ne\u00a0peut pas les modifier." },
+            { title: "Vous essayez une fois", body: "Si l'alerte de test arrive, choisissez quand vérifier. L'ordinateur doit être allumé." },
+          ],
+        },
+      },
     },
     snippets: {
       group: "Textes enregistrés",

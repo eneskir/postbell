@@ -1,3 +1,4 @@
+import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
@@ -338,6 +339,7 @@ export const de = {
     settings: "Einstellungen",
     brandNew: "Marke hinzufügen",
     brandSettings: "Markeneinstellungen",
+    help: "Hilfe",
     board: "Board",
   },
   nav: {
@@ -402,6 +404,36 @@ export const de = {
     remove: "Marke entfernen",
     removeHelp: "Entfernt die Marke und ihre Daten aus Postbell. Ihr Inhaltsordner und die Dateien bleiben unberührt.",
     removeOpen: "Entfernen…",
+  },
+  // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
+  help: {
+    guidesGroup: "KI-Anleitungen",
+    eyebrow: "KI-Anleitung",
+    copyRequest: "Anfrage kopieren",
+    requestNote: "Füge sie in eine mit Postbell verbundene KI-App ein. Die App liest die Anleitung selbst.",
+    request: (id: GuideId) => `Hilf mir mit der Postbell-Anleitung "${id}". Lies sie mit get_guide {"id": "${id}"} und stimme die Entscheidungen mit mir ab, bevor du etwas baust.`,
+    guides: {
+      "news-collector": {
+        title: "News für eine Marke sammeln",
+        summary: "Deine KI-App durchsucht Quellen und schreibt aus ihrer Auswahl Beitragsentwürfe.",
+        steps: [
+          { title: "Ihr entscheidet gemeinsam", body: "Thema, Sprache, Beiträge pro Tag und 5 bis 20 Quellen." },
+          { title: "Die KI-App schreibt ein Skript", body: "Es läuft auf deinem Computer. Postbell führt es\u00a0nicht aus." },
+          { title: "Du siehst die Liste", body: "Die 30 besten Meldungen kommen als kurze Liste mit Links." },
+          { title: "Entwürfe landen unter Freigabe", body: "Die App öffnet zuerst die Originalquelle jeder Meldung. Du entscheidest." },
+        ],
+      },
+      "phone-alerts": {
+        title: "Handy-Hinweis zur Freigabe",
+        summary: "Warten Beiträge auf Freigabe, bekommt dein Handy nur die Anzahl.",
+        steps: [
+          { title: "Du wählst eine Handy-App", body: "Eine kostenlose App, die Hinweise anzeigt. Du\u00a0installierst sie selbst." },
+          { title: "Die KI-App richtet einen Kanal ein", body: "Sein Name ist lang und zufällig. Behalte ihn für dich: Wer ihn kennt, kann die Hinweise lesen." },
+          { title: "Die KI-App schreibt ein Skript", body: "Es zählt nur wartende Beiträge. Es kann sie nicht ändern." },
+          { title: "Du testest es einmal", body: "Kommt der Testhinweis an, wählst du, wann geprüft wird. Dein Computer muss an sein." },
+        ],
+      },
+    },
   },
   snippets: {
     group: "Textbausteine",

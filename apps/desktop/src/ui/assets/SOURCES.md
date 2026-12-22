@@ -4,7 +4,7 @@ The SVGs in this folder are taken from the "90 Kütüphane" page of the Figma fi
 
 `nav/tick.svg` (2026-11-13) was first taken directly from the pack (`doodle icons/SVG/interface/tick.svg`); since 2026-11-14 it also comes from `icon/nav/tick` in Figma.
 
-`nav/copy.svg` (2026-12-22) is taken directly from the pack (`doodle icons/SVG/interface/copy.svg`), scaled and centered to 16x16. Before the next `npm run figma-import`, add `icon/nav/copy` to Figma, or the import removes the file.
+`nav/copy.svg` and `nav/help.svg` (2026-12-22) are taken directly from the pack (`copy.svg` and `question.svg` in `doodle icons/SVG/interface/`), scaled and centered to 16x16. Before the next `npm run figma-import`, add `icon/nav/copy` and `icon/nav/help` to Figma, or the import removes the files.
 
 ## Notice
 

@@ -156,6 +156,7 @@ export function Sidebar({ store, collapsed, route, go, late, pending, update, on
           <NavItem icon="board" label={text.page.board} current={route.kind === "board"} disabled={!store} onClick={() => go({ kind: "board" })} />
           <NavItem icon="history" label={text.page.history} current={route.kind === "history"} onClick={() => go({ kind: "history" })} />
           <NavItem icon="settings" label={text.page.settings} current={route.kind === "settings"} onClick={() => go({ kind: "settings" })} />
+          <NavItem icon="help" label={text.page.help} current={route.kind === "help"} onClick={() => go({ kind: "help" })} />
           {store && <NavItem icon={collapsed ? "expand" : "collapse"} label={collapsed ? text.nav.expand : text.nav.collapse} onClick={onToggleCollapsed} />}
         </div>
         <DragLayer active={drag.active} ghost={ghost} />
