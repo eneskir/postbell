@@ -436,7 +436,7 @@ function spanish() {
       same: "Ya compartiste este texto",
       similar: "Compartiste un texto muy parecido",
       line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${monthDay(new Date(at))}.`,
-      noRepost: `La marcaste como "No republicar".`,
+      noRepost: `La\u00a0marcaste como "No republicar".`,
     },
     // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
     help: {
