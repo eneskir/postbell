@@ -8,6 +8,7 @@ import type { Snippet } from "../core/store.ts";
 import { timeOf } from "../core/time.ts";
 import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
+import { RepeatWarning, type ShownRepeat } from "./repeat-warning.tsx";
 import { text } from "./text.ts";
 
 export type ShareActions = {
@@ -31,13 +32,15 @@ type Props = {
   // An Instagram page cropped in Postbell: its picture, and the button that shows its file in Postbell's data folder.
   readonly cropOf: (f: ContentFile) => Cropped | null;
   readonly snippets: readonly Snippet[];
+  // The shared post this one repeats.
+  readonly repeat: ShownRepeat | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, go, actions }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -214,6 +217,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, go, acti
         {tag}
         <h2 className="panel-heading">{s.content.title}</h2>
       </div>
+      {!finished && repeat && <RepeatWarning repeats={[repeat]} />}
       {s.account && s.plannedAt.kind === "unscheduled" && s.status.kind === "upcoming" && (
         <Notice tone="neutral" action={{ label: text.share.addTime, onClick: toSettings }}>
           {text.share.noTimeNotice(s.platform)}

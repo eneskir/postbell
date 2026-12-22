@@ -97,6 +97,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "accounts.languageTaken": [["instagram", "@initech"]],
   "accounts.added": [["@initech"]],
   "accounts.removed": [["@initech"]],
+  "repeat.line": [["The dog that should not be there", "x", mid]],
   "help.request": [["news-collector"], ["phone-alerts"]],
   "snippets.removed": [["Signature"]],
   "removeAccount.title": [["@initech", "x"]],

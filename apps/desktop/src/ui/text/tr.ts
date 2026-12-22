@@ -481,6 +481,13 @@ export const tr = {
     removeHelp: "Marka ve Postbell'deki kayıtları kaldırılır. İçerik klasörüne ve dosyalarına dokunulmaz.",
     removeOpen: "Kaldır…",
   },
+  // A post that repeats one already shared, on its approval card and in the share panel.
+  repeat: {
+    same: "Bu metni daha önce paylaştın",
+    similar: "Çok benzer bir metin paylaştın",
+    line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${new Date(at).getUTCDate()} ${MONTHS[new Date(at).getUTCMonth()]}.`,
+    noRepost: "Tekrar paylaşma diye işaretlemiştin.",
+  },
   // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
   help: {
     guidesGroup: "Yapay zekâ rehberleri",
