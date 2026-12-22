@@ -135,6 +135,19 @@ function withSevenTags(manifest: string): string {
   return JSON.stringify(m);
 }
 
+// `?store=repeat`: the X texts of a shared, a waiting and a pending package say nearly the same.
+const REPEATED = "The painter hid a small dog in the lower left corner of this quiet room.";
+function withRepeatedText(manifest: string): string {
+  let m: { id?: string; entries?: { platform: string; text: string }[] };
+  try {
+    m = JSON.parse(manifest);
+  } catch {
+    return manifest;
+  }
+  for (const e of m.entries ?? []) if (e.platform === "x") e.text = m.id?.endsWith("green-sky") ? REPEATED.replace("small", "tiny") : /(hidden-dog|five-platforms)$/.test(m.id ?? "") ? REPEATED : e.text;
+  return JSON.stringify(m);
+}
+
 // The package folders of a registered brand folder as the fixtures give them.
 async function scanFixtures(folder: string): Promise<PortResult<readonly PackageDir[]>> {
   if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
@@ -146,6 +159,7 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
   if (scenario === "weeks" && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech") };
   if (isCardScene(scenario) && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech", scenario) };
   if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
+  if (new URLSearchParams(location.search).get("store") === "repeat") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withRepeatedText(p.manifest) })) };
   if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
   if (scenario === "no-files") {
     const own = (p: PackageDir, f: string) => `${fixturePath(folder)}${p.dir}/${f}`;
@@ -482,6 +496,9 @@ export const fakePort: Port = {
         store = withRecord(store, { share: id("instagram-reels"), status: "done", at: at(day, T("09:05")), link: "https://www.instagram.com/reel/ABC123/" });
         store = withRecord(store, { share: id("tiktok"), status: "skipped", at: at(day, T("10:00")) });
       }
+      // `repeat`: Green sky went out on X earlier and is marked «Don't repost»; two others' X texts say nearly the same.
+      if (scenario === "repeat" && store.records.length === 0)
+        store = withRecord(store, { share: "initech/initech-2026-11-13-green-sky/x" as ShareId, status: "done", at: at(parseDate("2026-11-04") as LocalDate, T("09:02")), noRepost: true });
       // `many`: 5,000 records of old contents over 100 days, for the history timing.
       if (scenario === "many" && store.records.length === 0) {
         const platforms = ["x", "instagram-reels", "tiktok", "youtube-shorts", "pinterest"];

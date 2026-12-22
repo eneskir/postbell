@@ -424,6 +424,13 @@ function english(locale: "en-US" | "en-GB") {
       removeHelp: "Removes the brand and its records from Postbell. Its content folder and files aren't touched.",
       removeOpen: "Remove…",
     },
+    // A post that repeats one already shared, on its approval card and in the share panel.
+    repeat: {
+      same: "You already shared this text",
+      similar: "You shared a very similar text",
+      line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${monthDay(new Date(at))}.`,
+      noRepost: `You marked it "Don't repost".`,
+    },
     // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
     help: {
       guidesGroup: "AI guides",

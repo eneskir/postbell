@@ -14,6 +14,7 @@ import { localNow } from "./clock.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
 import { CropDialog } from "./crop-dialog.tsx";
 import { assertNever } from "./route.ts";
+import { RepeatWarning, type ShownRepeat } from "./repeat-warning.tsx";
 import { text } from "./text.ts";
 
 // The notes added since the last decision, each shown under its target with «Sil».
@@ -60,10 +61,12 @@ type Props = {
   // The decision file the scan read, for «Karar geçmişi».
   readonly decisions: DecisionFile | null;
   readonly today: LocalDate;
+  // The shared posts its texts repeat; none once it is decided.
+  readonly repeats: readonly ShownRepeat[];
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today }: Props) {
+export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -85,6 +88,7 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
           <p className="card-warning-text">{content.risk}</p>
         </div>
       )}
+      <RepeatWarning repeats={repeats} />
       {notesOn({ kind: "content" })}
       {gone.map((n, i) => (
         <NoteBox key={i} note={n} notes={notes} label={text.approval.history.gone} />

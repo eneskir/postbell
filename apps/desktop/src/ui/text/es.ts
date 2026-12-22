@@ -431,6 +431,13 @@ function spanish() {
       removeHelp: "Quita la marca y sus registros de Postbell. Su carpeta de contenido y sus archivos no se tocan.",
       removeOpen: "Quitar…",
     },
+    // A post that repeats one already shared, on its approval card and in the share panel.
+    repeat: {
+      same: "Ya compartiste este texto",
+      similar: "Compartiste un texto muy parecido",
+      line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${monthDay(new Date(at))}.`,
+      noRepost: `La marcaste como "No republicar".`,
+    },
     // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
     help: {
       guidesGroup: "Guías para IA",

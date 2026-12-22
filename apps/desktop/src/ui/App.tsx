@@ -9,13 +9,13 @@ import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "..
 import { markShare } from "../core/panel-steps.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
-import { cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
+import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
-import type { EntryPlatform, ContentFile } from "../core/manifest.ts";
+import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
-import { contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
+import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
@@ -46,6 +46,8 @@ import { PageContent } from "./pages.tsx";
 import { isRefreshKey } from "./refresh-keys.ts";
 import { GuidePanel, HelpPage } from "./help-page.tsx";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
+import { repeatOf } from "../core/repeats.ts";
+import type { ShownRepeat } from "./repeat-warning.tsx";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
@@ -1047,6 +1049,18 @@ export function App({ port }: { port: Port }) {
   const noteKey = decidablePkg && open ? packageKey(decidablePkg) : null;
   const shownNotes = (noteKey && drafts.get(noteKey)) || [];
   const skipped = decidablePkg ? skippedOf(decidablePkg) : [];
+  // The shared posts these texts repeat, each once: two formats of a network may repeat the same post.
+  const repeatsOf = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]): readonly ShownRepeat[] => {
+    const snippets = store?.brands.find((b) => b.id === brand)?.snippets?.map((x) => x.text) ?? [];
+    const found = new Map<ShareId, ShownRepeat>();
+    for (const e of content.entries) {
+      const platform = FORMATS.find((p) => p === e.platform);
+      if (!platform || !platforms.includes(platform)) continue;
+      const r = repeatOf({ brand, content: content.id, platform, text: e.text }, shares, snippets);
+      if (r) found.set(r.share.id, { ...r, noRepost: store?.records.find((x) => x.share === r.share.id)?.noRepost === true });
+    }
+    return [...found.values()];
+  };
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -1058,6 +1072,7 @@ export function App({ port }: { port: Port }) {
             urlOf={(f) => urlOf(shareFile(selectedShare, f))}
             cropOf={(f) => croppedOf(selectedShare, f)}
             snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
+            repeat={repeatsOf(selectedShare.brand, selectedShare.content, [selectedShare.platform])[0] ?? null}
             go={go}
             actions={actionsOf(selectedShare)}
           />
@@ -1079,6 +1094,7 @@ export function App({ port }: { port: Port }) {
               skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
               decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
               today={dateOf(now)}
+              repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
             />
           ),
           bar: decidablePkg ? (
