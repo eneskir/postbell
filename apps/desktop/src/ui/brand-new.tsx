@@ -6,7 +6,7 @@ import type { StoreFile } from "../core/store.ts";
 import { Button } from "./components.tsx";
 import { SettingRow, SettingsGroup, TextField } from "./settings.tsx";
 import { StickerPicker } from "./sticker-picker.tsx";
-import { freeSticker } from "./stickers.ts";
+import { freeStickers } from "./stickers.ts";
 import { text } from "./text.ts";
 
 type Props = {
@@ -19,7 +19,8 @@ type Props = {
 export function BrandNewPage({ store, pickFolder, onCreate, onCancel }: Props) {
   const nameId = useId();
   const [name, setName] = useState("");
-  const [sticker, setSticker] = useState(() => freeSticker(store.brands));
+  const [free] = useState(() => freeStickers(store.brands));
+  const [sticker, setSticker] = useState(free[0]);
   const [folder, setFolder] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<PortErrorCode | null>(null);
   const draft: BrandDraft = { name, sticker, folder };
@@ -47,7 +48,7 @@ export function BrandNewPage({ store, pickFolder, onCreate, onCancel }: Props) {
             <TextField id={nameId} size="name" value={name} onChange={setName} invalid={nameTaken} maxLength={NAME_MAX} autoFocus />
           </SettingRow>
           <SettingRow title={text.brandForm.sticker}>
-            <StickerPicker value={sticker} onChange={setSticker} />
+            <StickerPicker value={sticker} quick={free} onChange={setSticker} />
           </SettingRow>
           <SettingRow title={text.brandForm.folder} description={text.brandForm.folderHelp} error={folderNote}>
             <span className="setting-value" title={folder ?? undefined}>

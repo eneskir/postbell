@@ -243,7 +243,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, go, acti
         <>
           <hr className="share-divider" />
           <div className="share-defer">
-            <Button variant="ghost" onClick={skip}>
+            <Button variant="ghost-action" onClick={skip}>
               {text.share.skip}
             </Button>
             <p className="share-note">{text.share.skipNote}</p>

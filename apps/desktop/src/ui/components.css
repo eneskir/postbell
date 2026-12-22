@@ -514,6 +514,8 @@
   justify-content: center;
   width: var(--size-tile);
   height: var(--size-tile);
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-m);
   background: var(--color-surface);
 }
@@ -623,11 +625,15 @@
   display: none;
 }
 
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
 .field-file {
-  overflow: hidden;
-  text-align: start;
+  min-width: 0;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .toast-region {

@@ -63,9 +63,12 @@ export function RestoreDialog({ path, pick, restore, onClose }: { path: string; 
           {text.backup.file}
         </label>
         {/* The path is only shown; another pick goes through the Windows file dialog. */}
-        <button id={id.file} type="button" className="field field-block field-file" title={path} onClick={() => void pick()}>
-          {path}
-        </button>
+        <div className="field-row">
+          <input id={id.file} className="field field-block field-file" type="text" value={path} title={path} readOnly />
+          <Button variant="secondary" onClick={() => void pick()}>
+            {text.backup.pick}
+          </Button>
+        </div>
       </div>
       <PassField id={id.passphrase} label={text.backup.passphrase} value={passphrase} onChange={setPassphrase} first error={error?.field === "passphrase" ? error.message : null} />
     </FormDialog>
