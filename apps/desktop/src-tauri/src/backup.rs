@@ -214,6 +214,29 @@ mod tests {
         assert!(file.starts_with(b"age-encryption.org/v1\n"));
     }
 
+    // The log writes an error's code and detail (`logged` in `lib.rs`).
+    #[test]
+    fn the_passphrase_reaches_neither_the_vault_nor_an_error() {
+        let vault = filled();
+        let (file, _) = seal(&vault, &[acc("initech-x")], &pass(), 1, WORK).unwrap();
+        let other = Vault::mock();
+        let present = ["initech-x".to_string()];
+        restore(&other, &file, &pass(), &present).unwrap();
+        for v in [&vault, &other] {
+            let entry = serde_json::to_string(&v.get("initech-x").unwrap().unwrap()).unwrap();
+            assert!(entry.contains("ornek-sifre-123") && !entry.contains(pass().expose()), "{entry}");
+        }
+        let (short, wrong) = (s("kisa-7"), s("baska-uzun-parola-2"));
+        let errors = [
+            (&short, seal(&vault, &[acc("initech-x")], &short, 1, WORK).unwrap_err()),
+            (&wrong, seal(&Vault::mock(), &[acc("initech-x")], &wrong, 1, WORK).unwrap_err()),
+            (&wrong, restore(&other, &file, &wrong, &present).unwrap_err()),
+        ];
+        for (p, e) in errors {
+            assert!(!format!("{}: {}", e.code, e.detail).contains(p.expose()), "{e:?}");
+        }
+    }
+
     #[test]
     fn a_wrong_passphrase_and_a_damaged_byte_give_the_same_error_and_write_nothing() {
         let (file, _) = seal(&filled(), &[acc("initech-x")], &pass(), 1, WORK).unwrap();
