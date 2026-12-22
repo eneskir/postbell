@@ -19,5 +19,9 @@ export function stickerOf(brand: Pick<Brand, "id" | "sticker">): StickerName {
   return STICKERS[h % STICKERS.length] ?? "camera";
 }
 
-export const freeSticker = (brands: readonly Pick<Brand, "id" | "sticker">[]): StickerName =>
-  STICKERS.find((s) => !brands.some((b) => stickerOf(b) === s)) ?? "camera";
+/** The first two stickers no brand uses. With fewer than two left, the first ones in the order fill in. */
+export function freeStickers(brands: readonly Pick<Brand, "id" | "sticker">[]): readonly [StickerName, StickerName] {
+  const used = new Set(brands.map(stickerOf));
+  const [first = "camera", second = "night"] = [...STICKERS.filter((s) => !used.has(s)), ...STICKERS.filter((s) => used.has(s))];
+  return [first, second];
+}

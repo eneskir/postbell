@@ -118,6 +118,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "folder.rejected": [[1], [3]],
   "folder.rejectedItem": WHYS.map((w) => ["2026-11-12-dog", w]),
   "today.undoLabel": [["The dog that should not be there", "X"]],
+  "accounts.optional": [["Email"]],
   "today.next": [[at(D("2026-11-13"), T("09:00")), today], [at(D("2026-11-13"), T("09:00")), today, "Initech"], [at(D("2026-11-16"), T("18:30")), today]],
   "today.later": [[1], [5]],
   "contents.summary": [[1, 0], [12, 3]],

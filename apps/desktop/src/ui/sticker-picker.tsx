@@ -18,12 +18,28 @@ function moveFocus(e: KeyboardEvent<HTMLDivElement>) {
   if (to >= 0 && to < cells.length && (Math.abs(step) !== 1 || sameRow)) cells[to]?.focus();
 }
 
-export function StickerPicker({ value, onChange }: { value: StickerName; onChange: (s: StickerName) => void }) {
+type Props = {
+  readonly value: StickerName;
+  readonly onChange: (s: StickerName) => void;
+  // Two stickers to pick from without the menu; one picked in the menu takes the first one's place.
+  readonly quick?: readonly [StickerName, StickerName];
+};
+
+export function StickerPicker({ value, onChange, quick }: Props) {
+  const tiles = !quick ? [] : quick.includes(value) ? quick : [value, quick[1]];
   return (
     <>
-      <span className="tile tile-selected" role="img" aria-label={text.brandForm.stickerCurrent(text.stickerNames[value])}>
-        <img className="tile-sticker" src={stickers[value]} alt="" />
-      </span>
+      {quick ? (
+        tiles.map((s) => (
+          <button key={s} type="button" className={`tile${s === value ? " tile-selected" : ""}`} aria-pressed={s === value} aria-label={text.stickerNames[s]} title={text.stickerNames[s]} onClick={() => onChange(s)}>
+            <img className="tile-sticker" src={stickers[s]} alt="" />
+          </button>
+        ))
+      ) : (
+        <span className="tile tile-selected" role="img" aria-label={text.brandForm.stickerCurrent(text.stickerNames[value])}>
+          <img className="tile-sticker" src={stickers[value]} alt="" />
+        </span>
+      )}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger className="button button-tertiary">{text.brandForm.stickerPick}</DropdownMenu.Trigger>
         <DropdownMenu.Portal>

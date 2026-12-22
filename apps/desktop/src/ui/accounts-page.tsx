@@ -45,8 +45,6 @@ export type BackupReminder = { readonly kind: BackupPending; readonly save: () =
 export function AccountsPage({ rows, selected, openAccount, addMissing, addAny, vault, retryVault, reminder }: PageProps) {
   if (rows.length === 0) return <EmptyState drawing="whirl-5" title={text.accounts.emptyTitle} body={text.accounts.emptyBody} action={{ label: text.accounts.add, onClick: addAny }} />;
   const missing = rows.filter((r) => r.kind === "missing").length;
-  // A network with more than one row names each row's language, as the add rows already do.
-  const many = (n: Network) => rows.filter((r) => (r.kind === "account" ? r.account.network : r.network) === n).length > 1;
   return (
     <div className="page-body accounts">
       <p className="page-summary">{text.accounts.summary(rows.length, missing)}</p>
@@ -84,26 +82,26 @@ export function AccountsPage({ rows, selected, openAccount, addMissing, addAny, 
         <div role="rowgroup">
           {rows.map((r) =>
             r.kind === "account" ? (
-              <AccountLine key={r.account.id} row={r} vault={vault} languageShown={many(r.account.network)} selected={selected?.kind === "account" && selected.id === r.account.id} open={openAccount} />
+              <AccountLine key={r.account.id} row={r} vault={vault} selected={selected?.kind === "account" && selected.id === r.account.id} open={openAccount} />
             ) : (
               <MissingLine key={`${r.network}/${r.language}`} row={r} selected={selected?.kind === "missing" && selected.network === r.network && selected.language === r.language} add={addMissing} />
             ),
           )}
         </div>
       </div>
-      <Button variant="ghost" onClick={addAny}>
+      <Button variant="ghost-action" onClick={addAny}>
         {text.accounts.add}
       </Button>
     </div>
   );
 }
 
-function AccountLine({ row: { account: a }, vault, languageShown, selected, open }: { row: Extract<AccountRow, { kind: "account" }>; vault: VaultView; languageShown: boolean; selected: boolean; open: (id: AccountId) => void }) {
+function AccountLine({ row: { account: a }, vault, selected, open }: { row: Extract<AccountRow, { kind: "account" }>; vault: VaultView; selected: boolean; open: (id: AccountId) => void }) {
   return (
     <div role="row" className={`account-row${selected ? " account-row-selected" : ""}`}>
       <span role="cell" className="account-network">
         <button type="button" className="account-row-main" data-account={a.id} aria-current={selected ? "true" : undefined} aria-label={text.accounts.openLabel(a.network, a.handle)} onClick={() => open(a.id)}>
-          {text.accounts.label(a.network, languageShown ? a.language : null)}
+          {text.accounts.label(a.network, a.language)}
         </button>
       </span>
       <span role="cell" className="account-handle" title={a.handle}>
@@ -230,6 +228,7 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
                   {shown === null ? text.accounts.show : text.accounts.hide}
                 </Button>
               </div>
+              {!error && <p className="share-hint share-hint-muted">{text.accounts.revealNote}</p>}
             </section>
           )}
           {openNetwork && (
@@ -239,13 +238,13 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
               <Button variant="primary" onClick={openNetwork}>
                 {text.accounts.openNetwork(a.network)}
               </Button>
-              {passwordStep && <p className="share-hint">{error ? text.accounts.vaultErrorNote : text.accounts.revealNote}</p>}
+              {passwordStep && error && <p className="share-hint">{text.accounts.vaultErrorNote}</p>}
             </section>
           )}
         </>
       )}
       <div className="account-detail-end">
-        <Button variant="ghost" onClick={onEdit}>
+        <Button variant="ghost-action" onClick={onEdit}>
           {text.accounts.editDetails}
         </Button>
       </div>
@@ -302,7 +301,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
         </FormField>
       )}
       {page && (
-        <FormField id={id.name} label={text.accounts.fieldPageName}>
+        <FormField id={id.name} label={text.accounts.optional(text.accounts.fieldPageName)}>
           <TextInput id={id.name} value={draft.name} max={NAME_MAX} onChange={(name) => set({ name })} />
         </FormField>
       )}
@@ -326,10 +325,10 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
       </FormField>
       {!page && (
         <>
-      <FormField id={id.email} label={text.accounts.fieldEmail}>
+      <FormField id={id.email} label={text.accounts.optional(text.accounts.fieldEmail)}>
         <TextInput id={id.email} type="email" value={draft.email} max={EMAIL_MAX} onChange={(email) => set({ email })} />
       </FormField>
-      <FormField id={id.password} label={text.accounts.fieldPassword}>
+      <FormField id={id.password} label={text.accounts.optional(text.accounts.fieldPassword)}>
         <input
           id={id.password}
           className="field field-block"
@@ -342,7 +341,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
           onChange={(e) => setSecrets((v) => ({ ...v, password: e.target.value }))}
         />
       </FormField>
-      <FormField id={id.twoStep} label={text.accounts.fieldTwoStep}>
+      <FormField id={id.twoStep} label={text.accounts.optional(text.accounts.fieldTwoStep)}>
         <Select<TwoStep | "">
           id={id.twoStep}
           value={draft.twoStep ?? ""}
@@ -350,7 +349,7 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
           onChange={(t) => set({ twoStep: t === "" ? undefined : t })}
         />
       </FormField>
-      <FormField id={id.codes} label={text.accounts.fieldCodes}>
+      <FormField id={id.codes} label={text.accounts.optional(text.accounts.fieldCodes)}>
         <textarea
           id={id.codes}
           className="field field-block field-area"
@@ -362,13 +361,13 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
           onChange={(e) => setSecrets((v) => ({ ...v, codes: e.target.value }))}
         />
       </FormField>
-      <FormField id={id.recoveryEmail} label={text.accounts.fieldRecoveryEmail}>
+      <FormField id={id.recoveryEmail} label={text.accounts.optional(text.accounts.fieldRecoveryEmail)}>
         <TextInput id={id.recoveryEmail} type="email" value={draft.recoveryEmail} max={EMAIL_MAX} onChange={(recoveryEmail) => set({ recoveryEmail })} />
       </FormField>
         </>
       )}
-      <FormField id={id.note} label={text.accounts.fieldNote}>
-        <TextInput id={id.note} value={draft.note} max={NOTE_MAX} placeholder={text.accounts.optional} onChange={(note) => set({ note })} />
+      <FormField id={id.note} label={text.accounts.optional(text.accounts.fieldNote)}>
+        <TextInput id={id.note} value={draft.note} max={NOTE_MAX} onChange={(note) => set({ note })} />
       </FormField>
       <p className="share-note">{page ? text.accounts.pageNote : text.accounts.vaultNote}</p>
       {saveError && (
@@ -395,8 +394,8 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
   );
 }
 
-function TextInput({ id, value, max, onChange, type = "text", placeholder }: { id: string; value: string | undefined; max: number; onChange: (v: string) => void; type?: "text" | "email"; placeholder?: string }) {
-  return <input id={id} className="field field-block" type={type} value={value ?? ""} maxLength={max} placeholder={placeholder} spellCheck={false} autoComplete="off" onChange={(e) => onChange(e.target.value)} />;
+function TextInput({ id, value, max, onChange, type = "text" }: { id: string; value: string | undefined; max: number; onChange: (v: string) => void; type?: "text" | "email" }) {
+  return <input id={id} className="field field-block" type={type} value={value ?? ""} maxLength={max} spellCheck={false} autoComplete="off" onChange={(e) => onChange(e.target.value)} />;
 }
 
 function FormField({ id, label, error = null, children }: { id: string; label: string; error?: string | null; children: ReactNode }) {
@@ -421,8 +420,8 @@ function Select<T extends string>({ id, value, options, onChange, invalid = fals
   return (
     <span className="field field-block field-select" data-invalid={invalid || undefined}>
       <span className="field-select-value" aria-hidden="true">
-        {label}
-        <span className="field-select-glyph">▾</span>
+        <span className="field-select-label">{label}</span>
+        <span>▾</span>
       </span>
       <select id={id} value={value} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-note` : undefined} onChange={(e) => onChange(e.target.value as T)}>
         {options.map(([v, l]) => (
