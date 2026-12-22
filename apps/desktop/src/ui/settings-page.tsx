@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { LANGUAGE_SETTINGS } from "../core/language.ts";
 import type { PortErrorCode, PortResult } from "../core/port.ts";
+import { readTimeInput } from "../core/schedule.ts";
 import { REMINDER_INTERVALS, START_SCREENS, type Settings } from "../core/settings.ts";
 import type { BackupState } from "../core/store.ts";
 import type { LocalDate } from "../core/time.ts";
 import { Button, CopyButton } from "./components.tsx";
-import { SettingRow, SettingSelect, SettingsGroup, Switch } from "./settings.tsx";
+import { SettingRow, SettingSelect, SettingsGroup, Switch, TextField } from "./settings.tsx";
 import { LANGUAGE_NAMES, text, type Message } from "./text.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { aiApps } from "./ai-apps.ts";
@@ -52,6 +53,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
               onChange={(reminderInterval) => change({ reminderInterval })}
             />
           </SettingRow>
+          <MorningRow on={settings.morningNotice} time={settings.morningTime} change={change} />
         </SettingsGroup>
         <SettingsGroup label={t.appGroup}>
           <SettingRow title={t.language} fieldId="setting-language">
@@ -99,6 +101,34 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
         <DataSettings exportData={exportData} importData={importData} removeAll={removeAll} />
       </div>
     </div>
+  );
+}
+
+// The time shows only while the summary is on. A time that cannot be read is not saved, and leaving the field brings the
+// saved one back.
+function MorningRow({ on, time, change }: { on: boolean; time: Settings["morningTime"]; change: Props["change"] }) {
+  const t = text.settings;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [entered, setEntered] = useState(false);
+  const input = draft === null ? null : readTimeInput(draft, text.meridiem);
+  const invalid = input?.kind === "invalid" || (entered && input !== null && input.kind !== "time");
+  const type = (value: string) => {
+    setDraft(value);
+    setEntered(false);
+    const r = readTimeInput(value, text.meridiem);
+    if (r.kind === "time") change({ morningTime: r.time });
+  };
+  const settle = () => {
+    setDraft(null);
+    setEntered(false);
+  };
+  return (
+    <SettingRow title={t.morning} description={t.morningNote} error={on && invalid ? text.brandForm.timeInvalid : null} fieldId="setting-morning">
+      {on && (
+        <TextField id="setting-morning-time" label={t.morningTime} noteId="setting-morning-note" size="time" value={draft ?? text.time(time)} onChange={type} invalid={invalid} maxLength={text.meridiem ? 8 : 5} onBlur={settle} onEnter={() => (input?.kind === "time" ? settle() : setEntered(true))} />
+      )}
+      <Switch id="setting-morning" on={on} onChange={(morningNotice) => change({ morningNotice })} />
+    </SettingRow>
   );
 }
 
