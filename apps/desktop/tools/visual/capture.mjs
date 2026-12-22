@@ -112,6 +112,22 @@ const dragTo = async (from, x, y) => {
   }
   await sleep(300);
 };
+const calendarDrag = {
+  posts: (day, title) => ev(`[...document.querySelectorAll('[data-move-day="${day}"] .chip')].filter((c) => c.getAttribute("aria-label").includes(${JSON.stringify(title)})).length`),
+  drop: async (from, title, to) => {
+    const p = await at(`[data-move-day="${from}"] .chip`, title);
+    const q = await ev(`(() => { const r = document.querySelector('[data-move-day="${to}"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 20 }; })()`);
+    await dragTo(p, q.x, q.y);
+    await mouse("mouseReleased", q.x, q.y, false);
+    await sleep(800);
+  },
+  expect: async (what, title, want) => {
+    for (const [day, n] of Object.entries(want)) {
+      const got = await calendarDrag.posts(day, title);
+      if (got !== n) throw new Error(`${what}: ${got} cards on ${day}, not ${n}`);
+    }
+  },
+};
 const cancelDrag = async () => {
   await esc();
   await mouse("mouseReleased", WIDTH - 140, 600);
@@ -621,6 +637,37 @@ const scenes = [
     await esc();
     await away();
     say("  check:", await ev(`document.querySelector(".page-summary").innerText + " | finished cards " + document.querySelectorAll(".chip-finished").length`));
+  }],
+  // A post moves to another day, never to a past one, and one already shared stays where it is.
+  ["app--calendar-drag", "?packages=weeks", async () => {
+    await ungroup();
+    await open("Initech", t.page.calendar);
+    const { posts, drop, expect } = calendarDrag;
+    const [blue, painter] = ["A blue that cost more than gold", "The painter who signed twice"];
+    await drop("2026-11-13", blue, "2026-11-11");
+    await expect("dropped on a past day", blue, { "2026-11-11": 0, "2026-11-13": 1 });
+    await drop("2026-11-13", blue, "2026-11-15");
+    await expect("dropped on Sunday", blue, { "2026-11-13": 0, "2026-11-15": 1 });
+    if ((await posts("2026-11-12", painter)) !== 1) throw new Error("the sample has no post on 2026-11-12");
+    await tap('[data-move-day="2026-11-12"] .chip', painter);
+    await tap("aside.panel button", t.share.mark);
+    await esc();
+    await drop("2026-11-12", painter, "2026-11-15");
+    await expect("already shared", painter, { "2026-11-12": 1, "2026-11-15": 0 });
+    await away();
+  }],
+  // A version 1 package has no decision file to hold a new day, so its card is not dragged and no error shows.
+  ["app--calendar-drag-old", "", async () => {
+    await ungroup();
+    await open("Initech", t.page.calendar);
+    const { posts, drop, expect } = calendarDrag;
+    const sky = "Why this sky is green";
+    const n = await posts("2026-11-13", sky);
+    if (n === 0) throw new Error("the sample has no post on 2026-11-13");
+    await drop("2026-11-13", sky, "2026-11-15");
+    await expect("a version 1 package", sky, { "2026-11-13": n, "2026-11-15": 0 });
+    if (await ev(`!!document.querySelector(".toast")`)) throw new Error("a message shows after dragging a version 1 package");
+    await away();
   }],
   ["app--calendar-keys", "", async () => {
     await ungroup();
