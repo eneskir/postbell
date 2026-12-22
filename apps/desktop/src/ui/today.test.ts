@@ -87,6 +87,10 @@ test("locative suffix on a time: the minute's reading when not zero, otherwise t
 
 test("empty day sentence: tomorrow or a dated day", () => {
   assert.equal(text.today.next(at(parseDate("2026-11-12") as LocalDate, T("09:00")), day), "Sıradaki yarın 09:00'da.");
+  assert.equal(text.today.next(at(parseDate("2026-11-12") as LocalDate, T("09:00")), day, "Initech"), "Sıradaki yarın 09:00'da, Initech.");
+  assert.equal(text.today.emptyTitle, "Bugün paylaşım yok");
+  assert.equal(text.today.later(12), "Klasörde 12 içerik var.");
+  assert.equal(text.settings.reminderOption(60), "1 sa sonra");
   assert.equal(text.today.next(at(parseDate("2026-11-14") as LocalDate, T("14:15")), day), "Sıradaki 14 Kasım Cumartesi 14:15'te.");
   assert.equal(text.today.next(at(parseDate("2027-01-01") as LocalDate, T("20:00")), parseDate("2026-12-31") as LocalDate), "Sıradaki yarın 20:00'de.");
 });

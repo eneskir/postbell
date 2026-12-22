@@ -71,7 +71,7 @@ test("a past day's untimed share stays under No time; with nothing ahead, next i
   assert.equal(todayView([], P, D("2026-11-11")).next, null);
 });
 
-test("an empty day with nothing timed next shows the content count and the first waiting day", () => {
+test("an empty day with nothing timed next shows the count of contents still waiting", () => {
   const now = NOW("2026-11-11", "14:20");
   // "done" is planned ahead but already skipped: it is in the folder, not waiting, so it is not counted.
   const contents = [content(P, "a", "2026-11-13", ["x"]), content(P, "b", "2026-11-12", ["x", "tiktok"]), content(O, "c", "2026-11-12", ["x"]), content(P, "done", "2026-11-14", ["x"])];
@@ -79,7 +79,7 @@ test("an empty day with nothing timed next shows the content count and the first
   const v = todayView(deriveShares({ contents, accounts: [], records, missingFiles: new Set(), now }), P, D("2026-11-11"));
   assert.equal(v.total, 0);
   assert.equal(v.next, null);
-  assert.deepEqual(v.later, { contents: 2, firstDay: D("2026-11-12") });
+  assert.deepEqual(v.later, 2);
   assert.equal(todayView(shares([content(P, "y", "2026-11-12", ["x"])], now), P, D("2026-11-11")).later, null);
   assert.equal(todayView([], P, D("2026-11-11")).later, null);
 });

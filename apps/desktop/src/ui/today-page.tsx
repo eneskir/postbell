@@ -34,26 +34,27 @@ export function TodayPage({ brand, reading, setup, shares, now, selected, openPa
   if (block) return block;
   const today = dateOf(now);
   const view = todayView(shares, brand, today);
-  const notice = (
-    <>
-      <RejectedNotice reading={reading} reread={reread} />
-      {setup && (
-        <Notice
-          tone="neutral"
-          action={{
-            label: text.today.setupAction[setup],
-            onClick: () => go(setup === "add-account" ? { kind: "brand", brand, page: "accounts" } : { kind: "brand-settings", brand }),
-          }}
-        >
-          {text.today.setupNotice}
-        </Notice>
-      )}
-    </>
-  );
+  const rejected = <RejectedNotice reading={reading} reread={reread} />;
   if (view.total === 0)
     return (
       <>
-        {(reading.rejected.length > 0 || setup) && <div className="page-body">{notice}</div>}
+        {(reading.rejected.length > 0 || setup) && (
+          <div className="page-body">
+            {rejected}
+            {/* Only on an empty day: beside a list, each post's panel says what its account needs. */}
+            {setup && (
+              <Notice
+                tone="neutral"
+                action={{
+                  label: text.today.setupAction[setup],
+                  onClick: () => go(setup === "add-account" ? { kind: "brand", brand, page: "accounts" } : { kind: "brand-settings", brand }),
+                }}
+              >
+                {text.today.setupNotice}
+              </Notice>
+            )}
+          </div>
+        )}
         <EmptyState
           drawing="spiral-1"
           title={text.today.emptyTitle}
@@ -61,7 +62,7 @@ export function TodayPage({ brand, reading, setup, shares, now, selected, openPa
             view.next !== null
               ? text.today.next(view.next, today)
               : view.later
-                ? text.today.later(view.later.contents, view.later.firstDay, today)
+                ? text.today.later(view.later)
                 : text.today.noNext
           }
           action={{ label: text.today.openCalendar, onClick: () => go({ kind: "brand", brand, page: "calendar" }) }}
@@ -70,7 +71,7 @@ export function TodayPage({ brand, reading, setup, shares, now, selected, openPa
     );
   return (
     <div className="today">
-      {notice}
+      {rejected}
       <p className="page-summary">{text.todaySummary(view.total, view.late, view.unscheduled)}</p>
       <ShareGroups groups={view.groups} today={today} selected={selected} openPanel={openPanel} undo={undo} skipEarlier={skipEarlier} />
     </div>

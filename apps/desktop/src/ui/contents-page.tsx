@@ -86,8 +86,8 @@ function ContentRowView({ row: r, today, url, selected, openPanel }: RowProps) {
         {r.file ? <Thumb file={r.file} url={url} /> : <TextThumb />}
         <span className="share-title">{r.content.title}</span>
         <span className="content-count">{text.contents.shared(r.done, r.shares.length)}</span>
-        <span className="content-next">{r.next ? text.contents.next(r.next, today) : text.contents.none}</span>
-        <span className="share-status">{r.tag && <Tag tone={TAG_TONE[r.tag.kind]}>{text.contents.tag(r.tag)}</Tag>}</span>
+        <span className={`content-next${r.next?.status.kind === "late" ? " content-late" : ""}`}>{r.next ? text.contents.next(r.next, today) : text.contents.none}</span>
+        <span className="share-status">{r.tag && <ContentTagView tag={r.tag} />}</span>
       </button>
     </li>
   );
@@ -107,7 +107,7 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
   return (
     <>
       <div className="share-head">
-        {r.tag && <Tag tone={TAG_TONE[r.tag.kind]}>{text.contents.tag(r.tag)}</Tag>}
+        {r.tag && <ContentTagView tag={r.tag} />}
         <h2 className="panel-heading">{r.content.title}</h2>
       </div>
       {r.file && (
@@ -154,10 +154,16 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
   );
 }
 
+// Only a duration stands in a red label; a count or a word is red text.
+function ContentTagView({ tag }: { tag: ContentTag }) {
+  if (tag.kind === "late") return <span className="content-late">{text.contents.tag(tag)}</span>;
+  return <Tag tone={TAG_TONE[tag.kind]}>{text.contents.tag(tag)}</Tag>;
+}
+
 function miniTag(s: Share) {
   switch (s.status.kind) {
     case "late":
-      return <Tag tone="danger">{text.contents.late}</Tag>;
+      return <span className="content-late">{text.contents.late}</span>;
     case "due":
       return <Tag tone="warning">{text.today.due}</Tag>;
     case "done":

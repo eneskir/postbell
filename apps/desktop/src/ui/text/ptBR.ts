@@ -46,7 +46,6 @@ function dates() {
   const withYear = (date: string, year: number | string) => `${date} de ${year}`;
 
   // «amanhã», else «quinta-feira, 12 de novembro»; after «para» or «a partir de».
-  const dayAfter = (day: LocalDate, today: LocalDate) => (daysFrom(today, day) === 1 ? "amanhã" : fullDay(utc(day)));
   // «amanhã», else «na quinta-feira, 12 de novembro» («no sábado», «no domingo»).
   const dayOn = (day: LocalDate, today: LocalDate) => {
     if (daysFrom(today, day) === 1) return "amanhã";
@@ -88,7 +87,7 @@ function dates() {
     return when.startsWith("hoje") || when.startsWith("ontem") ? when : `em ${when}`;
   };
 
-  return { clock, meridiem: false, monthDay, fullDay, shortDay, withYear, dayAfter, dayOn, dayWord, dateRange, decidedAt, decidedOn };
+  return { clock, meridiem: false, monthDay, fullDay, shortDay, withYear, dayOn, dayWord, dateRange, decidedAt, decidedOn };
 }
 
 const count = new Intl.NumberFormat("pt-BR");
@@ -260,7 +259,6 @@ function decisionWhy(code: WriteFailure): string {
   }
 }
 
-const interval = (minutes: number) => (minutes % 60 === 0 ? plural(minutes / 60, "hora") : plural(minutes, "minuto"));
 
 // File size in base 1024 like Windows Explorer; one decimal below 10.
 const SIZE_UNITS = [
@@ -332,7 +330,7 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 
 // Brazilian Portuguese: day before month, lowercase names, 24-hour clock.
 function portuguese() {
-  const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayOn, dayWord, dateRange, decidedAt, decidedOn } = dates();
+  const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayOn, dayWord, dateRange, decidedAt, decidedOn } = dates();
   return {
     locale: "pt-BR",
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -576,7 +574,7 @@ function portuguese() {
       notifyOnTime: "Avisar na hora de publicar",
       reminder: "Lembrar de publicações atrasadas",
       reminderNote: "O Postbell avisa quando uma publicação chega a este atraso.",
-      reminderOption: (min: ReminderInterval) => (min < 60 ? `Após ${min} minutos` : `Após ${plural(min / 60, "hora")}`),
+      reminderOption: (min: ReminderInterval) => `Após ${delay(min)}`,
       morning: "Enviar um resumo de manhã",
       morningNote: "Uma notificação com as publicações do dia.",
       morningTime: "Horário do resumo da manhã",
@@ -690,10 +688,9 @@ function portuguese() {
       fileMissing: TAGS.fileMissing,
       undo: "Desfazer",
       undoLabel: (title: string, format: string) => `Desfazer "${title}" (${format})`,
-      emptyTitle: "Nada para hoje",
-      next: (at: LocalMs, today: LocalDate) => `A próxima publicação é ${dayOn(dateOf(at), today)} às ${clock(timeOf(at))}.`,
-      later: (contents: number, first: LocalDate, today: LocalDate) =>
-        contents === 1 ? `A pasta tem 1 item, previsto para ${dayAfter(first, today)}.` : `A pasta tem ${plural(contents, "item", "itens")}, a partir de ${dayAfter(first, today)}.`,
+      emptyTitle: "Nenhuma publicação hoje",
+      next: (at: LocalMs, today: LocalDate, brand?: string) => `A próxima publicação${brand === undefined ? "" : `, para ${brand},`} é ${dayOn(dateOf(at), today)} às ${clock(timeOf(at))}.`,
+      later: (contents: number) => `A pasta tem ${plural(contents, "item", "itens")}.`,
       noNext: "Nenhuma outra publicação planejada.",
       skipEarlier: "Pular tudo antes de hoje",
       openCalendar: "Abrir calendário",
@@ -707,6 +704,7 @@ function portuguese() {
       shared: (done: number, total: number) => `${done} / ${total} feitas`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
+        if (s.status.kind === "late" && plannedDate(s) === today) return `Atrasada ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
@@ -1057,7 +1055,6 @@ function portuguese() {
       more: (hidden: number) => `Mostrar anteriores (${plural(hidden, "registro")})`,
     },
     home: {
-      emptyTitle: "Nenhuma publicação hoje",
       emptyBody: "Abra o calendário de uma marca para ver a semana.",
       problems: (items: readonly NamedProblem[]) => {
         return `${items.map(([n, p]) => `${n}: ${problemText(p)}`).join(". ")}.`;
@@ -1070,7 +1067,7 @@ function portuguese() {
     },
     notify: {
       due: (handle: string, platform: Platform) => `Hora de publicar: ${handle} · ${FORMATS[platform]}`,
-      late: (minutes: number, handle: string, platform: Platform) => `Atraso de ${interval(minutes)}: ${handle} · ${FORMATS[platform]}`,
+      late: (minutes: number, handle: string, platform: Platform) => `Atraso de ${delay(minutes)}: ${handle} · ${FORMATS[platform]}`,
       format: (platform: Platform) => FORMATS[platform],
       open: "Abrir",
       openHome: "Abrir Início",

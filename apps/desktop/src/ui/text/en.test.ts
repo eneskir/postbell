@@ -118,8 +118,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "folder.rejected": [[1], [3]],
   "folder.rejectedItem": WHYS.map((w) => ["2026-11-12-dog", w]),
   "today.undoLabel": [["The dog that should not be there", "X"]],
-  "today.next": [[at(D("2026-11-13"), T("09:00")), today], [at(D("2026-11-16"), T("18:30")), today]],
-  "today.later": [[1, D("2026-11-13"), today], [5, D("2026-11-20"), today]],
+  "today.next": [[at(D("2026-11-13"), T("09:00")), today], [at(D("2026-11-13"), T("09:00")), today, "Initech"], [at(D("2026-11-16"), T("18:30")), today]],
+  "today.later": [[1], [5]],
   "contents.summary": [[1, 0], [12, 3]],
   "contents.shared": [[1, 3]],
   "contents.next": [[timed, today], [untimed, today], ...["2026-11-11", "2026-11-13", "2026-11-15", "2026-11-24"].map((d) => [byPlatform(shares(D(d)), "x"), today])],
@@ -344,8 +344,8 @@ test("counts: one is singular, thousands get a comma", () => {
   assert.equal(en.history.more(1204), "Show older (1,204 entries)");
   assert.equal(en.accounts.summary(5, 2), "5 accounts, 2 still to add.");
   assert.equal(en.accounts.summary(1, 1), "1 account to add.");
-  assert.equal(en.settings.reminderOption(60), "After 1 hour");
-  assert.equal(en.settings.reminderOption(120), "After 2 hours");
+  assert.equal(en.settings.reminderOption(60), "After 1 hr");
+  assert.equal(en.settings.reminderOption(120), "After 2 hr");
   assert.equal(en.backup.restored(4, 1), "Passwords for 4 accounts restored. 1 account in the backup isn't on this computer.");
   assert.equal(en.backup.restored(4, 2), "Passwords for 4 accounts restored. 2 accounts in the backup aren't on this computer.");
   assert.equal(en.folder.rejected(1), "1 package not loaded.");
@@ -377,7 +377,8 @@ test("dates in the United States order", () => {
   assert.equal(en.backup.last(lastYear, today), "Last backup: November 3, 2025");
   assert.equal(en.today.next(at(D("2026-11-13"), T("09:00")), today), "The next post is tomorrow at 9:00 AM.");
   assert.equal(en.today.next(at(D("2026-11-16"), T("18:30")), today), "The next post is on Monday, November 16 at 6:30 PM.");
-  assert.equal(en.today.later(5, D("2026-11-20"), today), "The folder has 5 items, starting on Friday, November 20.");
+  assert.equal(en.today.next(at(D("2026-11-13"), T("09:00")), today, "Initech"), "The next post, for Initech, is tomorrow at 9:00 AM.");
+  assert.equal(en.today.later(5), "The folder has 5 items.");
 });
 
 test("times in the United States: AM and PM, midnight and noon are 12", () => {
@@ -413,7 +414,6 @@ test("dates and times in the United Kingdom order: day before month, no comma, 2
   assert.equal(uk.backup.last(lastYear, today), "Last backup: 3 November 2025");
   assert.equal(uk.today.next(at(D("2026-11-13"), T("09:00")), today), "The next post is tomorrow at 09:00.");
   assert.equal(uk.today.next(at(D("2026-11-16"), T("18:30")), today), "The next post is on Monday 16 November at 18:30.");
-  assert.equal(uk.today.later(5, D("2026-11-20"), today), "The folder has 5 items, starting on Friday 20 November.");
   assert.equal(uk.contents.next(timed, today), "Next 09:00");
   assert.equal(uk.contents.next(byPlatform(shares(D("2026-11-24")), "x"), today), "24 Nov 09:00");
   assert.equal(uk.approval.week(D("2026-11-09"), 0, today), "This week · 9-15 November");
@@ -444,6 +444,7 @@ test("a content's next post fits its cell: today, near days by name, later by sh
   const next = (d: string) => en.contents.next(byPlatform(shares(D(d)), "x"), today);
   assert.equal(en.contents.next(timed, today), "Next 9:00 AM");
   assert.equal(en.contents.next(untimed, today), "Next --:--");
+  assert.equal(en.contents.next({ ...timed, status: { kind: "late", lateByMin: 45 } }, today), "Late 9:00 AM");
   assert.equal(next("2026-11-11"), "Yesterday 9:00 AM");
   assert.equal(next("2026-11-13"), "Tomorrow 9:00 AM");
   assert.equal(next("2026-11-15"), "Sunday 9:00 AM");
@@ -503,8 +504,8 @@ test("share panel checks name the measure, the value and what happens", () => {
   assert.ok(video);
   assert.equal(en.share.fileLine(still as never, 812_000), `${still?.path.split("/").at(-1)} · ${still?.width} x ${still?.height} · 793 KB`);
   assert.equal(en.share.fileLine(video, 4_200_000).split(" · ").at(-1), "4 MB");
-  assert.equal(en.notify.late(120, "@initech", "tiktok"), "2 hours late: @initech · TikTok");
-  assert.equal(en.notify.late(30, "@initech", "x"), "30 minutes late: @initech · X");
+  assert.equal(en.notify.late(120, "@initech", "tiktok"), "2 hr late: @initech · TikTok");
+  assert.equal(en.notify.late(30, "@initech", "x"), "30 min late: @initech · X");
 });
 
 test("both English styles show the English text, Turkish the Turkish one", () => {
