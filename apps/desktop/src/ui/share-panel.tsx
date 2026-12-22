@@ -290,7 +290,7 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
         <div className="share-snippets" role="group" aria-label={text.snippets.group}>
           <span className="share-hint share-hint-muted">{text.snippets.group}</span>
           {extra.map((x) => (
-            <CopyButton key={x.id} label={x.name} copy={() => actions.copy(x.text)} />
+            <CopyButton key={x.id} icon label={x.name} copy={() => actions.copy(x.text)} />
           ))}
         </div>
       )}

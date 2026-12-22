@@ -4,6 +4,8 @@ The SVGs in this folder are taken from the "90 Kütüphane" page of the Figma fi
 
 `nav/tick.svg` (2026-11-13) was first taken directly from the pack (`doodle icons/SVG/interface/tick.svg`); since 2026-11-14 it also comes from `icon/nav/tick` in Figma.
 
+`nav/copy.svg` (2026-12-22) is taken directly from the pack (`doodle icons/SVG/interface/copy.svg`), scaled and centered to 16x16. Before the next `npm run figma-import`, add `icon/nav/copy` to Figma, or the import removes the file.
+
 ## Notice
 
 - `nav/` and `brand/`: adapted from the hand-drawn Doodle Icons pack (a cut margin was added to the stickers). License: CC0 1.0 (public domain). The pack's page: "Free icons for commercial and personal use under CC0 license - no attribution required." The pack's zip file has no license file (936 entries, counted on 2026-11-11); the license was read from the pack's own page (2026-11-11).
