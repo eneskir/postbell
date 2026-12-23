@@ -126,8 +126,10 @@ mod tests {
         for f in &files {
             std::fs::write(f, b"x").unwrap();
         }
-        assert_eq!(received(&files), files);
-        assert_eq!(received(&files[..1]), files[..1]);
+        // The Shell writes out a short name in the folder's path (`RUNNER~1`), so both sides are compared in full.
+        let full = |l: &[PathBuf]| l.iter().map(|f| f.canonicalize().unwrap()).collect::<Vec<_>>();
+        assert_eq!(full(&received(&files)), full(&files));
+        assert_eq!(full(&received(&files[..1])), full(&files[..1]));
         assert!(win::ole(|| win::data_object(&[d.join("missing.png")])).is_err());
     }
 }
