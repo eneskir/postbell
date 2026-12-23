@@ -44,11 +44,13 @@ type Props = {
   readonly opensIn: NamedProfile | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
+  // «Düzenle» and «Kaldır» of a post Postbell wrote.
+  readonly tools: ReactNode;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions, tools }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -224,6 +226,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
       <div className="share-head">
         {tag}
         <h2 className="panel-heading">{s.content.title}</h2>
+        {tools}
       </div>
       {!finished && <ForeignWarning accounts={foreign} />}
       {!finished && repeat && <RepeatWarning repeats={[repeat]} />}

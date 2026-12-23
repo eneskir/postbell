@@ -7,6 +7,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
+import type { DraftProblem } from "../../core/draft.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
@@ -15,6 +16,7 @@ import type { LinkProblem } from "../../core/post-link.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
+import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
@@ -30,6 +32,7 @@ const SHORT_DAYS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 const SHORT_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 const utc = (day: LocalDate) => new Date(`${day}T00:00:00Z`);
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const daysFrom = (today: LocalDate, day: LocalDate) => Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // «1er» for the first of a month, else the number.
@@ -86,6 +89,22 @@ function dates() {
   };
 
   return { clock, meridiem: false, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn };
+}
+
+// Why a post could not be written or removed.
+function postWhy(code: WriteFailure): string {
+  switch (code) {
+    case "post-read-only":
+      return "Impossible d'écrire dans le dossier de la marque. Vérifiez qu'il n'est pas en lecture seule et qu'aucun autre programme n'a ouvert les fichiers de la publication.";
+    case "post-disk-full":
+      return "Le disque est plein. Libérez de l'espace et réessayez.";
+    case "post-changed":
+      return "Elle a changé hors de ce formulaire pendant que vous l'aviez ouverte. Copiez le texte à garder, puis ouvrez la nouvelle version.";
+    case "file-missing":
+      return "Un fichier ajouté a été déplacé ou modifié. Retirez-le et ajoutez-le de nouveau.";
+    default:
+      return "Réessayez.";
+  }
 }
 
 const count = new Intl.NumberFormat("fr");
@@ -817,8 +836,9 @@ function french() {
       card: {
         // «dim. 22 nov. · X et Instagram».
         eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+          // Three names would not fit the panel's top line, and the card's sections name them.
           const d = utc(day);
-          return `${shortDay(d)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+          return `${shortDay(d)} · ${networks.length > 2 ? `${networks.length} plateformes` : andList(networks.map((n) => NETWORK_NAMES[n]))}`;
         },
         meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
         works: "Images",
@@ -1202,6 +1222,84 @@ function french() {
       undo: "Annuler",
       skip: "Ignorer cette publication",
       skipNote: "Annulable ensuite.",
+    },
+    post: {
+      new: "Nouvelle publication",
+      newOn: (day: LocalDate) => `Nouvelle publication le ${fullDay(utc(day))}`,
+      eyebrowNew: "Nouvelle publication",
+      eyebrowEdit: "Modifier la publication",
+      title: "Écrivez votre publication",
+      files: "Images ou vidéo",
+      drop: "Déposez des images ou une vidéo ici, ou collez une image copiée avec Ctrl+V.",
+      pick: "Choisir des fichiers",
+      addMore: "Ajouter",
+      dropNew: "Déposez pour créer une publication",
+      dropDay: (day: LocalDate) => `Déposez pour créer une publication le ${fullDay(utc(day))}`,
+      dropHere: "Déposez pour ajouter à la publication",
+      reading: "Lecture des fichiers…",
+      refused: (names: readonly string[]) => `Impossible d'ajouter ${names.join(", ")}. Utilisez une image PNG, JPEG, WebP ou GIF, ou une vidéo MP4, MOV ou WebM.`,
+      full: "Une publication contient 20 fichiers au maximum. Les autres n'ont pas été ajoutés.",
+      file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} sur ${of}. Déplacez-le avec les flèches gauche et droite.`),
+      removeFile: (name: string) => `Retirer ${name}`,
+      filesFixed: "Les comptes de cette publication utilisent des fichiers différents\u00a0: ils ne peuvent pas être modifiés ici.",
+      text: "Texte",
+      // The choice of whose text the field holds: every account's, or one's own.
+      whose: "Texte de",
+      everyone: "Pour tous les comptes",
+      only: (n: Network, own: boolean) => (own ? `${NETWORK_NAMES[n]}\u00a0: texte propre` : `${NETWORK_NAMES[n]} seulement`),
+      sameText: "Utiliser le texte commun",
+      insert: (name: string) => `+ ${name}`,
+      accounts: "Comptes",
+      account: (n: Network, handle: string | null) => (handle === null ? `${NETWORK_NAMES[n]} · aucun compte ajouté` : `${NETWORK_NAMES[n]} · ${handle}`),
+      needs: (what: "media" | "video") => (what === "media" ? "Image ou vidéo requise" : "Vidéo requise"),
+      count: (n: number, max: number | null) => (max === null ? count.format(n) : `${count.format(n)} / ${count.format(max)}`),
+      youtubeTitle: "Titre YouTube",
+      day: "Jour",
+      dayName: (day: LocalDate, today: LocalDate) => {
+        const name = capitalize(fullDay(utc(day)));
+        const diff = daysFrom(today, day);
+        return diff === 0 ? `Aujourd'hui · ${name}` : diff === 1 ? `Demain · ${name}` : name;
+      },
+      dayLabel: (day: LocalDate, today: LocalDate, busy: boolean) => [capitalize(fullDay(utc(day))), ...(day === today ? ["aujourd'hui"] : []), ...(busy ? ["a une publication"] : [])].join(", "),
+      dayHint: "Chaque compte publie à sa propre heure.",
+      month: (day: LocalDate) => capitalize(`${MONTHS[utc(day).getUTCMonth()]} ${day.slice(0, 4)}`),
+      previousMonth: "Mois précédent",
+      nextMonth: "Mois suivant",
+      ai: "L'image ou la vidéo a été créée avec l'IA",
+      toCalendar: "Ajouter au calendrier",
+      toApproval: "Laisser à valider",
+      save: "Enregistrer",
+      cancel: "Annuler",
+      saving: "Enregistrement de la publication…",
+      reopen: "Ouvrir la nouvelle version",
+      problem: (p: DraftProblem) => {
+        switch (p.field) {
+          case "networks":
+            return "Choisissez au moins un compte.";
+          case "title":
+            return "Écrivez le titre demandé par YouTube.";
+          case "text":
+            if (p.code === "empty") return "Écrivez un texte ou ajoutez un fichier.";
+            return p.network === null ? "Le texte est trop long. Le maximum est de 5\u00a0000 caractères." : `Le texte pour ${NETWORK_NAMES[p.network]} est trop long. Le maximum est de 5\u00a0000 caractères.`;
+        }
+      },
+      failed: (code: WriteFailure) => coded(`Impossible d'enregistrer la publication. ${postWhy(code)}`, code),
+      notApproved: (code: WriteFailure) => coded("La publication est enregistrée, mais pas encore dans le calendrier. Validez-la sur la page Validation.", code),
+      added: (day: LocalDate) => `Publication ajoutée au ${fullDay(utc(day))}.`,
+      waiting: "Enregistrée. La publication attend sur la page Validation.",
+      saved: "Publication enregistrée.",
+      dropped: "Vos modifications ont été abandonnées.",
+      // The name of a post with no words in it, such as an image named with symbols only.
+      untitled: "Publication sans titre",
+      noAccountsTitle: "Ajoutez d'abord un compte",
+      noAccountsBody: "Les publications partent des comptes de la marque.",
+      edit: "Modifier",
+      remove: "Retirer",
+      removeTitle: (title: string) => `Retirer «\u00a0${title}\u00a0»\u00a0?`,
+      removeBody: "La publication et ses fichiers vont dans la Corbeille. Vous\u00a0pouvez les restaurer depuis celle-ci.",
+      removeConfirm: "Mettre à la Corbeille",
+      removed: "Publication mise à la Corbeille.",
+      removeFailed: (code: PortErrorCode) => coded(`Impossible de retirer la publication. ${postWhy(code)}`, code),
     },
     toast: {
       launchOffer: "Les rappels n'arrivent que si Postbell est ouvert.",

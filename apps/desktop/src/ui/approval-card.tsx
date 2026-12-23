@@ -69,10 +69,12 @@ type Props = {
   readonly foreign: readonly ForeignAccount[];
   // What changed since the card opened, while no decision stands.
   readonly opened: Change | null;
+  // «Düzenle» and «Kaldır» of a post Postbell wrote.
+  readonly tools: ReactNode;
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats, foreign, opened }: Props) {
+export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats, foreign, opened, tools }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -88,6 +90,7 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
       <div className="share-head">
         <h2 className="panel-heading">{content.title}</h2>
         <p className="card-meta">{t.meta(content.rights, review)}</p>
+        {tools}
       </div>
       <div className="card-live" role="status">{sinceOpened && <ChangedBlock changes={sinceOpened} />}</div>
       {changes && changes !== sinceOpened && <ChangedBlock changes={changes} />}

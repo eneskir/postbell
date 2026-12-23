@@ -151,7 +151,7 @@ fn fill(mut file: fs::File, temp: &Path, text: &str) -> io::Result<Stamp> {
     stamp_of(&fs::symlink_metadata(temp)?)
 }
 
-fn stamp_of(m: &fs::Metadata) -> io::Result<Stamp> {
+pub(crate) fn stamp_of(m: &fs::Metadata) -> io::Result<Stamp> {
     Ok(Stamp { size: m.len(), modified_ms: packages::ms_since_epoch(m.modified()?) })
 }
 

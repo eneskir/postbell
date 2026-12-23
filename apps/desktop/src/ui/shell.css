@@ -536,6 +536,14 @@
   color: var(--color-text-muted);
 }
 
+/* The page's summary with its button at the other end. */
+.page-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+}
+
 .page-body {
   display: flex;
   flex-direction: column;

@@ -157,6 +157,7 @@ function fromV1(m: ManifestV1): ManifestResult {
 }
 
 const TITLED: ReadonlySet<EntryPlatform> = new Set(["youtube", "youtube-shorts"]);
+export const titledFormat = (p: EntryPlatform): boolean => TITLED.has(p);
 // Postbell's own files and the manifest share the package folder with the listed files.
 const reserved = (path: string) => {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();

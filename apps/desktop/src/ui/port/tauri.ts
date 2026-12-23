@@ -57,6 +57,21 @@ export const tauriPort: Port = {
       return stamp ? { ok: true, value: stamp } : { ok: false, error: { code: "shell-unavailable", detail: "DECISION_WRITE_SHAPE" } };
     },
   },
+  posts: {
+    begin: (folder, brand, id) => call<void>("post_begin", { folder, brand, id }),
+    // The bytes go as the raw request body, the rest as percent-encoded JSON in a header (`post_put` in lib.rs).
+    async put({ folder, dir, name, offset, last }, bytes) {
+      try {
+        await invoke<void>("post_put", bytes, { headers: { "postbell-post": encodeURIComponent(JSON.stringify({ folder, dir, name, offset, last })) } });
+        return { ok: true, value: undefined };
+      } catch (e) {
+        return { ok: false, error: parsePortError(e) };
+      }
+    },
+    save: (folder, dir, manifest, previous) => call<void>("post_save", { folder, dir, manifest, previous }),
+    discard: (folder, dir) => call<void>("post_discard", { folder, dir }),
+    remove: (folder, dir) => call<void>("post_remove", { folder, dir }),
+  },
   files: {
     // The shell reads only the path; the query makes a changed file another address (`files.url` in `port.ts`).
     url: (folder, path, { size, modifiedMs }) => `${convertFileSrc(`${folder.replace(/[\\/]+$/, "")}/${path}`, "postbell-file")}?v=${size}-${modifiedMs}`,

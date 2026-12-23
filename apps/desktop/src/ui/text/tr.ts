@@ -7,6 +7,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
+import type { DraftProblem } from "../../core/draft.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
@@ -18,6 +19,7 @@ import { networkOf, plannedDate, type Network, type Share, type ShareRecord, typ
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
+import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
@@ -285,6 +287,22 @@ const EFFECTS = {
   refused: "yüklenmez",
   "may-refuse": "yüklenmeyebilir",
 } satisfies Record<Effect, string>;
+// Why a post could not be written or removed.
+function postWhy(code: WriteFailure): string {
+  switch (code) {
+    case "post-read-only":
+      return "Markanın klasörüne yazılamıyor. Klasör salt okunur olmamalı, gönderinin dosyaları başka programda açık olmamalı.";
+    case "post-disk-full":
+      return "Diskte yer kalmadı. Yer açıp yeniden dene.";
+    case "post-changed":
+      return "Form açıkken gönderi başka yerde değişti. Kalmasını istediğin metni kopyala, sonra yeni hâlini aç.";
+    case "file-missing":
+      return "Eklediğin bir dosya taşınmış ya da değişmiş. Çıkarıp yeniden ekle.";
+    default:
+      return "Yeniden dene.";
+  }
+}
+
 const count = new Intl.NumberFormat("tr-TR");
 const measureValue = (m: Measure, v: number) => (m === "duration" ? duration(v) : m === "ratio" ? ratio(v) : m === "size" ? fileSize(v) : count.format(v));
 const capital = (s: string) => s.charAt(0).toLocaleUpperCase("tr") + s.slice(1);
@@ -871,8 +889,9 @@ export const tr = {
     card: {
       // «Paz 22 Kasım · X ve Instagram».
       eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+        // Three names would not fit the panel's top line, and the card's sections name them.
         const d = new Date(Date.parse(`${day}T00:00:00Z`));
-        return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
+        return `${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${networks.length > 2 ? `${networks.length} platform` : andList(networks.map((n) => NETWORK_NAMES[n][0]))}`;
       },
       meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
       works: "Görseller",
@@ -1256,6 +1275,84 @@ export const tr = {
     undo: "Geri al",
     skip: "Bu paylaşımı atla",
     skipNote: "Geçmiş'ten geri alınır.",
+  },
+  post: {
+    new: "Yeni gönderi",
+    newOn: (day: LocalDate) => `${longDay(day)}: yeni gönderi`,
+    eyebrowNew: "Yeni gönderi",
+    eyebrowEdit: "Gönderiyi düzenle",
+    title: "Kendi gönderini yaz",
+    files: "Görsel ya da video",
+    drop: "Görselleri ya da videoyu buraya bırak. Kopyaladığın\u00a0görseli Ctrl+V ile yapıştır.",
+    pick: "Dosya seç",
+    addMore: "Dosya ekle",
+    dropNew: "Yeni gönderi için bırak",
+    dropDay: (day: LocalDate) => `${longDay(day)} günü için bırak`,
+    dropHere: "Gönderiye eklemek için bırak",
+    reading: "Dosyalar okunuyor…",
+    refused: (names: readonly string[]) => `Eklenemedi: ${names.join(", ")}. PNG, JPEG, WebP ya\u00a0da\u00a0GIF görsel, MP4, MOV ya\u00a0da\u00a0WebM video ekleyebilirsin.`,
+    full: "Bir gönderiye en çok 20 dosya eklenir. Kalanlar eklenmedi.",
+    file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} / ${of}. Yerini sol ve sağ ok tuşlarıyla değiştir.`),
+    removeFile: (name: string) => `Çıkar: ${name}`,
+    filesFixed: "Bu gönderide hesaplar farklı dosyalar kullanıyor. Dosyalar buradan değiştirilemez.",
+    text: "Metin",
+    // The choice of whose text the field holds: every account's, or one's own.
+    whose: "Kimin metni",
+    everyone: "Tüm hesaplar için",
+    only: (n: Network, own: boolean) => (own ? `${NETWORK_NAMES[n][0]}: ayrı metin` : `Yalnız ${NETWORK_NAMES[n][0]}`),
+    sameText: "Ortak metne dön",
+    insert: (name: string) => `+ ${name}`,
+    accounts: "Hesaplar",
+    account: (n: Network, handle: string | null) => (handle === null ? `${NETWORK_NAMES[n][0]} · hesap eklenmemiş` : `${NETWORK_NAMES[n][0]} · ${handle}`),
+    needs: (what: "media" | "video") => (what === "media" ? "Görsel ya da video ister" : "Video ister"),
+    count: (n: number, max: number | null) => (max === null ? count.format(n) : `${count.format(n)} / ${count.format(max)}`),
+    youtubeTitle: "YouTube başlığı",
+    day: "Gün",
+    dayName: (day: LocalDate, today: LocalDate) => {
+      const name = longDay(day);
+      const diff = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
+      return diff === 0 ? `Bugün · ${name}` : diff === 1 ? `Yarın · ${name}` : name;
+    },
+    dayLabel: (day: LocalDate, today: LocalDate, busy: boolean) => [longDay(day), ...(day === today ? ["bugün"] : []), ...(busy ? ["gönderi var"] : [])].join(", "),
+    dayHint: "Her hesap kendi saatinde paylaşılır.",
+    month: (day: LocalDate) => `${MONTHS[new Date(`${day}T00:00:00Z`).getUTCMonth()]} ${day.slice(0, 4)}`,
+    previousMonth: "Önceki ay",
+    nextMonth: "Sonraki ay",
+    ai: "Görsel ya da video yapay zekâyla yapıldı",
+    toCalendar: "Takvime ekle",
+    toApproval: "Onaya bırak",
+    save: "Kaydet",
+    cancel: "Vazgeç",
+    saving: "Gönderi kaydediliyor…",
+    reopen: "Yeni hâlini aç",
+    problem: (p: DraftProblem) => {
+      switch (p.field) {
+        case "networks":
+          return "En az bir hesap seç.";
+        case "title":
+          return "YouTube başlık istiyor, yaz.";
+        case "text":
+          if (p.code === "empty") return "Metin yaz ya da dosya ekle.";
+          return p.network === null ? "Metin çok uzun. En çok 5.000 karakter olabilir." : `${NETWORK_NAMES[p.network][0]} metni çok uzun. En çok 5.000 karakter olabilir.`;
+      }
+    },
+    failed: (code: WriteFailure) => coded(`Gönderi kaydedilemedi. ${postWhy(code)}`, code),
+    notApproved: (code: WriteFailure) => coded("Gönderi kaydedildi ama takvime eklenmedi. Onay sayfasından onayla.", code),
+    added: (day: LocalDate) => `Gönderi ${longDay(day)} gününe eklendi.`,
+    waiting: "Kaydedildi. Gönderi Onay sayfasında bekliyor.",
+    saved: "Gönderi kaydedildi.",
+    dropped: "Yazdıkların silindi.",
+    // The name of a post with no words in it, such as an image named with symbols only.
+    untitled: "Adsız gönderi",
+    noAccountsTitle: "Önce hesap ekle",
+    noAccountsBody: "Gönderiler markanın hesaplarından paylaşılır.",
+    edit: "Düzenle",
+    remove: "Kaldır",
+    removeTitle: (title: string) => `"${title}" kaldırılsın mı?`,
+    removeBody: "Gönderi ve dosyaları Geri Dönüşüm Kutusu'na taşınır. Oradan geri yükleyebilirsin.",
+    removeConfirm: "Kutuya taşı",
+    removed: "Gönderi Geri Dönüşüm Kutusu'na taşındı.",
+    removeFailed: (code: PortErrorCode) => coded(`Gönderi kaldırılamadı. ${postWhy(code)}`, code),
   },
   toast: {
     launchOffer: "Hatırlatmalar yalnız Postbell açıkken gelir.",

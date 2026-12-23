@@ -7,6 +7,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
+import type { DraftProblem } from "../../core/draft.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
@@ -15,6 +16,7 @@ import type { LinkProblem } from "../../core/post-link.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
+import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
@@ -92,6 +94,22 @@ function dates(uk: boolean) {
   };
 
   return { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn };
+}
+
+// Why a post could not be written or removed.
+function postWhy(code: WriteFailure): string {
+  switch (code) {
+    case "post-read-only":
+      return "Can't write to the brand's folder. Make sure it isn't read-only and no other program has the post's files open.";
+    case "post-disk-full":
+      return "The disk is full. Free up some space and try again.";
+    case "post-changed":
+      return "It changed outside this form while you had it open. Copy the text you want to keep, then open the new version.";
+    case "file-missing":
+      return "A file you added was moved or changed. Remove it and add it again.";
+    default:
+      return "Try again.";
+  }
 }
 
 const count = new Intl.NumberFormat("en-US");
@@ -814,8 +832,9 @@ function english(locale: "en-US" | "en-GB") {
       card: {
         // «Sun, Nov 22 · X and Instagram».
         eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+          // Three names would not fit the panel's top line, and the card's sections name them.
           const d = utc(day);
-          return `${shortDay(d)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+          return `${shortDay(d)} · ${networks.length > 2 ? `${networks.length} platforms` : andList(networks.map((n) => NETWORK_NAMES[n]))}`;
         },
         meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
         works: "Images",
@@ -1183,6 +1202,84 @@ function english(locale: "en-US" | "en-GB") {
       undo: "Undo",
       skip: "Skip this post",
       skipNote: "You can undo this in History.",
+    },
+    post: {
+      new: "New post",
+      newOn: (day: LocalDate) => `New post on ${fullDay(utc(day))}`,
+      eyebrowNew: "New post",
+      eyebrowEdit: "Edit post",
+      title: "Write your own post",
+      files: "Images or video",
+      drop: "Drop images or a video here, or paste a copied image with Ctrl+V.",
+      pick: "Choose files",
+      addMore: "Add more",
+      dropNew: "Drop to start a new post",
+      dropDay: (day: LocalDate) => `Drop to start a post for ${fullDay(utc(day))}`,
+      dropHere: "Drop to add to the post",
+      reading: "Reading files…",
+      refused: (names: readonly string[]) => `Couldn't add ${andList(names)}. Use a PNG, JPEG, WebP or GIF image, or an MP4, MOV or WebM video.`,
+      full: "A post holds up to 20 files. The rest were left out.",
+      file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} of ${of}. Move it with the left and right arrow keys.`),
+      removeFile: (name: string) => `Remove ${name}`,
+      filesFixed: "The accounts in this post use different files, so the files can't be changed here.",
+      text: "Text",
+      // The choice of whose text the field holds: every account's, or one's own.
+      whose: "Whose text",
+      everyone: "For all accounts",
+      only: (n: Network, own: boolean) => (own ? `${NETWORK_NAMES[n]}: own text` : `Only ${NETWORK_NAMES[n]}`),
+      sameText: "Use the shared text",
+      insert: (name: string) => `+ ${name}`,
+      accounts: "Accounts",
+      account: (n: Network, handle: string | null) => (handle === null ? `${NETWORK_NAMES[n]} · no account added` : `${NETWORK_NAMES[n]} · ${handle}`),
+      needs: (what: "media" | "video") => (what === "media" ? "Needs an image or video" : "Needs a video"),
+      count: (n: number, max: number | null) => (max === null ? count.format(n) : `${count.format(n)} / ${count.format(max)}`),
+      youtubeTitle: "YouTube title",
+      day: "Day",
+      dayName: (day: LocalDate, today: LocalDate) => {
+        const name = fullDay(utc(day));
+        const diff = daysFrom(today, day);
+        return diff === 0 ? `Today · ${name}` : diff === 1 ? `Tomorrow · ${name}` : name;
+      },
+      dayLabel: (day: LocalDate, today: LocalDate, busy: boolean) => [fullDay(utc(day)), ...(day === today ? ["today"] : []), ...(busy ? ["has a post"] : [])].join(", "),
+      dayHint: "Each account posts at its own time.",
+      month: (day: LocalDate) => `${MONTHS[utc(day).getUTCMonth()]} ${day.slice(0, 4)}`,
+      previousMonth: "Previous month",
+      nextMonth: "Next month",
+      ai: "The image or video was made with AI",
+      toCalendar: "Add to calendar",
+      toApproval: "Leave for approval",
+      save: "Save",
+      cancel: "Cancel",
+      saving: "Saving the post…",
+      reopen: "Open the new version",
+      problem: (p: DraftProblem) => {
+        switch (p.field) {
+          case "networks":
+            return "Choose at least one account.";
+          case "title":
+            return "Write the title YouTube asks for.";
+          case "text":
+            if (p.code === "empty") return "Write a text or add a file.";
+            return p.network === null ? "The text is too long. Keep it under 5,000 characters." : `The text for ${NETWORK_NAMES[p.network]} is too long. Keep it under 5,000 characters.`;
+        }
+      },
+      failed: (code: WriteFailure) => coded(`Couldn't save the post. ${postWhy(code)}`, code),
+      notApproved: (code: WriteFailure) => coded("The post is saved but not on the calendar yet. Approve it on the Approval page.", code),
+      added: (day: LocalDate) => `Post added to ${fullDay(utc(day))}.`,
+      waiting: "Saved. The post is waiting on the Approval page.",
+      saved: "Post saved.",
+      dropped: "Your changes were dropped.",
+      // The name of a post with no words in it, such as an image named with symbols only.
+      untitled: "Untitled post",
+      noAccountsTitle: "Add an account first",
+      noAccountsBody: "Posts go out from the brand's accounts.",
+      edit: "Edit",
+      remove: "Remove",
+      removeTitle: (title: string) => `Remove "${title}"?`,
+      removeBody: "The post and its files go to the Recycle Bin. You can restore them from there.",
+      removeConfirm: "Move to Recycle Bin",
+      removed: "Post moved to the Recycle Bin.",
+      removeFailed: (code: PortErrorCode) => coded(`Couldn't remove the post. ${postWhy(code)}`, code),
     },
     toast: {
       launchOffer: "Reminders come only while Postbell is open.",

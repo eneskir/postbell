@@ -21,6 +21,7 @@ function stubPort(text: string | null, packages: Record<string, PackageDir[]> = 
       hash: async () => ({ ok: true, value: [] }),
     },
     decisions: { write: async () => ({ ok: true, value: { size: 0, modifiedMs: 0 } }) },
+    posts: { begin: async () => ({ ok: true, value: undefined }), put: async () => ({ ok: true, value: undefined }), save: async () => ({ ok: true, value: undefined }), discard: async () => ({ ok: true, value: undefined }), remove: async () => ({ ok: true, value: undefined }) },
     files: { url: (folder, path) => `${folder}/${path}`, reveal: async () => ({ ok: true, value: undefined }), restore: async () => ({ ok: true, value: "cancelled" }) },
     links: { openSharePage: async () => ({ ok: true, value: "opened" }), profiles: async () => ({ ok: true, value: [] }), openPost: async () => ({ ok: true, value: undefined }) },
     dialogs: { pickFolder: async () => ({ ok: true, value: null }) },

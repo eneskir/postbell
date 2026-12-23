@@ -163,7 +163,7 @@ export function Tag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`tag tag-${tone}`}>{children}</span>;
 }
 
-export function EmptyState({ drawing, title, body, action }: { drawing: EmptyDrawingName; title: string; body: string; action?: Action }) {
+export function EmptyState({ drawing, title, body, action, link }: { drawing: EmptyDrawingName; title: string; body: string; action?: Action; link?: Action }) {
   return (
     <>
       <div className="state-art" aria-hidden="true">
@@ -175,6 +175,11 @@ export function EmptyState({ drawing, title, body, action }: { drawing: EmptyDra
         {action && (
           <Button variant="secondary" onClick={action.onClick}>
             {action.label}
+          </Button>
+        )}
+        {link && (
+          <Button variant="ghost" onClick={link.onClick}>
+            {link.label}
           </Button>
         )}
       </section>

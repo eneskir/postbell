@@ -1,0 +1,263 @@
+.post-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-l);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.post-form .form-field {
+  gap: var(--space-xs);
+}
+
+.post-none {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.post-form:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.post-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--size-post-file));
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-file {
+  position: relative;
+  width: var(--size-post-file);
+  height: var(--size-post-file);
+}
+
+.post-file-main {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  touch-action: none;
+}
+
+.post-file-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--color-border);
+}
+
+.post-file-n,
+.post-file-remove {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-tag);
+  height: var(--size-tag);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--text-caption);
+}
+
+.post-file-n {
+  bottom: var(--space-2xs);
+  left: var(--space-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.post-file-remove {
+  top: var(--space-2xs);
+  right: var(--space-2xs);
+  padding: 0;
+}
+
+.post-file-remove:hover {
+  background: var(--color-selected);
+}
+
+.post-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-s);
+  padding: var(--space-l) var(--space-m);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-m);
+}
+
+.post-drop-text {
+  color: var(--color-text-muted);
+  font: var(--text-label);
+  text-align: center;
+}
+
+.post-add {
+  display: flex;
+}
+
+.post-files-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.post-files-status:empty {
+  display: none;
+}
+
+.post-text-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+}
+
+.post-text-whose {
+  width: var(--size-post-whose);
+}
+
+.post-text {
+  height: auto;
+  min-height: var(--size-post-text);
+  max-height: var(--size-post-text-max);
+  padding-block: var(--space-xs);
+  resize: none;
+  field-sizing: content;
+}
+
+.post-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-s);
+}
+
+.post-form .post-accounts {
+  gap: var(--space-2xs);
+}
+
+.post-account .check {
+  min-width: 0;
+}
+
+.post-account .check > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post-account-note {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.post-account-note.card-over {
+  color: var(--color-danger);
+}
+
+.post-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.post-month {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-xs);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.post-month-head {
+  display: flex;
+  align-items: center;
+}
+
+.post-month-name {
+  flex: 1;
+  padding-left: var(--space-xs);
+  font: var(--text-label);
+}
+
+.post-month-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: var(--size-control);
+}
+
+.post-month-day {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--color-text);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.post-month-day-out {
+  color: var(--color-text-muted);
+}
+
+.post-month-day:hover {
+  background: var(--color-selected);
+}
+
+.post-month-day:disabled {
+  background: transparent;
+  color: var(--color-text-muted);
+  opacity: var(--opacity-disabled);
+}
+
+.post-month-day-on,
+.post-month-day-on:hover {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* A day that already has a post. */
+.post-month-day[data-busy]::after {
+  position: absolute;
+  bottom: var(--space-2xs);
+  left: 50%;
+  width: var(--space-2xs);
+  height: var(--space-2xs);
+  border-radius: var(--radius-full);
+  background: currentcolor;
+  content: "";
+  translate: -50% 0;
+}
+
+.post-tools {
+  display: flex;
+  gap: var(--space-xs);
+}
+
+.post-drop-note {
+  position: fixed;
+  bottom: var(--space-l);
+  left: 50%;
+  padding: var(--space-xs) var(--space-m);
+  font: var(--text-label);
+  pointer-events: none;
+  translate: -50% 0;
+}
