@@ -959,6 +959,25 @@ const scenes = [
     await open(); await ungroup(); await tap(".share-row-main", "Instagram"); await tap("aside.panel .share-step button", t.share.open("@initech", "instagram-reels"));
     await tap(".toast button", t.accounts.editDetails); await away();
   }],
+  // A post given to its platform's own scheduler: offered while its time is ahead, then tagged, then changed here.
+  ["schedule_v1--panel", "", async () => { await open(); await ungroup(); await row("TikTok"); await ev(`document.querySelector("aside.panel .share-step:last-of-type").scrollIntoView({ block: "end" })`); await away(); }],
+  ["schedule_v1--asking", "", async () => {
+    await open(); await ungroup(); await row("TikTok");
+    await tap("aside.panel .share-step button", t.share.open("@initech", "tiktok"));
+    await ev(`window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".share-question") !== null`, "the question");
+    await ev(`document.querySelector(".share-question").scrollIntoView({ block: "center" })`); await away();
+  }],
+  ["schedule_v1--marked", "", async () => { await open(); await ungroup(); await row("TikTok"); await tap("aside.panel button", t.share.markScheduled); await away(); }],
+  ["schedule_v1--scheduled", "", async () => {
+    await open(); await ungroup(); await row("TikTok"); await tap("aside.panel button", t.share.markScheduled);
+    await row("TikTok"); await until(`document.querySelector(".toast") === null`, "the toast to leave"); await away();
+  }],
+  ["schedule_v1--moved", "?store=scheduled", async () => { await open(); await ungroup(); await row("TikTok"); await away(); }],
+  ["schedule_v1--edited", "?store=scheduled", async () => { await open(); await ungroup(); await row("Why this sky is green"); await away(); }],
+  ["schedule_v1--calendar", "?store=scheduled", async () => { await open(); await ungroup(); await row("YouTube Shorts"); await tap("aside.panel button", t.share.markScheduled); await key("Escape", "Escape", 27); await tap(".sidebar .nav-row, .nav-row", t.page.calendar); await away(); }],
+  ["schedule_v1--contents", "?store=scheduled", async () => { await ungroup(); await open("Initech", t.page.contents); await tap(".share-row-main", "The dog hiding in the corner"); await away(); }],
+  ["schedule_v1--history", "?store=scheduled", async () => { await open(); await ungroup(); await row("YouTube Shorts"); await tap("aside.panel button", t.share.markScheduled); await tap(".nav-row", t.page.history); await away(); }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
   ["help_v1--guide", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
   ["help_v1--connect", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await tap("button", t.help.connect); await away(); }],

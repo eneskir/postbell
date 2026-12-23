@@ -57,7 +57,7 @@ function rowOf(key: ContentKey, shares: Share[], today: LocalDate): ContentRow {
   const sorted = shares.sort(byTime);
   const left = sorted.filter((s) => !isMarked(s));
   const done = sorted.filter((s) => s.status.kind === "done").length;
-  const scheduled = sorted.filter((s) => s.status.kind === "scheduled").length;
+  const scheduled = sorted.filter((s) => s.status.kind === "scheduled" && !isStale(s)).length;
   const next = left[0] ?? null;
   const stale = sorted.find(isStale) ?? null;
   const group: ContentGroup = !next ? (stale ? "planned" : "done") : left.some((s) => plannedDate(s) <= today) ? "today" : "planned";

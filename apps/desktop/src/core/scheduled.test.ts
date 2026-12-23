@@ -81,6 +81,8 @@ test("only a waiting post whose time is ahead can be scheduled, and never on Blu
   assert.deepEqual([can({}), can({}, "pinterest"), can({}, "bluesky")], [true, true, false]);
   assert.equal(can({ now: on("2026-11-12", "18:00") }), false);
   assert.equal(can({ records: [scheduled()] }), false);
+  const replies = [{ text: "More below.", files: [] }];
+  assert.equal(can({ content: changed({ replies }) }), false);
   assert.equal(can({ size: null }), false);
   const s = pick(shares({ records: [scheduled()] }), "x");
   assert.deepEqual(markScheduled(s, NOW, () => 100), { ok: false, why: "finished" });
@@ -104,6 +106,7 @@ test("a scheduled post reminds of nothing; it is finished for the day unless its
   const day = todayGroups([old], TODAY);
   assert.equal(nextWaiting(day, "initech/other/x" as Share["id"]), old.id);
   assert.equal(weekView([fresh], B, D("2026-11-12")).finished, 1);
+  assert.equal(weekView([old], B, D("2026-11-12")).finished, 0);
 });
 
 test("Contents counts scheduled posts beside the shared ones and points at the one whose copy is old", () => {
@@ -113,7 +116,7 @@ test("Contents counts scheduled posts beside the shared ones and points at the o
   const fresh = view(one).groups.done[0]!;
   assert.deepEqual([fresh.done, fresh.scheduled, fresh.next, fresh.goTo, fresh.tag], [0, 1, null, null, null]);
   const old = view({ ...one, date: "2026-11-14" }).groups.planned[0]!;
-  assert.deepEqual([old.tag, old.goTo?.platform], [{ kind: "stale" }, "x"]);
+  assert.deepEqual([old.scheduled, old.tag, old.goTo?.platform], [0, { kind: "stale" }, "x"]);
 });
 
 test("History marks a post still waiting on its platform, and the store keeps it", () => {

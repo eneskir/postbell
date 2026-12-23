@@ -206,7 +206,7 @@ const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
 // A plan inside a sentence.
-const planned = (p: PlannedAt) => (p.kind === "at" ? `${new Date(p.at).getUTCDate()} ${MONTHS[new Date(p.at).getUTCMonth()]} ${formatTime(timeOf(p.at))}` : `${Number(p.date.slice(8))} ${MONTHS[Number(p.date.slice(5, 7)) - 1]}, saat yok`);
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${new Date(p.at).getUTCDate()}\u00a0${MONTHS[new Date(p.at).getUTCMonth()]}\u00a0${formatTime(timeOf(p.at))}` : `${Number(p.date.slice(8))}\u00a0${MONTHS[Number(p.date.slice(5, 7)) - 1]}, saat yok`);
 const FILE_LABELS = { image: "Görsel", page: "Sayfa", video: "Video", "video-cover": "Video kapağı" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
 // «Görsel 3 taşınmış…», «Sayfa 2 ve 3 taşınmış…», «Video ve Video kapağı taşınmış…».
@@ -1282,8 +1282,8 @@ export const tr = {
     markScheduled: "Zamanlandı olarak işaretle",
     scheduledIt: "Zamanladım",
     // A post scheduled on its platform and moved or changed in Postbell since.
-    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `Bu gönderi ${networkAtOf(networkOf(p))} ${planned(there)} için zamanlı. Buradaki yeni zamanı: ${planned(here)}.`,
-    edited: (p: Platform) => `Bu gönderi, sen zamanladıktan sonra değişti. ${networkAtOf(networkOf(p))} eski hali çıkacak.`,
+    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `Bu gönderi ${networkAtOf(networkOf(p))} ${planned(there)} için zamanlı.\nBuradaki yeni zamanı: ${planned(here)}.`,
+    edited: (p: Platform) => `Bu gönderi, sen zamanladıktan sonra değişti.\n${networkAtOf(networkOf(p))} eski hali çıkacak.`,
     changedThere: "Orada da değiştirdim",
   },
   post: {

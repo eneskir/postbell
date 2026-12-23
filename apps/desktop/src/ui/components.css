@@ -214,6 +214,20 @@
   display: none;
 }
 
+.notice-stacked {
+  padding: var(--space-s) var(--space-m) var(--space-m);
+}
+
+.notice-line {
+  display: block;
+}
+
+.notice-stacked > .notice-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-s);
+}
+
 .notice-danger {
   border-color: var(--color-danger);
 }

@@ -356,7 +356,7 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 function portuguese() {
   const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayOn, dayWord, dateRange, decidedAt, decidedOn } = dates();
   // A plan inside a sentence.
-  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sem horário`);
+  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sem horário`).replaceAll(" ", "\u00a0");
   return {
     locale: "pt-BR",
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -1217,8 +1217,8 @@ function portuguese() {
       markScheduled: "Marcar como agendada",
       scheduledIt: "Agendei",
       // A post scheduled on its platform and moved or changed in Postbell since.
-      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `O ${NETWORK_NAMES[networkOf(p)]} vai publicar em ${planned(there)}. Aqui o novo horário é: ${planned(here)}.`,
-      edited: (p: Platform) => `A publicação mudou depois que você a agendou. O ${NETWORK_NAMES[networkOf(p)]} vai publicar a versão antiga.`,
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `O ${NETWORK_NAMES[networkOf(p)]} vai publicar em\u00a0${planned(there)}.\nAqui o novo horário é:\u00a0${planned(here)}.`,
+      edited: (p: Platform) => `A publicação mudou depois que você a\u00a0agendou.\nO ${NETWORK_NAMES[networkOf(p)]} vai publicar a versão antiga.`,
       changedThere: "Já mudei lá",
     },
     post: {

@@ -9,6 +9,7 @@ import type { FileStamp, PackageDir } from "../../core/packages.ts";
 import { parseAlarmTarget, type AlarmPlan, type Port, type PortErrorCode, type PortResult, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
+import type { PostPrint } from "../../core/post-print.ts";
 import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile } from "../../core/store.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
 import { localNow } from "../clock.ts";
@@ -625,6 +626,12 @@ export const fakePort: Port = {
       // `repeat`: Green sky went out on X earlier and is marked «Don't repost»; two others' X texts say nearly the same.
       if (scenario === "repeat" && store.records.length === 0)
         store = withRecord(store, { share: "initech/initech-2026-11-13-green-sky/x" as ShareId, status: "done", at: at(parseDate("2026-11-04") as LocalDate, T("09:02")), noRepost: true });
+      // `scheduled`: two posts given to their platforms and changed here since, one to another time and one in its text.
+      if (scenario === "scheduled" && store.records.length === 0) {
+        const old = (share: string, date: string, time: string) => ({ share: share as ShareId, status: "done" as const, at: at(parseDate("2026-11-11") as LocalDate, T("16:00")), planned: { kind: "at" as const, at: at(parseDate(date) as LocalDate, T(time)) }, scheduled: "0000000000000000" as PostPrint });
+        store = withRecord(store, old("initech/initech-2026-11-12-hidden-dog/tiktok", "2026-11-12", "21:00"));
+        store = withRecord(store, old("initech/initech-2026-11-13-green-sky/x", "2026-11-13", "09:00"));
+      }
       // `many`: 5,000 records of old contents over 100 days, for the history timing.
       if (scenario === "many" && store.records.length === 0) {
         const platforms = ["x", "instagram-reels", "tiktok", "youtube-shorts", "pinterest"];

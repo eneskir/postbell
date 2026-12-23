@@ -352,7 +352,7 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 function english(locale: "en-US" | "en-GB") {
   const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates(locale === "en-GB");
   // A plan inside a sentence.
-  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, no time`);
+  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, no time`).replaceAll(" ", "\u00a0");
   return {
     locale,
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -1209,8 +1209,8 @@ function english(locale: "en-US" | "en-GB") {
       markScheduled: "Mark as scheduled",
       scheduledIt: "Scheduled it",
       // A post scheduled on its platform and moved or changed in Postbell since.
-      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} will post this on ${planned(there)}. Its time here is now ${planned(here)}.`,
-      edited: (p: Platform) => `This post changed after you scheduled it. ${NETWORK_NAMES[networkOf(p)]} will post the old version.`,
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} will post this on\u00a0${planned(there)}.\nIts\u00a0time here is now ${planned(here)}.`,
+      edited: (p: Platform) => `This post changed after you scheduled it.\n${NETWORK_NAMES[networkOf(p)]} will post the old version.`,
       changedThere: "I changed it there",
     },
     post: {

@@ -93,9 +93,13 @@ export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs, 
   return { ok: true, record: recordOf(s, status, at, status === "done" ? link : undefined) };
 }
 
+// Replies written under the post once it is out; Threads takes them together with it.
+const repliesAfter = (s: Share): boolean => s.platform !== "threads" && s.entry.replies.length > 0;
+
 // Bluesky has no scheduler of its own. A post whose time has come is shared, not scheduled, and one with a file missing
-// could not have been given to the platform from here.
-export const canSchedule = (s: Share, now: LocalMs): boolean => s.platform !== "bluesky" && !isMarked(s) && !s.blockers.includes("file-missing") && now < outBy(s.plannedAt);
+// could not have been given to the platform from here. One with replies to write under it is shared by hand, or nothing
+// would remind of them.
+export const canSchedule = (s: Share, now: LocalMs): boolean => s.platform !== "bluesky" && !repliesAfter(s) && !isMarked(s) && !s.blockers.includes("file-missing") && now < outBy(s.plannedAt);
 
 // Marks a post as scheduled on its platform for its planned time, or, for one changed since, that the platform's copy
 // was brought up to date.
