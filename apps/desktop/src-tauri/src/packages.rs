@@ -23,6 +23,8 @@ pub(crate) const MAX_TEXT: u64 = 64 * 1024 * 1024;
 /// real brand folder; more makes the folder an error.
 const MAX_FOLDER_FILES: usize = 100_000;
 const HASH_BUFFER: usize = 1024 * 1024;
+/// Links followed for one path at most, as many as Windows itself follows; links that lead to each other never end.
+const MAX_LINKS: usize = 63;
 /// Bytes hashed for one package at most: every brand waits for the hashes, and a package's author can list a file of
 /// terabytes that takes no disk space. Far above what the platforms accept; more leaves the package unchecked.
 const MAX_HASHED: u64 = 8 * 1024 * 1024 * 1024;
@@ -82,6 +84,47 @@ pub fn is_local(p: &Path) -> bool {
 #[cfg(not(windows))]
 pub fn is_local(p: &Path) -> bool {
     p.is_absolute()
+}
+
+/// Whether `path` and every link on the way to it lead to a drive of this computer (`is_local`), told by reading the
+/// links, never by following one: opening a link to a network share would already connect to that computer.
+pub(crate) fn stays_local(path: &Path) -> bool {
+    let mut path = path.to_path_buf();
+    for _ in 0..MAX_LINKS {
+        if !is_local(&path) && !on_volume(&path) {
+            return false;
+        }
+        let mut at = PathBuf::new();
+        let mut parts = path.components();
+        path = loop {
+            match parts.next() {
+                None => return true,
+                Some(Component::ParentDir) => {
+                    at.pop();
+                }
+                Some(part) => {
+                    at.push(part);
+                    if let (Component::Normal(_), Ok(target)) = (part, fs::read_link(&at)) {
+                        at.pop();
+                        break at.join(target).join(parts.as_path());
+                    }
+                }
+            }
+        };
+    }
+    false
+}
+
+/// A drive mounted in a folder: its link names the volume, not a drive letter.
+#[cfg(windows)]
+fn on_volume(p: &Path) -> bool {
+    use std::path::Prefix;
+    matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Verbatim(v) if v.to_string_lossy().starts_with("Volume{")))
+}
+
+#[cfg(not(windows))]
+fn on_volume(_: &Path) -> bool {
+    false
 }
 
 /// Refuses a brand folder that is not on a drive of this computer, before anything opens it.
@@ -461,6 +504,40 @@ mod tests {
     fn junction(link: &Path, target: &Path) {
         let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
         assert!(made.status.success(), "{made:?}");
+    }
+
+    /// `target` is read, never opened. Making a symbolic link needs Developer Mode or an administrator, so without that
+    /// right only the Check workflow tests the network links.
+    #[cfg(windows)]
+    #[test]
+    fn a_link_to_a_network_share_is_seen_without_following_it() {
+        let d = TestDir::new("stays-local");
+        let root = d.join("root");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(d.join("real")).unwrap();
+        fs::write(d.join("real").join("a.png"), "x").unwrap();
+        junction(&root.join("inside"), &d.join("real"));
+        assert!(stays_local(&root.join("inside").join("a.png")), "a link to this computer is fine");
+        assert!(stays_local(&root.join("not-there").join("a.png")));
+        assert!(!stays_local(Path::new(r"\\server\share\a.png")));
+        // Two junctions that lead to each other: no answer, so no.
+        let (one, two) = (root.join("one"), root.join("two"));
+        fs::create_dir(&one).unwrap();
+        junction(&two, &one);
+        fs::remove_dir(&one).unwrap();
+        junction(&one, &two);
+        assert!(!stays_local(&one.join("a.png")));
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        // `.invalid` names no computer, should a mistake here ever open one.
+        if let Err(e) = symlink_file(r"\\server.invalid\share\a.png", root.join("a.png")) {
+            assert!(std::env::var_os("CI").is_none(), "no symbolic link could be made: {e}");
+            return;
+        }
+        symlink_dir(r"\\server.invalid\share", root.join("share")).unwrap();
+        symlink_dir(r"..\root\share", d.join("real").join("again")).unwrap();
+        for p in [root.join("a.png"), root.join("share").join("a.png"), root.join("inside").join("again").join("a.png")] {
+            assert!(!stays_local(&p), "{}", p.display());
+        }
     }
 
     fn registered(d: &Path) -> (Registry, String) {

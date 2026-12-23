@@ -24,8 +24,10 @@ const DECISION: &str = "postbell-decision.json";
 /// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
 /// which would otherwise make the whole brand unreadable once AI posts piled up.
 const MAX_AI_POSTS: usize = 500;
-/// Enough for any image header, EXIF and colour profile included; the rest of the file is never read to measure it.
+/// Enough for most image headers, EXIF and colour profile included; only a header that does not end here is read further.
 const IMAGE_HEAD: u64 = 1 << 20;
+/// The most read to measure an image: an edited photo can carry megabytes of data before its size.
+const IMAGE_HEAD_MAX: u64 = 64 << 20;
 
 /// The longest message read: a post's text is at most 1 MiB, so a longer line is refused without being held whole.
 const MAX_LINE: usize = 4 << 20;
@@ -341,8 +343,8 @@ fn reach<'a>(store: &Value, data_dir: &Path, user: &'a UserFolders) -> crate::br
 /// Opens a file an AI app names to copy, then checks where it really is through the open handle (`brands::source_allowed`),
 /// so the check holds for the bytes then read even if a name on the path is swapped for a link meanwhile.
 fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs::File, String> {
-    if !crate::packages::is_local(source) {
-        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths are refused".into());
+    if !crate::packages::stays_local(source) {
+        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths and links to them are refused".into());
     }
     let s = store(data_dir)?;
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
@@ -658,11 +660,8 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))
     })();
     if let Err(e) = written {
-        // A new post cut halfway leaves no folder behind, so its id can be used again; only the names written here go.
         if !replace {
-            for name in copies.iter().map(|(_, n)| n.as_str()).chain([MARKER]) {
-                let _ = fs::remove_file(dir.join(name));
-            }
+            forget_new(&dir, copies.iter().map(|(_, n)| n.as_str()));
             drop(pinned);
             let _ = fs::remove_dir(&dir);
         }
@@ -692,6 +691,17 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
     }
     Ok(done)
+}
+
+/// Empties the pinned folder of a new post cut halfway, so its id can be used again. The marker is the first file written
+/// and the last removed: without it in `dir` nothing was written there, or `dir` now leads elsewhere, and nothing goes.
+fn forget_new<'a>(dir: &Path, names: impl Iterator<Item = &'a str>) {
+    let Ok(held) = crate::decision::hold(dir, MARKER) else { return };
+    for name in names {
+        let _ = fs::remove_file(dir.join(name));
+    }
+    drop(held);
+    let _ = fs::remove_file(dir.join(MARKER));
 }
 
 /// The board and the card or frame `from_board` names, checked before the post is written.
@@ -1127,8 +1137,13 @@ pub fn image_size(file: &mut fs::File) -> Option<(u64, u64)> {
     let mut b = Vec::new();
     file.seek(SeekFrom::Start(0)).ok()?;
     Read::by_ref(file).take(IMAGE_HEAD).read_to_end(&mut b).ok()?;
+    let mut size = image_size_of(&b);
+    if size.is_none() && b.len() as u64 == IMAGE_HEAD && (b.starts_with(b"\xff\xd8") || b.starts_with(b"GIF8")) {
+        Read::by_ref(file).take(IMAGE_HEAD_MAX - IMAGE_HEAD).read_to_end(&mut b).ok()?;
+        size = image_size_of(&b);
+    }
     file.seek(SeekFrom::Start(0)).ok()?;
-    image_size_of(&b)
+    size
 }
 
 pub fn image_size_of(b: &[u8]) -> Option<(u64, u64)> {
@@ -1169,8 +1184,9 @@ pub fn image_size_of(b: &[u8]) -> Option<(u64, u64)> {
                 i += 2;
                 continue;
             }
-            // The image data or its end came before any size.
-            if [0xd8, 0xd9, 0xda].contains(&marker) {
+            // The image data or its end came before any size, or `ff 00`, which is no marker: decoders drop it and read
+            // on, so taking the next bytes as its length would find another size than the drawn one.
+            if [0x00, 0xd8, 0xd9, 0xda].contains(&marker) {
                 return None;
             }
             if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
@@ -1553,6 +1569,26 @@ mod tests {
     fn junction(link: &Path, target: &Path) {
         let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).output().unwrap();
         assert!(made.status.success(), "{made:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_new_post_cut_halfway_is_emptied_only_in_its_own_folder() {
+        let d = TestDir::new("mcp-forget");
+        let root = fs::canonicalize(&*d).unwrap();
+        let (post, other, link) = (root.join("post"), root.join("other"), root.join("link"));
+        for folder in [&post, &other] {
+            fs::create_dir(folder).unwrap();
+            for f in ["a.png", "b.png", MARKER] {
+                fs::write(folder.join(f), "x").unwrap();
+            }
+        }
+        junction(&link, &other);
+        forget_new(&link, ["a.png"].into_iter());
+        assert_eq!(fs::read_dir(&other).unwrap().count(), 3, "a folder it now leads to keeps its files");
+        forget_new(&post, ["a.png"].into_iter());
+        assert_eq!(fs::read_dir(&post).unwrap().flatten().map(|f| f.file_name()).collect::<Vec<_>>(), ["b.png"], "only the names it wrote");
+        fs::remove_dir(&link).unwrap();
     }
 
     #[cfg(windows)]
@@ -2032,6 +2068,16 @@ mod tests {
             assert_eq!(image_size_of(&[b"\xff\xd8", skipped, real].concat()), Some((3, 2)), "{skipped:x?}");
         }
         assert_eq!(image_size_of(&[&b"\xff\xd8\xff\xda\x00\x02"[..], real].concat()), None, "image data before any size");
+        // The drawn size follows `ff 00`; with `ff c0` read as a length, the size at the end would be the one found.
+        let mut hidden = b"\xff\xd8\xff\x00\xff\xc0\x00\x0b\x08\x40\x00\x40\x00\x01\x01\x11\x00\xff\xfe\xff\xff".to_vec();
+        hidden.resize(4 + 0xffc0, 0);
+        assert_eq!(image_size_of(&[&hidden[..], real].concat()), None);
+        // Megabytes of data before the size, as an edited photo can have.
+        let block = [&b"\xff\xe1\xff\xff"[..], &[0; 0xfffd]].concat();
+        let photo = [&b"\xff\xd8"[..], &block.repeat(40), real].concat();
+        assert!(photo.len() as u64 > 2 * IMAGE_HEAD);
+        fs::write(d.join("photo.jpg"), photo).unwrap();
+        assert_eq!(image_size(&mut fs::File::open(d.join("photo.jpg")).unwrap()), Some((3, 2)));
         fs::write(d.join("x.png"), b"not an image").unwrap();
         assert_eq!(image_size(&mut fs::File::open(d.join("x.png")).unwrap()), None);
         assert!(is_date("2028-02-29") && !is_date("2027-02-29") && !is_date("2026-13-01") && !is_date("26-12-01"));
