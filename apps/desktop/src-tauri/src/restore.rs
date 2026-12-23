@@ -11,6 +11,9 @@ pub fn restore_target(registry: &Registry, folder: &str, path: &str) -> Result<O
         return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
     }
     let joined = Path::new(folder).join(rel);
+    if crate::packages::through_link(Path::new(folder), rel) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
+    }
     if joined.is_file() {
         return Ok(None);
     }
@@ -61,6 +64,7 @@ pub fn copy_into(source: &Path, target: &Path, inside: &dyn Fn(&Path) -> bool) -
         .write(true)
         .create_new(true)
         .open(&temp)
+        .and_then(|t| crate::decision::made_in(&t, &real).map(|()| t).map_err(|e| std::io::Error::other(e.detail)))
         .and_then(|mut t| fs::File::open(source).and_then(|mut s| std::io::copy(&mut s, &mut t)).and_then(|_| t.sync_all()));
     let done = copied.and_then(|_| crate::decision::rename_new(&temp, &target));
     if done.is_err() {

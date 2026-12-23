@@ -15,13 +15,17 @@ pub(crate) const MAX_MANIFEST: u64 = 1024 * 1024;
 /// Far above a real brand folder; more makes the folder an error instead of a long freeze.
 pub(crate) const MAX_PACKAGES: usize = 5_000;
 const MAX_FILES: usize = 10_000;
-/// Manifest and decision text and listed file paths of one folder together: a decision file may be 16 MiB, so without this a few thousand
-/// packages would make one reply of gigabytes. Far above a real brand folder; more makes the folder an error.
-const MAX_TEXT: u64 = 64 * 1024 * 1024;
+/// Manifest and decision text and listed file paths of one folder together, as long as they are in the JSON reply: a
+/// decision file may be 16 MiB, so without this a few thousand packages would make one reply of gigabytes. Far above a
+/// real brand folder; more makes the folder an error.
+pub(crate) const MAX_TEXT: u64 = 64 * 1024 * 1024;
 /// Files listed in one folder together: the per-package cap alone allows 50 million entries in one reply. Far above a
 /// real brand folder; more makes the folder an error.
 const MAX_FOLDER_FILES: usize = 100_000;
 const HASH_BUFFER: usize = 1024 * 1024;
+/// Bytes hashed for one package at most: every brand waits for the hashes, and a package's author can list a file of
+/// terabytes that takes no disk space. Far above what the platforms accept; more leaves the package unchecked.
+const MAX_HASHED: u64 = 8 * 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PackageDir {
@@ -106,6 +110,11 @@ impl Registry {
     /// `canonical` must be canonicalized; the folders are resolved again on every call, so a drive attached after launch works.
     pub fn contains(&self, canonical: &Path) -> bool {
         self.folders.iter().filter_map(|(raw, _)| fs::canonicalize(raw).ok()).any(|f| canonical != f && canonical.starts_with(&f))
+    }
+
+    /// Whether `path`, named below a registered folder, goes through a link there (`through_link`).
+    pub fn linked(&self, path: &Path) -> bool {
+        self.folders.iter().any(|(raw, _)| path.strip_prefix(raw).is_ok_and(|rel| through_link(Path::new(raw), rel)))
     }
 }
 
@@ -200,23 +209,60 @@ pub(crate) fn ms_since_epoch(t: SystemTime) -> i64 {
 }
 
 /// Only plain names between separators: no root, drive, empty part, `.` or `..`.
-fn plain_relative(p: &str) -> bool {
+pub(crate) fn plain_relative(p: &str) -> bool {
     p.split(['/', '\\']).all(|part| !part.is_empty() && part != "." && part != "..")
         && Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))
+}
+
+/// Whether a symbolic link or junction stands at `rel` below `base` or on the way to it. Asked before a path is resolved:
+/// resolving follows a link, and one to a network share would connect to that computer with the user's Windows sign-in.
+pub(crate) fn through_link(base: &Path, rel: &Path) -> bool {
+    let mut at = base.to_path_buf();
+    rel.components().any(|part| {
+        at.push(part);
+        fs::symlink_metadata(&at).is_ok_and(|m| m.file_type().is_symlink())
+    })
+}
+
+/// The bytes `s` takes between its quotes in the JSON reply: a control character becomes up to six.
+fn json_len(s: &str) -> u64 {
+    s.bytes().map(|b| if b < 0x20 { 6 } else if matches!(b, b'"' | b'\\') { 2 } else { 1 }).sum()
 }
 
 /// Hashes files of the package at `dir` (as `read` gives it; empty for a package at the folder itself). Every path is
 /// checked before the disk is touched; one that leads outside the package, also through a link, refuses the whole call.
 pub fn hash(registry: &Registry, folder: &str, dir: &str, paths: &[String]) -> Result<Vec<Hashed>, PortErr> {
-    hash_up_to(registry, folder, dir, paths, u64::MAX)
+    hash_in_all(registry, folder, dir, paths, MAX_HASHED)
+}
+
+/// As `hash`; more than `left` bytes in all fails the whole call, so the package shows as one that could not be checked.
+fn hash_in_all(registry: &Registry, folder: &str, dir: &str, paths: &[String], mut left: u64) -> Result<Vec<Hashed>, PortErr> {
+    let max = left;
+    let root = hash_root(registry, folder, dir, paths)?;
+    let mut buffer = vec![0; HASH_BUFFER];
+    let mut out = Vec::with_capacity(paths.len());
+    for p in paths {
+        let hashed = hash_one(&root, p, &mut buffer, left)?;
+        match &hashed {
+            Hashed::File { size, .. } => left = left.saturating_sub(*size),
+            Hashed::Failed { failure: Failure::TooLarge, .. } => return Err(PortErr::new("FOLDER_READ", format!("{p}: more than {max} bytes to check in the package"))),
+            Hashed::Failed { .. } => {}
+        }
+        out.push(hashed);
+    }
+    Ok(out)
+}
+
+fn hash_root(registry: &Registry, folder: &str, dir: &str, paths: &[String]) -> Result<PathBuf, PortErr> {
+    if let Some(p) = paths.iter().find(|p| !plain_relative(p)) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", p));
+    }
+    package_root(registry, folder, dir)
 }
 
 /// As `hash`, but a file larger than `max` bytes fails as `TooLarge` and is never read past them.
 pub(crate) fn hash_up_to(registry: &Registry, folder: &str, dir: &str, paths: &[String], max: u64) -> Result<Vec<Hashed>, PortErr> {
-    if let Some(p) = paths.iter().find(|p| !plain_relative(p)) {
-        return Err(PortErr::new("FOLDER_NOT_REGISTERED", p));
-    }
-    let root = package_root(registry, folder, dir)?;
+    let root = hash_root(registry, folder, dir, paths)?;
     let mut buffer = vec![0; HASH_BUFFER];
     paths.iter().map(|p| hash_one(&root, p, &mut buffer, max)).collect()
 }
@@ -234,6 +280,9 @@ pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Resu
         return Err(refused(folder));
     }
     let base = canonical.ok_or_else(|| PortErr::new("FOLDER_MISSING", format!("folder missing: {folder}")))?;
+    if through_link(&base, Path::new(dir)) {
+        return Err(refused(dir));
+    }
     let root = match fs::canonicalize(base.join(dir)) {
         Ok(r) => r,
         Err(e) if e.kind() == ErrorKind::NotFound => return Err(PortErr::new("FOLDER_MISSING", format!("package missing: {dir}"))),
@@ -249,6 +298,9 @@ pub(crate) fn package_root(registry: &Registry, folder: &str, dir: &str) -> Resu
 }
 
 fn hash_one(root: &Path, path: &str, buffer: &mut [u8], max: u64) -> Result<Hashed, PortErr> {
+    if through_link(root, Path::new(path)) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
+    }
     let real = match fs::canonicalize(root.join(path)) {
         Ok(r) => r,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Hashed::Failed { path: path.to_string(), failure: Failure::Missing }),
@@ -335,9 +387,9 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
         // Read after `list`: a decision file replaced in between pairs the old size and time with the new text, which
         // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
         let decision = decision::scan(&dir.join(decision::FILE));
-        let decided = if let decision::Scanned::Text { text: t } = &decision { t.len() } else { 0 };
-        let paths: usize = files.iter().map(|f| f.path.len()).sum();
-        *text += (manifest.as_ref().map_or(0, String::len) + decided + paths) as u64;
+        let decided = if let decision::Scanned::Text { text: t } = &decision { json_len(t) } else { 0 };
+        let paths: u64 = files.iter().map(|f| json_len(&f.path)).sum();
+        *text += manifest.as_deref().map_or(0, json_len) + decided + paths;
         if *text > MAX_TEXT {
             return Err(std::io::Error::other(format!("more than {} MiB of manifest, decision and path text", MAX_TEXT >> 20)));
         }
@@ -580,13 +632,49 @@ mod tests {
             let pkg = d.join(format!("package-{i}"));
             fs::create_dir_all(&pkg).unwrap();
             fs::write(pkg.join("manifest.json"), "{}").unwrap();
-            fs::File::create(pkg.join(decision::FILE)).unwrap().set_len(MAX_TEXT / 4 - 2 - paths).unwrap();
+            fs::write(pkg.join(decision::FILE), "a".repeat((MAX_TEXT / 4 - 2 - paths) as usize)).unwrap();
         }
         let mut r = Registry::default();
         r.set(vec![d.display().to_string()]);
         assert_eq!(read(&r, &d.display().to_string()).unwrap().len(), 4);
         fs::write(d.join("package-0").join("manifest.json"), "{ }").unwrap();
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+    }
+
+    /// Control characters take six bytes each in the reply, so they fill the limit six times as fast.
+    #[test]
+    fn the_text_limit_counts_what_the_reply_carries() {
+        for s in ["plain", "a\"b\\c", "\u{0}\u{1f}", "\u{e9}\u{1F600}"] {
+            assert!(json_len(s) >= serde_json::to_string(s).unwrap().len() as u64 - 2, "{s:?}");
+        }
+        let d = TestDir::new("text-escaped");
+        let pkg = d.join("package");
+        fs::create_dir_all(&pkg).unwrap();
+        fs::write(pkg.join("manifest.json"), "{}").unwrap();
+        fs::File::create(pkg.join(decision::FILE)).unwrap().set_len(MAX_TEXT / 6 + 1).unwrap();
+        let mut r = Registry::default();
+        r.set(vec![d.display().to_string()]);
+        assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+    }
+
+    /// A file far past the limit is refused by its size, before a byte of it is read.
+    #[test]
+    fn a_package_with_too_much_to_hash_is_refused() {
+        let d = tree("hash-limit");
+        let (r, folder) = registered(&d);
+        assert!(hash_in_all(&r, &folder, PKG, &paths(&["main.mp4", "manifest.json"]), 6).is_ok(), "4 and 2 bytes");
+        assert_eq!(hash_in_all(&r, &folder, PKG, &paths(&["main.mp4", "manifest.json"]), 5).unwrap_err().code, "FOLDER_READ");
+        #[cfg(windows)]
+        {
+            let huge = package(&d).join("huge.mp4");
+            fs::write(&huge, "x").unwrap();
+            // Sparse: it takes no disk space.
+            assert!(std::process::Command::new("fsutil").args(["sparse", "setflag"]).arg(&huge).output().unwrap().status.success());
+            fs::File::options().write(true).open(&huge).unwrap().set_len(MAX_HASHED + 1).unwrap();
+            let start = std::time::Instant::now();
+            assert_eq!(hash(&r, &folder, PKG, &paths(&["huge.mp4"])).unwrap_err().code, "FOLDER_READ");
+            assert!(start.elapsed() < Duration::from_secs(5));
+        }
     }
 
     #[test]
