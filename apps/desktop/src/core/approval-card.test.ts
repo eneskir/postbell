@@ -57,9 +57,9 @@ test("X shows only the files the works do not show and counts its photos and wei
   assert.equal(x?.platform, "x");
   assert.deepEqual(x?.pages.map((f) => f.id), ["note-1"]);
   // The emoji counts 2 on X.
-  assert.deepEqual(counts(x!.text), [{ n: 18, max: 280 }, { n: 2, max: 4, quiet: false }, null]);
+  assert.deepEqual(counts(x!.text), [{ n: 18, max: 280 }, { n: 2, max: 20, quiet: false }, null]);
   assert.deepEqual(x?.replies.map(counts), [
-    [{ n: 6, max: 280 }, { n: 1, max: 4, quiet: false }, null],
+    [{ n: 6, max: 280 }, { n: 1, max: 20, quiet: false }, null],
     [{ n: 19, max: 280 }, null, null],
   ]);
   assert.deepEqual(x?.replies.map((r) => r.target), [
@@ -118,7 +118,7 @@ test("a version 1 package has no works or alt texts; its X photo is the main fil
   const card = cardOf(testContent({ id: "v1", platforms: ["x", "instagram-reels"] }));
   assert.deepEqual(card.works, []);
   assert.deepEqual(card.alts, []);
-  assert.deepEqual(counts(card.sections[0]!.text), [{ n: 4, max: 280 }, { n: 1, max: 4, quiet: false }, null]);
+  assert.deepEqual(counts(card.sections[0]!.text), [{ n: 4, max: 280 }, { n: 1, max: 20, quiet: false }, null]);
   assert.deepEqual(card.sections[0]?.pages.map((f) => f.id), ["main"]);
   assert.deepEqual(card.sections[1]?.pages.map((f) => f.id), ["main"]);
 });
@@ -198,7 +198,7 @@ test("Threads and Bluesky replies are their own note targets, counted by their o
   assert.deepEqual(
     card.sections.map((s) => [s.platform, s.replies.map((r) => r.target), s.replies[0]?.length.max ?? null, s.replies[0]?.photos ?? null]),
     [
-      ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 4, quiet: false }],
+      ["x", [{ kind: "reply", platform: "x", reply: 0 }, { kind: "reply", platform: "x", reply: 1 }], 280, { n: 1, max: 20, quiet: false }],
       ["threads", [{ kind: "reply", platform: "threads", reply: 0 }, { kind: "reply", platform: "threads", reply: 1 }], 500, { n: 1, max: null, quiet: false }],
       ["facebook", [], null, null],
       ["bluesky", [{ kind: "reply", platform: "bluesky", reply: 0 }, { kind: "reply", platform: "bluesky", reply: 1 }], 300, { n: 1, max: 4, quiet: true }],

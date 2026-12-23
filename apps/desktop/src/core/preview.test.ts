@@ -16,7 +16,7 @@ test("X lays out one to four images: alone, side by side, one beside two, two by
   assert.deepEqual(cells(previewOf(entryOf("x", images(2)))), ["1@1+1,1+1", "2@2+1,1+1"]);
   assert.deepEqual(cells(previewOf(entryOf("x", images(3)))), ["1@1+1,1+2", "2@2+1,1+1", "3@2+1,2+1"]);
   assert.deepEqual(cells(previewOf(entryOf("x", images(4)))), ["1@1+1,1+1", "2@2+1,1+1", "3@1+1,2+1", "4@2+1,2+1"]);
-  assert.equal(previewOf(entryOf("x", images(5))), null, "X takes four");
+  assert.equal(previewOf(entryOf("x", images(5))), null, "how X lays out more than four was not observed");
   assert.equal(previewOf(entryOf("bluesky", images(5))), null, "Bluesky takes four");
   const four = previewOf(entryOf("x", images(4)));
   assert.deepEqual(four?.kind === "grid" && [four.ratio, four.columns, four.rows], [16 / 9, 2, [1, 1]]);

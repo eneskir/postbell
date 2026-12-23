@@ -124,7 +124,7 @@ export const canSkip = (card: Card, skipped: readonly EntryPlatform[], platform:
 const rulesOf = (p: EntryPlatform) => PLATFORM_RULES[p === "youtube" ? "youtube-shorts" : p];
 const limitOf = (p: EntryPlatform, measure: "text" | "hashtags") => rulesOf(p).limits.find((l) => l.measure === measure);
 
-// `files`: the post's or reply's own files. X takes up to four photos or one video, and a video has no photo count.
+// `files`: the post's or reply's own files. X takes up to 20 photos or one video, and a video has no photo count.
 function field(p: EntryPlatform, target: NoteTarget, text: string, files: readonly ContentFile[]): CardText {
   const tags = limitOf(p, "hashtags");
   const n = hashtagCount(text);
