@@ -1421,13 +1421,21 @@ if (!only) for (const finding of unseen) say("  layout: allowed, but no scene sh
 if (!only) findings += unseen.size;
 say(`layout: ${findings} findings at ${WIDTH} px in ${lang}`);
 writeFileSync(join(out, "capture.txt"), log.join("\n") + "\n");
-ws.close();
+// The run's own profile, about 60 MB. Edge asked to close takes its helper processes with it; killed, it leaves them behind
+// for seconds with the profile's files open.
+const closed = new Promise((r) => (proc.exitCode === null ? proc.once("exit", r) : r()));
+send("Browser.close").catch(() => {});
+await Promise.race([closed, sleep(10000)]);
 proc.kill();
-await sleep(500);
-// The run's own profile; Edge's helpers may still hold it, and then Windows' temp clean-up takes it later.
-try {
-  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-} catch (e) {
-  say("profile left in temp:", e.code);
+for (let i = 0; existsSync(profile); i++) {
+  try {
+    rmSync(profile, { recursive: true, force: true });
+  } catch (e) {
+    if (i === 40) {
+      say("profile left in temp:", profile, e.code);
+      break;
+    }
+    await sleep(250);
+  }
 }
 process.exit(failed || findings ? 1 : 0);
