@@ -437,6 +437,7 @@ function french() {
       eyebrow: "Guide pour IA",
       copyRequest: "Copier la demande",
       requestNote: "Collez-la dans une app d'IA connectée à Postbell. L'app lit le\u00a0guide elle-même.",
+      connect: "Connecter une app d'IA",
       request: (id: GuideId) => `Aidez-moi à suivre le guide "${id}" de Postbell. Lisez-le avec get_guide {"id": "${id}"}, puis décidez des choix avec moi avant de créer quoi que ce soit.`,
       guides: {
         "news-collector": {
@@ -769,6 +770,7 @@ function french() {
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
       risk: "Risque",
+      repeat: "Répété",
       status: STATUS,
       emptyTitle: "Rien dans les semaines à venir",
       emptyBody: "Les nouveaux contenus ajoutés au dossier apparaissent ici, en attente de votre validation.",

@@ -129,6 +129,8 @@
 }
 
 .approval-risk {
+  display: flex;
+  flex-direction: column;
   width: var(--size-cell-risk);
   color: var(--color-warning);
 }

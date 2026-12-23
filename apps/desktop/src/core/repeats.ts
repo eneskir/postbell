@@ -20,28 +20,40 @@ function wordsOf(text: string, snippets: readonly string[]): readonly string[] {
   return own.normalize("NFKC").replace(LINK, " ").replace(TAG, " ").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-function matchOf(a: readonly string[], b: readonly string[]): Repeat["match"] | null {
-  if (a.length === 0) return null;
-  if (a.join(" ") === b.join(" ")) return "same";
-  const x = new Set(a);
-  const y = new Set(b);
+type Said = { readonly key: string; readonly words: ReadonlySet<string> };
+const saidIn = (text: string, snippets: readonly string[]): Said => {
+  const words = wordsOf(text, snippets);
+  return { key: words.join(" "), words: new Set(words) };
+};
+
+function matchOf({ key, words: x }: Said, { key: old, words: y }: Said): Repeat["match"] | null {
+  if (key === "") return null;
+  if (key === old) return "same";
   if (Math.min(x.size, y.size) < MIN_WORDS) return null;
   const both = [...x].filter((w) => y.has(w)).length;
   return both / (x.size + y.size - both) >= SIMILAR ? "similar" : null;
 }
 
-// The post already shared on the same network for the same brand that says what this one says: the same text before a
+// Finds the post already shared on the same network for the same brand that says what this one says: the same text before a
 // similar one, then the latest. Null when there is none, or when its package has left the folder, since only the
-// package holds its text.
-export function repeatOf(post: Candidate, shares: readonly Share[], snippets: readonly string[] = []): Repeat | null {
-  const words = wordsOf(post.text, snippets);
-  let best: Repeat | null = null;
-  for (const share of shares) {
-    if (share.status.kind !== "done" || share.brand !== post.brand || share.content.id === post.content || networkOf(share.platform) !== networkOf(post.platform)) continue;
-    const match = matchOf(words, wordsOf(share.entry.text, snippets));
-    if (match === null) continue;
-    const found: Repeat = { share, at: share.status.at, match };
-    if (!best || (found.match === best.match ? found.at > best.at : found.match === "same")) best = found;
-  }
-  return best;
+// package holds its text. The Approval page asks for every row, so each shared text is read once.
+export function repeatFinder(shares: readonly Share[], snippets: readonly string[] = []): (post: Candidate) => Repeat | null {
+  const read = new Map<Share, Said>();
+  const saidBy = (share: Share): Said => {
+    const said = read.get(share) ?? saidIn(share.entry.text, snippets);
+    read.set(share, said);
+    return said;
+  };
+  return (post) => {
+    const said = saidIn(post.text, snippets);
+    let best: Repeat | null = null;
+    for (const share of shares) {
+      if (share.status.kind !== "done" || share.brand !== post.brand || share.content.id === post.content || networkOf(share.platform) !== networkOf(post.platform)) continue;
+      const match = matchOf(said, saidBy(share));
+      if (match === null) continue;
+      const found: Repeat = { share, at: share.status.at, match };
+      if (!best || (found.match === best.match ? found.at > best.at : found.match === "same")) best = found;
+    }
+    return best;
+  };
 }

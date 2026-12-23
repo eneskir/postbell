@@ -134,10 +134,12 @@ function MorningRow({ on, time, change }: { on: boolean; time: Settings["morning
 
 type AiProps = { path: string; copy: (value: string) => Promise<boolean>; anywhere: boolean; change: Props["change"] };
 
+export const AI_SETTINGS = "settings-ai";
+
 function AiSettings({ path, copy, anywhere, change }: AiProps) {
   const t = text.settings;
   return (
-    <SettingsGroup label={t.aiGroup}>
+    <SettingsGroup label={t.aiGroup} anchor={AI_SETTINGS}>
       {aiApps(path).map((app) => (
         <SettingRow key={app.name} title={app.name} description={app.terminal ? t.aiTerminalNote : t.aiDesktopNote}>
           <CopyButton label={app.terminal ? t.aiCopyCommand : t.aiCopyConfig} copy={() => copy(app.value)} />

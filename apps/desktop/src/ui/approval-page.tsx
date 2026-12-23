@@ -20,6 +20,8 @@ type PageProps = {
   readonly thumbUrl: (row: ApprovalRow) => string | null;
   // The open card's package folder.
   readonly selected: string | null;
+  // The package folders whose card warns that they repeat a shared post.
+  readonly repeated: ReadonlySet<string>;
   readonly openPanel: (dir: string) => void;
   // Moves a row's content to another day, by drag or by the row's menu.
   readonly move: (row: ApprovalRow, day: LocalDate) => Promise<void>;
@@ -29,7 +31,7 @@ type PageProps = {
   readonly reread: () => void;
 };
 
-export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, openPanel, move, writing, go, reread }: PageProps) {
+export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, repeated, openPanel, move, writing, go, reread }: PageProps) {
   // The moved row is drawn again in its new place; focus follows it there.
   const moveRow = (row: ApprovalRow, day: LocalDate) =>
     void move(row, day).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(row.pkg.dir)}"] .share-row-main`)?.focus()));
@@ -90,6 +92,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
                     row={r}
                     url={thumbUrl(r)}
                     selected={r.pkg.dir === selected}
+                    repeated={repeated.has(r.pkg.dir)}
                     dragging={dragging}
                     lit={menu?.row.pkg.dir === r.pkg.dir}
                     openPanel={openPanel}
@@ -114,6 +117,7 @@ type RowProps = {
   readonly row: ApprovalRow;
   readonly url: string | null;
   readonly selected: boolean;
+  readonly repeated: boolean;
   readonly dragging: boolean;
   // This row's menu is open.
   readonly lit: boolean;
@@ -122,7 +126,7 @@ type RowProps = {
   readonly openMenu: ((x: number, y: number) => void) | undefined;
 };
 
-function ApprovalRowView({ row: r, url, selected, dragging, lit, openPanel, onPointerDown, openMenu }: RowProps) {
+function ApprovalRowView({ row: r, url, selected, repeated, dragging, lit, openPanel, onPointerDown, openMenu }: RowProps) {
   const { content, review } = r.pkg;
   // Under the title when no pointer places it.
   const underTitle = (li: HTMLElement) => {
@@ -156,7 +160,10 @@ function ApprovalRowView({ row: r, url, selected, dragging, lit, openPanel, onPo
         {r.file ? <Thumb file={r.file} url={url} /> : <TextThumb />}
         <span className="share-title">{content.title}</span>
         <span className="approval-rights">{content.rights && text.approval.rights[content.rights]}</span>
-        <span className="approval-risk">{content.risk !== null && text.approval.risk}</span>
+        <span className="approval-risk">
+          {content.risk !== null && <span>{text.approval.risk}</span>}
+          {repeated && <span>{text.approval.repeat}</span>}
+        </span>
         <span className="approval-status">
           <Status review={review} />
         </span>

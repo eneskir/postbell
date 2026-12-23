@@ -5,10 +5,11 @@ import { text, type Message } from "./text.ts";
 
 const MENU_SIDE = 4;
 
-export function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {
+// `anchor`: the id another page opens this group by; the group then takes the focus.
+export function SettingsGroup({ label, anchor, children }: { label: string; anchor?: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section className="settings-group" aria-labelledby={id}>
+    <section className="settings-group" id={anchor} tabIndex={anchor === undefined ? undefined : -1} aria-labelledby={id}>
       <h2 className="group-label" id={id}>
         {label}
       </h2>

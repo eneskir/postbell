@@ -444,6 +444,7 @@ function spanish() {
       eyebrow: "Guía para IA",
       copyRequest: "Copiar petición",
       requestNote: "Pégala en una app de IA conectada a Postbell. La\u00a0app\u00a0lee la\u00a0guía por su cuenta.",
+      connect: "Conectar una app de IA",
       request: (id: GuideId) => `Ayúdame con la guía "${id}" de Postbell. Léela con get_guide {"id": "${id}"} y acuerda las decisiones conmigo antes de crear nada.`,
       guides: {
         "news-collector": {
@@ -772,6 +773,7 @@ function spanish() {
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
       risk: "Riesgo",
+      repeat: "Repetido",
       status: STATUS,
       emptyTitle: "Nada en las próximas semanas",
       emptyBody: "El contenido nuevo que llegue a la carpeta aparecerá aquí para que lo apruebes.",
