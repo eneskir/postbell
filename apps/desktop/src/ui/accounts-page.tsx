@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { accountProblems, HANDLE_MAX, pageLinkOf, type AccountDraft, type AccountRow } from "../core/accounts.ts";
+import { namedProfile, profileKey, type FoundProfile } from "../core/browsers.ts";
 import { LANGUAGES, type Language } from "../core/manifest.ts";
 import { isPage, NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId, type Network, type TwoStep } from "../core/shares.ts";
 import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
@@ -154,6 +155,8 @@ const PAGE_LINK_MAX = HANDLE_MAX + 100;
 
 type DetailProps = {
   readonly account: Account;
+  // The browsers' profiles; null while they are read.
+  readonly profiles: readonly FoundProfile[] | null;
   readonly vault: VaultView;
   readonly onEdit: () => void;
   // The password for 30 seconds; null when it could not be read (the caller says why).
@@ -163,7 +166,7 @@ type DetailProps = {
   readonly openNetwork: (() => void) | null;
 };
 
-export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNetwork }: DetailProps) {
+export function AccountDetail({ account: a, profiles, vault, onEdit, reveal, copy, openNetwork }: DetailProps) {
   const [shown, setShown] = useState<string | null>(null);
   // Hidden after 30 seconds, and at once when the window is hidden or minimized.
   useEffect(() => {
@@ -181,16 +184,19 @@ export function AccountDetail({ account: a, vault, onEdit, reveal, copy, openNet
   const hasPassword = st?.password === true;
   const codes = error ? text.accounts.unreadable : st && st.codes > 0 ? text.accounts.codesStored(st.codes) : text.accounts.none;
   const page = isPage(a.network);
+  const opensIn = a.opensIn === undefined ? text.accounts.defaultBrowser : profiles === null ? "" : text.accounts.profile(namedProfile(a.opensIn, profiles));
   // `accounts/V1 · facebook-page`: a Page has no sign-in details of its own.
   const rows: readonly (readonly [string, string])[] = page
     ? [
         [text.accounts.detail.language, text.accounts.language(a.language)],
         [text.accounts.detail.pageLink, pageLinkOf(a.handle)],
+        [text.accounts.detail.opensIn, opensIn],
         [text.accounts.detail.passwordLabel, text.accounts.viaProfile],
         ...(a.note === undefined ? [] : [[text.accounts.detail.note, a.note] as const]),
       ]
     : [
     [text.accounts.detail.language, text.accounts.language(a.language)],
+    [text.accounts.detail.opensIn, opensIn],
     [text.accounts.detail.email, a.email ?? text.accounts.none],
     [text.accounts.detail.passwordLabel, shown ?? passwordText(a, vault)],
     [text.accounts.detail.twoStep, a.twoStep === undefined ? text.accounts.none : text.accounts.twoStepName(a.twoStep)],
@@ -258,6 +264,7 @@ type FormProps = {
   readonly initial: AccountDraft;
   readonly self?: AccountId;
   readonly networkFixed: boolean;
+  readonly profiles: readonly FoundProfile[] | null;
   readonly title: (d: AccountDraft) => string;
   // What is in the vault now, for the edit placeholders; undefined for a new account.
   readonly stored?: VaultStatus;
@@ -267,8 +274,8 @@ type FormProps = {
   readonly onRemove?: () => void;
 };
 
-export function AccountForm({ store, brand, initial, self, networkFixed, title, stored, onSave, onCancel, onRemove }: FormProps) {
-  const id = { network: useId(), name: useId(), handle: useId(), language: useId(), email: useId(), password: useId(), twoStep: useId(), codes: useId(), recoveryEmail: useId(), note: useId() };
+export function AccountForm({ store, brand, initial, self, networkFixed, profiles, title, stored, onSave, onCancel, onRemove }: FormProps) {
+  const id = { network: useId(), name: useId(), handle: useId(), language: useId(), opensIn: useId(), email: useId(), password: useId(), twoStep: useId(), codes: useId(), recoveryEmail: useId(), note: useId() };
   const [draft, setDraft] = useState(initial);
   const [secrets, setSecrets] = useState<VaultDraft>(EMPTY_VAULT_DRAFT);
   const [tried, setTried] = useState(false);
@@ -280,6 +287,9 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
   const page = isPage(draft.network);
   const handleError = handle?.code === "taken" ? text.accounts.handleTaken : handle && tried ? (page ? text.accounts.pageLinkEmpty : text.accounts.handleEmpty) : null;
   const languageError = language && "by" in language ? text.accounts.languageTaken(draft.network, language.by) : null;
+  // A saved profile the browser no longer has stays in the list, so saving another field keeps it.
+  const gone = draft.opensIn && profiles && !profiles.some((p) => profileKey(p) === (draft.opensIn && profileKey(draft.opensIn))) ? [draft.opensIn] : [];
+  const choices = [...gone, ...(profiles ?? [])];
   const set = (patch: Partial<AccountDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -323,6 +333,19 @@ export function AccountForm({ store, brand, initial, self, networkFixed, title, 
       <FormField id={id.language} label={text.accounts.fieldLanguage} error={languageError}>
         <Select id={id.language} value={draft.language} invalid={languageError !== null} options={LANGUAGES.map((l) => [l, text.accounts.language(l)])} onChange={(l) => set({ language: l })} />
       </FormField>
+      {choices.length > 0 && (
+        <FormField id={id.opensIn} label={text.accounts.fieldOpensIn}>
+          <Select
+            id={id.opensIn}
+            value={draft.opensIn ? profileKey(draft.opensIn) : ""}
+            options={[["", text.accounts.defaultBrowser], ...choices.map((p) => [profileKey(p), text.accounts.profile(namedProfile(p, profiles ?? []))] as const)]}
+            onChange={(key) => {
+              const p = choices.find((c) => profileKey(c) === key);
+              set({ opensIn: p && { browser: p.browser, profile: p.profile } });
+            }}
+          />
+        </FormField>
+      )}
       {!page && (
         <>
       <FormField id={id.email} label={text.accounts.optional(text.accounts.fieldEmail)}>

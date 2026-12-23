@@ -45,18 +45,20 @@ const clean = (raw: string | undefined, max: number): string | undefined => {
   return t === "" ? undefined : [...t].slice(0, max).join("");
 };
 
-// An empty field is left out of the account. A Page keeps its name and note only; another account keeps no name.
+// An empty field is left out of the account. A Page keeps its name, note and browser profile only; another account keeps no name.
 export function detailsOf(network: Network, d: AccountDetails): AccountDetails {
   const name = clean(d.name, NAME_MAX);
   const email = clean(d.email, EMAIL_MAX);
   const recoveryEmail = clean(d.recoveryEmail, EMAIL_MAX);
   const note = clean(d.note, NOTE_MAX);
-  if (isPage(network)) return { ...(name === undefined ? {} : { name }), ...(note === undefined ? {} : { note }) };
+  const opensIn = d.opensIn === undefined ? {} : { opensIn: d.opensIn };
+  if (isPage(network)) return { ...(name === undefined ? {} : { name }), ...(note === undefined ? {} : { note }), ...opensIn };
   return {
     ...(email === undefined ? {} : { email }),
     ...(d.twoStep === undefined ? {} : { twoStep: d.twoStep }),
     ...(recoveryEmail === undefined ? {} : { recoveryEmail }),
     ...(note === undefined ? {} : { note }),
+    ...opensIn,
   };
 }
 

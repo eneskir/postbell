@@ -50,6 +50,8 @@ import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from ".
 import { repeatFinder } from "../core/repeats.ts";
 import type { ShownRepeat } from "./repeat-warning.tsx";
 import { foreignAccounts } from "../core/text-checks.ts";
+import { namedProfile } from "../core/browsers.ts";
+import { useBrowserProfiles } from "./browser-profiles.ts";
 import { useOpenedChange } from "./opened-change.ts";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
@@ -736,13 +738,24 @@ export function App({ port }: { port: Port }) {
       }
     });
   };
+  const editAccount = (id: AccountId) => {
+    const a = storeRef.current?.accounts.find((x) => x.id === id);
+    if (!a) return;
+    go({ kind: "brand", brand: a.brand, page: "accounts" });
+    setPanel({ kind: "account", account: id, editing: true });
+  };
+  // A page that did not open; a browser profile that is gone is picked again in the account's form.
+  const openFailed = (code: PortErrorCode, id: AccountId | undefined, otherwise: Message) => {
+    if (code !== "profile-missing" || id === undefined) return say(otherwise);
+    say(text.toast.profileMissing, { label: text.accounts.editDetails, onClick: () => editAccount(id) });
+  };
   // The network's first format's page; it asks the user to sign in when needed.
   const openNetworkOf = (a: Account) => {
     const first = formatsOf(a.network)[0];
     if (first === undefined) return null;
     return () =>
-      void port.links.openSharePage(first, "").then((r) => {
-        if (!r.ok) say(text.accounts.openFailed(r.error.code));
+      void port.links.openSharePage(first, "", { opensIn: a.opensIn }).then((r) => {
+        if (!r.ok) openFailed(r.error.code, a.id, text.accounts.openFailed(r.error.code));
       });
   };
   // Back from the form to the account's details; focus goes to «Bilgileri düzenle».
@@ -1029,8 +1042,8 @@ export function App({ port }: { port: Port }) {
       });
     },
     open: () =>
-      void port.links.openSharePage(s.platform, s.entry.text, s.platform === "facebook" ? s.account?.handle : undefined).then((r) => {
-        if (!r.ok) say(text.toast.openFailed);
+      void port.links.openSharePage(s.platform, s.entry.text, { page: s.platform === "facebook" ? s.account?.handle : undefined, opensIn: s.account?.opensIn }).then((r) => {
+        if (!r.ok) openFailed(r.error.code, s.account?.id, text.toast.openFailed);
         else if (r.value === "text-dropped") say(text.toast.textDropped(networkOf(s.platform)));
       }),
     mark: (link) => record(s, "done", link),
@@ -1055,6 +1068,7 @@ export function App({ port }: { port: Port }) {
   const removedAccount = removingAccount && store?.accounts.find((a) => a.id === removingAccount.id);
   const shownAccount = panel.kind === "account" ? store?.accounts.find((a) => a.id === panel.account) : undefined;
   const selectedShare = panel.kind === "share" ? shares.find((s) => s.id === panel.share) : undefined;
+  const profiles = useBrowserProfiles(port, panel.kind === "account" || panel.kind === "account-new" || selectedShare?.account?.opensIn !== undefined);
   const selectedContent = panel.kind === "content" && contents ? contentRowOf(contents, panel.content) : null;
   const contentPlace = selectedContent?.file ? placeOfFile(selectedContent.brand, selectedContent.content.id as ContentId, selectedContent.file.path) : null;
   const contentActionsOf = (r: ContentRow): ContentActions => ({
@@ -1101,6 +1115,7 @@ export function App({ port }: { port: Port }) {
             snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
             repeat={repeatsOf(selectedShare.brand, selectedShare.content, [selectedShare.platform])[0] ?? null}
             foreign={foreignIn(selectedShare.brand, selectedShare.content, [selectedShare.platform])}
+            opensIn={selectedShare.account?.opensIn && profiles ? namedProfile(selectedShare.account.opensIn, profiles) : null}
             go={go}
             actions={actionsOf(selectedShare)}
           />
@@ -1167,6 +1182,7 @@ export function App({ port }: { port: Port }) {
                 initial={draftOf(shownAccount)}
                 self={shownAccount.id}
                 networkFixed
+                profiles={profiles}
                 title={() => text.accounts.editTitle(shownAccount.name ?? shownAccount.handle, shownAccount.network)}
                 stored={vault.kind === "ready" ? vault.status.get(shownAccount.id) : undefined}
                 onSave={(d, secrets) => saveAccount(shownAccount.id, d, secrets)}
@@ -1182,6 +1198,7 @@ export function App({ port }: { port: Port }) {
               <AccountDetail
                 key={shownAccount.id}
                 account={shownAccount}
+                profiles={profiles}
                 vault={vault}
                 onEdit={() => setPanel({ kind: "account", account: shownAccount.id, editing: true })}
                 reveal={() => revealPassword(shownAccount.id)}
@@ -1201,6 +1218,7 @@ export function App({ port }: { port: Port }) {
                 brand={route.brand}
                 initial={panel.draft}
                 networkFixed={panel.row !== null}
+                profiles={profiles}
                 title={(d) => text.accounts.newTitle(d.network, panel.row?.languageShown ? d.language : null)}
                 onSave={(d, secrets) => createAccount(route.brand, d, secrets)}
                 onCancel={closePanel}

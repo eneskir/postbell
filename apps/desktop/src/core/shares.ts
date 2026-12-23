@@ -1,4 +1,5 @@
 import { filesOf, type Content, type EntryPlatform, type Language, type Platform, type PlatformEntry } from "./manifest.ts";
+import type { BrowserProfile } from "./browsers.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { at, dateOf, MINUTE, parseDate, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
@@ -53,6 +54,8 @@ export type AccountDetails = {
   readonly twoStep?: TwoStep;
   readonly recoveryEmail?: string;
   readonly note?: string;
+  // The browser profile the account is signed in to; absent opens the default browser.
+  readonly opensIn?: BrowserProfile;
 };
 
 export type Account = AccountDetails & {

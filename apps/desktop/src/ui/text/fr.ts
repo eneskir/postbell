@@ -1,3 +1,4 @@
+import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
@@ -129,6 +130,8 @@ const SHORT_FORMATS = {
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
 
+const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi: "Vivaldi" } satisfies Record<Browser, string>;
+const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (introuvable)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "anglais", tr: "turc" } satisfies Record<Language, string>;
 const FILE_LABELS = { image: "Image", page: "Page", video: "Vidéo", "video-cover": "Couverture vidéo" } satisfies Record<FileLabel["kind"], string>;
@@ -542,7 +545,7 @@ function french() {
       eyebrowNew: "Ajouter un compte",
       eyebrowEdit: "Modifier le compte",
       eyebrowView: "Compte",
-      detail: { language: "Langue", pageLink: "Page", email: "E-mail", passwordLabel: "Mdp", twoStep: "2 étapes", codes: "Secours", recoveryEmail: "Secours", note: "Note" },
+      detail: { language: "Langue", pageLink: "Page", opensIn: "Navigateur", email: "E-mail", passwordLabel: "Mdp", twoStep: "2 étapes", codes: "Secours", recoveryEmail: "Secours", note: "Note" },
       editDetails: "Modifier",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
       newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `Ajouter une ${accountLabel(n, language)}` : `Ajouter un compte ${accountLabel(n, language)}`),
@@ -555,6 +558,10 @@ function french() {
       pageLinkEmpty: "Saisissez le lien de la Page. C'est l'adresse affichée quand la Page est ouverte.",
       pageNote: "Une Page n'a pas de mot de passe propre : vous l'ouvrez depuis votre profil Facebook.",
       fieldLanguage: "Langue du contenu",
+      fieldOpensIn: "Navigateur",
+      defaultBrowser: "Navigateur par défaut",
+      // «Brave, Initech»; `name` is null when the browser no longer has the profile.
+      profile: (p: NamedProfile) => profileText(p),
       fieldEmail: "E-mail",
       fieldPassword: "Mot de passe",
       fieldCodes: "Codes de secours",
@@ -1163,6 +1170,7 @@ function french() {
       copyAlt: "Copier",
       missingFiles: missingLabels,
       openPage: (name: string) => `Ouvrir la Page ${name}`,
+      opensIn: (p: NamedProfile) => (p.name === null ? "Le profil de navigateur de ce compte est introuvable." : `S'ouvre dans ${profileText(p)}.`),
       open: (handle: string, platform: Platform) => `Ouvrir ${NETWORK_NAMES[networkOf(platform)]}\u00a0en tant que ${handle}`,
       accountCheck: (handle: string, platform: Platform) => `Vérifiez que vous êtes connecté à ${NETWORK_NAMES[networkOf(platform)]}\u00a0en tant que ${handle}.`,
       checks: {
@@ -1210,6 +1218,7 @@ function french() {
       fileChanged: "Le fichier a changé, le contenu est relu. Une publication validée retourne dans Validation.",
       revealFailed: "Impossible d'ouvrir l'Explorateur de fichiers.",
       openFailed: "Impossible d'ouvrir le navigateur.",
+      profileMissing: "Le profil de navigateur du compte est introuvable. Choisissez-le à nouveau.",
       textDropped: (n: Network) => `La légende est trop longue pour être remplie automatiquement sur ${NETWORK_NAMES[n]}. Copiez-la et collez-la vous-même.`,
       restored: "Fichier copié dans le dossier du paquet.",
       present: "Le fichier est déjà en place.",

@@ -1,3 +1,4 @@
+import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
@@ -134,6 +135,8 @@ const SHORT_FORMATS = {
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
 
+const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi: "Vivaldi" } satisfies Record<Browser, string>;
+const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (not found)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "English", tr: "Turkish" } satisfies Record<Language, string>;
 const FILE_LABELS = { image: "Image", page: "Page", video: "Video", "video-cover": "Video cover" } satisfies Record<FileLabel["kind"], string>;
@@ -542,7 +545,7 @@ function english(locale: "en-US" | "en-GB") {
       eyebrowNew: "Add account",
       eyebrowEdit: "Edit account",
       eyebrowView: "Account",
-      detail: { language: "Language", pageLink: "Page link", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
+      detail: { language: "Language", pageLink: "Page link", opensIn: "Opens in", email: "Email", passwordLabel: "Password", twoStep: "2-step", codes: "Backup codes", recoveryEmail: "Recovery", note: "Note" },
       editDetails: "Edit details",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
       newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `Add ${accountLabel(n, language)}` : `Add ${accountLabel(n, language)} account`),
@@ -555,6 +558,10 @@ function english(locale: "en-US" | "en-GB") {
       pageLinkEmpty: "Enter the Page's link. It's the address you see when the Page is open.",
       pageNote: "A Page has no password of its own: you open it from your Facebook profile.",
       fieldLanguage: "Content language",
+      fieldOpensIn: "Browser",
+      defaultBrowser: "Default browser",
+      // «Brave, Initech»; `name` is null when the browser no longer has the profile.
+      profile: (p: NamedProfile) => profileText(p),
       fieldEmail: "Email",
       fieldPassword: "Password",
       fieldCodes: "Backup codes",
@@ -1146,6 +1153,7 @@ function english(locale: "en-US" | "en-GB") {
       copyAlt: "Copy",
       missingFiles: missingLabels,
       openPage: (name: string) => `Open the ${name} Page`,
+      opensIn: (p: NamedProfile) => (p.name === null ? "This account's browser profile wasn't found." : `Opens in ${profileText(p)}.`),
       open: (handle: string, platform: Platform) => `Open ${NETWORK_NAMES[networkOf(platform)]} as ${handle}`,
       accountCheck: (handle: string, platform: Platform) => `Make sure you're signed in\u00a0to\u00a0${NETWORK_NAMES[networkOf(platform)]} as\u00a0${handle}.`,
       checks: {
@@ -1191,6 +1199,7 @@ function english(locale: "en-US" | "en-GB") {
       fileChanged: "The file changed, so the content is being read again. An approved post goes back to Approval.",
       revealFailed: "Couldn't open File Explorer.",
       openFailed: "Couldn't open the browser.",
+      profileMissing: "The account's browser profile wasn't found. Pick it again.",
       textDropped: (n: Network) => `The caption is too long to fill in on ${NETWORK_NAMES[n]} automatically. Copy it and paste it there yourself.`,
       restored: "File copied to the package's folder.",
       present: "The file is already in place.",

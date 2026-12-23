@@ -1,3 +1,4 @@
+import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
@@ -166,6 +167,8 @@ const SHORT_FORMATS = {
 
 // Network name with its locative suffix, by pronunciation: X is read «eks», Threads «treds», Facebook «feysbuk»,
 // Bluesky «bluskay», YouTube «yutub».
+const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi: "Vivaldi" } satisfies Record<Browser, string>;
+const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (bulunamadı)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = {
   x: ["X", "te"],
   instagram: ["Instagram", "da"],
@@ -599,7 +602,7 @@ export const tr = {
     eyebrowNew: "Hesap ekle",
     eyebrowEdit: "Hesabı düzenle",
     eyebrowView: "Hesap",
-    detail: { language: "Dil", pageLink: "Bağlantı", email: "E-posta", passwordLabel: "Şifre", twoStep: "2 adımlı", codes: "Yedek kod", recoveryEmail: "Kurtarma", note: "Not" },
+    detail: { language: "Dil", pageLink: "Bağlantı", opensIn: "Tarayıcı", email: "E-posta", passwordLabel: "Şifre", twoStep: "2 adımlı", codes: "Yedek kod", recoveryEmail: "Kurtarma", note: "Not" },
     editDetails: "Bilgileri düzenle",
     openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n][0]} ${handle}`,
     newTitle: (n: Network, language: Language | null) => (n === "facebook" ? `${accountLabel(n, language)} ekle` : `${accountLabel(n, language)} hesabı ekle`),
@@ -612,6 +615,10 @@ export const tr = {
     pageLinkEmpty: "Sayfanın bağlantısını yaz. Sayfa açıkken adres çubuğunda gördüğün adrestir.",
     pageNote: "Sayfanın kendi şifresi yok: Facebook profilinden açılır.",
     fieldLanguage: "İçerik dili",
+    fieldOpensIn: "Açılacağı tarayıcı",
+    defaultBrowser: "Varsayılan tarayıcı",
+    // «Brave, Initech»; `name` is null when the browser no longer has the profile.
+    profile: (p: NamedProfile) => profileText(p),
     fieldEmail: "E-posta",
     fieldPassword: "Şifre",
     fieldCodes: "Yedek kodlar",
@@ -1215,6 +1222,7 @@ export const tr = {
     copyAlt: "Kopyala",
     missingFiles: missingLabels,
     openPage: (name: string) => `${name} Sayfasını aç`,
+    opensIn: (p: NamedProfile) => (p.name === null ? "Bu hesabın tarayıcı profili bulunamadı." : `Açılacağı yer: ${profileText(p)}.`),
     open: (handle: string, platform: Platform) => `${handle} olarak ${networkAtOf(networkOf(platform))} aç`,
     accountCheck: (handle: string, platform: Platform) => `${networkAtOf(networkOf(platform))} açık hesap ${handle} mu,\u00a0bir bak.`,
     checks: {
@@ -1264,6 +1272,7 @@ export const tr = {
     fileChanged: "Dosya değişti, içerik yeniden okunuyor. Gönderi onaylıysa Onay sayfasına döner.",
     revealFailed: "Gezgin açılamadı.",
     openFailed: "Tarayıcı açılamadı.",
+    profileMissing: "Hesabın tarayıcı profili bulunamadı. Yeniden seç.",
     textDropped: (n: Network) => `Metin uzun olduğu için ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} eklenmedi. Kopyalayıp yapıştır.`,
     restored: "Dosya paketin klasörüne kopyalandı.",
     present: "Dosya yerinde.",

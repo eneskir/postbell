@@ -1,3 +1,4 @@
+import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
@@ -132,6 +133,8 @@ const SHORT_FORMATS = {
   pinterest: "Pinterest",
 } satisfies Record<Platform, string>;
 
+const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi: "Vivaldi" } satisfies Record<Browser, string>;
+const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (não encontrado)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "inglês", tr: "turco" } satisfies Record<Language, string>;
 const FILE_LABELS = { image: "Imagem", page: "Página", video: "Vídeo", "video-cover": "Capa do vídeo" } satisfies Record<FileLabel["kind"], string>;
@@ -546,7 +549,7 @@ function portuguese() {
       eyebrowNew: "Adicionar conta",
       eyebrowEdit: "Editar conta",
       eyebrowView: "Conta",
-      detail: { language: "Idioma", pageLink: "Página", email: "E-mail", passwordLabel: "Senha", twoStep: "2 etapas", codes: "Backup", recoveryEmail: "Reserva", note: "Nota" },
+      detail: { language: "Idioma", pageLink: "Página", opensIn: "Navegador", email: "E-mail", passwordLabel: "Senha", twoStep: "2 etapas", codes: "Backup", recoveryEmail: "Reserva", note: "Nota" },
       editDetails: "Editar detalhes",
       openLabel: (n: Network, handle: string) => `${NETWORK_NAMES[n]} ${handle}`,
       newTitle: (n: Network, language: Language | null) => `Adicionar ${n === "facebook" ? ACCOUNT_NAMES[n] : `conta do ${NETWORK_NAMES[n]}`}${language ? ` (${LANGUAGE_NAMES[language]})` : ""}`,
@@ -559,6 +562,10 @@ function portuguese() {
       pageLinkEmpty: "Digite o link da Página. É o endereço que aparece quando a Página está aberta.",
       pageNote: "Uma Página não tem senha própria: você a abre pelo seu perfil do Facebook.",
       fieldLanguage: "Idioma do conteúdo",
+      fieldOpensIn: "Navegador",
+      defaultBrowser: "Navegador padrão",
+      // «Brave, Initech»; `name` is null when the browser no longer has the profile.
+      profile: (p: NamedProfile) => profileText(p),
       fieldEmail: "E-mail",
       fieldPassword: "Senha",
       fieldCodes: "Códigos de backup",
@@ -1154,6 +1161,7 @@ function portuguese() {
       copyAlt: "Copiar",
       missingFiles: missingLabels,
       openPage: (name: string) => `Abrir a Página ${name}`,
+      opensIn: (p: NamedProfile) => (p.name === null ? "O perfil de navegador desta conta não foi encontrado." : `Abre em ${profileText(p)}.`),
       open: (handle: string, platform: Platform) => `Abrir ${NETWORK_NAMES[networkOf(platform)]} como ${handle}`,
       accountCheck: (handle: string, platform: Platform) => `Confira se você entrou no ${NETWORK_NAMES[networkOf(platform)]} como ${handle}.`,
       checks: {
@@ -1199,6 +1207,7 @@ function portuguese() {
       fileChanged: "O arquivo mudou e o conteúdo está sendo lido de novo. Uma publicação aprovada volta para Aprovação.",
       revealFailed: "Não foi possível abrir o Explorador de Arquivos.",
       openFailed: "Não foi possível abrir o navegador.",
+      profileMissing: "O perfil de navegador da conta não foi encontrado. Escolha de novo.",
       textDropped: (n: Network) => `A legenda é longa demais para ser preenchida automaticamente no ${NETWORK_NAMES[n]}. Copie e cole lá você mesmo.`,
       restored: "Arquivo copiado para a pasta do pacote.",
       present: "O arquivo já está no lugar.",
