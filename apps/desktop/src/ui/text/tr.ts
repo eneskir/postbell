@@ -4,7 +4,7 @@ import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
-import type { CardChanges } from "../../core/card-changes.ts";
+import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
@@ -14,6 +14,7 @@ import type { HistoryFilter } from "../../core/history.ts";
 import type { LinkProblem } from "../../core/post-link.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
@@ -483,6 +484,16 @@ export const tr = {
     removeHelp: "Marka ve Postbell'deki kayıtları kaldırılır. İçerik klasörüne ve dosyalarına dokunulmaz.",
     removeOpen: "Kaldır…",
   },
+  // A post that names an account of another brand, on its approval card and in the share panel.
+  foreign: {
+    title: "Metinde başka bir markanın hesabı geçiyor",
+    line: (brand: string, handle: string) => `${handle}, ${brand} markasının hesabı.`,
+  },
+  // The label standing in a post's text for characters that do not show, and the line under the text.
+  hidden: {
+    label: (kind: Hidden["kind"], n: number) => `${kind === "direction" ? "yazı yönü" : "gizli"}${n > 1 ? ` ×${n}` : ""}`,
+    note: (n: number) => `Bu metinde ${n} gizli karakter var. Kopyaladığında ${n === 1 ? "o" : "onlar"} da gider.`,
+  },
   // A post that repeats one already shared, on its approval card and in the share panel.
   repeat: {
     same: "Bu metni daha önce paylaştın",
@@ -927,7 +938,7 @@ export const tr = {
     },
     // A package changed since its approval or «Değişsin»: the block on top, the marks on the works, the files and the texts.
     changed: {
-      title: (since: CardChanges["since"]) => (since === "approved" ? "Onaydan sonra değişti" : "Değişsin dedikten sonra değişti"),
+      title: (since: Since) => ({ approved: "Onaydan sonra değişti", revision: "Değişsin dedikten sonra değişti", opened: "Sen bakarken değişti" })[since],
       // «Üretici 1 görseli, 2 metni ve başka bilgileri değiştirdi.»; without the manifest before, only that it changed.
       body: ({ since, summary }: CardChanges) => {
         const parts = summary
@@ -939,12 +950,12 @@ export const tr = {
             ]
           : [];
         const what = parts.length > 0 ? `Üretici ${andList(parts)} değiştirdi.` : "Üretici içeriği değiştirdi.";
-        return since === "approved" ? `${what} Yeniden\u00a0onaylayana kadar paylaşılmaz.` : what;
+        return { approved: `${what} Yeniden\u00a0onaylayana kadar paylaşılmaz.`, revision: what, opened: `${what} Karar vermeden yeniden oku.` }[since];
       },
       file: "Dosya değişti",
       // «Kapak, Not sayfası 2 değişti.»
       pages: (names: readonly AltName[]) => `${names.map(fileName).join(", ")} değişti.`,
-      before: (since: CardChanges["since"]) => (since === "approved" ? "Onayladığın hâli" : "Değişsin dediğin hâli"),
+      before: (since: Since) => ({ approved: "Onayladığın hâli", revision: "Değişsin dediğin hâli", opened: "Açtığındaki hâli" })[since],
     },
     // «Karar geçmişi» at the card's end, newest first.
     history: {

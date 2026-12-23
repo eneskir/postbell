@@ -1,7 +1,7 @@
 import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApprovalRow } from "../core/approval.ts";
 import { canSkip, noteTargets, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
-import { cardChanges, type CardChanges, type Split, type TextChange } from "../core/card-changes.ts";
+import { cardChanges, type CardChanges, type Change, type Split, type TextChange } from "../core/card-changes.ts";
 import type { Crop, Rect } from "../core/crop.ts";
 import { historyOf } from "../core/decision-history.ts";
 import { instantOf, targetKey, type DecisionFile, type Note, type NoteTarget } from "../core/decision.ts";
@@ -9,12 +9,14 @@ import type { WriteFailure, WriteOutcome } from "../core/decision-write.ts";
 import type { ContentFile, EntryPlatform } from "../core/manifest.ts";
 import type { Preview } from "../core/preview.ts";
 import type { PortResult } from "../core/port.ts";
+import type { ForeignAccount } from "../core/text-checks.ts";
 import type { LocalDate } from "../core/time.ts";
 import { localNow } from "./clock.ts";
 import { Button, CopyButton, Thumb } from "./components.tsx";
 import { CropDialog } from "./crop-dialog.tsx";
 import { assertNever } from "./route.ts";
 import { RepeatWarning, type ShownRepeat } from "./repeat-warning.tsx";
+import { ForeignWarning, HiddenNote, PostText } from "./text-warnings.tsx";
 import { text } from "./text.ts";
 
 // The notes added since the last decision, each shown under its target with «Sil».
@@ -63,14 +65,20 @@ type Props = {
   readonly today: LocalDate;
   // The shared posts its texts repeat; none once it is decided.
   readonly repeats: readonly ShownRepeat[];
+  // Other brands' accounts its texts name; none once it is decided.
+  readonly foreign: readonly ForeignAccount[];
+  // What changed since the card opened, while no decision stands.
+  readonly opened: Change | null;
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats }: Props) {
+export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats, foreign, opened }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
-  const changes = review.kind === "changed" ? cardChanges(content, card, review) : null;
+  const sinceOpened = opened && cardChanges(content, card, opened);
+  // The change since a decision outranks the one since the card opened, which it holds.
+  const changes = review.kind === "changed" ? cardChanges(content, card, review) : sinceOpened;
   const field = (name: string, f: CardText) => <CopyField name={name} field={f} copy={copy} notes={notes} change={changes?.texts.get(targetKey(f.target))} since={changes?.since} />;
   // Notes on a part the card no longer shows, as when the producer removed a picture: still written with the decision.
   const onCard = new Set(noteTargets(card, []).map((o) => targetKey(o.target)));
@@ -81,13 +89,15 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
         <h2 className="panel-heading">{content.title}</h2>
         <p className="card-meta">{t.meta(content.rights, review)}</p>
       </div>
-      {changes && <ChangedBlock changes={changes} />}
+      <div className="card-live" role="status">{sinceOpened && <ChangedBlock changes={sinceOpened} />}</div>
+      {changes && changes !== sinceOpened && <ChangedBlock changes={changes} />}
       {content.risk !== null && (
         <div className="card-warning">
           <p className="card-warning-label">{text.approval.risk}</p>
           <p className="card-warning-text">{content.risk}</p>
         </div>
       )}
+      <ForeignWarning accounts={foreign} />
       <RepeatWarning repeats={repeats} />
       {notesOn({ kind: "content" })}
       {gone.map((n, i) => (
@@ -218,13 +228,21 @@ function ChangedBlock({ changes }: { changes: CardChanges }) {
 }
 
 // The changed words in yellow.
-const marked = ([head, changed, tail]: Split) => (
-  <>
-    {head}
-    {changed && <mark className="card-change">{changed}</mark>}
-    {tail}
-  </>
-);
+function Marked({ split: [head, changed, tail] }: { split: Split }) {
+  const whole = head + changed + tail;
+  const end = head.length + changed.length;
+  return (
+    <>
+      <PostText text={whole} to={head.length} />
+      {changed && (
+        <mark className="card-change">
+          <PostText text={whole} from={head.length} to={end} />
+        </mark>
+      )}
+      <PostText text={whole} from={end} />
+    </>
+  );
+}
 
 // Each decision with its time and the package state it was given on, and the notes it wrote, named as the target
 // menu names them.
@@ -400,22 +418,27 @@ function CopyField({ name, field, copy, notes, change, since }: FieldProps) {
         </div>
         <p className="share-caption">
           {change ? (
-            marked(change.after)
+            <Marked split={change.after} />
           ) : field.cut === null ? (
-            field.text
+            <PostText text={field.text} />
           ) : (
             <>
-              {field.text.slice(0, field.cut)}
-              <span className="card-over">{field.text.slice(field.cut)}</span>
+              <PostText text={field.text} to={field.cut} />
+              <span className="card-over">
+                <PostText text={field.text} from={field.cut} />
+              </span>
             </>
           )}
         </p>
         {field.warning && field.hashtags && <p className="card-limit">{text.approval.card.oneTopic(field.hashtags)}</p>}
+        <HiddenNote text={field.text} />
       </div>
       {change?.before && since && (
         <div className="card-field">
           <p className="card-field-name card-before-name">{text.approval.changed.before(since)}</p>
-          <p className="share-caption card-before">{marked(change.before)}</p>
+          <p className="share-caption card-before">
+            <Marked split={change.before} />
+          </p>
         </div>
       )}
       <TargetNotes notes={notes} target={field.target} />

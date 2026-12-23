@@ -12,7 +12,7 @@ import { approvalView, nextPending, standingOf, type ApprovalRow } from "../core
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
 import type { Note } from "../core/decision.ts";
-import { decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
@@ -49,6 +49,8 @@ import { GuidePanel, HelpPage } from "./help-page.tsx";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
 import { repeatFinder } from "../core/repeats.ts";
 import type { ShownRepeat } from "./repeat-warning.tsx";
+import { foreignAccounts } from "../core/text-checks.ts";
+import { useOpenedChange } from "./opened-change.ts";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
@@ -368,6 +370,8 @@ export function App({ port }: { port: Port }) {
       return [...found.values()];
     };
   }, [store, shares]);
+  const foreignIn = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]) => (store ? foreignAccounts(content, platforms, brand, store.brands, store.accounts) : []);
+  const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null));
   // The rows whose card warns of a repeat, by package folder: like the card, only before a decision.
   const repeated = useMemo(
     () =>
@@ -1076,7 +1080,7 @@ export function App({ port }: { port: Port }) {
   const shownCard = approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops);
   const decidablePkg = approvalRow && decidable(approvalRow.pkg);
   // Notes are added and platforms skipped only before a decision; a decided package shows no notes until it is undone.
-  const open = decidablePkg !== null && !standingDecision(decidablePkg);
+  const open = undecided(approvalRow?.pkg ?? null);
   const noteKey = decidablePkg && open ? packageKey(decidablePkg) : null;
   const shownNotes = (noteKey && drafts.get(noteKey)) || [];
   const skipped = decidablePkg ? skippedOf(decidablePkg) : [];
@@ -1096,6 +1100,7 @@ export function App({ port }: { port: Port }) {
             cropOf={(f) => croppedOf(selectedShare, f)}
             snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
             repeat={repeatsOf(selectedShare.brand, selectedShare.content, [selectedShare.platform])[0] ?? null}
+            foreign={foreignIn(selectedShare.brand, selectedShare.content, [selectedShare.platform])}
             go={go}
             actions={actionsOf(selectedShare)}
           />
@@ -1118,6 +1123,8 @@ export function App({ port }: { port: Port }) {
               decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
               today={dateOf(now)}
               repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+              foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+              opened={openedChange}
             />
           ),
           bar: decidablePkg ? (
@@ -1128,6 +1135,7 @@ export function App({ port }: { port: Port }) {
               targets={noteTargets(shownCard, skipped)}
               shared={sharingOnly(shownCard, skipped)}
               locked={writing}
+              changed={openedChange !== null}
               blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
               notes={shownNotes}
               addNote={(note) => {

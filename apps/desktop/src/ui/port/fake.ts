@@ -148,6 +148,28 @@ function withRepeatedText(manifest: string): string {
   return JSON.stringify(m);
 }
 
+// `?store=foreign`: the X texts name Globex's account and hold characters that do not show.
+// `window.fakeRewrite`: an AI app writes the X texts anew; the next reading finds them.
+const FOREIGN = "Drawn with @globex.studio\u200b\u200b in one \u202eafternoon\u202c.";
+function withText(manifest: string, platform: string, change: (text: string) => string): string {
+  let m: { entries?: { platform: string; text: string }[] };
+  try {
+    m = JSON.parse(manifest);
+  } catch {
+    return manifest;
+  }
+  for (const e of m.entries ?? []) if (e.platform === platform) e.text = change(e.text);
+  return JSON.stringify(m);
+}
+async function scanBrand(folder: string): Promise<PortResult<readonly PackageDir[]>> {
+  const r = await scanFixtures(folder);
+  const foreign = new URLSearchParams(location.search).get("store") === "foreign";
+  const rewritten = (window as { fakeRewrite?: boolean }).fakeRewrite === true;
+  if (!r.ok || folder !== "fixtures/initech" || !(foreign || rewritten)) return r;
+  const text = (t: string) => `${rewritten ? t.replace("kept", "never threw away") : t}${foreign ? `\n${FOREIGN}` : ""}`;
+  return { ok: true, value: r.value.map((p) => ({ ...p, manifest: p.manifest && withText(p.manifest, "x", text) })) };
+}
+
 // The package folders of a registered brand folder as the fixtures give them.
 async function scanFixtures(folder: string): Promise<PortResult<readonly PackageDir[]>> {
   if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
@@ -207,7 +229,7 @@ export const fakePort: Port = {
   },
   packages: {
     async read(folder) {
-      const r = await scanFixtures(folder);
+      const r = await scanBrand(folder);
       return r.ok ? { ok: true, value: r.value.map((p) => withWritten(folder, p)) } : r;
     },
     // The sha256 of the text Vite gives for the file, which for an image is not its bytes; a file with no fixture text
@@ -503,6 +525,8 @@ export const fakePort: Port = {
         store = withRecord(store, { share: id("instagram-reels"), status: "done", at: at(day, T("09:05")), link: "https://www.instagram.com/reel/ABC123/" });
         store = withRecord(store, { share: id("tiktok"), status: "skipped", at: at(day, T("10:00")) });
       }
+      if (scenario === "foreign" && !store.accounts.some((a) => a.brand === "globex"))
+        store = { ...store, accounts: [...store.accounts, { ...account("instagram", {}), id: "globex-instagram" as AccountId, brand: "globex" as BrandId, handle: "@globex.studio" }] };
       // `repeat`: Green sky went out on X earlier and is marked «Don't repost»; two others' X texts say nearly the same.
       if (scenario === "repeat" && store.records.length === 0)
         store = withRecord(store, { share: "initech/initech-2026-11-13-green-sky/x" as ShareId, status: "done", at: at(parseDate("2026-11-04") as LocalDate, T("09:02")), noRepost: true });

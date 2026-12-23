@@ -1,7 +1,9 @@
 import { cardOf, fileNamer, type AltName, type Card, type CardText } from "./approval-card.ts";
-import { targetKey, type NoteTarget } from "./decision.ts";
+import { targetKey, type Fingerprint, type NoteTarget } from "./decision.ts";
+import { changedSince, listedPaths, type PackageChange } from "./fingerprint.ts";
 import { filesOf, parseManifestText, type Content, type EntryPlatform } from "./manifest.ts";
-import type { Review } from "./packages.ts";
+import type { ReviewedPackage } from "./packages.ts";
+import { sha256Hex, type Sha256 } from "./sha256.ts";
 
 // A text cut where it changed: the part before, the changed words, the part after.
 export type Split = readonly [head: string, changed: string, tail: string];
@@ -9,8 +11,13 @@ export type Split = readonly [head: string, changed: string, tail: string];
 // `before` is null for a text the package did not have, or when the manifest before the change cannot be read.
 export type TextChange = { readonly after: Split; readonly before: Split | null };
 
+// What the package is compared with: the version the designer approved or asked to change, or the one the card opened with.
+export type Since = "approved" | "revision" | "opened";
+// `before`: the manifest text of that version. A package's `changed` review is one of these.
+export type Change = { readonly since: Since; readonly changes: readonly PackageChange[]; readonly before: string };
+
 export type CardChanges = {
-  readonly since: "approved" | "revision";
+  readonly since: Since;
   // What the producer changed, counted; null when the manifest changed and the one before cannot be read.
   readonly summary: { readonly pictures: number; readonly videos: number; readonly texts: number; readonly other: boolean } | null;
   // Works with a changed picture.
@@ -65,7 +72,19 @@ export function splitChange(before: string, after: string): { readonly before: S
   return { before: cut(a), after: cut(b) };
 }
 
-export function cardChanges(content: Content, card: Card, review: Extract<Review, { readonly kind: "changed" }>): CardChanges {
+// What changed between two readings of a package, null when nothing did. No file is hashed for it: another size or time is a
+// changed file.
+export function changeBetween(opened: ReviewedPackage, now: ReviewedPackage): Change | null {
+  const listed = new Set([...listedPaths(opened.content), ...listedPaths(now.content)]);
+  const read = (p: ReviewedPackage): Fingerprint => ({
+    manifest: sha256Hex(p.manifest),
+    files: p.files.filter((f) => listed.has(f.path)).map((f) => ({ ...f, sha256: `${f.size} ${f.modifiedMs}` as Sha256 })),
+  });
+  const changes = opened === now ? [] : changedSince(read(opened), opened.manifest, read(now), now.manifest);
+  return changes.length > 0 ? { since: "opened", changes, before: opened.manifest } : null;
+}
+
+export function cardChanges(content: Content, card: Card, review: Change): CardChanges {
   const parsed = parseManifestText(review.before);
   const old = parsed.ok ? parsed.content : null;
   const { changes } = review;

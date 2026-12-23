@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cardOf } from "./approval-card.ts";
-import { cardChanges, splitChange } from "./card-changes.ts";
+import { cardChanges, changeBetween, splitChange } from "./card-changes.ts";
 import type { Fingerprint } from "./decision.ts";
 import { changedSince } from "./fingerprint.ts";
 import { parseManifestText } from "./manifest.ts";
+import type { ReviewedPackage } from "./packages.ts";
 import { sha256Hex } from "./sha256.ts";
+import type { BrandId } from "./shares.ts";
 
 const image = (id: string, role: string, extra: object = {}) => ({ id, kind: "image", role, path: `images/${id}.png`, width: 1080, height: 1440, ...extra });
 const BASE = {
@@ -55,7 +57,7 @@ function changed(before: Manifest, after: Manifest, nowFiles: Readonly<Record<st
   const [b, a] = [textOf(before), textOf(after)];
   const content = contentOf(a);
   const card = cardOf(content);
-  return cardChanges(content, card, { kind: "changed", since, changes: changedSince(fingerprint(b, thenFiles), b, fingerprint(a, nowFiles), a), before: b });
+  return cardChanges(content, card, { since, changes: changedSince(fingerprint(b, thenFiles), b, fingerprint(a, nowFiles), a), before: b });
 }
 
 test("the changed words are cut out whole on both sides", () => {
@@ -173,4 +175,32 @@ test("a changed video is named Video, numbered among the posted videos", () => {
   const one = { ...clips, entries: [BASE.entries[0]!, { ...BASE.entries[1]!, files: ["clip-1", "poster"] }] };
   const c = changed(one, one, { ...files, "videos/clip-1.mp4": "new", "images/poster.png": "new" }, "approved", files);
   assert.deepEqual(c.pages.get("instagram-post"), [{ role: "video", n: null, part: null }, { role: "thumbnail", n: null, part: null }]);
+});
+
+const reading = (m: Manifest, sizes: Readonly<Record<string, number>> = {}, extra: readonly string[] = []): ReviewedPackage => ({
+  brand: "initech" as BrandId,
+  dir: "ai/collages",
+  content: contentOf(textOf(m)),
+  manifest: textOf(m),
+  files: [...Object.keys(FILES), ...extra].map((path) => ({ path, size: sizes[path] ?? 1, modifiedMs: 1 })),
+  decision: { kind: "none" },
+  review: { kind: "pending" },
+});
+
+test("a post read again as it was has no change, whatever Postbell wrote beside it", () => {
+  const opened = reading(BASE);
+  assert.equal(changeBetween(opened, opened), null);
+  assert.equal(changeBetween(opened, reading(BASE, {}, ["postbell-decision.json"])), null);
+});
+
+test("a text and a picture changed while the card was open are marked against the version it opened with", () => {
+  const after = { ...BASE, entries: [{ ...BASE.entries[0]!, text: "Small collages he named Merz drawings, Mz for short.\n#collage" }, BASE.entries[1]!] };
+  const now = reading(after, { "images/work-2.png": 2 });
+  const change = changeBetween(reading(BASE), now);
+  assert.ok(change);
+  const c = cardChanges(now.content, cardOf(now.content), change);
+  assert.equal(c.since, "opened");
+  assert.deepEqual(c.summary, { pictures: 1, videos: 0, texts: 1, other: false });
+  assert.deepEqual([...c.texts.values()].map((x) => x.after[1]), ["named"]);
+  assert.deepEqual([...c.works], ["w2"]);
 });

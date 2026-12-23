@@ -4,11 +4,13 @@ import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, ty
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import { LINK_MAX, postLinkOf, type LinkProblem } from "../core/post-link.ts";
 import type { Share } from "../core/shares.ts";
+import type { ForeignAccount } from "../core/text-checks.ts";
 import type { Snippet } from "../core/store.ts";
 import { timeOf } from "../core/time.ts";
 import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { RepeatWarning, type ShownRepeat } from "./repeat-warning.tsx";
+import { ForeignWarning, HiddenNote, PostText } from "./text-warnings.tsx";
 import { text } from "./text.ts";
 
 export type ShareActions = {
@@ -35,13 +37,15 @@ type Props = {
   readonly snippets: readonly Snippet[];
   // The shared post this one repeats.
   readonly repeat: ShownRepeat | null;
+  // Other brands' accounts its texts name.
+  readonly foreign: readonly ForeignAccount[];
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, go, actions }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -218,6 +222,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
         {tag}
         <h2 className="panel-heading">{s.content.title}</h2>
       </div>
+      {!finished && <ForeignWarning accounts={foreign} />}
       {!finished && repeat && <RepeatWarning repeats={[repeat]} />}
       {s.account && s.plannedAt.kind === "unscheduled" && s.status.kind === "upcoming" && (
         <Notice tone="neutral" action={{ label: text.share.addTime, onClick: toSettings }}>
@@ -282,7 +287,9 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
     <section className="share-step">
       <h3 className="share-step-title">{title}</h3>
       {hint !== null && <p className="share-hint share-hint-muted">{hint}</p>}
-      <p className="share-caption">{p.text}</p>
+      <p className="share-caption">
+        <PostText text={p.text} />
+      </p>
       <div className="share-actions">
         <CopyButton label={text.share.copy} copy={() => actions.copy(p.text)} />
         {present.length > 0 && (
@@ -291,6 +298,7 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
           </Button>
         )}
       </div>
+      <HiddenNote text={p.text} />
       {extra.length > 0 && (
         <div className="share-snippets" role="group" aria-label={text.snippets.group}>
           <span className="share-hint share-hint-muted">{text.snippets.group}</span>

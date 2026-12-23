@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TargetOption } from "../core/approval-card.ts";
-import { instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
+import { DECISION_FILE, instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform } from "../core/manifest.ts";
 import type { LocalDate } from "../core/time.ts";
@@ -18,6 +18,8 @@ type Props = {
   readonly shared: readonly EntryPlatform[] | null;
   // Another write to the decision file runs.
   readonly locked: boolean;
+  // The content changed since its card opened.
+  readonly changed: boolean;
   // Why «Onayla» is closed; null when it is open.
   readonly blocked: string | null;
   // Notes added since the last decision; they are written with the next one.
@@ -34,10 +36,13 @@ type BarState =
   | { readonly kind: "busy"; readonly verb: Verb; readonly done: number; readonly total: number }
   | { readonly kind: "failed"; readonly verb: Verb; readonly code: WriteFailure };
 
+// How long new content is on screen before «Onayla» takes a press.
+const SETTLE_MS = 1000;
+
 // The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
 // are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
 // «Kararı geri al».
-export function DecisionBar({ pkg, today, targets, shared, locked, blocked, notes, addNote, run }: Props) {
+export function DecisionBar({ pkg, today, targets, shared, locked, changed, blocked, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const [draft, setDraft] = useState<Draft>({ key: targetKey({ kind: "content" }), text: "" });
   const bar = useRef<HTMLDivElement>(null);
@@ -47,8 +52,14 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
   const t = text.approval.decision;
   const standing = standingDecision(pkg);
   // The content on screen. «Onayla» and «Yeniden dene» are new buttons once it changes, so a press that began on the old
-  // content, such as the click that brings the window back, approves nothing.
-  const version = useMemo(() => JSON.stringify([pkg.manifest, pkg.files]), [pkg]);
+  // content, such as the click that brings the window back, approves nothing. Postbell's own decision file is not content.
+  const version = useMemo(() => JSON.stringify([pkg.manifest, pkg.files.filter((f) => f.path !== DECISION_FILE)]), [pkg]);
+
+  // A press right after the content changed was meant for the one before.
+  const settled = useRef({ version, at: Number.NEGATIVE_INFINITY });
+  useEffect(() => {
+    if (settled.current.version !== version) settled.current = { version, at: performance.now() };
+  }, [version]);
 
   // The pressed button is gone or renamed once the bar changes, so focus goes to the bar's first decision button; focus
   // the designer moved elsewhere in the meantime stays there.
@@ -61,6 +72,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
   // A retry takes the notes as they are now, with any added after the failure. A note typed but not added goes with the
   // decision, so pressing a decision button never drops it.
   const act = async (verb: Verb) => {
+    if (verb === "approved" && performance.now() - settled.current.at < SETTLE_MS) return;
     const typed = typedNote(draft, targets, notes);
     const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes: typed ? [...notes, typed] : notes };
     setState({ kind: "busy", verb, done: 0, total: 0 });
@@ -156,7 +168,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
 
   // What a decision now carries: the platforms it shares on, the notes it writes.
   const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length > 0 ? [text.approval.notes.pending(notes.length)] : [])];
-  const counted = lines.length > 0 ? messageId : undefined;
+  const counted = lines.length > 0 || changed ? messageId : undefined;
   // Only «Onayla» is closed, and it stays focusable so that a screen reader reads why.
   const approveBy = [...(blocked !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
   return (
@@ -172,6 +184,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
             )}
             {counted && (
               <div className="decision-message" id={counted}>
+                {changed && <p className="card-changed">{text.approval.changed.title("opened")}</p>}
                 {lines.map((l) => (
                   <p key={l} className="decision-info">
                     {l}
