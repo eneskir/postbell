@@ -15,7 +15,7 @@ import type { ContentGroup, ContentTag } from "../../core/contents.ts";
 import type { HistoryFilter } from "../../core/history.ts";
 import type { LinkProblem } from "../../core/post-link.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
-import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { networkOf, plannedDate, type Network, type PlannedAt, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
@@ -205,6 +205,8 @@ const NETWORK_DATIVE = { x: "e", instagram: "a", threads: "e", facebook: "a", bl
 const NETWORK_ACCUSATIVE = { x: "i", instagram: "ı", threads: "i", facebook: "u", bluesky: "ı", tiktok: "u", youtube: "u", pinterest: "i" } satisfies Record<Network, string>;
 
 const LANGUAGE_NAMES = { en: "İngilizce", tr: "Türkçe" } satisfies Record<Language, string>;
+// A plan inside a sentence.
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${new Date(p.at).getUTCDate()} ${MONTHS[new Date(p.at).getUTCMonth()]} ${formatTime(timeOf(p.at))}` : `${Number(p.date.slice(8))} ${MONTHS[Number(p.date.slice(5, 7)) - 1]}, saat yok`);
 const FILE_LABELS = { image: "Görsel", page: "Sayfa", video: "Video", "video-cover": "Video kapağı" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
 // «Görsel 3 taşınmış…», «Sayfa 2 ve 3 taşınmış…», «Video ve Video kapağı taşınmış…».
@@ -337,7 +339,7 @@ function decidedAt(at: LocalMs, today: LocalDate): string {
   return `${date} ${formatTime(timeOf(at))}`;
 }
 
-const TAGS = { due: "Saati geldi", skipped: "Atlandı", fileMissing: "Dosya yok" } as const;
+const TAGS = { due: "Saati geldi", skipped: "Atlandı", fileMissing: "Dosya yok", scheduled: "Zamanlandı", stale: "Orada değiştir" } as const;
 const RIGHTS_NAMES = { "public-domain": "Kamu malı", own: "Kendi işin", recent: "Yakın dönem" } satisfies Record<Rights, string>;
 // A credit field's name, then its form after «görselin».
 const CREDIT_FIELDS = { maker: ["yapan", "yapanı"], title: ["ad", "adı"], year: ["yıl", "yılı"], source: ["kaynak", "kaynağı"] } as const satisfies Record<CreditField, readonly [string, string]>;
@@ -785,6 +787,8 @@ export const tr = {
     noTime: NO_TIME,
     due: TAGS.due,
     skipped: TAGS.skipped,
+    scheduled: TAGS.scheduled,
+    stale: TAGS.stale,
     fileMissing: TAGS.fileMissing,
     undo: "Geri al",
     undoLabel: (title: string, format: string) => `Geri al: ${title}, ${format}`,
@@ -801,14 +805,14 @@ export const tr = {
     summary: (total: number, today: number) => (today ? `${total} içerik, ${today}'${possessive(today)} bugün.` : `${total} içerik.`),
     loading: "İçerikler yükleniyor…",
     groups: { today: "Bugün", planned: "Planlı", done: "Bitenler" } satisfies Record<ContentGroup, string>,
-    shared: (done: number, total: number) => `${done} / ${total} paylaşıldı`,
+    shared: (done: number, total: number, scheduled: number) => `${done + scheduled} / ${total} ${scheduled ? "tamam" : "paylaşıldı"}`,
     next: (s: Share, today: LocalDate) => {
       const time = s.plannedAt.kind === "at" ? formatTime(timeOf(s.plannedAt.at)) : NO_TIME;
       if (s.status.kind === "late" && plannedDate(s) === today) return `Gecikti ${time}`;
       return `${dayWord(plannedDate(s), today)} ${time}`;
     },
     none: "–",
-    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} gecikti` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} gecikti` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : t.kind === "stale" ? TAGS.stale : TAGS.skipped),
     eyebrow: (file: ContentFile | null) =>
       file === null
         ? "İçerik · Metin"
@@ -840,7 +844,7 @@ export const tr = {
     emptyTitle: "Bu hafta boş",
     emptyBody: "Başka haftaya oklarla geç.",
     noTime: "Saat yok",
-    status: { late: "gecikti", due: "saati geldi", done: "paylaşıldı", skipped: "atlandı" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+    status: { late: "gecikti", due: "saati geldi", done: "paylaşıldı", skipped: "atlandı", scheduled: "zamanlandı", stale: "orada değiştir" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming"> | "stale", string>,
   },
   approval: {
     summary: (total: number, pending: number, revision: number) => {
@@ -1133,7 +1137,7 @@ export const tr = {
     filterLabel: "Durum",
     exportCsv: "CSV olarak kaydet",
     // Columns of the CSV file; «;» where Excel expects it for this language.
-    csv: { header: ["Gün", "Saat", "Durum", "Biçim", "Marka", "Başlık", "Gönderi bağlantısı", "İşaretlenme"], shared: "Paylaşıldı", skipped: "Atlandı", separator: ";", file: (day: LocalDate) => `postbell-gecmis-${day}.csv` },
+    csv: { header: ["Gün", "Saat", "Durum", "Biçim", "Marka", "Başlık", "Gönderi bağlantısı", "İşaretlenme"], shared: "Paylaşıldı", skipped: "Atlandı", scheduled: "Zamanlandı", separator: ";", file: (day: LocalDate) => `postbell-gecmis-${day}.csv` },
     searchLabel: "Ara",
     searchPlaceholder: "Başlık, marka ya da platform ara",
     noResults: (q: string) => `«${q}» ile eşleşen gönderi yok.`,
@@ -1147,9 +1151,9 @@ export const tr = {
       const full = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${DAYS[d.getUTCDay()]}`;
       return diff === 0 ? "Bugün" : diff === 1 ? `Dün · ${full}` : full;
     },
-    marked: (status: ShareRecord["status"], at: LocalMs) => {
+    marked: (status: ShareRecord["status"] | "scheduled", at: LocalMs) => {
       const d = new Date(at);
-      return `${status === "done" ? "Paylaşıldı" : "Atlandı"} olarak işaretlendi: ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${formatTime(timeOf(at))}`;
+      return `${status === "skipped" ? "Atlandı" : status === "scheduled" ? "Zamanlandı" : "Paylaşıldı"} olarak işaretlendi: ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${formatTime(timeOf(at))}`;
     },
     gone: "İçerik yok",
     undone: "Geri alındı.",
@@ -1275,6 +1279,12 @@ export const tr = {
     undo: "Geri al",
     skip: "Bu paylaşımı atla",
     skipNote: "Geçmiş'ten geri alınır.",
+    markScheduled: "Zamanlandı olarak işaretle",
+    scheduledIt: "Zamanladım",
+    // A post scheduled on its platform and moved or changed in Postbell since.
+    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `Bu gönderi ${networkAtOf(networkOf(p))} ${planned(there)} için zamanlı. Buradaki yeni zamanı: ${planned(here)}.`,
+    edited: (p: Platform) => `Bu gönderi, sen zamanladıktan sonra değişti. ${networkAtOf(networkOf(p))} eski hali çıkacak.`,
+    changedThere: "Orada da değiştirdim",
   },
   post: {
     new: "Yeni gönderi",
@@ -1364,6 +1374,8 @@ export const tr = {
     altCopyFailed: "Alt metin kopyalanamadı.",
     done: "Paylaşıldı olarak işaretlendi.",
     skipped: "Paylaşım atlandı.",
+    scheduled: "Zamanlandı olarak işaretlendi.",
+    updatedThere: "Tamam, ikisi artık aynı.",
     skippedMany: (n: number) => `${n} paylaşım atlandı.`,
     fileMissing: "Dosya bulunamadı.",
     fileChanged: "Dosya değişti, içerik yeniden okunuyor. Gönderi onaylıysa Onay sayfasına döner.",

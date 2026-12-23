@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { plannedDate, type BrandId, type Share, type ShareId, type TodayGroups } from "../core/shares.ts";
+import { isMarked, isStale, plannedDate, type BrandId, type Share, type ShareId, type TodayGroups } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import { lateBefore, rowTagOf, rowTimeOf, type RowTag } from "../core/today.ts";
 import { stickers, type StickerName } from "./assets.gen.ts";
@@ -35,9 +35,11 @@ export function ShareGroups({ groups, today, selected, openPanel, undo, brandOf,
     undo(id);
   };
   const earlier = lateBefore(groups, today).length > 0;
-  // A late share from an earlier day shows its day before the time, so every row's time cell widens to keep the columns.
+  // A share from another day (late, or changed after it was scheduled) shows its day before the time, so every row's
+  // time cell widens to keep the columns.
+  const otherDay = earlier || groups.upcoming.some((s) => isStale(s) && plannedDate(s) !== today);
   return (
-    <div className="today-groups" data-days={earlier ? "" : undefined}>
+    <div className="today-groups" data-days={otherDay ? "" : undefined}>
       {GROUPS.map((g) =>
         groups[g].length === 0 ? null : (
           <section key={g} className="share-group" aria-labelledby={`today-${g}`}>
@@ -64,7 +66,7 @@ export function ShareGroups({ groups, today, selected, openPanel, undo, brandOf,
 }
 
 function rowTime(s: Share, today: LocalDate): string {
-  if (s.status.kind === "late" && plannedDate(s) < today) return text.contents.next(s, today);
+  if ((s.status.kind === "late" && plannedDate(s) < today) || (isStale(s) && plannedDate(s) !== today)) return text.contents.next(s, today);
   const t = rowTimeOf(s);
   return t === null ? text.today.noTime : text.time(t);
 }
@@ -80,6 +82,10 @@ function statusTag(t: RowTag | null): ReactNode {
       return <Tag tone="warning">{text.today.due}</Tag>;
     case "skipped":
       return <Tag tone="neutral">{text.today.skipped}</Tag>;
+    case "scheduled":
+      return <Tag tone="success">{text.today.scheduled}</Tag>;
+    case "stale":
+      return <Tag tone="warning">{text.today.stale}</Tag>;
     default:
       return assertNever(t);
   }
@@ -88,8 +94,8 @@ function statusTag(t: RowTag | null): ReactNode {
 type RowProps = { share: Share; today: LocalDate; brand: BrandLabel | undefined; selected: boolean; openPanel: (id: ShareId) => void; undo: (id: ShareId) => void };
 
 function ShareRow({ share: s, today, brand, selected, openPanel, undo }: RowProps) {
-  const done = s.status.kind === "done";
-  const finished = done || s.status.kind === "skipped";
+  const done = s.status.kind === "done" || s.status.kind === "scheduled";
+  const finished = isMarked(s) && !isStale(s);
   const format = text.formats[s.platform];
   return (
     <li className={`share-row${finished ? " share-row-finished" : ""}${selected ? " share-row-selected" : ""}`}>

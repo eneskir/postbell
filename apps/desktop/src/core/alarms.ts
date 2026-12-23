@@ -1,4 +1,4 @@
-import { FORMATS, plannedDate, type BrandId, type Share, type ShareId } from "./shares.ts";
+import { FORMATS, isMarked, plannedDate, type BrandId, type Share, type ShareId } from "./shares.ts";
 import type { Settings } from "./settings.ts";
 import { at as atTime, MINUTE, type LocalDate, type LocalMs } from "./time.ts";
 
@@ -24,8 +24,7 @@ export function alarmsOf(shares: readonly Share[], brands: readonly BrandId[], s
   for (const s of shares) {
     const brand = rank.get(s.brand);
     if (brand === undefined || s.plannedAt.kind !== "at") continue;
-    const k = s.status.kind;
-    if (k === "done" || k === "skipped") continue;
+    if (isMarked(s)) continue;
     const at = s.plannedAt.at;
     const format = FORMATS.indexOf(s.platform);
     out.push({ alarm: { id: `${s.id}#due`, at, kind: "due", share: s.id, brand: s.brand, lateByMin: 0 }, brand, format });
@@ -50,8 +49,7 @@ export function digestsOf(shares: readonly Share[], brands: readonly BrandId[], 
   const rank = new Map(brands.map((b, i) => [b, i]));
   const days = new Map<LocalDate, Share[]>();
   for (const s of shares) {
-    const k = s.status.kind;
-    if (!rank.has(s.brand) || k === "done" || k === "skipped") continue;
+    if (!rank.has(s.brand) || isMarked(s)) continue;
     const day = plannedDate(s);
     days.set(day, [...(days.get(day) ?? []), s]);
   }

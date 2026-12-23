@@ -41,6 +41,7 @@ export const sharesOf = (store: StoreFile, p: LoadedPackages, now: LocalMs): Sha
     accounts: store.accounts,
     records: store.records,
     missingFiles: p.missingFiles,
+    stamps: p.stamps,
     now,
     lateAfterMin: store.settings.reminderInterval,
   });

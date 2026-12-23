@@ -1,13 +1,13 @@
 import { useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { ContentFile } from "../core/manifest.ts";
-import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, type StepPost } from "../core/panel-steps.ts";
+import { canSchedule, nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, type StepPost } from "../core/panel-steps.ts";
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import { LINK_MAX, postLinkOf, type LinkProblem } from "../core/post-link.ts";
-import type { Share } from "../core/shares.ts";
+import { isStale, type Share } from "../core/shares.ts";
 import type { NamedProfile } from "../core/browsers.ts";
 import type { ForeignAccount } from "../core/text-checks.ts";
 import type { Snippet } from "../core/store.ts";
-import { timeOf } from "../core/time.ts";
+import { timeOf, type LocalMs } from "../core/time.ts";
 import { Button, Check, CopyButton, Notice, Tag, Thumb, type ButtonVariant } from "./components.tsx";
 import { assertNever, type Route } from "./route.ts";
 import { RepeatWarning, type ShownRepeat } from "./repeat-warning.tsx";
@@ -23,6 +23,8 @@ export type ShareActions = {
   readonly restore: (file: ContentFile) => void;
   // `link`: a checked post link, or none.
   readonly mark: (link?: string) => void;
+  // Scheduled on the platform; for a post changed since, that the platform's copy was changed too.
+  readonly schedule: () => void;
   readonly skip: () => void;
   readonly undo: () => void;
   readonly addAccount: () => void;
@@ -30,6 +32,7 @@ export type ShareActions = {
 
 type Props = {
   readonly share: Share;
+  readonly now: LocalMs;
   // A file's bytes, undefined when the package folder lacks it.
   readonly sizeOf: (f: ContentFile) => number | undefined;
   readonly urlOf: (f: ContentFile) => string | null;
@@ -50,7 +53,7 @@ type Props = {
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions, tools }: Props) {
+export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions, tools }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -100,6 +103,12 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
     if (shared && !markShared()) return;
     focusMark.current = true;
     move("answered");
+  };
+  const schedulable = canSchedule(s, now);
+  const schedule = () => {
+    focusMark.current = true;
+    if (asking) move("answered");
+    actions.schedule();
   };
   const shareButton = useRef<HTMLButtonElement>(null);
   const focusShare = useRef(false);
@@ -206,14 +215,26 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
                 <Button variant="primary" onClick={() => answer(true)}>
                   {text.share.shared}
                 </Button>
+                {schedulable && (
+                  <Button variant="tertiary" onClick={schedule}>
+                    {text.share.scheduledIt}
+                  </Button>
+                )}
                 <Button variant="ghost" onClick={() => answer(false)}>
                   {text.share.notYet}
                 </Button>
               </div>
             ) : (
-              <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : markShared}>
-                {finished ? text.share.undo : text.share.mark}
-              </Button>
+              <>
+                <Button variant="secondary" ref={markButton} onClick={finished ? actions.undo : markShared}>
+                  {finished ? text.share.undo : text.share.mark}
+                </Button>
+                {schedulable && (
+                  <Button variant="secondary" onClick={schedule}>
+                    {text.share.markScheduled}
+                  </Button>
+                )}
+              </>
             )}
           </section>
         );
@@ -228,6 +249,11 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
         <h2 className="panel-heading">{s.content.title}</h2>
         {tools}
       </div>
+      {s.status.kind === "scheduled" && isStale(s) && (
+        <Notice tone="neutral" action={{ label: text.share.changedThere, onClick: schedule }}>
+          {[s.status.moved ? text.share.moved(s.platform, s.status.there, s.plannedAt) : null, s.status.edited ? text.share.edited(s.platform) : null].filter(Boolean).join(" ")}
+        </Notice>
+      )}
       {!finished && <ForeignWarning accounts={foreign} />}
       {!finished && repeat && <RepeatWarning repeats={[repeat]} />}
       {s.account && s.plannedAt.kind === "unscheduled" && s.status.kind === "upcoming" && (
@@ -451,6 +477,8 @@ function headTag(s: Share): ReactNode {
       return <Tag tone="success">{text.share.done(timeOf(st.at))}</Tag>;
     case "skipped":
       return <Tag tone="neutral">{text.share.skipped(timeOf(st.at))}</Tag>;
+    case "scheduled":
+      return isStale(s) ? <Tag tone="warning">{text.today.stale}</Tag> : <Tag tone="success">{text.today.scheduled}</Tag>;
     case "upcoming":
       return s.plannedAt.kind === "unscheduled" ? <Tag tone="neutral">{text.share.noTime}</Tag> : null;
     default:

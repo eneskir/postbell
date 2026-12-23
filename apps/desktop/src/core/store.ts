@@ -2,6 +2,7 @@ import { LANGUAGES, type Platform } from "./manifest.ts";
 import { BROWSERS, PROFILE_PATTERN, type BrowserProfile } from "./browsers.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LINK_MAX, postLinkOf } from "./post-link.ts";
+import { PRINT_PATTERN, type PostPrint } from "./post-print.ts";
 import { LANGUAGE_SETTINGS } from "./language.ts";
 import { BRAND_PAGES, DEFAULT_SETTINGS, HOME, REMINDER_INTERVALS, START_SCREENS, type BrandPage, type Place, type Settings } from "./settings.ts";
 import { FORMATS, formatsOf, isPage, NETWORKS, TWO_STEP, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type PlannedAt, type ShareId, type ShareRecord, type Times, type TwoStep } from "./shares.ts";
@@ -13,7 +14,8 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
 // an older file, and the mark on a brand an AI app made; version 12 a brand's snippets and the morning notice's switch
-// and time; version 13 an account's browser profile. An older file reads with the newer fields at their defaults; the next save writes the current version.
+// and time; version 13 an account's browser profile and the mark on a post scheduled on its platform. An older file
+// reads with the newer fields at their defaults; the next save writes the current version.
 export const STORE_VERSION = 13;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
@@ -107,6 +109,7 @@ const recordV1: Record<string, Schema> = {
 };
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
+const recordV13: Record<string, Schema> = { ...recordV9, scheduled: str(16, { pattern: PRINT_PATTERN }) };
 
 type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
@@ -151,7 +154,7 @@ const storeSchema = (version: Version): Schema => {
     items: obj({ id: str(40, { pattern: SLUG }), name: str(80), open: { type: "boolean" }, brands: { type: "array", items: str(40, { pattern: SLUG }) } }),
   },
   accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(version >= 13 ? accountV13 : version >= 8 ? accountV8 : accountV2, Object.keys(accountV1)) },
-  records: { type: "array", items: version === 1 ? obj(recordV1) : obj(version >= 9 ? recordV9 : recordV2, Object.keys(recordV1)) },
+  records: { type: "array", items: version === 1 ? obj(recordV1) : obj(version >= 13 ? recordV13 : version >= 9 ? recordV9 : recordV2, Object.keys(recordV1)) },
   settings: version >= 4 ? settingsSchema(version) : obj({}, []),
   sidebar: obj({
     collapsed: { type: "boolean" },
@@ -197,6 +200,7 @@ export function parseStoreText(text: string | null): StoreState {
     const link = rec.link === undefined ? null : platform && rec.status === "done" ? postLinkOf(platform, rec.link) : undefined;
     if (link !== null && (link?.kind !== "link" || link.url !== rec.link)) return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].link`, rule: "link" };
     if (rec.noRepost && rec.status !== "done") return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].noRepost`, rule: "status" };
+    if (rec.scheduled !== undefined && rec.status !== "done") return { kind: "unreadable", reason: "invalid-shape", path: `records[${i}].scheduled`, rule: "status" };
     records.push({
       share: rec.share as ShareId,
       status: rec.status,
@@ -205,6 +209,7 @@ export function parseStoreText(text: string | null): StoreState {
       ...(planned ? { planned } : {}),
       ...(rec.link === undefined ? {} : { link: rec.link }),
       ...(rec.noRepost ? { noRepost: true as const } : {}),
+      ...(rec.scheduled === undefined ? {} : { scheduled: rec.scheduled as PostPrint }),
     });
   }
   const brands: Brand[] = [];
@@ -267,7 +272,7 @@ type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[] }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
-  records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true }[];
+  records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true; scheduled?: string }[];
   settings: RawSettings;
   sidebar: { collapsed: boolean; width: number; openBrands: string[] };
   backup?: { last?: string; pending?: BackupPending; later?: true };
@@ -337,6 +342,7 @@ export function serializeStore(s: StoreFile): string {
       ...(r.planned === undefined ? {} : { planned: plannedText(r.planned) }),
       ...(r.link === undefined ? {} : { link: r.link }),
       ...(r.noRepost ? { noRepost: true } : {}),
+      ...(r.scheduled === undefined ? {} : { scheduled: r.scheduled }),
     })),
     settings: {
       notifyOnTime: s.settings.notifyOnTime,

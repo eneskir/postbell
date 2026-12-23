@@ -1,5 +1,6 @@
 import type { ContentFile, EntryPlatform, PlatformEntry } from "./manifest.ts";
-import { recordOf, type Share, type ShareBlocker, type ShareRecord } from "./shares.ts";
+import { printOf } from "./post-print.ts";
+import { isMarked, isStale, outBy, recordOf, type Share, type ShareBlocker, type ShareRecord } from "./shares.ts";
 import type { LocalMs } from "./time.ts";
 
 export type StepState = { readonly kind: "ready" } | { readonly kind: "blocked"; readonly reason: ShareBlocker } | { readonly kind: "done" };
@@ -12,8 +13,6 @@ export type PanelSteps = {
   readonly mark: MarkState;
   readonly skip: boolean;
 };
-
-const finished = (s: Share) => s.status.kind === "done" || s.status.kind === "skipped";
 
 // No account or file fixes a post that has no picture or video where one is needed, so that comes first.
 function firstBlocker(s: Share): ShareBlocker | null {
@@ -28,8 +27,8 @@ export function panelSteps(s: Share): PanelSteps {
   const blocked = (reason: ShareBlocker): StepState => ({ kind: "blocked", reason });
   return {
     share: blocker ? blocked(blocker) : { kind: "ready" },
-    mark: finished(s) ? { kind: "done" } : { kind: "ready" },
-    skip: !finished(s),
+    mark: isMarked(s) ? { kind: "done" } : { kind: "ready" },
+    skip: !isMarked(s),
   };
 }
 
@@ -86,10 +85,22 @@ const RETURN_STEPS = {
 
 export const nextReturnStep = (step: ReturnStep, event: ReturnEvent): ReturnStep => RETURN_STEPS[step][event];
 
-export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: "finished" };
+export type MarkResult = { readonly ok: true; readonly record: ShareRecord } | { readonly ok: false; readonly why: "finished" | "file-missing" };
 
 // `link`: a checked post link (`postLinkOf`), only for a share marked done.
 export function markShare(s: Share, status: ShareRecord["status"], at: LocalMs, link?: string): MarkResult {
-  if (finished(s)) return { ok: false, why: "finished" };
+  if (isMarked(s)) return { ok: false, why: "finished" };
   return { ok: true, record: recordOf(s, status, at, status === "done" ? link : undefined) };
+}
+
+// Bluesky has no scheduler of its own. A post whose time has come is shared, not scheduled, and one with a file missing
+// could not have been given to the platform from here.
+export const canSchedule = (s: Share, now: LocalMs): boolean => s.platform !== "bluesky" && !isMarked(s) && !s.blockers.includes("file-missing") && now < outBy(s.plannedAt);
+
+// Marks a post as scheduled on its platform for its planned time, or, for one changed since, that the platform's copy
+// was brought up to date.
+export function markScheduled(s: Share, at: LocalMs, sizeOf: (f: ContentFile) => number | undefined): MarkResult {
+  if (isMarked(s) && !isStale(s)) return { ok: false, why: "finished" };
+  const scheduled = printOf(s.entry, sizeOf);
+  return scheduled === null ? { ok: false, why: "file-missing" } : { ok: true, record: { ...recordOf(s, "done", at), scheduled } };
 }

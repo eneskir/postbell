@@ -27,7 +27,7 @@ const accounts: Account[] = Object.entries(times).map(([p, t]) => {
 });
 
 // The row's texts from the same sources the list uses: the format names, rowTagOf and the undo button of a done share.
-const TAG_TEXT = { "file-missing": text.today.fileMissing, due: text.today.due, skipped: text.today.skipped };
+const TAG_TEXT = { "file-missing": text.today.fileMissing, due: text.today.due, skipped: text.today.skipped, scheduled: text.today.scheduled, stale: text.today.stale };
 
 function row(s: Share): string {
   const time = rowTimeOf(s);

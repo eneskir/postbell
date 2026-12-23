@@ -18,7 +18,7 @@ import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rule
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
-import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { networkOf, plannedDate, type Network, type PlannedAt, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
@@ -113,7 +113,7 @@ const oneDecimal = new Intl.NumberFormat("fr", { maximumFractionDigits: 1 });
 const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)} ${n < 2 ? one : many}`;
 
 const NO_TIME = "--:--";
-const TAGS = { due: "À publier", skipped: "Ignorée", fileMissing: "Fichier manquant" } as const;
+const TAGS = { due: "À publier", skipped: "Ignorée", fileMissing: "Fichier manquant", scheduled: "Programmée", stale: "À changer là-bas" } as const;
 
 // From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
@@ -352,6 +352,8 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 // French.
 function french() {
   const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates();
+  // A plan inside a sentence.
+  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sans heure`);
   return {
     locale: "fr",
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -734,6 +736,8 @@ function french() {
       noTime: NO_TIME,
       due: TAGS.due,
       skipped: TAGS.skipped,
+      scheduled: TAGS.scheduled,
+      stale: TAGS.stale,
       fileMissing: TAGS.fileMissing,
       undo: "Annuler",
       undoLabel: (title: string, format: string) => `Annuler « ${title} » (${format})`,
@@ -750,14 +754,14 @@ function french() {
       summary: (total: number, today: number) => (today ? `${plural(total, "contenu")}, ${count.format(today)} aujourd'hui.` : `${plural(total, "contenu")}.`),
       loading: "Chargement des contenus…",
       groups: { today: "Aujourd'hui", planned: "Prévus", done: "Terminés" } satisfies Record<ContentGroup, string>,
-      shared: (done: number, total: number) => `${done} / ${total} partagées`,
+      shared: (done: number, total: number, scheduled: number) => `${done + scheduled} / ${total} ${scheduled ? "terminées" : "partagées"}`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
         if (s.status.kind === "late" && plannedDate(s) === today) return `En retard ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
-      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} en retard` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} en retard` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : t.kind === "stale" ? TAGS.stale : TAGS.skipped),
       eyebrow: (file: ContentFile | null) =>
         file === null
           ? "Contenu · Texte"
@@ -789,7 +793,7 @@ function french() {
       emptyTitle: "Rien cette semaine",
       emptyBody: "Utilisez les flèches pour changer de semaine.",
       noTime: "Sans heure",
-      status: { late: "en retard", due: "à publier", done: "partagée", skipped: "ignorée" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+      status: { late: "en retard", due: "à publier", done: "partagée", skipped: "ignorée", scheduled: "programmée", stale: "à changer" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming"> | "stale", string>,
     },
     approval: {
       summary: (total: number, pending: number, revision: number) => {
@@ -1088,7 +1092,7 @@ function french() {
       filterLabel: "Statut",
       exportCsv: "Exporter en CSV",
       // Columns of the CSV file; «;» where Excel expects it for this language.
-      csv: { header: ["Jour", "Heure", "Statut", "Format", "Marque", "Titre", "Lien de la publication", "Marqué le"], shared: "Partagé", skipped: "Ignoré", separator: ";", file: (day: LocalDate) => `postbell-historique-${day}.csv` },
+      csv: { header: ["Jour", "Heure", "Statut", "Format", "Marque", "Titre", "Lien de la publication", "Marqué le"], shared: "Partagé", skipped: "Ignoré", scheduled: "Programmé", separator: ";", file: (day: LocalDate) => `postbell-historique-${day}.csv` },
       searchLabel: "Rechercher",
       searchPlaceholder: "Rechercher un titre, une marque ou une plateforme",
       noResults: (q: string) => `Aucune publication ne correspond à « ${q} ».`,
@@ -1100,7 +1104,7 @@ function french() {
         const full = capital(fullDay(utc(day)));
         return diff === 0 ? "Aujourd'hui" : diff === -1 ? `Hier · ${full}` : full;
       },
-      marked: (status: ShareRecord["status"], at: LocalMs) => `Marquée comme ${status === "done" ? "partagée" : "ignorée"} le ${monthDay(new Date(at))} à ${clock(timeOf(at))}`,
+      marked: (status: ShareRecord["status"] | "scheduled", at: LocalMs) => `Marquée comme ${status === "skipped" ? "ignorée" : status === "scheduled" ? "programmée" : "partagée"} le ${monthDay(new Date(at))} à ${clock(timeOf(at))}`,
       gone: "Absent",
       undone: "Annulé.",
       post: "Publication",
@@ -1222,6 +1226,12 @@ function french() {
       undo: "Annuler",
       skip: "Ignorer cette publication",
       skipNote: "Annulable ensuite.",
+      markScheduled: "Marquer comme programmée",
+      scheduledIt: "Programmée",
+      // A post scheduled on its platform and moved or changed in Postbell since.
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la publiera le ${planned(there)}. Ici, elle est maintenant prévue le ${planned(here)}.`,
+      edited: (p: Platform) => `La publication a changé après sa programmation. ${NETWORK_NAMES[networkOf(p)]} publiera l'ancienne version.`,
+      changedThere: "Changée là-bas aussi",
     },
     post: {
       new: "Nouvelle publication",
@@ -1311,6 +1321,8 @@ function french() {
       altCopyFailed: "Impossible de copier le texte alternatif.",
       done: "Marquée comme partagée.",
       skipped: "Publication ignorée.",
+      scheduled: "Marquée comme programmée.",
+      updatedThere: "Les deux correspondent maintenant.",
       skippedMany: (n: number) => `${plural(n, "publication ignorée", "publications ignorées")}.`,
       fileMissing: "Fichier introuvable.",
       fileChanged: "Le fichier a changé, le contenu est relu. Une publication validée retourne dans Validation.",

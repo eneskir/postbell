@@ -22,6 +22,8 @@ export type HistoryRow = {
   readonly time: TimeOfDay | null;
   readonly link: string | null;
   readonly noRepost: boolean;
+  // Scheduled on the platform and not out yet; a package that is gone reads as shared.
+  readonly scheduled: boolean;
 };
 
 export type HistoryDay = { readonly date: LocalDate; readonly rows: readonly HistoryRow[] };
@@ -40,7 +42,7 @@ function rowOf(r: ShareRecord, share: Share | undefined): HistoryRow {
   const planned = share?.plannedAt ?? r.planned;
   const day = planned === undefined ? dateOf(r.at) : planned.kind === "at" ? dateOf(planned.at) : planned.date;
   const time = planned?.kind === "at" ? timeOf(planned.at) : null;
-  return { ...base, gone: !share, title: share?.content.title ?? r.title ?? null, day, time, link: r.link ?? null, noRepost: r.noRepost === true };
+  return { ...base, gone: !share, title: share?.content.title ?? r.title ?? null, day, time, link: r.link ?? null, noRepost: r.noRepost === true, scheduled: share?.status.kind === "scheduled" };
 }
 
 const order = (p: Platform | null) => (p === null ? FORMATS.length : FORMATS.indexOf(p));

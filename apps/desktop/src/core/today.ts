@@ -1,5 +1,5 @@
 import type { FolderState, RejectedPackage } from "./packages.ts";
-import { plannedDate, todayGroups, type BrandId, type Share, type ShareId, type TodayGroups } from "./shares.ts";
+import { isStale, isWaiting, plannedDate, todayGroups, type BrandId, type Share, type ShareId, type TodayGroups } from "./shares.ts";
 import { timeOf, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 export type DayList = {
@@ -69,12 +69,13 @@ export function rowTimeOf(s: Share): TimeOfDay | null {
   return s.plannedAt.kind === "at" ? timeOf(s.plannedAt.at) : null;
 }
 
-export type RowTag = { readonly kind: "file-missing" } | { readonly kind: "late"; readonly lateByMin: number } | { readonly kind: "due" } | { readonly kind: "skipped" };
+export type RowTag = { readonly kind: "file-missing" } | { readonly kind: "late"; readonly lateByMin: number } | { readonly kind: "due" } | { readonly kind: "skipped" } | { readonly kind: "scheduled" } | { readonly kind: "stale" };
 
 export function rowTagOf(s: Share): RowTag | null {
   const st = s.status;
   if (st.kind === "done") return null;
   if (st.kind === "skipped") return { kind: "skipped" };
+  if (st.kind === "scheduled") return { kind: isStale(s) ? "stale" : "scheduled" };
   if (s.blockers.includes("file-missing")) return { kind: "file-missing" };
   if (st.kind === "late") return { kind: "late", lateByMin: st.lateByMin };
   if (st.kind === "due") return { kind: "due" };
@@ -93,14 +94,12 @@ function firstAfter(shares: readonly Share[], today: LocalDate): Share | null {
 /** The rows in the order a day list shows them. */
 const listOrder = (g: TodayGroups): readonly Share[] => [...g.late, ...g.upcoming, ...g.unscheduled, ...g.finished];
 
-const waiting = (s: Share) => s.status.kind !== "done" && s.status.kind !== "skipped";
-
 /** After `current` is marked: the next row that still waits, after it in the list, else the first before it; null when none. */
 export function nextWaiting(g: TodayGroups, current: ShareId): ShareId | null {
   const rows = listOrder(g);
   const i = rows.findIndex((s) => s.id === current);
   const around = i < 0 ? rows : [...rows.slice(i + 1), ...rows.slice(0, i)];
-  return around.find(waiting)?.id ?? null;
+  return around.find(isWaiting)?.id ?? null;
 }
 
 /** The row `step` rows from `current`: with none selected, the first or the last row; null past either end. */

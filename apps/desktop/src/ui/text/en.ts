@@ -18,7 +18,7 @@ import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rule
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
-import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { networkOf, plannedDate, type Network, type PlannedAt, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
@@ -117,7 +117,7 @@ const count = new Intl.NumberFormat("en-US");
 const plural = (n: number, one: string, many = `${one}s`) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 const NO_TIME = "--:--";
-const TAGS = { due: "Due now", skipped: "Skipped", fileMissing: "File missing" } as const;
+const TAGS = { due: "Due now", skipped: "Skipped", fileMissing: "File missing", scheduled: "Scheduled", stale: "Update there" } as const;
 
 // From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
@@ -351,6 +351,8 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 // English (US) and English (UK): one text, two ways to write a date and a time.
 function english(locale: "en-US" | "en-GB") {
   const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates(locale === "en-GB");
+  // A plan inside a sentence.
+  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, no time`);
   return {
     locale,
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -730,6 +732,8 @@ function english(locale: "en-US" | "en-GB") {
       noTime: NO_TIME,
       due: TAGS.due,
       skipped: TAGS.skipped,
+      scheduled: TAGS.scheduled,
+      stale: TAGS.stale,
       fileMissing: TAGS.fileMissing,
       undo: "Undo",
       undoLabel: (title: string, format: string) => `Undo "${title}" (${format})`,
@@ -746,14 +750,14 @@ function english(locale: "en-US" | "en-GB") {
       summary: (total: number, today: number) => (today ? `${plural(total, "item")}, ${count.format(today)} today.` : `${plural(total, "item")}.`),
       loading: "Loading content…",
       groups: { today: "Today", planned: "Planned", done: "Done" } satisfies Record<ContentGroup, string>,
-      shared: (done: number, total: number) => `${done} / ${total} shared`,
+      shared: (done: number, total: number, scheduled: number) => `${done + scheduled} / ${total} ${scheduled ? "done" : "shared"}`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
         if (s.status.kind === "late" && plannedDate(s) === today) return `Late ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
-      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} late` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} late` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : t.kind === "stale" ? TAGS.stale : TAGS.skipped),
       eyebrow: (file: ContentFile | null) =>
         file === null
           ? "Content · Text"
@@ -785,7 +789,7 @@ function english(locale: "en-US" | "en-GB") {
       emptyTitle: "Nothing this week",
       emptyBody: "Use the arrows to go to another week.",
       noTime: "No time",
-      status: { late: "late", due: "due now", done: "shared", skipped: "skipped" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+      status: { late: "late", due: "due now", done: "shared", skipped: "skipped", scheduled: "scheduled", stale: "update there" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming"> | "stale", string>,
     },
     approval: {
       summary: (total: number, pending: number, revision: number) => {
@@ -1072,7 +1076,7 @@ function english(locale: "en-US" | "en-GB") {
       filterLabel: "Status",
       exportCsv: "Export CSV",
       // Columns of the CSV file; «;» where Excel expects it for this language.
-      csv: { header: ["Day", "Time", "Status", "Format", "Brand", "Title", "Post link", "Marked at"], shared: "Shared", skipped: "Skipped", separator: ",", file: (day: LocalDate) => `postbell-history-${day}.csv` },
+      csv: { header: ["Day", "Time", "Status", "Format", "Brand", "Title", "Post link", "Marked at"], shared: "Shared", skipped: "Skipped", scheduled: "Scheduled", separator: ",", file: (day: LocalDate) => `postbell-history-${day}.csv` },
       searchLabel: "Search",
       searchPlaceholder: "Search title, brand or platform",
       noResults: (q: string) => `No posts match "${q}".`,
@@ -1084,7 +1088,7 @@ function english(locale: "en-US" | "en-GB") {
         const full = fullDay(utc(day));
         return diff === 0 ? "Today" : diff === -1 ? `Yesterday · ${full}` : full;
       },
-      marked: (status: ShareRecord["status"], at: LocalMs) => `Marked as ${status === "done" ? "shared" : "skipped"} on ${monthDay(new Date(at))} at ${clock(timeOf(at))}`,
+      marked: (status: ShareRecord["status"] | "scheduled", at: LocalMs) => `Marked as ${status === "skipped" ? "skipped" : status === "scheduled" ? "scheduled" : "shared"} on ${monthDay(new Date(at))} at ${clock(timeOf(at))}`,
       gone: "Missing",
       undone: "Undone.",
       post: "Post",
@@ -1202,6 +1206,12 @@ function english(locale: "en-US" | "en-GB") {
       undo: "Undo",
       skip: "Skip this post",
       skipNote: "You can undo this in History.",
+      markScheduled: "Mark as scheduled",
+      scheduledIt: "Scheduled it",
+      // A post scheduled on its platform and moved or changed in Postbell since.
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} will post this on ${planned(there)}. Its time here is now ${planned(here)}.`,
+      edited: (p: Platform) => `This post changed after you scheduled it. ${NETWORK_NAMES[networkOf(p)]} will post the old version.`,
+      changedThere: "I changed it there",
     },
     post: {
       new: "New post",
@@ -1291,6 +1301,8 @@ function english(locale: "en-US" | "en-GB") {
       altCopyFailed: "Couldn't copy the alt text.",
       done: "Marked as shared.",
       skipped: "Post skipped.",
+      scheduled: "Marked as scheduled.",
+      updatedThere: "Got it: both match now.",
       skippedMany: (n: number) => `${plural(n, "post")} skipped.`,
       fileMissing: "File not found.",
       fileChanged: "The file changed, so the content is being read again. An approved post goes back to Approval.",
