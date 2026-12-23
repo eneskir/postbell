@@ -24,6 +24,9 @@ const DECISION: &str = "postbell-decision.json";
 /// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
 /// which would otherwise make the whole brand unreadable once AI posts piled up.
 const MAX_AI_POSTS: usize = 500;
+/// The bytes of these posts' manifests together: their quotes at most double them in the window's reply, so half of what one
+/// brand folder may hold (`MAX_TEXT`) stays for everything else. A post's own text is a few KB.
+const MAX_AI_TEXT: u64 = crate::packages::MAX_TEXT / 4;
 /// The pixels of a post's images together: the content card shows them on one page, and each may have `MAX_PIXELS`. Sixty
 /// photos of 16 megapixels fit.
 const MAX_POST_PIXELS: u64 = 1_000_000_000;
@@ -303,7 +306,7 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
 /// Asked first whether the path stays on this computer: looking for them would already follow a link on the way.
 fn missing_folders(folder: &Path) -> Result<Vec<PathBuf>, String> {
     if !crate::packages::stays_local(folder) {
-        return Err(format!("folder: {} is or leads to a network path, or has a name that ends in a period or a space, which Windows opens under another name", folder.display()));
+        return Err(format!("folder: {} is or leads to a network path, or has a name Windows opens as something else (one that ends in a period or a space, or a reserved one such as nul)", folder.display()));
     }
     Ok(folder.ancestors().take_while(|a| fs::symlink_metadata(a).is_err()).map(Path::to_path_buf).collect())
 }
@@ -354,8 +357,9 @@ fn reach<'a>(store: &Value, data_dir: &Path, user: &'a UserFolders) -> crate::br
 /// Opens a file an AI app names to copy, then checks where it really is through the open handle (`brands::source_allowed`),
 /// so the check holds for the bytes then read even if a name on the path is swapped for a link meanwhile.
 fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs::File, String> {
-    if !crate::packages::stays_local(source) {
-        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths, links to them and names that end in a period or a space are refused".into());
+    // Windows takes `..` and the name before it out of a path before it follows a link, `stays_local` after.
+    if source.components().any(|c| c == std::path::Component::ParentDir) || !crate::packages::stays_local(source) {
+        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths, links to them, a path with .. and names that end in a period or a space or that Windows reserves are refused".into());
     }
     let s = store(data_dir)?;
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
@@ -425,6 +429,9 @@ pub fn build(args: &Value, open: &dyn Fn(&Path) -> Result<fs::File, String>) -> 
     if !is_key(id, 80) {
         return Err("id: lowercase letters and digits joined by single hyphens, at most 80 characters".into());
     }
+    if crate::packages::rewritten(id) {
+        return Err(format!("id: Windows reserves the name {id}: use another id"));
+    }
     let date = str_arg(args, "date")?;
     if !is_date(date) {
         return Err("date: a real day as YYYY-MM-DD".into());
@@ -453,8 +460,8 @@ pub fn build(args: &Value, open: &dyn Fn(&Path) -> Result<fs::File, String>) -> 
     for (i, f) in files_in.iter().enumerate() {
         let fid = str_arg(f, "id").map_err(|e| format!("files[{i}].{e}"))?;
         // `postbell-` names are Postbell's own files in a package, which its parser refuses as content.
-        if !is_key(fid, 40) || kinds.contains_key(fid) || fid.starts_with("postbell") {
-            return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters, not starting with postbell"));
+        if !is_key(fid, 40) || kinds.contains_key(fid) || fid.starts_with("postbell") || crate::packages::rewritten(fid) {
+            return Err(format!("files[{i}].id: a unique key of lowercase letters and digits, at most 40 characters, not starting with postbell and not a name Windows reserves"));
         }
         let source = PathBuf::from(str_arg(f, "source").map_err(|e| format!("files[{i}].{e}"))?);
         if !crate::packages::is_local(&source) {
@@ -649,6 +656,11 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
+    }
+    let others = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).into_iter().flatten().flatten().filter(|e| e.file_name() != id);
+    let held: u64 = others.filter_map(|e| fs::symlink_metadata(e.path().join("manifest.json")).ok()).map(|m| m.len()).sum();
+    if held + text.len() as u64 > MAX_AI_TEXT {
+        return Err(format!("this brand's AI posts would hold more than {} MiB of text, the most Postbell keeps: withdraw posts that were shared or dropped first", MAX_AI_TEXT >> 20));
     }
     if !replace {
         let ai = dir.parent().ok_or("no folder for AI posts")?;
@@ -1692,6 +1704,53 @@ mod tests {
             assert!(!tool(&data, "create_post", post(&d)).0);
             assert!(!tool(&data, "withdraw_post", json!({"brand": "acme", "id": id})).0);
         }
+    }
+
+    /// Windows takes `inner\..` out of the path before it follows a link, so a link after it would go unseen.
+    #[test]
+    fn a_file_named_through_its_parent_folder_is_refused() {
+        let (d, data, _) = setup("mcp-parent-path");
+        fs::create_dir(d.join("inner")).unwrap();
+        let mut p = post(&d);
+        p["files"][0]["source"] = json!(format!("{}/inner/../pic.png", d.display()));
+        let (err, text) = tool(&data, "create_post", p.clone());
+        assert!(err && text.contains("a path with .."), "{text}");
+        let (err, text) = tool(&data, "edit_board", json!({"board": "acme", "add_images": [{"source": p["files"][0]["source"]}]}));
+        assert!(err && text.contains("a path with .."), "{text}");
+    }
+
+    #[test]
+    fn a_post_or_file_id_windows_reserves_is_refused() {
+        let (d, data, _) = setup("mcp-reserved");
+        let mut p = post(&d);
+        p["id"] = json!("nul");
+        let (err, text) = tool(&data, "create_post", p);
+        assert!(err && text.contains("Windows reserves"), "{text}");
+        let mut p = post(&d);
+        p["files"][0]["id"] = json!("con");
+        let (err, text) = tool(&data, "create_post", p);
+        assert!(err && text.contains("Windows reserves"), "{text}");
+    }
+
+    /// Fewer than `MAX_AI_POSTS` posts, each within its own limit, could still make the brand's folder unreadable.
+    #[test]
+    fn the_text_of_a_brands_ai_posts_is_bounded_together() {
+        let (d, data, brand) = setup("mcp-ai-text");
+        assert!(!tool(&data, "create_post", post(&d)).0);
+        for i in 0..MAX_AI_TEXT >> 20 {
+            let dir = brand.join("ai").join(format!("p{i}"));
+            fs::create_dir_all(&dir).unwrap();
+            fs::File::create(dir.join("manifest.json")).unwrap().set_len(1 << 20).unwrap();
+        }
+        for (name, id) in [("create_post", "second-post"), ("update_post", "first-post")] {
+            let mut p = post(&d);
+            p["id"] = json!(id);
+            let (err, text) = tool(&data, name, p);
+            assert!(err && text.contains("MiB of text, the most"), "{name}: {text}");
+        }
+        fs::remove_dir_all(brand.join("ai").join("p0")).unwrap();
+        let (err, text) = tool(&data, "update_post", post(&d));
+        assert!(!err, "{text}");
     }
 
     #[test]

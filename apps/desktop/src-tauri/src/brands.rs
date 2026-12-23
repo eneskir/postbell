@@ -234,7 +234,7 @@ fn user_folder(_: &str) -> Option<PathBuf> {
 pub fn real_path(path: &Path) -> Result<PathBuf, String> {
     // Asked before anything is opened: following a link to a network share would contact that computer.
     if !crate::packages::stays_local(path) {
-        return Err(format!("{} is or leads to a network path, or has a name that ends in a period or a space, which Windows opens under another name", path.display()));
+        return Err(format!("{} is or leads to a network path, or has a name Windows opens as something else (one that ends in a period or a space, or a reserved one such as nul)", path.display()));
     }
     let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("no drive for {}", path.display()))?;
     let real_found = fs::canonicalize(found).map_err(|e| format!("cannot open {}: {e}", found.display()))?;
@@ -347,7 +347,7 @@ pub fn folder_form(raw: &str) -> Result<&str, String> {
         return Err("folder: an absolute path to a folder on a drive of this computer, such as <user folder>\\Documents\\Postbell\\acme; not a drive's root, a network path or a path with ..".into());
     }
     if path.components().any(|c| matches!(c, Component::Normal(n) if n.to_str().is_some_and(crate::packages::rewritten))) {
-        return Err("folder: a folder's name may not end in a period or a space, which Windows drops: leave it out".into());
+        return Err("folder: a folder's name may not end in a period or a space, hold a colon or be one Windows reserves, such as con or nul: choose another name".into());
     }
     Ok(folder)
 }
