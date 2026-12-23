@@ -9,6 +9,7 @@ mod data;
 mod decision;
 mod dialog;
 mod guides;
+mod hand;
 #[cfg(windows)]
 mod language;
 mod log;
@@ -19,6 +20,7 @@ mod packaging;
 mod packages;
 mod posts;
 mod restore;
+mod session;
 #[cfg(windows)]
 mod setup;
 #[cfg(windows)]
@@ -332,6 +334,39 @@ async fn on_posts(app: AppHandle, run: impl FnOnce(&packages::Registry) -> Resul
 #[tauri::command]
 fn file_reveal(folder: String, files: Vec<open::Shown>, registry: State<Registry>) -> Result<(), PortErr> {
     open::reveal(&open::shown(&*registry.allow_list()?, &folder, &files)?)
+}
+
+/// Runs `f` on the window's own thread, which dragging and the clipboard need, once the call that asked for it is over:
+/// a drag has its own message loop and would hold the page up inside it.
+async fn with_files<T: Send + 'static>(
+    app: AppHandle,
+    folder: String,
+    files: Vec<hand::Handed>,
+    f: impl FnOnce(&tauri::WebviewWindow, &[PathBuf]) -> Result<T, PortErr> + Send + 'static,
+) -> Result<T, PortErr> {
+    let paths = hand::paths(&*app.state::<Registry>().allow_list()?, &app.state::<DataDir>().0, &folder, &files)?;
+    let window = app.get_webview_window("main").ok_or_else(|| PortErr::new("FILE_HAND", "WINDOW_MISSING"))?;
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    app.run_on_main_thread(move || {
+        let _ = tx.blocking_send(f(&window, &paths));
+    })
+    .map_err(|e| PortErr::new("FILE_HAND", e))?;
+    rx.recv().await.unwrap_or_else(|| Err(PortErr::new("FILE_HAND", "no answer")))
+}
+
+/// Drags the files out of the window with the mouse button already down; false when they were dropped nowhere.
+#[tauri::command]
+async fn files_drag(app: AppHandle, folder: String, files: Vec<hand::Handed>) -> Result<bool, PortErr> {
+    with_files(app, folder, files, |w, paths| {
+        let hwnd = w.hwnd().map_err(|e| PortErr::new("FILE_HAND", e))?;
+        hand::drag(hwnd, paths).map_err(|e| PortErr::new("FILE_HAND", e))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn files_copy(app: AppHandle, folder: String, files: Vec<hand::Handed>) -> Result<(), PortErr> {
+    with_files(app, folder, files, |_, paths| hand::copy(paths).map_err(|e| PortErr::new("FILE_HAND", e))).await
 }
 
 /// The target is resolved again after the dialog, because the store may change while it is open.
@@ -876,6 +911,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
             }
         })
         .manage(options)
+        .manage(session::Session::default())
         .manage(Registry(Mutex::new(packages::Registry::default())))
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -896,7 +932,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, session::session_window, files_drag, files_copy, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

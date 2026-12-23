@@ -20,13 +20,41 @@ type Props = {
   readonly now: string;
   readonly panel: PanelView | null;
   readonly toast: ToastSlot | null;
+  // The weekly session's small window: the panel alone, whose close button brings the whole window back.
+  readonly small: boolean;
   readonly children: ReactNode;
 };
 
-export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, children }: Props) {
+export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, small, children }: Props) {
   const [live, setLive] = useState<Sidebar | null>(null);
   const side = live ?? sidebar;
   const width = side ? (side.collapsed ? SIDEBAR_STRIP : side.width) : undefined;
+  const toasts = (
+    <div className="toast-region" role="status">
+      {toast && <Toast key={toast.view.id} toast={toast.view} onDismiss={toast.onDismiss} />}
+    </div>
+  );
+  const aside = panel && (
+    <aside className="panel" aria-label={small ? text.session.start : text.panel.label}>
+      <header className="bar bar-panel bar-last" {...DRAG}>
+        <button type="button" className={small ? "panel-close panel-grow" : "panel-close"} aria-label={small ? text.session.exit : text.panel.close} title={small ? text.session.exit : undefined} onClick={panel.onClose}>
+          <Icon name="collapse" />
+        </button>
+        <span className="panel-eyebrow">{panel.eyebrow}</span>
+        <span className="bar-spacer" />
+        <WindowControls port={port} small={small ? panel.onClose : null} />
+      </header>
+      <div className="panel-content">{panel.content}</div>
+      {panel.bar && <div className="panel-bar">{panel.bar}</div>}
+    </aside>
+  );
+  if (small)
+    return (
+      <div className="shell shell-small">
+        {aside}
+        {toasts}
+      </div>
+    );
   return (
     <div className="shell">
       <nav className="nav" aria-label={text.nav.label} style={width === undefined ? undefined : { width: `${width}px` }} data-collapsed={side?.collapsed || undefined} data-resizing={live ? true : undefined}>
@@ -45,29 +73,14 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
           </ol>
           <span className="bar-spacer" />
           <span className="now">{now}</span>
-          {!panel && <WindowControls port={port} />}
+          {!panel && <WindowControls port={port} small={null} />}
         </header>
         <main className="page" tabIndex={-1} data-grid={view.grid || undefined}>
           {children}
         </main>
-        <div className="toast-region" role="status">
-          {toast && <Toast key={toast.view.id} toast={toast.view} onDismiss={toast.onDismiss} />}
-        </div>
+        {toasts}
       </div>
-      {panel && (
-        <aside className="panel" aria-label={text.panel.label}>
-          <header className="bar bar-panel bar-last" {...DRAG}>
-            <button type="button" className="panel-close" aria-label={text.panel.close} onClick={panel.onClose}>
-              <Icon name="collapse" />
-            </button>
-            <span className="panel-eyebrow">{panel.eyebrow}</span>
-            <span className="bar-spacer" />
-            <WindowControls port={port} />
-          </header>
-          <div className="panel-content">{panel.content}</div>
-          {panel.bar && <div className="panel-bar">{panel.bar}</div>}
-        </aside>
-      )}
+      {aside}
     </div>
   );
 }
@@ -130,9 +143,10 @@ function ResizeHandle({ sidebar, live, setLive, commit }: { sidebar: Sidebar; li
   );
 }
 
-function WindowControls({ port }: { port: Port }) {
+// `small`: ends the weekly session, whose window does not maximize.
+function WindowControls({ port, small }: { port: Port; small: (() => void) | null }) {
   // Out of the Tab order like the native Windows title bar; Alt+F4 and Win+arrow keys still work.
-  const button = (label: string, glyph: string, act: () => Promise<void>, extra = "") => (
+  const button = (label: string, glyph: string, act: () => Promise<void> | void, extra = "") => (
     <button type="button" className={`window-button${extra}`} tabIndex={-1} aria-label={label} title={label} onClick={() => void act()}>
       <span aria-hidden="true">{glyph}</span>
     </button>
@@ -140,8 +154,8 @@ function WindowControls({ port }: { port: Port }) {
   return (
     <div className="window-controls">
       {button(text.window.minimize, "–", port.window.minimize)}
-      {button(text.window.maximize, "□", port.window.toggleMaximize)}
-      {button(text.window.close, "×", port.window.close, " window-button-close")}
+      {!small && button(text.window.maximize, "□", port.window.toggleMaximize)}
+      {small ? button(text.session.exit, "×", small, " window-button-close") : button(text.window.close, "×", port.window.close, " window-button-close")}
     </div>
   );
 }

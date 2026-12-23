@@ -6,7 +6,7 @@ import type { Crop } from "../../core/crop.ts";
 import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
-import { parseAlarmTarget, type AlarmPlan, type Port, type PortErrorCode, type PortResult, type TrayTexts } from "../../core/port.ts";
+import { parseAlarmTarget, type AlarmPlan, type HandedFile, type Port, type PortErrorCode, type PortResult, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import type { PostPrint } from "../../core/post-print.ts";
@@ -364,6 +364,16 @@ export const fakePort: Port = {
       (window as { postbellRevealed?: readonly string[] }).postbellRevealed = files.map((f) => f.path);
       return { ok: true, value: undefined };
     },
+    // The files last dragged or copied are kept in `window.postbellHanded`; `?open=error` refuses them.
+    async drag(folder, files) {
+      const r = await fakePort.files.copy(folder, files);
+      return r.ok ? { ok: true, value: true } : r;
+    },
+    async copy(_folder, files) {
+      if (openScenario() === "error") return { ok: false, error: { code: "shell-unavailable", detail: "fake shell: ?open=error" } };
+      (window as { postbellHanded?: readonly HandedFile[] }).postbellHanded = files;
+      return { ok: true, value: undefined };
+    },
     // The files last shown are kept in `window.postbellRevealed`.
     // `?open=`: cancel, type (wrong file type), error (write fails); changed (Show file finds another file).
     async restore(folder, path) {
@@ -406,6 +416,7 @@ export const fakePort: Port = {
     async minimize() {},
     async toggleMaximize() {},
     async close() {},
+    async session() {},
   },
   // The last plan is kept in `window.postbellAlarms`; dispatch a `postbell-alarm-open` CustomEvent to simulate a click (`detail: null` is the grouped one).
   alarms: {

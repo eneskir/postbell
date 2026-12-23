@@ -1205,6 +1205,18 @@ export const tr = {
       return parts.length ? parts.join(" · ") : "Bugün paylaşılacak bir şey kalmadı";
     },
   },
+  session: {
+    start: "Haftayı zamanla",
+    eyebrow: (n: number, total: number, s: Share) => `${n} / ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
+    when: (p: PlannedAt) => (p.kind === "at" ? `${longDay(dateOf(p.at))} ${formatTime(timeOf(p.at))}` : `${longDay(p.date)}, saat yok`),
+    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${SHORT_DAYS[new Date(p.at).getUTCDay()]} ${new Date(p.at).getUTCDate()}, ${formatTime(timeOf(p.at))}` : `${SHORT_DAYS[new Date(`${p.date}T00:00:00Z`).getUTCDay()]} ${Number(p.date.slice(8))}, saat yok`),
+    later: "Sonraya bırak",
+    endTitle: "Bu hafta tamam",
+    endBody: (n: number) => (n === 0 ? "Bu hafta zamanlanacak gönderi kalmadı." : `${n} gönderi platformlarda saatini bekliyor.`),
+    // Posts of the week no platform takes ahead of time.
+    left: "Elle paylaşacakların",
+    exit: "Postbell'e dön",
+  },
   share: {
     eyebrow: (s: Share) =>
       [
@@ -1239,6 +1251,9 @@ export const tr = {
     copy: "Metni kopyala",
     reveal: "Dosyayı göster",
     revealMany: "Dosyaları göster",
+    copyFiles: (n: number) => (n === 1 ? "Dosyayı kopyala" : "Dosyaları kopyala"),
+    dragOut: (n: number) => (n === 1 ? "Tarayıcıya sürükle" : "Hepsini tarayıcıya sürükle"),
+    dragHint: (n: number) => (n === 1 ? "İstersen dosyayı tarayıcıya sürükle." : "İstersen dosyaları birlikte tarayıcıya sürükle."),
     // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
     cropped: "İlk sayfanın biçimine kırpıldı",
     item: fileLabel,
@@ -1387,6 +1402,9 @@ export const tr = {
     present: "Dosya yerinde.",
     fileType: (ext: string) => `Dosya türü farklı: ${ext} seçilmeli.`,
     restoreFailed: "Dosya kopyalanamadı.",
+    filesCopied: "Kopyalandı. Ctrl+V ile yapıştır.",
+    filesNotCopied: "Dosyalar kopyalanamadı.",
+    dragFailed: "Dosyalar sürüklenemedi. Kopyalamayı dene.",
     undo: "Geri al",
   },
   formats: FORMATS,

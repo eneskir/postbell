@@ -1138,6 +1138,18 @@ function english(locale: "en-US" | "en-GB") {
         return parts.length ? parts.join(" · ") : "Nothing left to share today";
       },
     },
+    session: {
+      start: "Schedule the week",
+      eyebrow: (n: number, total: number, s: Share) => `${n} of ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
+      when: (p: PlannedAt) => (p.kind === "at" ? `${fullDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${fullDay(utc(p.date))}, no time`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, no time`),
+      later: "Later",
+      endTitle: "That's the week",
+      endBody: (n: number) => (n === 0 ? "No posts left to schedule this week." : `${n} ${n === 1 ? "post is" : "posts are"} waiting on ${n === 1 ? "its platform" : "their platforms"}.`),
+      // Posts of the week no platform takes ahead of time.
+      left: "To share by hand",
+      exit: "Back to Postbell",
+    },
     share: {
       eyebrow: (s: Share) =>
         [
@@ -1170,6 +1182,9 @@ function english(locale: "en-US" | "en-GB") {
       copy: "Copy caption",
       reveal: "Show in folder",
       revealMany: "Show in folder",
+      copyFiles: (n: number) => (n === 1 ? "Copy file" : "Copy files"),
+      dragOut: (n: number) => (n === 1 ? "Drag it into your browser" : "Drag them all into your browser"),
+      dragHint: (n: number) => (n === 1 ? "You can also drag the file into your browser." : "You can also drag the files into your browser, all at once."),
       // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
       cropped: "Cropped to the first page's shape",
       item: fileLabel,
@@ -1314,6 +1329,9 @@ function english(locale: "en-US" | "en-GB") {
       present: "The file is already in place.",
       fileType: (ext: string) => `Wrong file type. Choose a file ending in ${ext}.`,
       restoreFailed: "Couldn't copy the file.",
+      filesCopied: "Copied. Paste with Ctrl+V.",
+      filesNotCopied: "Couldn't copy the files.",
+      dragFailed: "Couldn't drag the files. Try copying them.",
       undo: "Undo",
     },
     formats: FORMATS,
