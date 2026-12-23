@@ -1,4 +1,5 @@
-use crate::packages::Registry;
+use crate::decision::Stamp;
+use crate::packages::{ms_since_epoch, Registry};
 use crate::store::PortErr;
 use std::path::{Path, PathBuf};
 
@@ -103,6 +104,37 @@ pub fn reveal_target(registry: &Registry, folder: &str, path: &str) -> Result<Pa
         return Err(PortErr::new("FILE_MISSING", joined.display()));
     }
     Ok(plain(real))
+}
+
+/// A file the window asks to show, as it last read it. None: the window did not find it.
+#[derive(serde::Deserialize)]
+pub struct Shown {
+    path: String,
+    stamp: Option<Stamp>,
+}
+
+/// The file Explorer opens on, the first of `files`, once each of them is still the one the window last read: the designer
+/// picks all of a post's files from the folder that opens.
+pub fn shown(registry: &Registry, folder: &str, files: &[Shown]) -> Result<PathBuf, PortErr> {
+    let mut first = None;
+    for f in files {
+        let target = reveal_target(registry, folder, &f.path)?;
+        still(&target, f.stamp)?;
+        first.get_or_insert(target);
+    }
+    first.ok_or_else(|| PortErr::new("FILE_MISSING", folder))
+}
+
+/// Refuses a file that is not the one the window last read: a content is shared only as it was approved, and the window
+/// reads the folder again and says so.
+fn still(file: &Path, seen: Option<Stamp>) -> Result<(), PortErr> {
+    let meta = std::fs::metadata(file).map_err(|_| PortErr::new("FILE_MISSING", file.display()))?;
+    let modified = meta.modified().map_err(|e| PortErr::new("OPEN_FAILED", e))?;
+    if seen == Some(Stamp { size: meta.len(), modified_ms: ms_since_epoch(modified) }) {
+        Ok(())
+    } else {
+        Err(PortErr::new("FILE_CHANGED", file.display()))
+    }
 }
 
 /// Strips the `\\?\` prefix from `canonicalize`, because Explorer does not accept it.
@@ -275,6 +307,46 @@ mod tests {
         // The cleanup line runs `ping`, which cmd looks for in its working folder first.
         let dir = delete.get_current_dir().unwrap();
         assert!(dir.is_absolute() && in_system32(Some(dir)) && dir.join("PING.EXE").is_file(), "{}", dir.display());
+    }
+
+    #[test]
+    fn only_the_file_last_read_is_shown() {
+        let d = crate::test_dir::TestDir::new("open-still");
+        let f = d.join("a.png");
+        fs::write(&f, "approved").unwrap();
+        let meta = fs::metadata(&f).unwrap();
+        let seen = Stamp { size: meta.len(), modified_ms: ms_since_epoch(meta.modified().unwrap()) };
+        assert!(still(&f, Some(seen)).is_ok());
+        assert_eq!(still(&f, None).unwrap_err().code, "FILE_CHANGED", "the window did not find it");
+        assert_eq!(still(&f, Some(Stamp { size: 1, ..seen })).unwrap_err().code, "FILE_CHANGED");
+        // Same size, written later: what `update_post` leaves behind.
+        fs::write(&f, "replaced").unwrap();
+        fs::File::options().write(true).open(&f).unwrap().set_modified(meta.modified().unwrap() + std::time::Duration::from_millis(2)).unwrap();
+        assert_eq!(still(&f, Some(seen)).unwrap_err().code, "FILE_CHANGED");
+        fs::remove_file(&f).unwrap();
+        assert_eq!(still(&f, Some(seen)).unwrap_err().code, "FILE_MISSING");
+    }
+
+    #[test]
+    fn every_file_of_a_post_is_checked_before_its_folder_opens() {
+        let d = crate::test_dir::TestDir::new("open-shown");
+        let folder = d.join("brand");
+        fs::create_dir_all(folder.join("p")).unwrap();
+        let mut r = Registry::default();
+        let named = folder.to_string_lossy().to_string();
+        r.set(vec![named.clone()]);
+        let seen: Vec<Shown> = ["one.png", "two.png"]
+            .map(|n| {
+                let f = folder.join("p").join(n);
+                fs::write(&f, "approved").unwrap();
+                let meta = fs::metadata(&f).unwrap();
+                Shown { path: format!("p/{n}"), stamp: Some(Stamp { size: meta.len(), modified_ms: ms_since_epoch(meta.modified().unwrap()) }) }
+            })
+            .into();
+        assert!(shown(&r, &named, &seen).unwrap().ends_with("one.png"));
+        fs::write(folder.join("p").join("two.png"), "another picture").unwrap();
+        assert_eq!(shown(&r, &named, &seen).unwrap_err().code, "FILE_CHANGED");
+        assert_eq!(shown(&r, &named, &[]).unwrap_err().code, "FILE_MISSING");
     }
 
     #[test]

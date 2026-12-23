@@ -239,6 +239,8 @@ function decisionWhy(code: WriteFailure): string {
       return "La décision de ce contenu a été modifiée hors de cette fenêtre pendant que vous l'aviez ouverte. La fiche est à jour, vérifiez-la de nouveau.";
     case "package-changed":
       return "Le contenu a changé pendant que vous l'aviez ouvert. La fiche est à jour, vérifiez-la de nouveau.";
+    case "package-files":
+      return "Les fichiers dépassent 8 Go au total, Postbell ne peut pas les vérifier. Remplacez-les par des fichiers plus petits.";
     case "credit-missing":
       return "Des informations de crédit manquent, ce contenu ne peut donc pas encore être validé.";
     case "decision-nothing-to-undo":
@@ -1194,6 +1196,7 @@ function french() {
       skipped: "Publication ignorée.",
       skippedMany: (n: number) => `${plural(n, "publication ignorée", "publications ignorées")}.`,
       fileMissing: "Fichier introuvable.",
+      fileChanged: "Le fichier a changé, le contenu est relu. Une publication validée retourne dans Validation.",
       revealFailed: "Impossible d'ouvrir l'Explorateur de fichiers.",
       openFailed: "Impossible d'ouvrir le navigateur.",
       textDropped: (n: Network) => `La légende est trop longue pour être remplie automatiquement sur ${NETWORK_NAMES[n]}. Copiez-la et collez-la vous-même.`,

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECISION_FILE, parseDecisionText, parseMoment, type Moment } from "./decision.ts";
 import { canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
-import { loadPackages, type FileStamp, type LoadedPackages, type PackageDir, type ScannedDecision } from "./packages.ts";
+import { loadPackages, MAX_PACKAGE_HASHED, type FileStamp, type LoadedPackages, type PackageDir, type ScannedDecision } from "./packages.ts";
 import type { DecisionWrite } from "./port.ts";
 import { sha256Hex } from "./sha256.ts";
 import { deriveShares, networkOf, NETWORKS, type AccountId, type BrandId } from "./shares.ts";
@@ -151,6 +151,19 @@ test("a file that cannot be hashed stops the decision before anything is written
   f.failHash();
   assert.deepEqual(await f.act(approve), { ok: false, code: "folder-read" });
   assert.deepEqual([f.asked, f.writes, f.steps], [[["images/cover.png"]], [], [[0, 2]]]);
+});
+
+test("a package with more to hash than the limit is refused before a file is read; the limit is the package's, not each file's", async () => {
+  const f = folder();
+  const pkg = await f.pkg();
+  const sized = (size: number): DecidablePackage => ({ ...pkg, files: pkg.files.map((p) => (p.path.startsWith("images/") ? { ...p, size } : p)) });
+  const act = (p: DecidablePackage) => writeDecision(f.io, FOLDER, p, approve, AT, () => undefined);
+  assert.deepEqual(await act(sized(MAX_PACKAGE_HASHED / 2 + 1)), { ok: false, code: "package-files" });
+  assert.deepEqual([f.asked, f.writes], [[], []]);
+  // Exactly the limit goes on to the files, whose real sizes differ from these.
+  assert.deepEqual(await act(sized(MAX_PACKAGE_HASHED / 2)), { ok: false, code: "package-changed" });
+  assert.equal(f.asked.length, 1);
+  assert.deepEqual([canRetry("package-files"), readsAgain("package-files")], [false, false]);
 });
 
 test("a decision file changed since the scan is never replaced, and the shell's write error comes back as its code", async () => {

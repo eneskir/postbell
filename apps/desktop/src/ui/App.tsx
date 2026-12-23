@@ -979,10 +979,22 @@ export function App({ port }: { port: Port }) {
     const folder = store?.brands.find((b) => b.id === brand)?.folder;
     const dir = packages?.packages.dirs.get(contentKeyOf(brand, content));
     if (folder === undefined || dir === undefined) return null;
-    return { folder, path: `${dir}/${path}`, size: packages?.packages.sizes.get(fileKeyOf(brand, content, path)) ?? null };
+    return { folder, path: `${dir}/${path}`, stamp: packages?.packages.stamps.get(fileKeyOf(brand, content, path)) ?? null };
   };
   const shareFile = (s: Share, f: ContentFile) => placeOfFile(s.brand, s.content.id as ContentId, f.path);
-  const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.size !== null ? port.files.url(place.folder, place.path) : null);
+  const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.stamp !== null ? port.files.url(place.folder, place.path, place.stamp) : null);
+  const reveal = (places: readonly ReturnType<typeof placeOfFile>[]) => {
+    const files = places.filter((p) => p !== null);
+    const [first] = files;
+    if (!first) return say(text.toast.fileMissing);
+    void port.files.reveal(first.folder, files).then((r) => {
+      if (r.ok) return;
+      if (r.error.code === "file-changed") {
+        say(text.toast.fileChanged);
+        void reloadPackages();
+      } else say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
+    });
+  };
   const copyText = (value: string, failed: string = text.toast.copyFailed) =>
     navigator.clipboard.writeText(value).then(
       () => true,
@@ -993,13 +1005,7 @@ export function App({ port }: { port: Port }) {
     );
   const actionsOf = (s: Share): ShareActions => ({
     copy: copyText,
-    reveal: (f) => {
-      const place = shareFile(s, f);
-      if (!place) return say(text.toast.fileMissing);
-      void port.files.reveal(place.folder, place.path).then((r) => {
-        if (!r.ok) say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
-      });
-    },
+    reveal: (files) => reveal(files.map((f) => shareFile(s, f))),
     restore: (f) => {
       const place = shareFile(s, f);
       if (!place) return;
@@ -1040,12 +1046,7 @@ export function App({ port }: { port: Port }) {
   const selectedContent = panel.kind === "content" && contents ? contentRowOf(contents, panel.content) : null;
   const contentPlace = selectedContent?.file ? placeOfFile(selectedContent.brand, selectedContent.content.id as ContentId, selectedContent.file.path) : null;
   const contentActionsOf = (r: ContentRow): ContentActions => ({
-    reveal: () => {
-      if (!contentPlace) return say(text.toast.fileMissing);
-      void port.files.reveal(contentPlace.folder, contentPlace.path).then((x) => {
-        if (!x.ok) say(x.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
-      });
-    },
+    reveal: () => reveal([contentPlace]),
     goTo: (s) => {
       go({ kind: "brand", brand: s.brand, page: "today" });
       openPanel(s.id);
@@ -1082,7 +1083,7 @@ export function App({ port }: { port: Port }) {
           <SharePanel
             key={selectedShare.id}
             share={selectedShare}
-            sizeOf={(f) => shareFile(selectedShare, f)?.size ?? undefined}
+            sizeOf={(f) => shareFile(selectedShare, f)?.stamp?.size}
             urlOf={(f) => urlOf(shareFile(selectedShare, f))}
             cropOf={(f) => croppedOf(selectedShare, f)}
             snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
@@ -1135,7 +1136,7 @@ export function App({ port }: { port: Port }) {
     : selectedContent
       ? {
           eyebrow: text.contents.eyebrow(selectedContent.file),
-          content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} />,
+          content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.stamp?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} />,
           onClose: closePanel,
         }
     : shownAccount && store

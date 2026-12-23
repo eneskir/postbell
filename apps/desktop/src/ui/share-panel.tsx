@@ -14,7 +14,8 @@ import { text } from "./text.ts";
 export type ShareActions = {
   // `failed`: the toast when the clipboard refuses; the caption's by default.
   readonly copy: (value: string, failed?: string) => Promise<boolean>;
-  readonly reveal: (file: ContentFile) => void;
+  // All files of the text's own post: Explorer shows them in one folder.
+  readonly reveal: (files: readonly ContentFile[]) => void;
   readonly open: () => void;
   readonly restore: (file: ContentFile) => void;
   // `link`: a checked post link, or none.
@@ -276,7 +277,7 @@ type PostProps = {
 function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, urlOf, cropOf, actions, restore }: PostProps) {
   // A snippet the text already holds is left out, so it is not pasted twice.
   const extra = snippets.filter((x) => !p.text.includes(x.text));
-  const present = p.files.find((f) => sizeOf(f.file) !== undefined)?.file;
+  const present = p.files.filter((f) => sizeOf(f.file) !== undefined).map((f) => f.file);
   return (
     <section className="share-step">
       <h3 className="share-step-title">{title}</h3>
@@ -284,7 +285,7 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
       <p className="share-caption">{p.text}</p>
       <div className="share-actions">
         <CopyButton label={text.share.copy} copy={() => actions.copy(p.text)} />
-        {present && (
+        {present.length > 0 && (
           <Button variant="tertiary" onClick={() => actions.reveal(present)}>
             {p.files.length > 1 ? text.share.revealMany : text.share.reveal}
           </Button>
@@ -449,9 +450,9 @@ export function Preview({ file, url }: { file: ContentFile; url: string | null }
     url === null || failed === url ? (
       <span className="share-preview-media share-preview-empty" style={style} />
     ) : file.kind === "image" ? (
-      <img className="share-preview-media" style={style} src={url} alt="" onError={() => setFailed(url)} />
+      <img key={url} className="share-preview-media" style={style} src={url} alt="" onError={() => setFailed(url)} />
     ) : (
-      <video className="share-preview-media" style={style} src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
+      <video key={url} className="share-preview-media" style={style} src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
     );
   return (
     <div className="share-preview" aria-hidden="true">

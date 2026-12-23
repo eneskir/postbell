@@ -59,15 +59,15 @@ export async function loadDump(port: Port, now: LocalMs, addRecord: boolean, pro
       c.files
         .filter((f) => f.kind === "image")
         .flatMap((f) => {
-          const found = p.sizes.has(fileKeyOf(c.brand as BrandId, c.id as ContentId, f.path));
+          const stamp = p.stamps.get(fileKeyOf(c.brand as BrandId, c.id as ContentId, f.path));
           const dir = p.dirs.get(contentKeyOf(c.brand as BrandId, c.id as ContentId));
           const folder = brands.find((b) => b.id === c.brand)?.folder;
-          return found && dir !== undefined && folder ? [port.files.url(folder, `${dir}/${f.path}`)] : [];
+          return stamp && dir !== undefined && folder ? [port.files.url(folder, `${dir}/${f.path}`, stamp)] : [];
         }),
     )[0];
     preview = image === undefined ? "no image" : ((await probe(image)) ?? "failed to load");
     const name = loaded.value.path.slice(storeDir.length + 1);
-    previewOutside = (await probe(port.files.url(storeDir, name))) === null ? "not loaded" : "loaded";
+    previewOutside = (await probe(port.files.url(storeDir, name, { size: 0, modifiedMs: 0 }))) === null ? "not loaded" : "loaded";
   }
   return {
     storePath: loaded.value.path,

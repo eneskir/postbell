@@ -365,6 +365,8 @@ function decisionWhy(code: WriteFailure): string {
       return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
     case "package-changed":
       return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
+    case "package-files":
+      return "Dosyaların toplamı 8 GB'ı aşıyor, Postbell bu kadarını denetleyemiyor. Dosyaları küçült.";
     case "credit-missing":
       return "Künyede eksik var, içerik şimdilik onaylanamaz.";
     case "decision-nothing-to-undo":
@@ -1248,6 +1250,7 @@ export const tr = {
     skipped: "Paylaşım atlandı.",
     skippedMany: (n: number) => `${n} paylaşım atlandı.`,
     fileMissing: "Dosya bulunamadı.",
+    fileChanged: "Dosya değişti, içerik yeniden okunuyor. Gönderi onaylıysa Onay sayfasına döner.",
     revealFailed: "Gezgin açılamadı.",
     openFailed: "Tarayıcı açılamadı.",
     textDropped: (n: Network) => `Metin uzun olduğu için ${NETWORK_NAMES[n][0]}'${NETWORK_DATIVE[n]} eklenmedi. Kopyalayıp yapıştır.`,

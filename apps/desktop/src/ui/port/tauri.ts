@@ -57,8 +57,9 @@ export const tauriPort: Port = {
     },
   },
   files: {
-    url: (folder, path) => convertFileSrc(`${folder.replace(/[\\/]+$/, "")}/${path}`, "postbell-file"),
-    reveal: (folder, path) => call<void>("file_reveal", { folder, path }),
+    // The shell reads only the path; the query makes a changed file another address (`files.url` in `port.ts`).
+    url: (folder, path, { size, modifiedMs }) => `${convertFileSrc(`${folder.replace(/[\\/]+$/, "")}/${path}`, "postbell-file")}?v=${size}-${modifiedMs}`,
+    reveal: (folder, files) => call<void>("file_reveal", { folder, files }),
     async restore(folder, path) {
       const r = await call<unknown>("file_restore", { folder, path });
       if (!r.ok) return r;

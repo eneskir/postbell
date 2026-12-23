@@ -222,6 +222,8 @@ function decisionWhy(code: WriteFailure): string {
       return "Die Entscheidung zu diesem Inhalt wurde außerhalb dieses Fensters geändert, während du ihn geöffnet hattest. Die Karte ist jetzt aktuell, prüfe sie also noch einmal.";
     case "package-changed":
       return "Der Inhalt hat sich geändert, während du ihn geöffnet hattest. Die Karte ist jetzt aktuell, prüfe sie also noch einmal.";
+    case "package-files":
+      return "Die Dateien sind zusammen größer als 8 GB, das kann Postbell nicht prüfen. Ersetze sie durch kleinere.";
     case "credit-missing":
       return "Es fehlen Quellenangaben, daher kann der Inhalt noch nicht freigegeben werden.";
     case "decision-nothing-to-undo":
@@ -1157,6 +1159,7 @@ export const de = {
     skipped: "Beitrag übersprungen.",
     skippedMany: (n: number) => `${plural(n, "Beitrag", "Beiträge")} übersprungen.`,
     fileMissing: "Datei nicht gefunden.",
+    fileChanged: "Die Datei hat sich geändert, der Inhalt wird neu gelesen. Ein freigegebener Beitrag geht zurück zur Freigabe.",
     revealFailed: "Der Explorer konnte nicht geöffnet werden.",
     openFailed: "Der Browser konnte nicht geöffnet werden.",
     textDropped: (n: Network) => `Die Beschreibung ist zu lang, um sie bei ${NETWORK_NAMES[n]} automatisch einzufügen. Kopiere sie und füge sie dort selbst ein.`,

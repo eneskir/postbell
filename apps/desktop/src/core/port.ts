@@ -35,9 +35,13 @@ export interface Port extends ReadyPort {
   };
   // `path` is relative to the brand folder, with "/"; the shell serves only registered brand folders.
   readonly files: {
-    url(folder: string, path: string): string;
-    // Opens Explorer with the file selected; a missing file gives `file-missing`, a path outside the folder is refused.
-    reveal(folder: string, path: string): Promise<PortResult<void>>;
+    // `stamp`: the file as last scanned. It is part of the address, so a file replaced under the same name is loaded again and
+    // a picture on screen is always the one a decision covers.
+    url(folder: string, path: string, stamp: FileStamp): string;
+    // Opens Explorer with the first file selected; a missing file gives `file-missing`, a path outside the folder is refused.
+    // `files` are all that are picked there, each with its `stamp`, null when the scan did not find it: when one is not the
+    // file last scanned, the answer is `file-changed` and nothing opens.
+    reveal(folder: string, files: readonly { readonly path: string; readonly stamp: FileStamp | null }[]): Promise<PortResult<void>>;
     // Copies a file picked in the Windows file dialog into the package under its manifest name, never overwriting.
     // The picked path never reaches the UI; another extension gives `file-type`.
     restore(folder: string, path: string): Promise<PortResult<RestoreResult>>;
@@ -208,6 +212,7 @@ export type PortErrorCode =
   | "decision-write"
   | "dialog-failed"
   | "file-missing"
+  | "file-changed"
   | "file-type"
   | "file-write"
   | "open-failed"
@@ -240,7 +245,7 @@ export type PortError = { readonly code: PortErrorCode; readonly detail: string 
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

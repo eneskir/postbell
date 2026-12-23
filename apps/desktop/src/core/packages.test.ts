@@ -51,11 +51,11 @@ test("packages become contents; a missing file is keyed by brand/content/path", 
   assert.deepEqual(r.contents.map((c) => c.id), ["a", "b"]);
   assert.deepEqual([...r.missingFiles], ["initech/b/images/card.png"]);
   assert.deepEqual(
-    [...r.sizes],
+    [...r.stamps],
     [
-      ["initech/a/main.mp4", 8],
-      ["initech/a/images/card.png", 15],
-      ["initech/b/main.mp4", 8],
+      ["initech/a/main.mp4", { size: 8, modifiedMs: 0 }],
+      ["initech/a/images/card.png", { size: 15, modifiedMs: 0 }],
+      ["initech/b/main.mp4", { size: 8, modifiedMs: 0 }],
     ],
   );
   assert.deepEqual([...r.dirs], [["initech/a", "2026-11-12/a"], ["initech/b", "2026-11-12/b"]]);
