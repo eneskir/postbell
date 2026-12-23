@@ -655,10 +655,10 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     if let Err(e) = written {
         // A new post cut halfway leaves no folder behind, so its id can be used again; only the names written here go.
         if !replace {
-            drop(pinned);
             for name in copies.iter().map(|(_, n)| n.as_str()).chain([MARKER]) {
                 let _ = fs::remove_file(dir.join(name));
             }
+            drop(pinned);
             let _ = fs::remove_dir(&dir);
         }
         return Err(e);
@@ -712,7 +712,9 @@ fn link(data_dir: &Path, board: &str, item: &str, brand: &str, id: &str) -> Resu
 
 /// The brand may have been removed while its board was written; its board must not outlive it.
 fn forget_removed(data_dir: &Path, board: &str) -> Result<(), String> {
-    if board != crate::board::GENERAL && board_arg(data_dir, &json!({"board": board})).is_err() {
+    // A store that cannot be read right now says nothing about the brand, so its board stays.
+    let Ok(s) = store(data_dir) else { return Ok(()) };
+    if board != crate::board::GENERAL && !has_brand(&s, board) {
         let _ = crate::board::remove(data_dir, board);
         return Err(format!("the brand {board:?} was removed from Postbell"));
     }
@@ -730,6 +732,31 @@ fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()
     done
 }
 
+/// The value when it is text of at most `max` characters: the file may be written by anyone who can write to the folder.
+fn short(v: Option<&Value>, max: usize) -> Option<&str> {
+    v.and_then(Value::as_str).filter(|s| chars(s) <= max)
+}
+
+/// The notes of a decision row as `contracts/decision.schema.json` allows them: at most 50, each with a text of 1 to 2000
+/// characters and a target of short plain values; anything else in the list is left out.
+fn notes_of(row: Option<&Value>) -> Vec<Value> {
+    let list = row.and_then(|r| r.get("notes")).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    list.iter()
+        .take(50)
+        .filter_map(|n| {
+            let text = short(n.get("text"), 2000).filter(|t| !t.is_empty())?;
+            let target: Map<String, Value> = n
+                .get("target")?
+                .as_object()?
+                .iter()
+                .filter(|(k, v)| ["kind", "file", "work", "platform"].contains(&k.as_str()) && short(Some(v), 40).is_some() || k.as_str() == "reply" && v.is_u64())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            Some(json!({"text": text, "target": target}))
+        })
+        .collect()
+}
+
 fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
     let brand = str_arg(args, "brand")?;
     let s = store(data_dir)?;
@@ -745,14 +772,20 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
     let Ok(list) = fs::read_dir(&ai) else { return Ok(json!([])) };
     let mut dirs: Vec<PathBuf> = list.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())).map(|d| d.path()).take(crate::packages::MAX_PACKAGES).collect();
     dirs.sort();
+    // The window's limit for one brand folder: past it the window shows the folder as unreadable too.
+    let mut read = 0;
     for d in dirs {
         let crate::packages::Capped::Bytes(b) = crate::packages::read_capped(&d.join("manifest.json"), crate::packages::MAX_MANIFEST) else { continue };
         let m: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
-        let last = match crate::decision::scan(&d.join(DECISION)) {
-            crate::decision::Scanned::Text { text } => serde_json::from_str::<Value>(&text).ok(),
+        let decided = match crate::decision::scan(&d.join(DECISION)) {
+            crate::decision::Scanned::Text { text } => Some(text),
             _ => None,
+        };
+        read += (b.len() + decided.as_ref().map_or(0, String::len)) as u64;
+        if read > crate::packages::MAX_TEXT {
+            return Err(format!("the brand's AI posts hold more than {} MiB of text: the designer can remove what does not belong in {}", crate::packages::MAX_TEXT >> 20, ai.display()));
         }
-        .and_then(|v| v.get("history").and_then(Value::as_array).and_then(|h| h.last().cloned()));
+        let last = decided.and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("history").and_then(Value::as_array).and_then(|h| h.last().cloned()));
         // The window keys a share record `<brand>/<post id>/<platform>`; only a share marked done counts as shared.
         let prefix = format!("{brand}/{}/", m.get("id").and_then(Value::as_str).unwrap_or_default());
         let shared: Vec<Value> = records
@@ -764,9 +797,9 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
             })
             .collect();
         posts.push(json!({
-            "id": m.get("id"), "date": m.get("date"), "title": m.get("title"),
-            "decision": last.as_ref().and_then(|r| r.get("state")).cloned().unwrap_or(json!("pending")),
-            "notes": last.as_ref().and_then(|r| r.get("notes")).cloned().unwrap_or(json!([])),
+            "id": short(m.get("id"), 80), "date": short(m.get("date"), 10), "title": short(m.get("title"), 300),
+            "decision": last.as_ref().and_then(|r| r.get("state")).filter(|s| ["approved", "revision", "pending", "held"].iter().any(|k| *s == k)).cloned().unwrap_or(json!("pending")),
+            "notes": notes_of(last.as_ref()),
             "shared": shared,
         }));
     }
@@ -829,12 +862,14 @@ fn owned(dir: &Path, brand: &str, id: &str) -> Result<(), String> {
 }
 
 /// `general` or a brand in Postbell's store.
+fn has_brand(store: &Value, id: &str) -> bool {
+    store.get("brands").and_then(Value::as_array).is_some_and(|l| l.iter().any(|b| b.get("id").and_then(Value::as_str) == Some(id)))
+}
+
 fn board_arg(data_dir: &Path, args: &Value) -> Result<String, String> {
     let board = str_arg(args, "board")?;
     if board != crate::board::GENERAL {
-        let s = store(data_dir)?;
-        let known = s.get("brands").and_then(Value::as_array).is_some_and(|l| l.iter().any(|b| b.get("id").and_then(Value::as_str) == Some(board)));
-        if !known {
+        if !has_brand(&store(data_dir)?, board) {
             return Err(format!("no board {board:?}: use \"general\" or a brand id from list_brands"));
         }
     }
@@ -909,8 +944,20 @@ fn edit_board(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value
     };
     let (add_frames, add_cards, update_cards, update_frames, remove) = (list("add_frames")?, list("add_cards")?, list("update_cards")?, list("update_frames")?, list("remove")?);
     let (add_images, update_images) = (list("add_images")?, list("update_images")?);
-    if add_images.len() > crate::board::MAX_IMAGES {
-        return Err(format!("add_images lists more than {} images", crate::board::MAX_IMAGES));
+    // Each list against what a board can hold, before any work: the board itself is checked only after the change.
+    let (cards, frames, images) = (crate::board::MAX_CARDS, crate::board::MAX_FRAMES, crate::board::MAX_IMAGES);
+    for (key, given, most) in [
+        ("add_cards", add_cards.len(), cards),
+        ("add_frames", add_frames.len(), frames),
+        ("add_images", add_images.len(), images),
+        ("update_cards", update_cards.len(), cards),
+        ("update_frames", update_frames.len(), frames),
+        ("update_images", update_images.len(), images),
+        ("remove", remove.len(), cards + frames + images),
+    ] {
+        if given > most {
+            return Err(format!("{key} lists more than {most}, the most a board holds"));
+        }
     }
     // Copied before the board is changed: the change may run again when the window wrote in between.
     let mut stored = vec![];
@@ -1734,6 +1781,60 @@ mod tests {
         let mut p = post(&d);
         p["files"][0]["source"] = json!(d.join("Pictures").join("work.v2").join("pic.png"));
         assert!(!tool(&data, "create_post", p).0, "a dot inside a name is fine");
+    }
+
+    /// A store another program holds for a moment says nothing about the brand: its board stays.
+    #[test]
+    fn a_board_outlives_a_store_that_cannot_be_read() {
+        let (_d, data, _) = setup("mcp-board-store-busy");
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "add_cards": [{"text": "An idea"}]})).0);
+        let board = crate::board::file(&data, "acme").unwrap();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let held = fs::OpenOptions::new().read(true).share_mode(0).open(crate::store::path(&data)).unwrap();
+            assert!(store(&data).is_err());
+            forget_removed(&data, "acme").unwrap();
+            drop(held);
+        }
+        assert!(board.is_file());
+        fs::write(crate::store::path(&data), json!({"version": 12, "brands": []}).to_string()).unwrap();
+        assert!(forget_removed(&data, "acme").is_err());
+        assert!(!board.exists(), "a brand that is gone takes its board along");
+    }
+
+    #[test]
+    fn list_posts_bounds_what_the_brand_folder_can_send() {
+        let (_d, data, brand) = setup("mcp-list-bounds");
+        let ai = brand.join(AI_DIR);
+        let put = |id: &str, title: &str, decision: &[u8]| {
+            fs::create_dir_all(ai.join(id)).unwrap();
+            fs::write(ai.join(id).join("manifest.json"), json!({"id": id, "date": "2026-12-25", "title": title}).to_string()).unwrap();
+            fs::write(ai.join(id).join(DECISION), decision).unwrap();
+        };
+        let target = json!({"kind": "entry", "platform": "x", "reply": 1, "extra": "y".repeat(500)});
+        let mut notes = vec![json!({"text": "Shorter", "target": target}), json!({"text": "z".repeat(2001), "target": {"kind": "content"}}), json!("bare"), json!({"text": "", "target": {}})];
+        notes.extend((0..100).map(|n| json!({"text": format!("note {n}"), "target": {"kind": "content"}})));
+        put("odd", &"t".repeat(301), json!({"history": [{"state": "whatever", "notes": notes}]}).to_string().as_bytes());
+        let posts: Value = serde_json::from_str(&tool(&data, "list_posts", json!({"brand": "acme"})).1).unwrap();
+        assert_eq!((&posts[0]["title"], &posts[0]["decision"]), (&Value::Null, &json!("pending")));
+        assert_eq!(posts[0]["notes"][0], json!({"text": "Shorter", "target": {"kind": "entry", "platform": "x", "reply": 1}}));
+        assert_eq!(posts[0]["notes"].as_array().unwrap().len(), 47, "the first 50, without the three broken ones");
+        for n in 0..5 {
+            put(&format!("big-{n}"), "Big", &vec![b' '; 14 << 20]);
+        }
+        let (err, text) = tool(&data, "list_posts", json!({"brand": "acme"}));
+        assert!(err && text.contains("64 MiB"), "{text}");
+        fs::remove_dir_all(ai.join("big-4")).unwrap();
+        assert!(!tool(&data, "list_posts", json!({"brand": "acme"})).0);
+    }
+
+    #[test]
+    fn edit_board_refuses_a_list_longer_than_a_board() {
+        let (_d, data, _) = setup("mcp-board-lists");
+        let cards: Vec<Value> = (0..crate::board::MAX_CARDS + 1).map(|_| json!({"text": "x"})).collect();
+        let (err, text) = tool(&data, "edit_board", json!({"board": "general", "add_cards": cards}));
+        assert!(err && text.contains("add_cards lists more than 500"), "{text}");
     }
 
     #[test]

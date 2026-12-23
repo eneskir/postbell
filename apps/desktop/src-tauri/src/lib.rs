@@ -89,6 +89,10 @@ pub fn parse_args(args: &[String]) -> Result<Options, String> {
     if (o.add_record || o.stay) && o.self_test.is_none() {
         return Err("SELF_TEST_FLAG_ALONE: --self-test-add-record and --self-test-stay need --self-test".into());
     }
+    // The trial record is a write, so it never goes to the user's own store.
+    if o.add_record && o.data_dir.is_none() {
+        return Err("SELF_TEST_RECORD_NEEDS_DATA_DIR: --self-test-add-record needs --data-dir".into());
+    }
     Ok(o)
 }
 
@@ -871,6 +875,7 @@ mod tests {
         assert!(parse_args(&args(&["postbell", "--self-test", "--other"])).is_err());
         assert!(parse_args(&args(&["postbell", "--data-dir"])).is_err());
         assert!(parse_args(&args(&["postbell", "--self-test-stay"])).is_err());
+        assert!(parse_args(&args(&["postbell", "--self-test", "r.json", "--self-test-add-record"])).is_err(), "never into the user's own store");
         let o = parse_args(&args(&["postbell", "--self-test", "r.json", "--self-test-add-record", "--self-test-stay", "--data-dir", "D:/v"])).unwrap();
         assert_eq!(o, Options { self_test: Some("r.json".into()), add_record: true, stay: true, data_dir: Some("D:/v".into()), background: false });
         assert!(parse_args(&args(&["postbell", "--background"])).unwrap().background);

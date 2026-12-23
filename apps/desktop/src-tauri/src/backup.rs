@@ -144,18 +144,8 @@ pub fn file_name(today: &str) -> String {
     if dated { format!("postbell-kasa-{today}.age") } else { "postbell-kasa.age".to_string() }
 }
 
-/// Writes next to the target first and renames, so a failed save never leaves half a backup under its name.
 pub fn save(path: &std::path::Path, bytes: &[u8]) -> Result<(), PortErr> {
-    let fail = |e: std::io::Error| PortErr::new("BACKUP_WRITE", e);
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = std::path::PathBuf::from(tmp);
-    let written = std::fs::File::create(&tmp).and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()));
-    if let Err(e) = written.and_then(|_| std::fs::rename(&tmp, path)) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(fail(e));
-    }
-    Ok(())
+    crate::data::write_whole(path, bytes).map_err(|e| PortErr::new("BACKUP_WRITE", e))
 }
 
 /// Reads a picked backup, refusing anything larger than a backup can be.

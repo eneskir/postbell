@@ -18,6 +18,9 @@ pub const MAX_FRAMES: usize = 100;
 pub const MAX_IMAGES: usize = 300;
 /// The largest image kept on a board: a big photo, never a video.
 pub const MAX_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
+/// The most pixels an image kept on a board may have: a small file can hold an image of gigabytes once it is drawn. An A0
+/// poster at 300 dpi has 139 million.
+pub const MAX_PIXELS: u64 = 150_000_000;
 const IMAGE_SIDE: (f64, f64) = (16.0, 8000.0);
 pub const FILES: &str = "files";
 /// An image file no board names is removed only after this long, so one just added before its board is written stays.
@@ -133,6 +136,14 @@ pub struct Stored {
     pub height: u64,
 }
 
+/// 16 hex digits of the content's SHA-256: a weaker hash would let a made-up image take another one's place.
+fn content_name(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hex = format!("{:x}", Sha256::digest(bytes));
+    hex.truncate(16);
+    hex
+}
+
 /// Keeps an image's bytes under `boards/files`, named by their content, so the same image added twice is one file.
 pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
     if bytes.len() as u64 > MAX_IMAGE_BYTES {
@@ -150,7 +161,10 @@ pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
         return Err(PortErr::new("BOARD_IMAGE", "not a PNG, JPEG, WebP or GIF image"));
     };
     let (width, height) = crate::mcp::image_size_of(bytes).ok_or_else(|| PortErr::new("BOARD_IMAGE", "the image's size cannot be read"))?;
-    let file = format!("{}.{ext}", fnv(bytes));
+    if width.saturating_mul(height) > MAX_PIXELS {
+        return Err(PortErr::new("BOARD_IMAGE", format!("the image has more than {} megapixels", MAX_PIXELS / 1_000_000)));
+    }
+    let file = format!("{}.{ext}", content_name(bytes));
     let folder = dir.join(DIR).join(FILES);
     let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
     fs::create_dir_all(&folder).map_err(fail)?;
@@ -593,6 +607,8 @@ mod tests {
         assert_eq!(put_image(&d, &png(640, 480)).unwrap().file, a.file);
         assert_ne!(put_image(&d, &png(641, 480)).unwrap().file, a.file);
         assert_eq!(put_image(&d, b"MZ\x90\0 not an image").unwrap_err().code, "BOARD_IMAGE");
+        assert!(put_image(&d, &png(15_000, 10_000)).is_ok());
+        assert!(put_image(&d, &png(15_001, 10_000)).unwrap_err().detail.contains("150 megapixels"));
         assert!(d.join("boards").join("files").join(&a.file).is_file());
     }
 
