@@ -96,12 +96,16 @@ function parseJson(text: string): Json | undefined {
   }
 }
 
+// Far more than a rewritten post has; past it the changes are one item, as a list of thousands helps no one and a decided
+// text of 16 MiB could make millions.
+const MAX_CHANGES = 1000;
+
 function manifestChanges(decided: string, currentText: string): PackageChange[] {
   const before = parseJson(decided);
   const after = parseJson(currentText);
   const fields: PackageChange[] = [];
   if (isObject(before) && isObject(after)) diff(before, after, "", fields);
-  return fields.length > 0 ? fields : [{ kind: "manifest" }];
+  return fields.length > 0 && fields.length <= MAX_CHANGES ? fields : [{ kind: "manifest" }];
 }
 
 // Top-level arrays whose items have an identity: keyed by it, a reorder is no change.
@@ -126,7 +130,7 @@ function keyed(items: readonly Json[], key: string | undefined): ReadonlyMap<str
 const indexed = (items: readonly Json[]): ReadonlyMap<string, Json> => new Map(items.map((v, i) => [String(i), v]));
 
 function diff(before: Json | undefined, after: Json | undefined, path: string, out: PackageChange[]): void {
-  if (before === after) return;
+  if (before === after || out.length > MAX_CHANGES) return;
   if (isObject(before) && isObject(after)) {
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) diff(own(before, key), own(after, key), path ? `${path}.${key}` : key, out);
     return;

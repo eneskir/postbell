@@ -6,6 +6,7 @@ import { parseManifestText } from "./manifest.ts";
 import {
   folderStateOf,
   loadPackages,
+  MAX_FOLDER_HASHED,
   parseFileStamp,
   parsePackageDirs,
   type BrandScan,
@@ -251,6 +252,22 @@ test("version 2: a broken, unreadable or newer decision file reads as no decisio
   }
   const listed = await loadPackages([scan([v2pkg("a", text, good)])], noHash);
   assert.deepEqual(listed.packages[0]?.decision.kind === "read" && listed.packages[0].decision.stamp, { size: good.length, modifiedMs: T0 + 9 });
+});
+
+test("version 2: a folder with more changed bytes than a reading hashes leaves the rest unchecked, and asks the shell for none of them", async () => {
+  const touched: Disk = { ...DISK, "images/cover.png": { bytes: "cover", modifiedMs: T0 + 1 } };
+  const huge = (dir: string, id: string): PackageDir => {
+    const p = v2pkg(dir, v2(id), approve(id, v2(id)), touched);
+    return { ...p, files: p.files.map((f) => (f.path === "images/cover.png" ? { ...f, size: MAX_FOLDER_HASHED - 1 } : f)) };
+  };
+  const asked: string[] = [];
+  const failing: HashFiles = async (_, dir) => {
+    asked.push(dir);
+    return { ok: false, error: { code: "folder-read", detail: "locked" } };
+  };
+  const r = await loadPackages([scan([huge("1", "a"), huge("2", "b"), v2pkg("3", v2("c"), approve("c", v2("c")))]), { ...scan([huge("4", "a")]), folder: "other" }], failing);
+  assert.deepEqual(asked, ["1", "4"], "each folder has its own limit");
+  assert.deepEqual(reviews(r).map((x) => x[1]), ["unchecked", "unchecked", "approved", "unchecked"]);
 });
 
 test("version 2: when the shell cannot hash, whether the package changed is unknown and it is not shared", async () => {
