@@ -126,7 +126,7 @@ async function launch(port, report) {
 const HELPERS = `
   window.__button = (label) => [...(document.querySelector("aside.panel")?.querySelectorAll("button") ?? []), ...document.querySelectorAll("[role=dialog] button, dialog button")].find((b) => b.innerText.trim() === label && !b.disabled);
   window.__type = (label, value) => {
-    const l = [...document.querySelectorAll("aside.panel label")].find((x) => x.textContent.trim() === label);
+    const l = [...document.querySelectorAll("aside.panel label")].find((x) => x.textContent.trim().startsWith(label));
     const el = document.getElementById(l.htmlFor);
     Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, value);
     el.dispatchEvent(new Event("input", { bubbles: true }));
