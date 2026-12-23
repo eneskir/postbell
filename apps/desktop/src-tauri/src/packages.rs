@@ -187,7 +187,9 @@ pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortEr
     let mut out = Vec::new();
     let mut files_left = MAX_FOLDER_FILES;
     find(&root, &root, 0, &mut out, &mut 0, &mut files_left).map_err(|e| PortErr::new("FOLDER_READ", e))?;
-    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    // The window keeps the first of two packages with one id: an AI app's post never takes the place of another package.
+    let from_ai = |dir: &str| dir.split('/').next().is_some_and(|top| top.eq_ignore_ascii_case(crate::mcp::AI_DIR));
+    out.sort_by(|a, b| (from_ai(&a.dir), &a.dir).cmp(&(from_ai(&b.dir), &b.dir)));
     Ok(out)
 }
 
@@ -257,10 +259,13 @@ pub(crate) fn ms_since_epoch(t: SystemTime) -> i64 {
     }
 }
 
-/// Windows drops the periods and spaces at the end of a name from a path without the `\\?\` prefix, so such a name would be
-/// checked as one file and opened as another. Explorer cannot make one.
+/// Whether Windows reads a name in a path without the `\\?\` prefix as something else, so that one file would be checked and
+/// another opened: it drops the periods and spaces at the end, takes a reserved name such as `nul`, also with an ending,
+/// for a device, and what follows a colon for a stream. Explorer cannot make such a name.
 pub(crate) fn rewritten(name: &str) -> bool {
-    name.ends_with(['.', ' '])
+    let base = name.split('.').next().unwrap_or(name).trim_end().to_ascii_uppercase();
+    let port = |device: &str| base.strip_prefix(device).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| "0123456789¹²³".contains(c)));
+    name.ends_with(['.', ' ']) || name.contains(':') || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&base.as_str()) || port("COM") || port("LPT")
 }
 
 /// Only plain names between separators: no root, drive, empty part, `.` or `..`, and none that Windows rewrites.
@@ -739,6 +744,28 @@ mod tests {
         assert_eq!(read(&r, &d.display().to_string()).unwrap().len(), 4);
         fs::write(d.join("package-0").join("manifest.json"), "{ }").unwrap();
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+    }
+
+    #[test]
+    fn a_name_windows_reads_as_something_else_is_known() {
+        for name in ["a.", "a ", "a. .", "nul", "NUL.png", "Con", "aux .txt", "com1.tar.gz", "LPT9", "com\u{b9}", "conin$", "a:b", "link::$INDEX_ALLOCATION"] {
+            assert!(rewritten(name), "{name}");
+        }
+        for name in [".hidden", "a.png", "null", "com", "com10", "console.png", "aux-1", "a.b c.png", "çizim.png"] {
+            assert!(!rewritten(name), "{name}");
+        }
+    }
+
+    /// The window keeps the first of two packages with one id.
+    #[test]
+    fn posts_of_ai_apps_come_after_every_other_package() {
+        let d = tree("ai-last");
+        for dir in ["ai/post", "zeta"] {
+            fs::create_dir_all(d.join("brand").join(dir)).unwrap();
+            fs::write(d.join("brand").join(dir).join("manifest.json"), "{}").unwrap();
+        }
+        let (r, folder) = registered(&d);
+        assert_eq!(read(&r, &folder).unwrap().iter().map(|p| p.dir.as_str()).collect::<Vec<_>>(), [PKG, "zeta", "ai/post"]);
     }
 
     #[test]
