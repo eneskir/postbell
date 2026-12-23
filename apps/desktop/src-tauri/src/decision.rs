@@ -123,6 +123,22 @@ pub(crate) fn made_in(file: &fs::File, root: &Path) -> Result<(), PortErr> {
     }
 }
 
+/// Opens the file `name` in the pinned folder `root` without delete sharing. While it is held the folder is never empty,
+/// so it cannot be turned into a junction, and files listed and removed by name in it are the package's own.
+#[cfg(windows)]
+pub(crate) fn hold(root: &Path, name: &str) -> Result<fs::File, PortErr> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+    let file = retried(|| fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0).open(root.join(name))).map_err(failed)?;
+    made_in(&file, root)?;
+    Ok(file)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn hold(_: &Path, _: &str) -> Result<fs::File, PortErr> {
+    Err(PortErr::new("DECISION_WRITE", "unsupported"))
+}
+
 /// The stamp is read after the file is closed, when its time is the one a later scan lists.
 fn fill(mut file: fs::File, temp: &Path, text: &str) -> io::Result<Stamp> {
     file.write_all(text.as_bytes())?;
@@ -386,6 +402,11 @@ mod tests {
         assert_eq!(made_in(&through, &a).unwrap_err().code, "FOLDER_NOT_REGISTERED");
         assert!(made_in(&through, &b).is_ok());
         drop(through);
+        assert_eq!(hold(&a, "x").unwrap_err().code, "FOLDER_NOT_REGISTERED");
+        let held = hold(&b, "x").unwrap();
+        assert!(fs::remove_file(b.join("x")).is_err(), "a held file keeps its folder from being emptied");
+        drop(held);
+        fs::remove_file(b.join("x")).unwrap();
         fs::remove_dir(&a).unwrap();
     }
 
