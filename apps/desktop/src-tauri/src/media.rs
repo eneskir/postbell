@@ -19,6 +19,9 @@ pub fn resolve(registry: &Registry, uri_path: &str) -> Result<PathBuf, StatusCod
     if !crate::packages::is_local(path) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    if registry.linked(path) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     match std::fs::canonicalize(path) {
         Ok(c) if registry.contains(&c) => {
             if c.is_file() {
@@ -298,6 +301,19 @@ mod tests {
         assert_eq!(resolve(&r, "/brand%2Fpackage%2Fmain.mp4"), Err(StatusCode::BAD_REQUEST));
         assert_eq!(resolve(&r, "/C%3"), Err(StatusCode::BAD_REQUEST));
         assert_eq!(resolve(&Registry::default(), &uri(&d.join("brand").join("package").join("main.mp4"))), Err(StatusCode::FORBIDDEN));
+    }
+
+    /// A link in a brand folder is refused as named, before anything follows it.
+    #[test]
+    #[cfg(windows)]
+    fn a_link_in_the_brand_folder_is_never_followed() {
+        let (d, r) = tree("linked");
+        let link = d.join("brand").join("link");
+        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(d.join("brand").join("package")).output().unwrap();
+        assert!(made.status.success());
+        assert_eq!(resolve(&r, &uri(&link.join("main.mp4"))), Err(StatusCode::FORBIDDEN));
+        assert!(resolve(&r, &uri(&d.join("brand").join("package").join("main.mp4"))).is_ok());
+        fs::remove_dir(&link).unwrap();
     }
 
     #[test]

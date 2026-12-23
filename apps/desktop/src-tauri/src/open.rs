@@ -91,6 +91,9 @@ fn encode(s: &str) -> String {
 
 pub fn reveal_target(registry: &Registry, folder: &str, path: &str) -> Result<PathBuf, PortErr> {
     crate::packages::local_folder(folder)?;
+    if !crate::packages::plain_relative(path) || crate::packages::through_link(Path::new(folder), Path::new(path)) {
+        return Err(PortErr::new("FOLDER_NOT_REGISTERED", path));
+    }
     let joined = Path::new(folder).join(path);
     let real = std::fs::canonicalize(&joined).map_err(|_| PortErr::new("FILE_MISSING", joined.display()))?;
     if !registry.contains(&real) {
@@ -289,6 +292,7 @@ mod tests {
         assert_eq!(reveal_target(&r, &folder, "../secret.txt").unwrap_err().code, "FOLDER_NOT_REGISTERED");
         assert_eq!(reveal_target(&r, &folder, "package/missing.mp4").unwrap_err().code, "FILE_MISSING");
         assert_eq!(reveal_target(&r, &folder, "package").unwrap_err().code, "FILE_MISSING");
+        assert_eq!(reveal_target(&r, &folder, &d.join("secret.txt").display().to_string()).unwrap_err().code, "FOLDER_NOT_REGISTERED");
         assert_eq!(reveal_target(&Registry::default(), &folder, "package/main.mp4").unwrap_err().code, "FOLDER_NOT_REGISTERED");
     }
 

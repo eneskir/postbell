@@ -85,7 +85,7 @@ fn write_at(root: &Path, dir: &str, change: &Change, now: SystemTime, cut: Cut) 
     let temp = root.join(temp_name());
     // `create_new` never opens what is already at the name, such as a link planted there.
     let file = fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(failed)?;
-    let done = fill(file, &temp, &change.text).map_err(failed).and_then(|stamp| replace(root, &temp, change, now, cut).map(|()| stamp));
+    let done = made_in(&file, root).and_then(|()| fill(file, &temp, &change.text).map_err(failed)).and_then(|stamp| replace(root, &temp, change, now, cut).map(|()| stamp));
     if done.is_err() {
         let _ = fs::remove_file(&temp);
     }
@@ -111,6 +111,16 @@ pub(crate) fn pin(root: &Path) -> Result<fs::File, PortErr> {
 #[cfg(not(windows))]
 pub(crate) fn pin(_: &Path) -> Result<fs::File, PortErr> {
     Err(PortErr::new("DECISION_WRITE", "unsupported"))
+}
+
+/// Refuses a file just made in the pinned folder `root` that is not there: the pin stops renames, but an empty folder can
+/// still be turned into a junction. With the file in it the folder is no longer empty, so it stays what it is from here on.
+pub(crate) fn made_in(file: &fs::File, root: &Path) -> Result<(), PortErr> {
+    if packages::final_path(file).map_err(failed)?.parent() == Some(root) {
+        Ok(())
+    } else {
+        Err(PortErr::new("FOLDER_NOT_REGISTERED", format!("the package moved: {}", root.display())))
+    }
 }
 
 /// The stamp is read after the file is closed, when its time is the one a later scan lists.
@@ -363,6 +373,22 @@ mod tests {
         assert_eq!(names(&d.join("brand")), ["2026-12-06", "manifest.json"]);
     }
 
+    /// An empty folder can become a junction while it is pinned, so the file made in it is looked at before it is filled.
+    #[test]
+    #[cfg(windows)]
+    fn a_file_made_through_a_redirected_folder_is_refused() {
+        let (d, _, _) = brand("made-in");
+        let root = fs::canonicalize(&*d).unwrap();
+        let (a, b) = (root.join("a"), root.join("b"));
+        fs::create_dir_all(&b).unwrap();
+        junction(&a, &b);
+        let through = fs::File::create(a.join("x")).unwrap();
+        assert_eq!(made_in(&through, &a).unwrap_err().code, "FOLDER_NOT_REGISTERED");
+        assert!(made_in(&through, &b).is_ok());
+        drop(through);
+        fs::remove_dir(&a).unwrap();
+    }
+
     /// The package folder was swapped for a junction to an outside folder after `package_root` checked it.
     #[test]
     #[cfg(windows)]
@@ -603,7 +629,7 @@ mod tests {
         fs::write(at("text").join(FILE), "{\"ünlü\": 1}").unwrap();
         fs::write(at("not-utf8").join(FILE), [b'{', 0xC3, b'}']).unwrap();
         fs::File::create(at("too-large").join(FILE)).unwrap().set_len(MAX_BYTES + 1).unwrap();
-        fs::File::create(at("at-limit").join(FILE)).unwrap().set_len(MAX_BYTES).unwrap();
+        fs::write(at("at-limit").join(FILE), " ".repeat(MAX_BYTES as usize)).unwrap();
         fs::create_dir(at("folder").join(FILE)).unwrap();
         fs::write(at("locked").join(FILE), "{}").unwrap();
         #[cfg(windows)]
