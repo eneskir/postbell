@@ -169,6 +169,21 @@ function readManifest(text: string): ManifestResult | null {
   }
 }
 
+// Bytes hashed for one brand folder in a reading at most: the shell's limit is per package, and every brand waits for the
+// hashes. Far above a real folder's changed files; the packages past it show as ones that could not be checked.
+export const MAX_FOLDER_HASHED = 32 * 1024 ** 3;
+
+const limited = (hash: HashFiles, packages: readonly PackageDir[]): HashFiles => {
+  let left = MAX_FOLDER_HASHED;
+  return async (folder, dir, paths) => {
+    const wanted = new Set(paths);
+    const files = packages.find((p) => p.dir === dir)?.files ?? [];
+    left -= files.reduce((n, f) => (wanted.has(f.path) ? n + f.size : n), 0);
+    if (left < 0) return { ok: false, error: { code: "folder-read", detail: `${dir}: too much to check in the folder` } };
+    return hash(folder, dir, paths);
+  };
+};
+
 // Hashes only the files of an approved or revised package whose size or time differ from its decision.
 export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles): Promise<LoadedPackages> {
   const reviewed: ReviewedPackage[] = [];
@@ -179,6 +194,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
   const rejected: RejectedPackage[] = [];
   for (const { brand, folder, packages } of scans) {
     const seen = new Set<string>();
+    const hashIn = limited(hash, packages);
     for (const p of [...packages].sort((a, b) => a.dir.localeCompare(b.dir))) {
       const reject = (why: PackageRejection) => rejected.push({ brand, dir: p.dir, why });
       if (p.manifest === null) {
@@ -218,7 +234,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
         }
       }
       const decision = r.approval.by === "manifest" ? ({ kind: "manifest" } as const) : decisionOf(p, r.content.id);
-      const review = await reviewOf(r.approval, decision, r.content, p, p.manifest, folder, hash);
+      const review = await reviewOf(r.approval, decision, r.content, p, p.manifest, folder, hashIn);
       reviewed.push({ brand, dir: p.dir, content: r.content, manifest: p.manifest, files: p.files, decision, review });
       if (review.kind === "approved") contents.push(shared(r.content, decision));
     }

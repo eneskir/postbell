@@ -203,6 +203,16 @@ test("when the decided text is not JSON, a changed manifest is one item", () => 
   assert.deepEqual(changedSince(before, "not json", after, text), [{ kind: "manifest" }, { kind: "file-changed", path: "images/a.png" }]);
 });
 
+test("a decided text with more changes than a list can show is one item", () => {
+  const extra = (n: number) => `${TEXT.trimEnd().slice(0, -1)},\n  "extra": ${JSON.stringify(Array.from({ length: n }, (_, i) => i))}\n}\n`;
+  const [many, few] = [extra(200_000), extra(2)];
+  const before = (text: string) => ({ ...fp(TEXT), manifest: sha256Hex(text) });
+  const text = edited((m) => (m.title = "Two paintings, retitled"));
+  assert.equal(changedSince(before(few), few, fp(text), text).length, 2);
+  const now = JSON.stringify({ extra: Array.from({ length: 200_000 }, (_, i) => i + 1) });
+  assert.deepEqual(changedSince(before(many), many, before(now), now).filter((c) => c.kind === "field" || c.kind === "manifest"), [{ kind: "manifest" }]);
+});
+
 test("a field named like an object member is compared as data", () => {
   const text = `${TEXT.trimEnd().slice(0, -1)},\n  "constructor": "x"\n}\n`;
   const approved = fp(TEXT);
