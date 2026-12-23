@@ -360,7 +360,8 @@ export const fakePort: Port = {
     async find(folder, dir, paths) {
       const r = await fakePort.packages.hash(folder, dir, paths);
       if (!r.ok) return r;
-      return { ok: true, value: r.value.map((h) => ("sha256" in h ? (cropStore().index.get(h.sha256) ?? null) : null)) };
+      // A new object at each reading, as from the shell.
+      return { ok: true, value: r.value.map((h) => ("sha256" in h ? structuredClone(cropStore().index.get(h.sha256) ?? null) : null)) };
     },
     async put({ folder, dir, path, stamp, x, y, w, h }, bytes) {
       const refused = (detail: string) => ({ ok: false, error: { code: "crop-image", detail: `fake shell: ${detail}` } }) as const;
