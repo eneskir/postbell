@@ -1,4 +1,4 @@
-import { cleanName, sameName, slug, uniqueId } from "./names.ts";
+import { cleanName, NAME_MAX, sameName, slug, uniqueId } from "./names.ts";
 import type { BrandId } from "./shares.ts";
 import { SNIPPETS_MAX, type Brand, type Snippet, type StoreFile } from "./store.ts";
 
@@ -41,9 +41,13 @@ export function saveSnippet(s: StoreFile, brand: BrandId, d: SnippetDraft, self?
 
 export const removeSnippet = (s: StoreFile, brand: BrandId, id: string): StoreFile => withSnippets(s, brand, (b) => (b.snippets ?? []).filter((x) => x.id !== id));
 
-// Puts a removed snippet back where it was, for Undo.
+// Puts a removed snippet back where it was, for Undo; when a new one took its name meanwhile, under the name's next number.
 export const restoreSnippet = (s: StoreFile, brand: BrandId, snippet: Snippet, at: number): StoreFile =>
   withSnippets(s, brand, (b) => {
     const all = b.snippets ?? [];
-    return all.some((x) => x.id === snippet.id) || !canAddSnippet(b) ? all : [...all.slice(0, at), snippet, ...all.slice(at)];
+    if (!canAddSnippet(b)) return all;
+    const id = uniqueId(snippet.id, new Set(all.map((x) => x.id)));
+    let name = snippet.name;
+    for (let n = 2; all.some((x) => sameName(x.name, name)); n++) name = `${[...snippet.name].slice(0, NAME_MAX - 3).join("")} ${n}`;
+    return [...all.slice(0, at), { ...snippet, id, name }, ...all.slice(at)];
   });

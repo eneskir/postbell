@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { NAME_MAX } from "../core/names.ts";
 import { canAddSnippet, removeSnippet, restoreSnippet, saveSnippet, snippetProblems } from "../core/snippets.ts";
 import { SNIPPET_TEXT_MAX, type Brand, type Snippet, type StoreFile } from "../core/store.ts";
@@ -17,7 +17,14 @@ export function SnippetsGroup({ brand, update, say }: Props) {
   const t = text.snippets;
   const all = brand.snippets ?? [];
   const [editing, setEditing] = useState<string | "new" | null>(null);
-  const close = () => setEditing(null);
+  // The form's buttons go away with it; focus returns to the row's own button, or to «Add» when the row is new or gone.
+  const edits = useRef(new Map<string, HTMLButtonElement>());
+  const add = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    const from = editing;
+    setEditing(null);
+    requestAnimationFrame(() => ((from !== null && edits.current.get(from)) || add.current)?.focus());
+  };
   const remove = (x: Snippet, at: number) => {
     update((s) => removeSnippet(s, brand.id, x.id));
     close();
@@ -30,7 +37,15 @@ export function SnippetsGroup({ brand, update, say }: Props) {
           <SnippetForm key={x.id} brand={brand} self={x} update={update} onClose={close} onRemove={() => remove(x, i)} />
         ) : (
           <SettingRow key={x.id} title={x.name} description={x.text}>
-            <Button variant="tertiary" label={`${t.edit}: ${x.name}`} onClick={() => setEditing(x.id)}>
+            <Button
+              variant="tertiary"
+              label={`${t.edit}: ${x.name}`}
+              ref={(el) => {
+                if (el) edits.current.set(x.id, el);
+                else edits.current.delete(x.id);
+              }}
+              onClick={() => setEditing(x.id)}
+            >
               {t.edit}
             </Button>
           </SettingRow>
@@ -41,7 +56,7 @@ export function SnippetsGroup({ brand, update, say }: Props) {
       ) : (
         canAddSnippet(brand) && (
           <SettingRow title={t.add} description={t.help}>
-            <Button variant="tertiary" onClick={() => setEditing("new")}>
+            <Button variant="tertiary" ref={add} onClick={() => setEditing("new")}>
               {t.addButton}
             </Button>
           </SettingRow>

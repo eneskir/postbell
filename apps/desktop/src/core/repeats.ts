@@ -1,3 +1,4 @@
+import { lowerWord } from "./names.ts";
 import { networkOf, type Share } from "./shares.ts";
 import type { LocalMs } from "./time.ts";
 
@@ -14,10 +15,12 @@ const LINK = /https?:\/\/\S+/giu;
 const TAG = /[#@][\p{L}\p{N}_.]+/gu;
 
 // What a post says: no links, hashtags, mentions, punctuation or letter case, and none of the brand's snippets, which
-// end many posts the same way.
+// end many posts the same way. The longest snippet goes first, since a shorter one may be part of it; «ı» counts as «i»,
+// so capitals read the same in Turkish and in other languages.
 function wordsOf(text: string, snippets: readonly string[]): readonly string[] {
-  const own = snippets.reduce((t, s) => (s === "" ? t : t.replaceAll(s, " ")), text);
-  return own.normalize("NFKC").replace(LINK, " ").replace(TAG, " ").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const lines = (t: string) => t.replaceAll("\r\n", "\n");
+  const own = snippets.map(lines).sort((a, b) => b.length - a.length).reduce((t, s) => (s === "" ? t : t.replaceAll(s, " ")), lines(text));
+  return lowerWord(own.normalize("NFKC").replace(LINK, " ").replace(TAG, " ")).replaceAll("ı", "i").match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 type Said = { readonly key: string; readonly words: ReadonlySet<string> };

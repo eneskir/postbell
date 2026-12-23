@@ -23,6 +23,12 @@ test("snippets are added, edited in place, removed and put back", () => {
   assert.equal("snippets" in removeSnippet(removed, id, "tags").brands[0]!, false, "the last one leaves no empty list");
 });
 
+test("a removed snippet comes back beside a new one that took its name", () => {
+  const s = saveSnippet(base, id, draft("Tags", "#old"));
+  const taken = saveSnippet(removeSnippet(s, id, "tags"), id, draft("Tags", "#new"));
+  assert.deepEqual(own(restoreSnippet(taken, id, own(s)![0]!, 0))?.map((x) => [x.id, x.name, x.text]), [["tags-2", "Tags 2", "#old"], ["tags", "Tags", "#new"]]);
+});
+
 test("an empty or repeated name and an empty text are refused", () => {
   const s = saveSnippet(base, id, draft("Tags"));
   const b = s.brands[0]!;
