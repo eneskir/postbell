@@ -18,7 +18,7 @@ import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rule
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
-import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { networkOf, plannedDate, type Network, type PlannedAt, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
@@ -117,7 +117,7 @@ const CODES = (n: number) => plural(n, "código");
 const late = (n: number) => (n === 1 ? "atrasada" : "atrasadas");
 
 const NO_TIME = "--:--";
-const TAGS = { due: "Toca ahora", skipped: "Omitida", fileMissing: "Falta el archivo" } as const;
+const TAGS = { due: "Toca ahora", skipped: "Omitida", fileMissing: "Falta el archivo", scheduled: "Programada", stale: "Cambiar allí" } as const;
 
 // From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
@@ -157,6 +157,8 @@ const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi:
 const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (no encontrado)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "inglés", tr: "turco" } satisfies Record<Language, string>;
+// A plan inside a sentence.
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sin hora`);
 const FILE_LABELS = { image: "Imagen", page: "Página", video: "Video", "video-cover": "Portada del video" } satisfies Record<FileLabel["kind"], string>;
 const FILE_LABELS_PLURAL = { image: "Imágenes", page: "Páginas", video: "Videos", "video-cover": "Portadas del video" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
@@ -736,6 +738,8 @@ function spanish() {
       noTime: NO_TIME,
       due: TAGS.due,
       skipped: TAGS.skipped,
+      scheduled: TAGS.scheduled,
+      stale: TAGS.stale,
       fileMissing: TAGS.fileMissing,
       undo: "Anular",
       undoLabel: (title: string, format: string) => `Deshacer "${title}" (${format})`,
@@ -752,14 +756,14 @@ function spanish() {
       summary: (total: number, today: number) => (today ? `${ITEMS(total)}, ${count.format(today)} hoy.` : `${ITEMS(total)}.`),
       loading: "Cargando contenidos…",
       groups: { today: "Hoy", planned: "Planificados", done: "Hechos" } satisfies Record<ContentGroup, string>,
-      shared: (done: number, total: number) => `${done} / ${total} compartidas`,
+      shared: (done: number, total: number, scheduled: number) => `${done + scheduled} / ${total} ${scheduled ? "hechas" : "compartidas"}`,
       next: (s: Share, today: LocalDate) => {
         const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
         if (s.status.kind === "late" && plannedDate(s) === today) return `Atrasada ${time}`;
         return `${dayWord(plannedDate(s), today)} ${time}`;
       },
       none: "–",
-      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} ${late(t.count)}` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+      tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} ${late(t.count)}` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : t.kind === "stale" ? TAGS.stale : TAGS.skipped),
       eyebrow: (file: ContentFile | null) =>
         file === null
           ? "Contenido · Texto"
@@ -791,7 +795,7 @@ function spanish() {
       emptyTitle: "Nada esta semana",
       emptyBody: "Usa las flechas para ir a otra semana.",
       noTime: "Sin hora",
-      status: { late: "atrasada", due: "toca ahora", done: "compartida", skipped: "omitida" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+      status: { late: "atrasada", due: "toca ahora", done: "compartida", skipped: "omitida", scheduled: "programada", stale: "cambiar allí" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming"> | "stale", string>,
     },
     approval: {
       summary: (total: number, pending: number, revision: number) => {
@@ -1081,7 +1085,7 @@ function spanish() {
       filterLabel: "Estado",
       exportCsv: "Exportar CSV",
       // Columns of the CSV file; «;» where Excel expects it for this language.
-      csv: { header: ["Día", "Hora", "Estado", "Formato", "Marca", "Título", "Enlace de la publicación", "Marcado el"], shared: "Compartido", skipped: "Omitido", separator: ";", file: (day: LocalDate) => `postbell-historial-${day}.csv` },
+      csv: { header: ["Día", "Hora", "Estado", "Formato", "Marca", "Título", "Enlace de la publicación", "Marcado el"], shared: "Compartido", skipped: "Omitido", scheduled: "Programado", separator: ";", file: (day: LocalDate) => `postbell-historial-${day}.csv` },
       searchLabel: "Buscar",
       searchPlaceholder: "Buscar título, marca o plataforma",
       noResults: (q: string) => `Ninguna publicación coincide con «${q}».`,
@@ -1093,7 +1097,7 @@ function spanish() {
         const full = fullDay(utc(day));
         return diff === 0 ? "Hoy" : diff === -1 ? `Ayer · ${full}` : capitalize(full);
       },
-      marked: (status: ShareRecord["status"], at: LocalMs) => `Marcada como ${status === "done" ? "compartida" : "omitida"} el ${monthDay(new Date(at))} ${atTime(timeOf(at))}`,
+      marked: (status: ShareRecord["status"] | "scheduled", at: LocalMs) => `Marcada como ${status === "skipped" ? "omitida" : status === "scheduled" ? "programada" : "compartida"} el ${monthDay(new Date(at))} ${atTime(timeOf(at))}`,
       gone: "Falta",
       undone: "Deshecho.",
       post: "Publicación",
@@ -1214,6 +1218,12 @@ function spanish() {
       undo: "Anular",
       skip: "Omitir esta publicación",
       skipNote: "Anular\u00a0en\u00a0Historial.",
+      markScheduled: "Marcar como programada",
+      scheduledIt: "La programé",
+      // A post scheduled on its platform and moved or changed in Postbell since.
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la publicará el ${planned(there)}. Aquí su nueva hora es: ${planned(here)}.`,
+      edited: (p: Platform) => `La publicación cambió después de que la programaras. ${NETWORK_NAMES[networkOf(p)]} publicará la versión anterior.`,
+      changedThere: "Ya la cambié allí",
     },
     post: {
       new: "Nueva publicación",
@@ -1303,6 +1313,8 @@ function spanish() {
       altCopyFailed: "No se pudo copiar el texto alternativo.",
       done: "Marcada como compartida.",
       skipped: "Publicación omitida.",
+      scheduled: "Marcada como programada.",
+      updatedThere: "Listo: ahora coinciden.",
       skippedMany: (n: number) => `${POSTS(n)} ${n === 1 ? "omitida" : "omitidas"}.`,
       fileMissing: "Archivo no encontrado.",
       fileChanged: "El archivo cambió y el contenido se está leyendo de nuevo. Una publicación aprobada vuelve a Aprobación.",

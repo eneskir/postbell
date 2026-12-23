@@ -6,7 +6,7 @@ import { addBrand, removeBrand, type BrandDraft } from "../core/brands.ts";
 import type { Port, PortError, PortErrorCode } from "../core/port.ts";
 import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
-import { markShare } from "../core/panel-steps.ts";
+import { markScheduled, markShare } from "../core/panel-steps.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, dayOf, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
@@ -15,7 +15,7 @@ import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
-import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
+import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, isStale, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
 import { openBrand, sidebarOrder, toggleCollapsed } from "../core/sidebar.ts";
 import { resolveLanguage, type UiLanguage } from "../core/language.ts";
 import type { Settings } from "../core/settings.ts";
@@ -1017,15 +1017,26 @@ export function App({ port }: { port: Port }) {
     update((st) => withoutRecord(st, id));
     setToast(null);
   };
+  // The next post that still waits opens, so a run of posts needs no trip back to the list.
+  const openNext = (s: Share) => {
+    const next = dayGroups && panelShare === s.id ? nextWaiting(dayGroups, s.id) : null;
+    if (next !== null) requestAnimationFrame(() => showRow(next));
+  };
   const record = (s: Share, status: ShareRecord["status"], link?: string) => {
     // The mark time is the current whole minute (`localNow`), not `now`, which waits for the clock to advance.
     const r = markShare(s, status, localNow(), link);
     if (!r.ok) return;
     update((st) => withRecord(st, r.record));
     say(status === "done" ? text.toast.done : text.toast.skipped, { label: text.toast.undo, onClick: () => unrecord(s.id) });
-    // The next post that still waits opens, so a run of posts needs no trip back to the list.
-    const next = dayGroups && panelShare === s.id ? nextWaiting(dayGroups, s.id) : null;
-    if (next !== null) requestAnimationFrame(() => showRow(next));
+    openNext(s);
+  };
+  const schedule = (s: Share) => {
+    const again = isStale(s);
+    const r = markScheduled(s, localNow(), (f) => shareFile(s, f)?.stamp?.size);
+    if (!r.ok) return r.why === "file-missing" ? say(text.toast.fileMissing) : undefined;
+    update((st) => withRecord(st, r.record));
+    say(again ? text.toast.updatedThere : text.toast.scheduled, again ? undefined : { label: text.toast.undo, onClick: () => unrecord(s.id) });
+    openNext(s);
   };
   const placeOfFile = (brand: BrandId, content: ContentId, path: string) => {
     const folder = store?.brands.find((b) => b.id === brand)?.folder;
@@ -1081,6 +1092,7 @@ export function App({ port }: { port: Port }) {
         else if (r.value === "text-dropped") say(text.toast.textDropped(networkOf(s.platform)));
       }),
     mark: (link) => record(s, "done", link),
+    schedule: () => schedule(s),
     skip: () => record(s, "skipped"),
     undo: () => unrecord(s.id),
     addAccount: () => addAccountFor(s),
@@ -1151,6 +1163,7 @@ export function App({ port }: { port: Port }) {
           <SharePanel
             key={selectedShare.id}
             share={selectedShare}
+            now={now}
             sizeOf={(f) => shareFile(selectedShare, f)?.stamp?.size}
             urlOf={(f) => urlOf(shareFile(selectedShare, f))}
             cropOf={(f) => croppedOf(selectedShare, f)}

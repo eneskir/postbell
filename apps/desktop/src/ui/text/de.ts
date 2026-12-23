@@ -18,7 +18,7 @@ import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rule
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
-import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import { networkOf, plannedDate, type Network, type PlannedAt, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
@@ -105,7 +105,7 @@ const count = new Intl.NumberFormat("de");
 const plural = (n: number, one: string, many: string) => `${count.format(n)} ${n === 1 ? one : many}`;
 
 const NO_TIME = "--:--";
-const TAGS = { due: "Jetzt fällig", skipped: "Übersprungen", fileMissing: "Datei fehlt" } as const;
+const TAGS = { due: "Jetzt fällig", skipped: "Übersprungen", fileMissing: "Datei fehlt", scheduled: "Dort geplant", stale: "Dort ändern" } as const;
 
 // From a day on, whole days: «3 days» reads faster than «73 hr 12 min».
 function delay(minutes: number): string {
@@ -145,6 +145,8 @@ const BROWSER_NAMES = { chrome: "Chrome", edge: "Edge", brave: "Brave", vivaldi:
 const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.browser]} (nicht gefunden)` : `${BROWSER_NAMES[p.browser]}, ${p.name}`);
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "EN", tr: "TR" } satisfies Record<Language, string>;
+// A plan inside a sentence.
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, ohne Zeit`);
 const FILE_LABELS = { image: "Bild", page: "Seite", video: "Video", "video-cover": "Videocover" } satisfies Record<FileLabel["kind"], string>;
 const FILE_LABELS_MANY = { image: "Bilder", page: "Seiten", video: "Videos", "video-cover": "Videocover" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
@@ -712,6 +714,8 @@ export const de = {
     noTime: NO_TIME,
     due: TAGS.due,
     skipped: TAGS.skipped,
+    scheduled: TAGS.scheduled,
+    stale: TAGS.stale,
     fileMissing: TAGS.fileMissing,
     undo: "Zurück",
     undoLabel: (title: string, format: string) => `„${title}“ (${format}) rückgängig machen`,
@@ -728,14 +732,14 @@ export const de = {
     summary: (total: number, today: number) => (today ? `${plural(total, "Inhalt", "Inhalte")}, ${count.format(today)} heute.` : `${plural(total, "Inhalt", "Inhalte")}.`),
     loading: "Inhalte werden geladen…",
     groups: { today: "Heute", planned: "Geplant", done: "Erledigt" } satisfies Record<ContentGroup, string>,
-    shared: (done: number, total: number) => `${done} / ${total} geteilt`,
+    shared: (done: number, total: number, scheduled: number) => `${done + scheduled} / ${total} ${scheduled ? "erledigt" : "geteilt"}`,
     next: (s: Share, today: LocalDate) => {
       const time = s.plannedAt.kind === "at" ? clock(timeOf(s.plannedAt.at)) : NO_TIME;
       if (s.status.kind === "late" && plannedDate(s) === today) return `Verspätet ${time}`;
       return `${dayWord(plannedDate(s), today)} ${time}`;
     },
     none: "–",
-    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} verspätet` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : TAGS.skipped),
+    tag: (t: ContentTag) => (t.kind === "late" ? `${t.count} verspätet` : t.kind === "file-missing" ? TAGS.fileMissing : t.kind === "due" ? TAGS.due : t.kind === "stale" ? TAGS.stale : TAGS.skipped),
     eyebrow: (file: ContentFile | null) =>
       file === null
         ? "Inhalt · Text"
@@ -767,7 +771,7 @@ export const de = {
     emptyTitle: "Diese Woche nichts",
     emptyBody: "Mit den Pfeilen gelangst du zu einer anderen Woche.",
     noTime: "Ohne Zeit",
-    status: { late: "verspätet", due: "fällig", done: "geteilt", skipped: "übersprungen" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming">, string>,
+    status: { late: "verspätet", due: "fällig", done: "geteilt", skipped: "übersprungen", scheduled: "geplant", stale: "dort ändern" } satisfies Record<Exclude<Share["status"]["kind"], "upcoming"> | "stale", string>,
   },
   approval: {
     summary: (total: number, pending: number, revision: number) => {
@@ -1054,7 +1058,7 @@ export const de = {
     filterLabel: "Status",
     exportCsv: "Als CSV speichern",
     // Columns of the CSV file; «;» where Excel expects it for this language.
-    csv: { header: ["Tag", "Uhrzeit", "Status", "Format", "Marke", "Titel", "Beitragslink", "Markiert am"], shared: "Geteilt", skipped: "Übersprungen", separator: ";", file: (day: LocalDate) => `postbell-verlauf-${day}.csv` },
+    csv: { header: ["Tag", "Uhrzeit", "Status", "Format", "Marke", "Titel", "Beitragslink", "Markiert am"], shared: "Geteilt", skipped: "Übersprungen", scheduled: "Geplant", separator: ";", file: (day: LocalDate) => `postbell-verlauf-${day}.csv` },
     searchLabel: "Suchen",
     searchPlaceholder: "Titel, Marke oder Plattform suchen",
     noResults: (q: string) => `Keine Beiträge zu „${q}“.`,
@@ -1066,7 +1070,7 @@ export const de = {
       const full = fullDay(utc(day));
       return diff === 0 ? "Heute" : diff === -1 ? `Gestern · ${full}` : full;
     },
-    marked: (status: ShareRecord["status"], at: LocalMs) => `Als ${status === "done" ? "geteilt" : "übersprungen"} markiert am ${monthDay(new Date(at))} um ${clock(timeOf(at))}`,
+    marked: (status: ShareRecord["status"] | "scheduled", at: LocalMs) => `Als ${status === "skipped" ? "übersprungen" : status === "scheduled" ? "geplant" : "geteilt"} markiert am ${monthDay(new Date(at))} um ${clock(timeOf(at))}`,
     gone: "Fehlt",
     undone: "Rückgängig gemacht.",
     post: "Beitrag",
@@ -1184,6 +1188,12 @@ export const de = {
     undo: "Zurück",
     skip: "Diesen Beitrag überspringen",
     skipNote: "Im\u00a0Verlauf änderbar.",
+    markScheduled: "Als geplant markieren",
+    scheduledIt: "Geplant",
+    // A post scheduled on its platform and moved or changed in Postbell since.
+    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} veröffentlicht diesen Beitrag am ${planned(there)}. Hier gilt jetzt: ${planned(here)}.`,
+    edited: (p: Platform) => `Der Beitrag wurde geändert, nachdem du ihn geplant hast. ${NETWORK_NAMES[networkOf(p)]} veröffentlicht die alte Fassung.`,
+    changedThere: "Dort auch geändert",
   },
   post: {
     new: "Neuer Beitrag",
@@ -1273,6 +1283,8 @@ export const de = {
     altCopyFailed: "Der Alt-Text konnte nicht kopiert werden.",
     done: "Als geteilt markiert.",
     skipped: "Beitrag übersprungen.",
+    scheduled: "Als geplant markiert.",
+    updatedThere: "Beide sind jetzt gleich.",
     skippedMany: (n: number) => `${plural(n, "Beitrag", "Beiträge")} übersprungen.`,
     fileMissing: "Datei nicht gefunden.",
     fileChanged: "Die Datei hat sich geändert, der Inhalt wird neu gelesen. Ein freigegebener Beitrag geht zurück zur Freigabe.",

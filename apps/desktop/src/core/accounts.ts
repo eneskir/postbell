@@ -1,6 +1,6 @@
 import type { Language } from "./manifest.ts";
 import { uniqueId } from "./names.ts";
-import { isPage, NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
+import { isMarked, isPage, NETWORKS, networkOf, type Account, type AccountDetails, type AccountId, type BrandId, type Network, type Share } from "./shares.ts";
 import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type StoreFile } from "./store.ts";
 
 export const HANDLE_MAX = 100;
@@ -123,14 +123,12 @@ export type AccountRow =
   | { readonly kind: "account"; readonly account: Account }
   | { readonly kind: "missing"; readonly network: Network; readonly language: Language; readonly languageShown: boolean };
 
-const open = (s: Share) => s.status.kind !== "done" && s.status.kind !== "skipped";
-
 export function accountRows(accounts: readonly Account[], brand: BrandId, shares: readonly Share[]): AccountRow[] {
   const rows: AccountRow[] = [];
   for (const network of NETWORKS) {
     const own = accounts.filter((a) => a.brand === brand && a.network === network);
     for (const account of own) rows.push({ kind: "account", account });
-    const wanted = shares.filter((s) => s.brand === brand && s.account === null && open(s) && networkOf(s.platform) === network).map((s) => s.content.language);
+    const wanted = shares.filter((s) => s.brand === brand && s.account === null && !isMarked(s) && networkOf(s.platform) === network).map((s) => s.content.language);
     const languages = own.length === 0 ? wanted.slice(0, 1) : [...new Set(wanted)];
     for (const language of languages) rows.push({ kind: "missing", network, language, languageShown: own.length > 0 });
   }

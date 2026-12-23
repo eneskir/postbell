@@ -3,7 +3,7 @@ import { waitingIn } from "../core/approval.ts";
 import { weekStart, weekView } from "../core/calendar.ts";
 import { decidable } from "../core/decision-write.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
-import { contentKeyOf, plannedDate, type BrandId, type ContentId, type ContentKey, type Share, type ShareId } from "../core/shares.ts";
+import { contentKeyOf, isMarked, isStale, plannedDate, type BrandId, type ContentId, type ContentKey, type Share, type ShareId } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState } from "./components.tsx";
@@ -145,9 +145,10 @@ type ChipProps = {
 
 function Chip({ share: s, day, index, compact, selected, dragging, openPanel, onPointerDown }: ChipProps) {
   const st = s.status.kind;
-  const status = st === "upcoming" ? null : text.calendar.status[st];
+  const stale = isStale(s);
+  const status = st === "upcoming" ? null : text.calendar.status[stale ? "stale" : st];
   const time = s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.calendar.noTime;
-  const tone = st === "late" || st === "due" ? ` chip-${st}` : st === "done" || st === "skipped" ? " chip-finished" : "";
+  const tone = stale ? " chip-due" : st === "late" || st === "due" ? ` chip-${st}` : isMarked(s) ? " chip-finished" : "";
   // The short card has no room beside the time: its status word takes the title's line.
   const swapped = compact && status !== null;
   return (

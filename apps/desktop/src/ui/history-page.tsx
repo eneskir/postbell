@@ -57,7 +57,7 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
       d.rows.map((r) => [
         r.day,
         r.time === null ? "" : formatTime(r.time),
-        r.status === "done" ? h.shared : h.skipped,
+        r.scheduled ? h.scheduled : r.status === "done" ? h.shared : h.skipped,
         r.platform === null ? "" : text.formats[r.platform],
         brandOf(r.brand).name,
         r.title ?? r.content,
@@ -210,7 +210,7 @@ export function HistoryPage({ records, shares, today, brandOf, undo, openPost, m
 function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; actions: RowActions }) {
   const format = r.platform === null ? (r.share.split("/").at(-1) ?? "") : text.formats[r.platform];
   const title = r.title ?? r.content;
-  const marked = text.history.marked(r.status, r.markedAt);
+  const marked = text.history.marked(r.scheduled ? "scheduled" : r.status, r.markedAt);
   const { platform, link } = r;
   // A skipped share has nothing to open or mark.
   const hasMenu = r.status === "done" && platform !== null;
@@ -238,6 +238,7 @@ function Row({ row: r, brand, actions }: { row: HistoryRow; brand: BrandLabel; a
         <span className="share-title">{r.title ?? r.content}</span>
         <span className="share-status">
           {r.status === "skipped" && <Tag tone="neutral">{text.today.skipped}</Tag>}
+          {r.scheduled && <Tag tone="success">{text.today.scheduled}</Tag>}
           {r.noRepost && <Tag tone="danger">{text.history.tag}</Tag>}
         </span>
       </div>

@@ -1,7 +1,8 @@
-import { filesOf, type Content, type EntryPlatform, type Language, type Platform, type PlatformEntry } from "./manifest.ts";
+import { filesOf, type Content, type ContentFile, type EntryPlatform, type Language, type Platform, type PlatformEntry } from "./manifest.ts";
 import type { BrowserProfile } from "./browsers.ts";
+import { printOf, type PostPrint } from "./post-print.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
-import { at, dateOf, MINUTE, parseDate, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
+import { at, dateOf, DAY, MINUTE, parseDate, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 export type BrandId = string & { readonly __brand: "BrandId" };
 export type AccountId = string & { readonly __brand: "AccountId" };
@@ -88,6 +89,8 @@ export type ShareRecord = {
   readonly link?: string;
   // Taken down after a complaint: the share is not offered again; undoing the record takes the mark with it.
   readonly noRepost?: true;
+  // On a `done` record: scheduled on the platform itself to go out at `planned`, and what the post looked like then.
+  readonly scheduled?: PostPrint;
 };
 
 export type PlannedAt = { readonly kind: "at"; readonly at: LocalMs } | { readonly kind: "unscheduled"; readonly date: LocalDate };
@@ -97,7 +100,10 @@ export type ShareStatus =
   | { readonly kind: "due" }
   | { readonly kind: "late"; readonly lateByMin: number }
   | { readonly kind: "done"; readonly at: LocalMs }
-  | { readonly kind: "skipped"; readonly at: LocalMs };
+  | { readonly kind: "skipped"; readonly at: LocalMs }
+  // Scheduled on the platform and not out yet. `there`: the time given there; `moved`, `edited`: the plan or the post
+  // changed in Postbell since, so the copy on the platform is an old one.
+  | { readonly kind: "scheduled"; readonly at: LocalMs; readonly there: PlannedAt; readonly moved: boolean; readonly edited: boolean };
 
 // `media-missing`: a post with no file on a platform that posts only a picture or a video.
 export type ShareBlocker = "media-missing" | "file-missing" | "account-missing";
@@ -123,6 +129,8 @@ export type DeriveInput = {
   readonly accounts: readonly Account[];
   readonly records: readonly ShareRecord[];
   readonly missingFiles: ReadonlySet<FileKey>;
+  // Sizes of the files present; without them a post scheduled on its platform is never seen as edited.
+  readonly stamps?: ReadonlyMap<FileKey, { readonly size: number }>;
   readonly now: LocalMs;
   // «Gecikeni hatırlat»: a share this many minutes past its time is late.
   readonly lateAfterMin?: number;
@@ -137,7 +145,17 @@ export const recordOf = (s: Share, status: ShareRecord["status"], at: LocalMs, l
   ...(link === undefined ? {} : { link }),
 });
 
-export function statusOf(planned: PlannedAt, record: ShareRecord | undefined, now: LocalMs, lateAfterMin: number): ShareStatus {
+// When the platform has surely put out a post planned like this: a day with no time counts to its end.
+export const outBy = (p: PlannedAt): LocalMs => (p.kind === "at" ? p.at : ((at(p.date, 0 as TimeOfDay) + DAY) as LocalMs));
+const samePlan = (a: PlannedAt, b: PlannedAt): boolean => (a.kind === "at" ? b.kind === "at" && a.at === b.at : b.kind === "unscheduled" && a.date === b.date);
+
+// `print`: the post as it is now, for a record scheduled on the platform.
+export function statusOf(planned: PlannedAt, record: ShareRecord | undefined, now: LocalMs, lateAfterMin: number, print: PostPrint | null = null): ShareStatus {
+  if (record?.scheduled !== undefined) {
+    const there = record.planned ?? planned;
+    if (now >= outBy(there)) return { kind: "done", at: there.kind === "at" ? there.at : record.at };
+    return { kind: "scheduled", at: record.at, there, moved: !samePlan(there, planned), edited: print !== null && print !== record.scheduled };
+  }
   if (record) return { kind: record.status, at: record.at };
   if (planned.kind === "unscheduled") return { kind: "upcoming" };
   if (now < planned.at) return { kind: "upcoming" };
@@ -161,6 +179,9 @@ export function deriveShares(input: DeriveInput): Share[] {
       if (entry.files.length === 0 && !TEXT_POSTS.has(entry.platform)) blockers.push("media-missing");
       if (filesOf(entry).some((f) => input.missingFiles.has(fileKeyOf(brand, content.id as ContentId, f.path)))) blockers.push("file-missing");
       if (!account) blockers.push("account-missing");
+      const record = records.get(id);
+      const sizeOf = (f: ContentFile) => input.stamps?.get(fileKeyOf(brand, content.id as ContentId, f.path))?.size;
+      const print = record?.scheduled === undefined ? null : printOf(entry, sizeOf);
       out.push({
         id,
         content,
@@ -169,13 +190,20 @@ export function deriveShares(input: DeriveInput): Share[] {
         entry,
         account,
         plannedAt,
-        status: statusOf(plannedAt, records.get(id), input.now, input.lateAfterMin ?? DEFAULT_SETTINGS.reminderInterval),
+        status: statusOf(plannedAt, record, input.now, input.lateAfterMin ?? DEFAULT_SETTINGS.reminderInterval, print),
         blockers,
       });
     }
   }
   return out;
 }
+
+// Shared, skipped or scheduled on the platform: Postbell no longer reminds of it.
+export const isMarked = (s: Share): boolean => s.status.kind === "done" || s.status.kind === "skipped" || s.status.kind === "scheduled";
+// Changed in Postbell after it was scheduled on the platform, where the old copy still waits.
+export const isStale = (s: Share): boolean => s.status.kind === "scheduled" && (s.status.moved || s.status.edited);
+// Still needs the user.
+export const isWaiting = (s: Share): boolean => !isMarked(s) || isStale(s);
 
 export const plannedDate = (s: Share): LocalDate => (s.plannedAt.kind === "at" ? dateOf(s.plannedAt.at) : s.plannedAt.date);
 
@@ -187,7 +215,7 @@ export type TodayGroups = {
 };
 
 const sortKey = (s: Share): number => (s.plannedAt.kind === "at" ? s.plannedAt.at : Number.MAX_SAFE_INTEGER);
-const finishedAt = (s: Share): number => (s.status.kind === "done" || s.status.kind === "skipped" ? s.status.at : 0);
+export const markedAt = (s: Share): number => (s.status.kind === "done" || s.status.kind === "skipped" || s.status.kind === "scheduled" ? s.status.at : 0);
 const byContent = (a: Share, b: Share) =>
   a.content.id.localeCompare(b.content.id) || FORMATS.indexOf(a.platform) - FORMATS.indexOf(b.platform) || a.id.localeCompare(b.id);
 const byTime = (a: Share, b: Share) => sortKey(a) - sortKey(b) || byContent(a, b);
@@ -201,7 +229,8 @@ export function todayGroups(shares: readonly Share[], today: LocalDate): TodayGr
     const day = plannedDate(s);
     const k = s.status.kind;
     if (k === "late") late.push(s);
-    else if (k === "done" || k === "skipped") {
+    else if (isStale(s)) upcoming.push(s);
+    else if (isMarked(s)) {
       if (day === today) finished.push(s);
     } else if (s.plannedAt.kind === "unscheduled") {
       if (day <= today) unscheduled.push(s);
@@ -211,7 +240,7 @@ export function todayGroups(shares: readonly Share[], today: LocalDate): TodayGr
     late: late.sort(byTime),
     upcoming: upcoming.sort(byTime),
     unscheduled: unscheduled.sort(byContent),
-    finished: finished.sort((a, b) => finishedAt(a) - finishedAt(b) || byContent(a, b)),
+    finished: finished.sort((a, b) => markedAt(a) - markedAt(b) || byContent(a, b)),
   };
 }
 

@@ -193,7 +193,7 @@ fn tools() -> Value {
         {"name": "add_account", "description": "Adds a social account to a brand when the designer asks. Returns its id. The designer adds its password and posting times in Postbell.", "inputSchema": new_account},
         {"name": "create_post", "description": "Writes a new post for the designer to approve in Postbell. Fails if the id exists.", "inputSchema": post},
         {"name": "update_post", "description": "Replaces a post this tool wrote, for example after the designer's notes; same fields as create_post.", "inputSchema": post},
-        {"name": "list_posts", "description": "The posts written for a brand, with the designer's latest decision (approved, revision, held, pending) and notes, and where the designer marked each as shared: its platform, the local time (YYYY-MM-DDTHH:MM) and the post's link when they saved one (else null).", "inputSchema": brand_id},
+        {"name": "list_posts", "description": "The posts written for a brand, with the designer's latest decision (approved, revision, held, pending) and notes, and where the designer marked each as shared: its platform, the local time (YYYY-MM-DDTHH:MM) and the post's link when they saved one (else null). scheduled_for on one of these: the designer scheduled it on the platform itself for that time, so before then a change made here does not reach the platform's copy.", "inputSchema": brand_id},
         {"name": "withdraw_post", "description": "Removes a post this tool wrote.", "inputSchema": {"type": "object", "required": ["brand", "id"], "properties": {"brand": {"type": "string"}, "id": {"type": "string"}}}},
         {"name": "read_board", "description": "A board's frames with the cards and images in each, then those in no frame. An image's path is its file on this computer, to look at or to use in a post. A card's or frame's post is null, requested when the designer asked for a post from it, or made, naming the brand and the post written from it.", "inputSchema": board_id},
         {"name": "edit_board", "description": "Changes a board in one step: frames are added first, so new cards can name a new frame by its title. Cards you add are marked as the AI's. Returns the ids of what was added.", "inputSchema": edit},
@@ -850,7 +850,11 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
             .filter(|r| r.get("status").and_then(Value::as_str) == Some("done"))
             .filter_map(|r| {
                 let platform = r.get("share")?.as_str()?.strip_prefix(&prefix)?;
-                Some(json!({"platform": platform, "at": r.get("at"), "link": r.get("link")}))
+                let mut one = json!({"platform": platform, "at": r.get("at"), "link": r.get("link")});
+                if r.get("scheduled").is_some() {
+                    one["scheduled_for"] = json!(r.get("planned"));
+                }
+                Some(one)
             })
             .collect();
         posts.push(json!({
@@ -2126,6 +2130,11 @@ mod tests {
         fs::write(crate::store::path(&data), s.to_string()).unwrap();
         let posts: Value = serde_json::from_str(&tool(&data, "list_posts", json!({"brand": "acme"})).1).unwrap();
         assert_eq!(posts[0]["shared"], json!([{"platform": "x", "at": "2026-12-25T10:05", "link": null}]));
+        s["records"][0]["scheduled"] = json!("0123456789abcdef");
+        s["records"][0]["planned"] = json!("2026-12-27T18:00");
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let posts: Value = serde_json::from_str(&tool(&data, "list_posts", json!({"brand": "acme"})).1).unwrap();
+        assert_eq!(posts[0]["shared"], json!([{"platform": "x", "at": "2026-12-25T10:05", "link": null, "scheduled_for": "2026-12-27T18:00"}]));
         assert_eq!(fs::read_to_string(crate::store::path(&data)).unwrap(), s.to_string(), "listing writes nothing");
     }
 

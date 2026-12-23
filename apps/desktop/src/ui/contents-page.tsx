@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { CONTENT_GROUPS, type ContentRow, type ContentsView, type ContentTag } from "../core/contents.ts";
-import type { ContentKey, Share } from "../core/shares.ts";
+import { isMarked, isStale, type ContentKey, type Share } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState, SkeletonList, Tag, TextThumb, Thumb, type Tone } from "./components.tsx";
@@ -9,7 +9,7 @@ import { assertNever, type Route } from "./route.ts";
 import { Preview } from "./share-panel.tsx";
 import { text } from "./text.ts";
 
-const TAG_TONE: Readonly<Record<ContentTag["kind"], Tone>> = { late: "danger", "file-missing": "danger", due: "warning", skipped: "neutral" };
+const TAG_TONE: Readonly<Record<ContentTag["kind"], Tone>> = { late: "danger", "file-missing": "danger", due: "warning", stale: "warning", skipped: "neutral" };
 
 type PageProps = {
   readonly brand: ContentRow["brand"];
@@ -94,7 +94,7 @@ function ContentRowView({ row: r, today, url, selected, openPanel }: RowProps) {
       <button type="button" className="share-row-main" data-content={r.key} aria-current={selected ? "true" : undefined} onClick={() => openPanel(r.key)}>
         {r.file ? <Thumb file={r.file} url={url} /> : <TextThumb />}
         <span className="share-title">{r.content.title}</span>
-        <span className="content-count">{text.contents.shared(r.done, r.shares.length)}</span>
+        <span className="content-count">{text.contents.shared(r.done, r.shares.length, r.scheduled)}</span>
         <span className={`content-next${r.next?.status.kind === "late" ? " content-late" : ""}`}>{r.next ? text.contents.next(r.next, today) : text.contents.none}</span>
         <span className="share-status">{r.tag && <ContentTagView tag={r.tag} />}</span>
       </button>
@@ -112,7 +112,7 @@ type PanelProps = { readonly row: ContentRow; readonly size: number | null; read
 
 export function ContentPanel({ row: r, size, url, actions, tools }: PanelProps) {
   const missing = size === null;
-  const left = r.shares.some((s) => s.status.kind !== "done" && s.status.kind !== "skipped");
+  const left = r.next !== null;
   return (
     <>
       <div className="share-head">
@@ -133,10 +133,10 @@ export function ContentPanel({ row: r, size, url, actions, tools }: PanelProps) 
       )}
       <hr className="share-divider" />
       <section className="share-step">
-        <h3 className="share-step-title">{text.contents.sharesTitle(r.done, r.shares.length)}</h3>
+        <h3 className="share-step-title">{text.contents.sharesTitle(r.done + r.scheduled, r.shares.length)}</h3>
         <ul className="share-minis">
           {r.shares.map((s) => (
-            <li key={s.id} className={`share-mini${s.status.kind === "done" || s.status.kind === "skipped" ? " share-mini-finished" : ""}`}>
+            <li key={s.id} className={`share-mini${isMarked(s) && !isStale(s) ? " share-mini-finished" : ""}`}>
               <span className="share-mini-name">{text.contents.shareLine(s)}</span>
               <span className="share-mini-time">{s.plannedAt.kind === "at" ? text.time(timeOf(s.plannedAt.at)) : text.today.noTime}</span>
               <span className="share-mini-status">{miniTag(s)}</span>
@@ -180,6 +180,8 @@ function miniTag(s: Share) {
       return <Tag tone="success">{text.contents.done}</Tag>;
     case "skipped":
       return <Tag tone="neutral">{text.today.skipped}</Tag>;
+    case "scheduled":
+      return isStale(s) ? <Tag tone="warning">{text.today.stale}</Tag> : <Tag tone="success">{text.today.scheduled}</Tag>;
     case "upcoming":
       return null;
     default:

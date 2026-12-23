@@ -1,5 +1,5 @@
 import type { Content, ContentFile } from "./manifest.ts";
-import { contentKeyOf, FORMATS, plannedDate, recordOf, type BrandId, type ContentId, type ContentKey, type Share, type ShareRecord } from "./shares.ts";
+import { contentKeyOf, FORMATS, isMarked, isStale, markedAt, plannedDate, recordOf, type BrandId, type ContentId, type ContentKey, type Share, type ShareRecord } from "./shares.ts";
 import { at, type LocalDate, type LocalMs, type TimeOfDay } from "./time.ts";
 
 const LAST_MINUTE = (24 * 60 - 1) as TimeOfDay;
@@ -8,7 +8,7 @@ const LAST_MINUTE = (24 * 60 - 1) as TimeOfDay;
 export type ContentGroup = "today" | "planned" | "done";
 export const CONTENT_GROUPS: readonly ContentGroup[] = ["today", "planned", "done"];
 
-export type ContentTag = { readonly kind: "late"; readonly count: number } | { readonly kind: "file-missing" } | { readonly kind: "due" } | { readonly kind: "skipped" };
+export type ContentTag = { readonly kind: "late"; readonly count: number } | { readonly kind: "file-missing" } | { readonly kind: "due" } | { readonly kind: "stale" } | { readonly kind: "skipped" };
 
 export type ContentRow = {
   readonly key: ContentKey;
@@ -20,6 +20,8 @@ export type ContentRow = {
   // Sorted by planned time, then format.
   readonly shares: readonly Share[];
   readonly done: number;
+  // Scheduled on their platforms and not out yet.
+  readonly scheduled: number;
   // The first share still left, by planned time; null when nothing is left.
   readonly next: Share | null;
   // The share Bugün should open: the first late one, else the next one when it is on Bugün; null for a planned or finished content.
@@ -32,33 +34,35 @@ export type ContentsView = {
   readonly total: number;
 };
 
-const finished = (s: Share) => s.status.kind === "done" || s.status.kind === "skipped";
 // A share with no time sorts after the timed ones of its day.
 const timeKey = (s: Share): number => (s.plannedAt.kind === "at" ? s.plannedAt.at : at(s.plannedAt.date, LAST_MINUTE) + 1);
 const byTime = (a: Share, b: Share) => timeKey(a) - timeKey(b) || FORMATS.indexOf(a.platform) - FORMATS.indexOf(b.platform);
-const finishedAt = (r: ContentRow): number => Math.max(...r.shares.map((s) => (s.status.kind === "done" || s.status.kind === "skipped" ? s.status.at : 0)));
+const finishedAt = (r: ContentRow): number => Math.max(...r.shares.map(markedAt));
 
 // The preview file: the package's main file, else its first; null for a text-only package, which has no files.
 export const mainFile = (c: Content): ContentFile | null => c.files.find((f) => f.role === "main") ?? c.files[0] ?? null;
 
-function tagOf(left: readonly Share[], done: number): ContentTag | null {
+function tagOf(shares: readonly Share[], left: readonly Share[]): ContentTag | null {
   const late = left.filter((s) => s.status.kind === "late").length;
   if (late) return { kind: "late", count: late };
   if (left.some((s) => s.blockers.includes("file-missing"))) return { kind: "file-missing" };
   if (left.some((s) => s.status.kind === "due")) return { kind: "due" };
-  if (left.length === 0 && done === 0) return { kind: "skipped" };
+  if (shares.some(isStale)) return { kind: "stale" };
+  if (shares.every((s) => s.status.kind === "skipped")) return { kind: "skipped" };
   return null;
 }
 
 function rowOf(key: ContentKey, shares: Share[], today: LocalDate): ContentRow {
   const first = shares[0]!;
   const sorted = shares.sort(byTime);
-  const left = sorted.filter((s) => !finished(s));
+  const left = sorted.filter((s) => !isMarked(s));
   const done = sorted.filter((s) => s.status.kind === "done").length;
+  const scheduled = sorted.filter((s) => s.status.kind === "scheduled").length;
   const next = left[0] ?? null;
-  const group: ContentGroup = !next ? "done" : left.some((s) => plannedDate(s) <= today) ? "today" : "planned";
-  const goTo = left.find((s) => s.status.kind === "late") ?? (group === "today" ? next : null);
-  return { key, brand: first.brand, content: first.content, file: mainFile(first.content), group, shares: sorted, done, next, goTo, tag: tagOf(left, done) };
+  const stale = sorted.find(isStale) ?? null;
+  const group: ContentGroup = !next ? (stale ? "planned" : "done") : left.some((s) => plannedDate(s) <= today) ? "today" : "planned";
+  const goTo = left.find((s) => s.status.kind === "late") ?? (group === "today" ? next : stale);
+  return { key, brand: first.brand, content: first.content, file: mainFile(first.content), group, shares: sorted, done, scheduled, next, goTo, tag: tagOf(sorted, left) };
 }
 
 // `locale`: the interface's, which orders the titles of contents due at the same time.
@@ -87,4 +91,4 @@ export const contentRowOf = (view: ContentsView, key: ContentKey): ContentRow | 
   CONTENT_GROUPS.flatMap((g) => view.groups[g]).find((r) => r.key === key) ?? null;
 
 // «Kalan paylaşımları atla»: a skip record for each share still left.
-export const skipLeft = (row: ContentRow, when: LocalMs): ShareRecord[] => row.shares.filter((s) => !finished(s)).map((s) => recordOf(s, "skipped", when));
+export const skipLeft = (row: ContentRow, when: LocalMs): ShareRecord[] => row.shares.filter((s) => !isMarked(s)).map((s) => recordOf(s, "skipped", when));
