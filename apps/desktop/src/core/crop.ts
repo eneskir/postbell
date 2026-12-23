@@ -1,4 +1,5 @@
 import type { ContentFile } from "./manifest.ts";
+import type { FileStamp } from "./packages.ts";
 import type { Sha256 } from "./sha256.ts";
 
 // Instagram crops every page of a post to the first page's shape; the designer can crop a page of another shape in
@@ -8,8 +9,8 @@ import type { Sha256 } from "./sha256.ts";
 export type Rect = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 // `source`: the page file's sha256, so a crop follows the file's bytes, not its name; `file`: the stored image, `w`×`h`.
 export type Crop = Rect & { readonly source: Sha256; readonly file: string };
-// The page a crop is for: `path` in the package at `dir` of the brand folder `folder`.
-export type CropTarget = Rect & { readonly folder: string; readonly dir: string; readonly path: string };
+// The page a crop is for: `path` in the package at `dir` of the brand folder `folder`, as last scanned.
+export type CropTarget = Rect & { readonly folder: string; readonly dir: string; readonly path: string; readonly stamp: FileStamp | null };
 // A package's crops by page file path.
 export type PageCrops = ReadonlyMap<string, Crop>;
 export const NO_CROPS: PageCrops = new Map();

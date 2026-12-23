@@ -1,6 +1,7 @@
 //! Instagram page crops (plan 13, phase 6): the window crops a page on its canvas and the result is kept in the data
 //! folder's `crops`, never in the package. `crops/index.json` names each crop by the source file's sha256, so a crop
 //! finds its page again after a rescan, a rename or a move, and is lost when the file's bytes change.
+use crate::decision::Stamp;
 use crate::packages::{Failure, Hashed, Registry};
 use crate::store::PortErr;
 use serde::{Deserialize, Serialize};
@@ -39,13 +40,15 @@ struct Index {
     crops: Vec<Crop>,
 }
 
-/// The page a crop is made for, as the window names it: `path` in the package at `dir` of the brand folder `folder`.
+/// The page a crop is made for, as the window names it: `path` in the package at `dir` of the brand folder `folder`, with
+/// the file's stamp when the window drew it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Target {
     pub folder: String,
     pub dir: String,
     pub path: String,
+    pub stamp: Option<Stamp>,
     pub x: u32,
     pub y: u32,
     pub w: u32,
@@ -130,10 +133,12 @@ fn change_index(dir: &Path, change: impl FnOnce(&mut Vec<Crop>)) -> Result<(), P
     write_atomic(&folder(dir).join(INDEX), text.as_bytes()).map_err(fail)
 }
 
-/// The sha256 of the page file, which must be in the registered brand folder's package.
+/// The sha256 of the page file, which must be in the registered brand folder's package and still the one the window drew:
+/// a crop follows its page's bytes, so one of an earlier picture would show in place of the new one.
 fn source_of(registry: &Registry, t: &Target) -> Result<String, PortErr> {
     match crate::packages::hash_up_to(registry, &t.folder, &t.dir, std::slice::from_ref(&t.path), MAX_IMAGE_BYTES)?.pop() {
-        Some(Hashed::File { sha256, .. }) => Ok(sha256),
+        Some(Hashed::File { sha256, size, modified_ms, .. }) if t.stamp == Some(Stamp { size, modified_ms }) => Ok(sha256),
+        Some(Hashed::File { .. }) => Err(PortErr::new("FILE_CHANGED", &t.path)),
         Some(Hashed::Failed { failure: Failure::TooLarge, .. }) => Err(PortErr::new("CROP_IMAGE", "the page is larger than 40 MiB")),
         _ => Err(PortErr::new("FILE_MISSING", &t.path)),
     }
@@ -232,6 +237,11 @@ mod tests {
         b
     }
 
+    fn stamp_of(file: &Path) -> Option<Stamp> {
+        let m = fs::metadata(file).unwrap();
+        Some(Stamp { size: m.len(), modified_ms: crate::packages::ms_since_epoch(m.modified().unwrap()) })
+    }
+
     // brand/pkg/page.png in a registered brand folder.
     fn package(name: &str) -> (TestDir, Registry, Target) {
         let d = TestDir::new(&format!("crop-{name}"));
@@ -240,7 +250,8 @@ mod tests {
         let folder = d.join("brand").to_string_lossy().to_string();
         let mut r = Registry::default();
         r.set(vec![folder.clone()]);
-        let t = Target { folder, dir: "pkg".into(), path: "page.png".into(), x: 10, y: 0, w: 80, h: 100 };
+        let stamp = stamp_of(&d.join("brand").join("pkg").join("page.png"));
+        let t = Target { folder, dir: "pkg".into(), path: "page.png".into(), stamp, x: 10, y: 0, w: 80, h: 100 };
         (d, r, t)
     }
 
@@ -310,6 +321,19 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_of_a_page_that_changed_since_it_was_drawn_is_refused() {
+        let (d, r, t) = package("changed");
+        let data = d.join("data");
+        let page = d.join("brand").join("pkg").join("page.png");
+        fs::write(&page, png(100, 100, 2)).unwrap();
+        age(&page, 1);
+        assert_eq!(put(&data, &r, &t, &png(80, 100, 1)).unwrap_err().code, "FILE_CHANGED");
+        assert_eq!(put(&data, &r, &Target { stamp: None, ..t.clone() }, &png(80, 100, 1)).unwrap_err().code, "FILE_CHANGED");
+        assert!(!data.join(DIR).join(INDEX).exists());
+        put(&data, &r, &Target { stamp: stamp_of(&page), ..t }, &png(80, 100, 1)).unwrap();
+    }
+
+    #[test]
     fn a_page_over_the_image_limit_gets_no_crop_and_the_others_keep_theirs() {
         let (d, r, t) = package("large-page");
         let data = d.join("data");
@@ -317,8 +341,8 @@ mod tests {
         let huge = d.join("brand").join("pkg").join("huge.png");
         fs::write(&huge, png(100, 100, 1)).unwrap();
         let size = |n: u64| fs::OpenOptions::new().write(true).open(&huge).unwrap().set_len(n).unwrap();
-        let large = Target { path: "huge.png".into(), ..t.clone() };
         size(MAX_IMAGE_BYTES);
+        let large = Target { path: "huge.png".into(), stamp: stamp_of(&huge), ..t.clone() };
         let edge = put(&data, &r, &large, &png(80, 100, 2)).unwrap();
         let paths = ["huge.png", "page.png"].map(String::from);
         assert_eq!(find(&data, &r, &t.folder, "pkg", &paths).unwrap(), vec![Some(edge), Some(crop.clone())]);

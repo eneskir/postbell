@@ -46,8 +46,8 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
   const blockedId = useId();
   const t = text.approval.decision;
   const standing = standingDecision(pkg);
-  // The content on screen. «Onayla» is a new button once it changes, so a press that began on the old content, such as the
-  // click that brings the window back, approves nothing.
+  // The content on screen. «Onayla» and «Yeniden dene» are new buttons once it changes, so a press that began on the old
+  // content, such as the click that brings the window back, approves nothing.
   const version = useMemo(() => JSON.stringify([pkg.manifest, pkg.files]), [pkg]);
 
   // The pressed button is gone or renamed once the bar changes, so focus goes to the bar's first decision button; focus
@@ -142,7 +142,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, blocked, note
         </div>
         <div className="decision-actions">
           {retry && (
-            <Button variant="primary" describedBy={messageId} busy={locked} onClick={() => void act(state.verb)}>
+            <Button key={version} variant="primary" describedBy={messageId} busy={locked} onClick={() => void act(state.verb)}>
               {t.retry}
             </Button>
           )}
