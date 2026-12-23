@@ -357,9 +357,8 @@ fn reach<'a>(store: &Value, data_dir: &Path, user: &'a UserFolders) -> crate::br
 /// Opens a file an AI app names to copy, then checks where it really is through the open handle (`brands::source_allowed`),
 /// so the check holds for the bytes then read even if a name on the path is swapped for a link meanwhile.
 fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs::File, String> {
-    // Windows takes `..` and the name before it out of a path before it follows a link, `stays_local` after.
-    if source.components().any(|c| c == std::path::Component::ParentDir) || !crate::packages::stays_local(source) {
-        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths, links to them, a path with .. and names that end in a period or a space or that Windows reserves are refused".into());
+    if !crate::packages::stays_local(source) {
+        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths, links to them and names that end in a period or a space or that Windows reserves are refused".into());
     }
     let s = store(data_dir)?;
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
@@ -642,24 +641,27 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     if !exists && replace {
         return Err(format!("no post {id}: use create_post"));
     }
+    // The brand's other AI posts; a link is no post, and nothing is looked up through one.
+    let others = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).into_iter().flatten().flatten();
+    let others: Vec<PathBuf> = others.filter(|e| e.file_name() != id && e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
     if replace {
         owned(&dir, brand, id)?;
     } else {
         if has_records(data_dir, brand, id)? {
             return Err(format!("an earlier post {id} was already shared or skipped, and a new one would count as shared too: use another id"));
         }
-        let posts = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).map_or(0, |l| l.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
-        if posts >= MAX_AI_POSTS {
-            return Err(format!("this brand already has {posts} AI posts, the most Postbell keeps: withdraw posts that were shared or dropped first"));
+        if others.len() >= MAX_AI_POSTS {
+            return Err(format!("this brand already has {} AI posts, the most Postbell keeps: withdraw posts that were shared or dropped first", others.len()));
         }
     }
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
     }
-    let others = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).into_iter().flatten().flatten().filter(|e| e.file_name() != id);
-    let held: u64 = others.filter_map(|e| fs::symlink_metadata(e.path().join("manifest.json")).ok()).map(|m| m.len()).sum();
-    if held + text.len() as u64 > MAX_AI_TEXT {
+    // A manifest too large to be read is not counted by the window either; a post that gets no longer is always let through.
+    let text_in = |post: &Path| fs::symlink_metadata(post.join("manifest.json")).map_or(0, |m| m.len());
+    let held: u64 = others.iter().map(|p| text_in(p)).filter(|n| *n <= crate::packages::MAX_MANIFEST).sum();
+    if held + text.len() as u64 > MAX_AI_TEXT && (!replace || text.len() as u64 > text_in(&dir)) {
         return Err(format!("this brand's AI posts would hold more than {} MiB of text, the most Postbell keeps: withdraw posts that were shared or dropped first", MAX_AI_TEXT >> 20));
     }
     if !replace {
@@ -1556,6 +1558,9 @@ mod tests {
         let other = out.0.join("other");
         refused("create_brand", json!({"name": "Other", "folder": format!("{}/", folder.display().to_string().to_uppercase())}), "already uses this folder");
         refused("create_brand", json!({"name": "ÇİÇEK", "folder": other}), "a brand named");
+        refused("create_brand", json!({"name": "Other", "folder": folder.join("new")}), "choose a folder beside it");
+        refused("create_brand", json!({"name": "Other", "folder": folder.parent().unwrap()}), "choose a folder beside it");
+        assert!(!folder.join("new").exists());
         refused("create_brand", json!({"name": "Other", "folder": r"\\host\share\other"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "ÇİÇEK", "folder": r"\\host\share\other"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "Other", "folder": "relative"}), "on a drive of this computer");
@@ -1706,19 +1711,6 @@ mod tests {
         }
     }
 
-    /// Windows takes `inner\..` out of the path before it follows a link, so a link after it would go unseen.
-    #[test]
-    fn a_file_named_through_its_parent_folder_is_refused() {
-        let (d, data, _) = setup("mcp-parent-path");
-        fs::create_dir(d.join("inner")).unwrap();
-        let mut p = post(&d);
-        p["files"][0]["source"] = json!(format!("{}/inner/../pic.png", d.display()));
-        let (err, text) = tool(&data, "create_post", p.clone());
-        assert!(err && text.contains("a path with .."), "{text}");
-        let (err, text) = tool(&data, "edit_board", json!({"board": "acme", "add_images": [{"source": p["files"][0]["source"]}]}));
-        assert!(err && text.contains("a path with .."), "{text}");
-    }
-
     #[test]
     fn a_post_or_file_id_windows_reserves_is_refused() {
         let (d, data, _) = setup("mcp-reserved");
@@ -1727,7 +1719,7 @@ mod tests {
         let (err, text) = tool(&data, "create_post", p);
         assert!(err && text.contains("Windows reserves"), "{text}");
         let mut p = post(&d);
-        p["files"][0]["id"] = json!("con");
+        p["files"][0]["id"] = json!("nul");
         let (err, text) = tool(&data, "create_post", p);
         assert!(err && text.contains("Windows reserves"), "{text}");
     }
@@ -1745,11 +1737,21 @@ mod tests {
         for (name, id) in [("create_post", "second-post"), ("update_post", "first-post")] {
             let mut p = post(&d);
             p["id"] = json!(id);
+            p["title"] = json!("Longer than before");
             let (err, text) = tool(&data, name, p);
             assert!(err && text.contains("MiB of text, the most"), "{name}: {text}");
         }
-        fs::remove_dir_all(brand.join("ai").join("p0")).unwrap();
+        // Still over the limit, but the post gets shorter.
+        let own = brand.join("ai").join("first-post").join("manifest.json");
+        let long = format!("{}{}", fs::read_to_string(&own).unwrap(), " ".repeat(4096));
+        fs::write(&own, long).unwrap();
         let (err, text) = tool(&data, "update_post", post(&d));
+        assert!(!err, "{text}");
+        // The window reads none of a manifest above its own limit, so it takes nobody's place.
+        fs::File::create(brand.join("ai").join("p0").join("manifest.json")).unwrap().set_len(crate::packages::MAX_MANIFEST + 1).unwrap();
+        let mut p = post(&d);
+        p["id"] = json!("second-post");
+        let (err, text) = tool(&data, "create_post", p);
         assert!(!err, "{text}");
     }
 

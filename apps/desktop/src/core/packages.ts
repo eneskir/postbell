@@ -188,6 +188,11 @@ const limited = (hash: HashFiles, packages: readonly PackageDir[]): HashFiles =>
   };
 };
 
+// By folder, the posts AI apps write (in `ai`) last: of two packages with one id the first is kept, so a post of an AI app
+// never takes another package's place.
+const byAi = (p: PackageDir) => Number(p.dir.split("/")[0]?.toLowerCase() === "ai");
+const inOrder = (a: PackageDir, b: PackageDir) => byAi(a) - byAi(b) || a.dir.localeCompare(b.dir);
+
 // Hashes only the files of an approved or revised package whose size or time differ from its decision.
 export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles): Promise<LoadedPackages> {
   const reviewed: ReviewedPackage[] = [];
@@ -199,7 +204,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
   for (const { brand, folder, packages } of scans) {
     const seen = new Set<string>();
     const hashIn = limited(hash, packages);
-    for (const p of [...packages].sort((a, b) => a.dir.localeCompare(b.dir))) {
+    for (const p of [...packages].sort(inOrder)) {
       const reject = (why: PackageRejection) => rejected.push({ brand, dir: p.dir, why });
       if (p.manifest === null) {
         reject({ code: "manifest-unreadable" });
