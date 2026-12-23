@@ -275,6 +275,19 @@ pub fn copy(secret: Secret, after: Duration) -> Result<(), PortErr> {
     Ok(())
 }
 
+const CLEAR_TRIES: u32 = 10;
+const CLEAR_WAIT: Duration = Duration::from_millis(200);
+
+/// Clears the clipboard when it holds `secret`; an error when it could not be opened, read or cleared.
+fn clear_if(secret: &Secret) -> Result<(), arboard::Error> {
+    let mut c = arboard::Clipboard::new()?;
+    match c.get_text().map(Zeroizing::new) {
+        Ok(t) if *t == secret.expose() => c.clear(),
+        Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
 /// Clears the clipboard if it still holds the latest copy (`only`: that copy's number; `None`: whichever it is).
 pub fn clear_copy(only: Option<u64>) {
     let mut last = LAST_COPY.lock().unwrap_or_else(|e| e.into_inner());
@@ -282,11 +295,12 @@ pub fn clear_copy(only: Option<u64>) {
     if only.is_some_and(|o| o != *n) {
         return;
     }
-    if let Ok(mut c) = arboard::Clipboard::new() {
-        let now = c.get_text().map(Zeroizing::new);
-        if now.is_ok_and(|t| *t == secret.expose()) {
-            let _ = c.clear();
+    // Another program may hold the clipboard for a moment; giving up at once would leave the password in it.
+    for _ in 0..CLEAR_TRIES {
+        if clear_if(secret).is_ok() {
+            break;
         }
+        std::thread::sleep(CLEAR_WAIT);
     }
     *last = None;
 }

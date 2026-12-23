@@ -180,9 +180,14 @@ pub fn toast_xml(title: &str, body: &str, buttons: Option<(&str, &str)>) -> Stri
         .unwrap_or_default();
     format!(
         "<toast activationType=\"foreground\" launch=\"{OPEN_ARG}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
-        xml(title),
-        xml(body)
+        xml(&clip(title, 200)),
+        xml(&clip(body, 1000))
     )
+}
+
+/// Windows refuses a toast of more than 5 KB, and shows a few lines at most; a refused one is a lost reminder.
+fn clip(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { s.chars().take(max - 1).chain(['\u{2026}']).collect() }
 }
 
 const OPEN_ARG: &str = "open";
@@ -551,6 +556,8 @@ mod tests {
 
     #[test]
     fn xml_escapes_text() {
+        let long = toast_xml(&"\u{1F514}".repeat(5000), &"\u{1F514}".repeat(5000), None);
+        assert_eq!(long.matches('\u{1F514}').count(), 199 + 999, "clipped by characters, so Windows takes it");
         let x = toast_xml("Saati geldi: @a · X", "Tom & Jerry <\"'>", Some(("Aç", "Ertele")));
         assert!(x.contains("<text>Saati geldi: @a · X</text><text>Tom &amp; Jerry &lt;&quot;&apos;&gt;</text>"));
         assert!(x.contains("content=\"Aç\""));

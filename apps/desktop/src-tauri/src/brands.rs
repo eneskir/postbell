@@ -116,14 +116,16 @@ pub fn protected(data_dir: &Path) -> Vec<PathBuf> {
     out.extend(["SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA", "LOCALAPPDATA"].iter().filter_map(std::env::var_os).map(PathBuf::from));
     let drive = std::env::var("SystemDrive").ok().filter(|d| d.len() == 2 && d.ends_with(':')).unwrap_or_else(|| "C:".into());
     out.extend(["Windows", "Program Files", "Program Files (x86)", "ProgramData"].iter().map(|f| PathBuf::from(format!("{drive}{}{f}", std::path::MAIN_SEPARATOR))));
+    // The folder that holds them all, for an app data folder no name above covers.
+    out.extend(user_folder("profile").or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from)).map(|p| p.join("AppData")));
     out.push(data_dir.to_path_buf());
     out
 }
 
 #[cfg(windows)]
 fn known_folders() -> Vec<PathBuf> {
-    use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData, FOLDERID_Windows};
-    [FOLDERID_Windows, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_ProgramFilesX64, FOLDERID_ProgramData, FOLDERID_RoamingAppData, FOLDERID_LocalAppData]
+    use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData, FOLDERID_Windows};
+    [FOLDERID_Windows, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_ProgramFilesX64, FOLDERID_ProgramData, FOLDERID_RoamingAppData, FOLDERID_LocalAppData, FOLDERID_LocalAppDataLow]
         .iter()
         .filter_map(crate::setup_win::known_folder)
         .collect()
@@ -495,7 +497,19 @@ mod tests {
         let names: Vec<String> = protected(&data).iter().map(|p| p.display().to_string()).collect();
         assert!(names.contains(&data.display().to_string()));
         #[cfg(windows)]
-        assert_eq!(known_folders().len(), 7, "read from Windows, with no environment variable");
+        assert_eq!(known_folders().len(), 8, "read from Windows, with no environment variable");
+        // Every app data folder stays closed with AI apps allowed anywhere, by the list Windows gives.
+        #[cfg(windows)]
+        {
+            let anywhere = Reach::Anywhere(protected(&data));
+            let sources = copy_sources(&data, &user, &json!({"brands": []}));
+            for f in ["roaming", "local", "locallow"] {
+                let at = user_folder(f).unwrap().join("postbell-test-none");
+                assert!(source_allowed(&at.join("a.png"), &anywhere, &sources).is_err(), "{f}");
+                assert!(brand_folder(&at.display().to_string(), &protected(&data), &anywhere).is_err(), "{f}");
+                assert!(!at.exists(), "nothing made in {f}");
+            }
+        }
         if let Some(w) = std::env::var_os("windir") {
             assert!(names.contains(&w.to_string_lossy().to_string()));
         }

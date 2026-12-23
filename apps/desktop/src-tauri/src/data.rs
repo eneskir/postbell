@@ -12,7 +12,24 @@ pub fn valid_name(name: &str) -> bool {
 }
 
 pub fn write(path: &Path, text: &str) -> Result<(), PortErr> {
-    std::fs::write(path, text).map_err(|e| PortErr::new("DATA_WRITE", e))
+    write_whole(path, text.as_bytes()).map_err(|e| PortErr::new("DATA_WRITE", e))
+}
+
+/// Writes a new file next to the target and renames it, so a failed save keeps the old file whole. `create_new` never
+/// takes a file of the user's that has the temp name.
+pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".{}.part", std::process::id()));
+    let tmp = std::path::PathBuf::from(tmp);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let done = written.and_then(|()| std::fs::rename(&tmp, path));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
 }
 
 pub fn read(path: &Path) -> Result<String, PortErr> {

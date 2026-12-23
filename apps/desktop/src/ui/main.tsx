@@ -37,6 +37,17 @@ async function app(): Promise<ReactNode> {
   return <App port={port} />;
 }
 
+// A file or link dropped where nothing takes it would open in place of the app; text dragged into a field still lands there.
+for (const kind of ["dragover", "drop"] as const) {
+  window.addEventListener(kind, (e) => {
+    if (e.defaultPrevented) return;
+    const field = e.target instanceof Element && e.target.closest("input, textarea") !== null;
+    if (field && !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+  });
+}
+
 const root = document.getElementById("root");
 if (!root) throw new Error("UI_ROOT_MISSING");
 

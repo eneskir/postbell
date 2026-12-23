@@ -962,7 +962,7 @@ function english(locale: "en-US" | "en-GB") {
       addImage: "Add image",
       flip: "Flip",
       imageLabel: "Image",
-      imageFailed: (name: string) => `${name} could not be added: only PNG, JPEG, WebP or GIF up to 40 MB.`,
+      imageFailed: (name: string) => `${name} could not be added: only PNG, JPEG, WebP or GIF up to 40 MB and 150 megapixels.`,
       dropLink: "Postbell does not download images: save it first, or copy it and paste it here with Ctrl+V.",
       dismiss: "Dismiss",
       aiWon: "An AI app changed this board at the same moment, so your last change was not kept. Ctrl+Z brings it back.",
