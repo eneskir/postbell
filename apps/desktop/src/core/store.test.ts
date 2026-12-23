@@ -202,7 +202,7 @@ test("undo removes the record; without a record the same object returns (no writ
   assert.equal(withoutRecord(undone, id), undone);
 });
 
-test("version 1 to 10 files read as version 11 with the default settings, and are written back as version 11", () => {
+test("version 1 to 10 files read with the default settings and are written back as the current version", () => {
   for (const v of [1, 2, 3] as const) assert.deepEqual(parseStoreText(older(v)), { kind: "ready", store: full });
   assert.deepEqual(parseStoreText(V5.replace('"version": 5', '"version": 4')), { kind: "ready", store: full }, "version 4 has every field but the language");
   assert.deepEqual(parseStoreText(V5), { kind: "ready", store: full }, "version 5 has every field but the language");

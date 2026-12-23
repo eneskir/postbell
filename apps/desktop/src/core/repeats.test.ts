@@ -27,6 +27,11 @@ test("the same text shared before is a repeat, whatever its case, punctuation, l
   assert.deepEqual(found(repeatOf(post(`${LETTER.toUpperCase()} https://example.com/dog #art @initech`), shares)), ["old", "same"]);
 });
 
+test("Turkish capitals and small letters say the same", () => {
+  const shares = sharesOf({ id: "old", text: "Işığın altında küçük bir iz kaldı." });
+  assert.deepEqual(found(repeatOf(post("IŞIĞIN ALTINDA KÜÇÜK BİR İZ KALDI."), shares)), ["old", "same"]);
+});
+
 test("a text with a word or two changed is similar; another subject is not", () => {
   const shares = sharesOf({ id: "old", text: LETTER });
   assert.deepEqual(found(repeatOf(post(LETTER.replace("small", "tiny")), shares)), ["old", "similar"]);
@@ -54,6 +59,14 @@ test("a brand's snippets and texts with nothing but links never make a repeat", 
   assert.deepEqual(found(repeatOf(post(`A blue sky.\n${signature}`), shares)), ["old", "similar"]);
   assert.equal(repeatOf(post(`A blue sky.\n${signature}`), shares, [signature]), null);
   assert.equal(repeatOf(post("https://example.com #art"), sharesOf({ id: "link", text: "https://example.org #sky" })), null);
+});
+
+test("a snippet that is part of another, or ends its lines another way, still leaves the text", () => {
+  const tag = "Initech";
+  const signature = "Follow Initech for one hidden detail\nfrom an old painting every single morning.";
+  const shares = sharesOf({ id: "old", text: `A green sky.\n${signature}` });
+  assert.equal(repeatOf(post(`A blue sky.\n${signature}`), shares, [tag, signature]), null);
+  assert.equal(repeatOf(post(`A blue sky.\r\n${signature.replace("\n", "\r\n")}`), shares, [signature]), null);
 });
 
 test("the same text comes before a similar one, then the latest", () => {

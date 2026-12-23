@@ -11,8 +11,8 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // page as a last page; version 6 the interface language; version 7 the Facebook and Bluesky networks and the Threads,
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
-// an older file, and the mark on a brand an AI app made, added to version 11 in place as no release wrote version 11
-// before it; version 12 a brand's snippets and the morning notice's switch and time. An older file reads with the newer fields at their defaults; the next save writes the current version.
+// an older file, and the mark on a brand an AI app made; version 12 a brand's snippets and the morning notice's switch
+// and time. An older file reads with the newer fields at their defaults; the next save writes the current version.
 export const STORE_VERSION = 12;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
@@ -259,7 +259,7 @@ export function parseStoreText(text: string | null): StoreState {
   };
 }
 
-// Versions 1 to 7 are version 8 without the newer fields.
+// An older version is the current one without the newer fields.
 type RawStore = {
   brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[] }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];

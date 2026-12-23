@@ -877,7 +877,10 @@ fn owned(dir: &Path, brand: &str, id: &str) -> Result<(), String> {
     };
     let same = |v: &Value| v.get("brand").and_then(Value::as_str) == Some(brand) && v.get("id").and_then(Value::as_str) == Some(id);
     if !read(MARKER).is_some_and(|m| same(&m)) {
-        return Err(format!("{} was not written by Postbell's tool for this post ({MARKER} is missing or names another): the designer can remove it in the folder", dir.display()));
+        return Err(format!(
+            "Postbell cannot tell that its tool made {} for this post: {MARKER} is missing or names another. Postbell 0.5 and older wrote posts without it. Write the post with create_post under a new id, and tell the designer the old one can be put on hold or its folder removed",
+            dir.display()
+        ));
     }
     if !read("manifest.json").is_some_and(|m| same(&m) && m.get("schemaVersion") == Some(&json!(2))) {
         return Err(format!("the manifest in {} is not this post's: the designer can remove the folder", dir.display()));
@@ -1349,6 +1352,7 @@ mod tests {
         fs::write(theirs.join("manifest.json"), "{}").unwrap();
         refused("create_post", post(&d), "use update_post");
         refused("update_post", post(&d), "missing or names another");
+        refused("update_post", post(&d), "create_post under a new id");
         refused("withdraw_post", json!({"brand": "acme", "id": "first-post"}), "missing or names another");
         // A marker for another post, or a manifest that is not the post's, does not count.
         fs::write(theirs.join(MARKER), marker("acme", "other")).unwrap();
