@@ -830,7 +830,8 @@ const scenes = [
   ["repeat_v1--panel", "?store=repeat", async () => { await open(); await ungroup(); await tap(".share-row-main"); await away(); }],
   ["repeat_v1--card", "?store=repeat", async () => { await ungroup(); await open("Initech", t.page.approval); await row("The same coast on five platforms"); await away(); }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
-  ["help_v1--guide", "", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
+  ["help_v1--guide", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
+  ["help_v1--connect", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await tap("button", t.help.connect); await away(); }],
   // Keyboard: Enter opens a guide, Escape closes it and gives the row its focus back.
   ["help_v1--keys", "", async () => {
     await tap(".nav-row", t.page.help);

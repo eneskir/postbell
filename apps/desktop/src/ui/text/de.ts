@@ -417,6 +417,7 @@ export const de = {
     eyebrow: "KI-Anleitung",
     copyRequest: "Anfrage kopieren",
     requestNote: "Füge sie in eine mit Postbell verbundene KI-App ein. Die App liest die Anleitung selbst.",
+    connect: "KI-App verbinden",
     request: (id: GuideId) => `Hilf mir mit der Postbell-Anleitung "${id}". Lies sie mit get_guide {"id": "${id}"} und stimme die Entscheidungen mit mir ab, bevor du etwas baust.`,
     guides: {
       "news-collector": {
@@ -748,6 +749,7 @@ export const de = {
     mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
     rights: RIGHTS_NAMES,
     risk: "Risiko",
+    repeat: "Doppelt",
     status: STATUS,
     emptyTitle: "Nichts in den kommenden Wochen",
     emptyBody: "Neue Inhalte im Ordner erscheinen hier zur Freigabe.",

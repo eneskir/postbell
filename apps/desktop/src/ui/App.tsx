@@ -23,7 +23,7 @@ import { dataFileName, importedStore, parseStoreText, serializeStore, withNoRepo
 import { hasSecrets, vaultChangeOf, type VaultDraft } from "../core/vault.ts";
 import { backupAccountsOf, reminderOf, withBackupSaved, withReminderLater, withVaultChange } from "../core/backup.ts";
 import { RestoreDialog, SaveDialog, type DialogResult } from "./backup.tsx";
-import { RecoverySettings, SettingsPage } from "./settings-page.tsx";
+import { AI_SETTINGS, RecoverySettings, SettingsPage } from "./settings-page.tsx";
 import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type VaultView } from "./accounts-page.tsx";
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
@@ -47,7 +47,7 @@ import { PageContent } from "./pages.tsx";
 import { isRefreshKey } from "./refresh-keys.ts";
 import { GuidePanel, HelpPage } from "./help-page.tsx";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
-import { repeatOf } from "../core/repeats.ts";
+import { repeatFinder } from "../core/repeats.ts";
 import type { ShownRepeat } from "./repeat-warning.tsx";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
@@ -353,6 +353,33 @@ export function App({ port }: { port: Port }) {
   const approvalRow = useMemo(
     () => (panel.kind === "approval" && approval ? (approval.weeks.flatMap((w) => w.rows).find((r) => r.pkg.brand === panel.brand && r.pkg.dir === panel.dir) ?? null) : null),
     [panel, approval],
+  );
+  // The shared posts these texts repeat, each once: two formats of a network may repeat the same post.
+  const repeatsOf = useMemo(() => {
+    const finders = new Map((store?.brands ?? []).map((b) => [b.id, repeatFinder(shares, b.snippets?.map((x) => x.text))]));
+    return (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]): readonly ShownRepeat[] => {
+      const found = new Map<ShareId, ShownRepeat>();
+      for (const e of content.entries) {
+        const platform = FORMATS.find((p) => p === e.platform);
+        if (!platform || !platforms.includes(platform)) continue;
+        const r = finders.get(brand)?.({ brand, content: content.id, platform, text: e.text });
+        if (r) found.set(r.share.id, { ...r, noRepost: store?.records.find((x) => x.share === r.share.id)?.noRepost === true });
+      }
+      return [...found.values()];
+    };
+  }, [store, shares]);
+  // The rows whose card warns of a repeat, by package folder: like the card, only before a decision.
+  const repeated = useMemo(
+    () =>
+      new Set(
+        (approval?.weeks.flatMap((w) => w.rows) ?? []).flatMap(({ pkg }) => {
+          const open = decidable(pkg);
+          if (!open || standingDecision(open)) return [];
+          const skipped = skippedOf(open);
+          return repeatsOf(pkg.brand, pkg.content, pkg.content.entries.map((e) => e.platform).filter((p) => !skipped.includes(p))).length > 0 ? [pkg.dir] : [];
+        }),
+      ),
+    [approval, repeatsOf],
   );
   // The package whose Instagram pages can be cropped: the card in the panel, or the Instagram post the panel shares.
   const instagramShare = panel.kind === "share" ? shares.find((s) => s.id === panel.share && s.platform === "instagram-post") : undefined;
@@ -871,6 +898,7 @@ export function App({ port }: { port: Port }) {
         today={dateOf(now)}
         thumbUrl={(r) => (r.file ? urlOf(placeOfFile(r.pkg.brand, r.pkg.content.id as ContentId, r.file.path)) : null)}
         selected={panel.kind === "approval" ? panel.dir : null}
+        repeated={repeated}
         openPanel={(dir) => pickRow({ kind: "approval", brand: route.brand, dir })}
         move={moveRow}
         writing={writing}
@@ -1043,17 +1071,9 @@ export function App({ port }: { port: Port }) {
   const noteKey = decidablePkg && open ? packageKey(decidablePkg) : null;
   const shownNotes = (noteKey && drafts.get(noteKey)) || [];
   const skipped = decidablePkg ? skippedOf(decidablePkg) : [];
-  // The shared posts these texts repeat, each once: two formats of a network may repeat the same post.
-  const repeatsOf = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]): readonly ShownRepeat[] => {
-    const snippets = store?.brands.find((b) => b.id === brand)?.snippets?.map((x) => x.text) ?? [];
-    const found = new Map<ShareId, ShownRepeat>();
-    for (const e of content.entries) {
-      const platform = FORMATS.find((p) => p === e.platform);
-      if (!platform || !platforms.includes(platform)) continue;
-      const r = repeatOf({ brand, content: content.id, platform, text: e.text }, shares, snippets);
-      if (r) found.set(r.share.id, { ...r, noRepost: store?.records.find((x) => x.share === r.share.id)?.noRepost === true });
-    }
-    return [...found.values()];
+  const connectAi = () => {
+    go({ kind: "settings" });
+    requestAnimationFrame(() => document.getElementById(AI_SETTINGS)?.focus());
   };
   const panelView: PanelView | null = selectedShare
     ? {
@@ -1172,7 +1192,7 @@ export function App({ port }: { port: Port }) {
             onClose: closePanel,
           }
         : panel.kind === "guide"
-          ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} />, onClose: closePanel }
+          ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} connect={mcpPath === undefined ? undefined : connectAi} />, onClose: closePanel }
           : null;
   if (menuKept && panelView === null) setMenuKept(false);
   const yielding = narrow && panelView !== null && !menuKept;

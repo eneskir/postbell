@@ -1,5 +1,5 @@
 import { GUIDE_IDS, type GuideId } from "../core/guides.ts";
-import { CopyButton } from "./components.tsx";
+import { Button, CopyButton } from "./components.tsx";
 import { SettingsGroup } from "./settings.tsx";
 import { text } from "./text.ts";
 
@@ -21,7 +21,8 @@ export function HelpPage({ selected, open }: { selected: GuideId | null; open: (
 }
 
 // What the guide does, in short; the AI app reads the full guide itself.
-export function GuidePanel({ id, copy }: { id: GuideId; copy: (value: string) => Promise<boolean> }) {
+// `connect` opens the settings that connect an AI app; without them there is no button.
+export function GuidePanel({ id, copy, connect }: { id: GuideId; copy: (value: string) => Promise<boolean>; connect: (() => void) | undefined }) {
   const guide = text.help.guides[id];
   return (
     <>
@@ -37,6 +38,11 @@ export function GuidePanel({ id, copy }: { id: GuideId; copy: (value: string) =>
       <hr className="share-divider" />
       <CopyButton variant="primary" label={text.help.copyRequest} copy={() => copy(text.help.request(id))} />
       <p className="share-note">{text.help.requestNote}</p>
+      {connect && (
+        <Button variant="tertiary" onClick={connect}>
+          {text.help.connect}
+        </Button>
+      )}
     </>
   );
 }

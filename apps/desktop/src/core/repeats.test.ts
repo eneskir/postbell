@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { repeatOf, type Candidate } from "./repeats.ts";
+import { repeatFinder, type Candidate } from "./repeats.ts";
 import { deriveShares, type BrandId, type Share, type ShareId, type ShareRecord } from "./shares.ts";
 import { testContent } from "./test-content.ts";
 import { at, parseDate, parseTime, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -18,6 +18,7 @@ const sharesOf = (...olds: Old[]): readonly Share[] => {
   return deriveShares({ contents, accounts: [], records, missingFiles: new Set(), now: when("2026-11-12") });
 };
 const post = (text: string, over: Partial<Candidate> = {}): Candidate => ({ brand: "initech" as BrandId, content: "new", platform: "x", text, ...over });
+const repeatOf = (p: Candidate, shares: readonly Share[], snippets?: readonly string[]) => repeatFinder(shares, snippets)(p);
 const found = (r: ReturnType<typeof repeatOf>) => r && [r.share.content.id, r.match];
 
 test("the same text shared before is a repeat, whatever its case, punctuation, links and hashtags", () => {

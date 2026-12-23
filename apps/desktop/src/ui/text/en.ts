@@ -437,6 +437,7 @@ function english(locale: "en-US" | "en-GB") {
       eyebrow: "AI guide",
       copyRequest: "Copy request",
       requestNote: "Paste it into an AI app connected to Postbell. The app reads the guide itself.",
+      connect: "Connect an AI app",
       request: (id: GuideId) => `Help me with Postbell's guide "${id}". Read it with get_guide {"id": "${id}"}, then agree on its choices with me before you build anything.`,
       guides: {
         "news-collector": {
@@ -446,12 +447,12 @@ function english(locale: "en-US" | "en-GB") {
             { title: "You decide together", body: "The field, the language, how many posts a day and 5\u00a0to 20\u00a0sources." },
             { title: "The AI app writes a script", body: "It runs on your computer. Postbell does not run it." },
             { title: "You see the list", body: "The 30 best stories come as a short list with their links." },
-            { title: "Drafts land on Approval", body: "The app opens each story's original source first. You\u00a0make the final call." },
+            { title: "Drafts land on Approval", body: "The AI app opens each story's original source first. You\u00a0make the final call." },
           ],
         },
         "phone-alerts": {
           title: "Phone alert for waiting posts",
-          summary: "When posts wait for approval, your phone gets only their number.",
+          summary: "When posts wait for approval, your phone shows only how many.",
           steps: [
             { title: "You pick a phone app", body: "A free app that shows alerts. You install it yourself." },
             { title: "The AI app sets up a channel", body: "Its name is long and random. Keep it to yourself: anyone who knows it may read the alerts." },
@@ -766,6 +767,7 @@ function english(locale: "en-US" | "en-GB") {
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
       risk: "Risk note",
+      repeat: "Repeat",
       status: STATUS,
       emptyTitle: "Nothing in the coming weeks",
       emptyBody: "New content that arrives in the folder lines up here for your approval.",

@@ -441,6 +441,7 @@ function portuguese() {
       eyebrow: "Guia para IA",
       copyRequest: "Copiar pedido",
       requestNote: "Cole em um app de IA conectado ao Postbell. O\u00a0app lê\u00a0o\u00a0guia sozinho.",
+      connect: "Conectar um app de IA",
       request: (id: GuideId) => `Me ajude com o guia "${id}" do Postbell. Leia com get_guide {"id": "${id}"} e combine as escolhas comigo antes de criar qualquer coisa.`,
       guides: {
         "news-collector": {
@@ -771,6 +772,7 @@ function portuguese() {
       mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${count.format(m[k])} ${MIX_WORDS[k](m[k])}`).join(", "),
       rights: RIGHTS_NAMES,
       risk: "Risco",
+      repeat: "Repetido",
       status: STATUS,
       emptyTitle: "Nada nas próximas semanas",
       emptyBody: "O conteúdo novo que chegar à pasta fica aqui, esperando sua aprovação.",

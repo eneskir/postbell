@@ -486,7 +486,7 @@ export const tr = {
     same: "Bu metni daha önce paylaştın",
     similar: "Çok benzer bir metin paylaştın",
     line: (title: string, p: Platform, at: LocalMs) => `"${title}", ${FORMATS[p]}, ${new Date(at).getUTCDate()} ${MONTHS[new Date(at).getUTCMonth()]}.`,
-    noRepost: "Tekrar paylaşma diye işaretlemiştin.",
+    noRepost: `"Tekrar\u00a0paylaşma" diye işaretlemiştin.`,
   },
   // Short forms of the guides an AI app reads through `get_guide`; `request` is what the designer pastes into it.
   help: {
@@ -494,16 +494,17 @@ export const tr = {
     eyebrow: "Yapay zekâ rehberi",
     copyRequest: "İsteği kopyala",
     requestNote: "Postbell'e bağlı yapay zekâ uygulamana yapıştır. Rehberi\u00a0kendisi okur.",
+    connect: "Yapay zekâ uygulaması bağla",
     request: (id: GuideId) => `Postbell'in "${id}" rehberini benimle uygula. Önce get_guide {"id": "${id}"} ile oku, sonra bir şey yapmadan önce seçimleri benimle kararlaştır.`,
     guides: {
       "news-collector": {
         title: "Bir marka için haber topla",
-        summary: "Yapay zekân kaynakları tarar, seçtiklerinden gönderi taslağı yazar.",
+        summary: "Yapay zekâ uygulaman kaynakları tarar, seçtiği haberlerden taslak yazar.",
         steps: [
           { title: "Birlikte karar verirsiniz", body: "Alan, dil, günlük gönderi sayısı ve 5\u00a0ile 20\u00a0arası kaynak." },
-          { title: "Yapay zekâ betiği yazar", body: "Betik bilgisayarında çalışır. Postbell onu çalıştırmaz." },
+          { title: "Betiği yapay zekâ yazar", body: "Betik bilgisayarında çalışır. Postbell onu çalıştırmaz." },
           { title: "Listeyi görürsün", body: "En iyi 30 haber, bağlantılarıyla kısa bir listede gelir." },
-          { title: "Taslaklar Onay'a düşer", body: "Her haberin ilk kaynağı açılıp doğrulanır. Son\u00a0karar senin." },
+          { title: "Taslaklar Onay'a düşer", body: "Yapay zekâ önce her haberin ilk kaynağını açar. Son\u00a0karar senin." },
         ],
       },
       "phone-alerts": {
@@ -511,9 +512,9 @@ export const tr = {
         summary: "Onay bekleyen gönderi olunca telefonuna yalnız sayı gelir.",
         steps: [
           { title: "Telefon uygulamasını seçersin", body: "Bildirim gösteren ücretsiz bir uygulama. Kendin kurarsın." },
-          { title: "Yapay zekâ kanalı hazırlar", body: "Kanalın adı uzun ve rastgeledir. Kimseye verme: adı\u00a0bilen bildirimleri okuyabilir." },
-          { title: "Yapay zekâ betiği yazar", body: "Betik bekleyen gönderileri yalnız sayar, değiştiremez." },
-          { title: "Bir kez denersin", body: "Deneme bildirimi gelirse ne zaman bakacağını seçersin. Bilgisayarın açık olmalı." },
+          { title: "Kanalı yapay zekâ hazırlar", body: "Kanalın adı uzun ve rastgeledir. Kimseye verme: adı\u00a0bilen bildirimleri okuyabilir." },
+          { title: "Betiği yapay zekâ yazar", body: "Betik bekleyen gönderileri yalnız sayar, değiştiremez." },
+          { title: "Bir kez denersin", body: "Deneme bildirimi gelirse betiğin ne zaman çalışacağını seçersin. Bilgisayarın açık olmalı." },
         ],
       },
     },
@@ -530,7 +531,7 @@ export const tr = {
     nameTaken: "Bu adda bir hazır metin var.",
     text: "Metin",
     textEmpty: "Metni yaz.",
-    always: "Yapay zekâ her gönderinin sonuna eklesin",
+    always: "Yapay zekâ uygulamaları her gönderiyi bununla bitirsin",
     save: "Kaydet",
     cancel: "Vazgeç",
     remove: "Sil",
@@ -821,6 +822,7 @@ export const tr = {
     mix: (m: Readonly<Record<Rights, number>>) => RIGHTS.filter((k) => m[k]).map((k) => `${m[k]} ${MIX_WORDS[k]}`).join(", "),
     rights: RIGHTS_NAMES,
     risk: "Risk notu",
+    repeat: "Tekrar",
     status: STATUS,
     emptyTitle: "Önümüzdeki haftalar boş",
     emptyBody: "Klasöre gelen yeni içerikler onayın için burada sıralanır.",

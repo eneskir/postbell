@@ -180,6 +180,7 @@ try {
   await a.click(brandNav(t.page.approval), "Approval");
   await a.click(`[...document.querySelectorAll("button, [role=button]")].find((b) => b.innerText.includes("The same words again"))`, "the new post's row");
   await a.waitFor(`document.body.innerText.includes(${L(t.repeat.same)})`, "the repeat warning").then(() => check(true, `the card says «${t.repeat.same}»`), (e) => check(false, String(e)));
+  check(await a.ev(`document.querySelector(".approval-row-selected .approval-risk").textContent === ${L(t.approval.repeat)}`), `its row says «${t.approval.repeat}»`);
   await a.shot("repeat");
   check(!tool("withdraw_post", { brand: "initech", id: "repeat-test" }).error, "the AI app takes its post back");
 } catch (e) {
