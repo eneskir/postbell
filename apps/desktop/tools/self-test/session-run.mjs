@@ -38,7 +38,7 @@ writeFileSync(
     version: 1,
     brands: [{ id: "initech", name: "Initech", sticker: "camera", folder: folder.replaceAll("\\", "/") }],
     groups: [],
-    accounts: [account("x", { x: "23:59" }), account("pinterest", { pinterest: "23:59" })],
+    accounts: [account("x", { x: "23:59" }), account("pinterest", { pinterest: "23:59" }), account("instagram", { "instagram-post": "23:59" })],
     records: [],
     settings: {},
     sidebar: { collapsed: false, width: 240, openBrands: ["initech"] },
@@ -104,6 +104,9 @@ try {
   await sleep(1000);
   const records = JSON.parse(readFileSync(join(data, "store.json"), "utf8")).records;
   check(records.length === 1 && /^[0-9a-f]{16}$/.test(records[0].scheduled), `one post kept as scheduled: ${L(records)}`);
+  await press(".session-bar", t.share.scheduledIt);
+  await waitFor(`document.querySelector(".panel-eyebrow").innerText.startsWith("3")`, "the third post");
+  await sleep(1000);
   await press(".session-bar", t.share.scheduledIt);
   await waitFor(`!document.querySelector(".session-bar")`, "the end of the session");
   await press("aside.panel", t.session.exit);
