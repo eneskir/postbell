@@ -459,8 +459,10 @@ pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, 
             }
             // The scan of one would also find, and count, the posts of the other, in its `ai/<id>`.
             let read_with = |inner: &Path, outer: &Path| inner.strip_prefix(outer).is_ok_and(|rest| rest.components().count() + 2 <= crate::packages::FIND_DEPTH);
-            if read_with(&real, &other) || read_with(&other, &real) {
-                return Err(format!("folder: it lies right in the folder of the brand {:?} or holds it: choose a folder beside it", text(b, "name")));
+            // A package's files are listed with all below it, so a brand in one would fill that list instead.
+            let in_package = || real.ancestors().take_while(|a| a.starts_with(&other)).any(|a| fs::symlink_metadata(a.join("manifest.json")).is_ok());
+            if read_with(&real, &other) || read_with(&other, &real) || in_package() {
+                return Err(format!("folder: it lies right in the folder of the brand {:?}, in one of its posts, or holds it: choose a folder beside it", text(b, "name")));
             }
         }
     }

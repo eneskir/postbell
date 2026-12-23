@@ -632,7 +632,7 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     let dir = post_dir(data_dir, user, brand, id)?;
     let exists = fs::symlink_metadata(&dir).is_ok();
     if exists && !replace {
-        return Err(if dir.join("manifest.json").exists() {
+        return Err(if fs::symlink_metadata(dir.join("manifest.json")).is_ok() {
             format!("post {id} exists: use update_post, or another id")
         } else {
             format!("the folder {} exists and Postbell did not make it: use another id", dir.display())
@@ -865,7 +865,7 @@ fn withdraw(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, 
     }
     let brand = str_arg(args, "brand")?;
     let dir = post_dir(data_dir, user, brand, id)?;
-    if !dir.join("manifest.json").is_file() {
+    if !fs::symlink_metadata(dir.join("manifest.json")).is_ok_and(|m| m.is_file()) {
         return Err(format!("no post {id}"));
     }
     let pinned = crate::decision::pin(&dir).map_err(|e| format!("{} changed while it was being withdrawn: {}", dir.display(), e.detail))?;
@@ -1561,6 +1561,16 @@ mod tests {
         refused("create_brand", json!({"name": "Other", "folder": folder.join("new")}), "choose a folder beside it");
         refused("create_brand", json!({"name": "Other", "folder": folder.parent().unwrap()}), "choose a folder beside it");
         assert!(!folder.join("new").exists());
+        // Deeper is fine, but not in a package.
+        let package = folder.join("ai").join("launch");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join("manifest.json"), "{}").unwrap();
+        for inside in [package.clone(), package.join("a").join("b")] {
+            refused("create_brand", json!({"name": "Other", "folder": inside}), "in one of its posts");
+        }
+        assert!(!package.join("a").exists());
+        let (err, msg) = tool(&data, "create_brand", json!({"name": "Deeper", "folder": folder.join("clients").join("deeper")}));
+        assert!(!err, "{msg}");
         refused("create_brand", json!({"name": "Other", "folder": r"\\host\share\other"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "ÇİÇEK", "folder": r"\\host\share\other"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "Other", "folder": "relative"}), "on a drive of this computer");

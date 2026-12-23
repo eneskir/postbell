@@ -93,6 +93,7 @@ pub fn is_local(p: &Path) -> bool {
 /// Windows rewrites (`rewritten`) hides the link it stands for, so a path with one is refused.
 pub(crate) fn stays_local(path: &Path) -> bool {
     let mut path = without_parents(path);
+    let mut moved = false;
     for _ in 0..MAX_LINKS {
         if !is_local(&path) && !on_volume(&path) {
             return false;
@@ -108,6 +109,11 @@ pub(crate) fn stays_local(path: &Path) -> bool {
                         return false;
                     }
                     if let (Component::Normal(_), Ok(target)) = (part, fs::read_link(&at)) {
+                        // Past a junction, Windows counts a link's `..` from the path as named, which this walk has replaced.
+                        if moved && !target.is_absolute() && (target.has_root() || target.components().any(|c| c == Component::ParentDir)) {
+                            return false;
+                        }
+                        moved |= target.is_absolute();
                         at.pop();
                         break without_parents(&at.join(target).join(parts.as_path()));
                     }
@@ -583,6 +589,10 @@ mod tests {
         symlink_file(r"inside\..\name.txt", root.join("reads.txt")).unwrap();
         assert_eq!(fs::read(root.join("reads.txt")).unwrap(), b"beside the link");
         symlink_dir(r"inside\..\share", root.join("hop")).unwrap();
+        // Through the junction, a link in its target counts `..` from `root`, not from the folder the junction leads to.
+        symlink_file(r"..\name.txt", d.join("real").join("up.txt")).unwrap();
+        assert_eq!(fs::read(root.join("inside").join("up.txt")).unwrap(), b"beside the link");
+        assert!(!stays_local(&root.join("inside").join("up.txt")) && stays_local(&d.join("real").join("up.txt")));
         for p in [root.join("a.png"), root.join("share").join("a.png"), root.join("inside").join("again").join("a.png"), root.join("hop").join("a.png")] {
             assert!(!stays_local(&p), "{}", p.display());
         }
