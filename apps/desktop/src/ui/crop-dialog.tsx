@@ -49,6 +49,8 @@ export function CropDialog({ n, url, png, ratio, crop, save, remove, onClose }: 
     return () => d?.close();
   }, []);
 
+  // Taken once: reading the content again gives the same crop as a new object, and the frame keeps its place.
+  const [start] = useState(crop);
   useEffect(() => {
     if (url === null) return setImage("failed");
     const i = new Image();
@@ -57,7 +59,7 @@ export function CropDialog({ n, url, png, ratio, crop, save, remove, onClose }: 
       const [sw, sh] = [i.naturalWidth, i.naturalHeight];
       // A saved crop that still fits the page and the first page's shape; else the largest frame.
       const fits = (c: Crop) => c.x + c.w <= sw && c.y + c.h <= sh && sameShape({ width: c.w, height: c.h }, { width: ratio, height: 1 });
-      setRect(crop && fits(crop) ? { x: crop.x, y: crop.y, w: crop.w, h: crop.h } : largestRect(sw, sh, ratio));
+      setRect(start && fits(start) ? { x: start.x, y: start.y, w: start.w, h: start.h } : largestRect(sw, sh, ratio));
       setImage(i);
     };
     i.onerror = () => setImage("failed");
@@ -66,7 +68,7 @@ export function CropDialog({ n, url, png, ratio, crop, save, remove, onClose }: 
       i.onload = null;
       i.onerror = null;
     };
-  }, [url, ratio, crop]);
+  }, [url, ratio, start]);
 
   const loaded = typeof image === "object" && rect !== null ? image : null;
   useEffect(() => {

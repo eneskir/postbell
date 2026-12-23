@@ -557,6 +557,14 @@ const scenes = [
     await tap(".dialog button", t.approval.card.crop.save);
     await until(`!document.querySelector(".crop-stage")`, "the crop to be saved");
     await cropOpen();
+    // Back in the window the content is read again: the frame stays where it was moved.
+    const at = () => ev(`document.querySelector(".crop-frame").style.left`);
+    const saved = await at();
+    await key("ArrowRight", "ArrowRight", 39);
+    const moved = await at();
+    await ev(`window.dispatchEvent(new Event("focus"))`);
+    await sleep(1000);
+    if (moved === saved || (await at()) !== moved) throw new Error(`the crop frame went from ${moved} to ${await at()} (saved ${saved})`);
   }],
   // Approved on its day, the Instagram post lists the cropped page with its crop and a button that shows its file.
   ["app--crop-share", "?day=2026-11-16&store=post-time", async () => {
