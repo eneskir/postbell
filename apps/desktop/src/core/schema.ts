@@ -30,9 +30,10 @@ export function validate(schema: Schema, value: unknown, path = ""): SchemaViola
   switch (schema.type) {
     case "object": {
       if (!isObject(value)) return fail("type");
-      for (const key of schema.required ?? []) if (!(key in value)) return { path: join(path, key), rule: "required" };
+      for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) return { path: join(path, key), rule: "required" };
       for (const [key, v] of Object.entries(value)) {
-        const sub = schema.properties?.[key];
+        // Only a key the schema lists, never an inherited member such as `constructor`.
+        const sub = schema.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : undefined;
         if (!sub) {
           if (schema.additionalProperties === false) return { path: join(path, key), rule: "additionalProperties" };
           continue;

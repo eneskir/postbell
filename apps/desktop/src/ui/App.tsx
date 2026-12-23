@@ -39,6 +39,7 @@ import { instantOf, localNow, momentNow, useNow } from "./clock.ts";
 import { focusBack, MessageText, Notice, SkeletonList, type Action, type ToastView } from "./components.tsx";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { loadDump, type Dump, type ImageProbe } from "./dev-dump.ts";
+import { inTurn } from "./in-turn.ts";
 import { HomePage } from "./home-page.tsx";
 import { alarmPlan } from "./notify.ts";
 import { usePageCrops } from "./page-crops.ts";
@@ -93,9 +94,15 @@ export function App({ port }: { port: Port }) {
   const autostartSynced = useRef(false);
   const [route, setRoute] = useState<Route>(HOME);
   const before = useRef<Route>(HOME);
-  const reading = useRef(0);
   // The newest package read; a read it overtook resolves only once this one is applied.
   const latestRead = useRef<Promise<void>>(Promise.resolve());
+  const reloadPackages = useMemo(() => {
+    const read = inTurn(
+      async () => (storeRef.current ? loadBrandPackages(port, storeRef.current) : null),
+      (p) => p && setPackages(p),
+    );
+    return (): Promise<void> => (latestRead.current = read());
+  }, [port]);
   // Notes added on each package's card since its last decision, by brand and folder; kept only while Postbell runs.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Note[]>>(new Map());
   const [addedNote, setAddedNote] = useState<Note | null>(null);
@@ -152,11 +159,7 @@ export function App({ port }: { port: Port }) {
         });
       }
       if (r.store) {
-        const n = ++reading.current;
-        // A newer read is waited for; this one is the newest, so returning `latestRead` would wait on itself.
-        const read = loadBrandPackages(port, r.store).then((p) => (n !== reading.current ? latestRead.current : live ? setPackages(p) : undefined));
-        latestRead.current = read;
-        await read;
+        await reloadPackages();
       }
       if (!early && import.meta.env.DEV) {
         const late = await dump();
@@ -166,7 +169,7 @@ export function App({ port }: { port: Port }) {
     return () => {
       live = false;
     };
-  }, [port, attempt]);
+  }, [port, attempt, reloadPackages]);
 
   // The shell shows the window only after the first real frame, which avoids a white flash.
   // `ready` errors are not shown here: the window may still be hidden, so the shell logs them; the tray icon still opens the window.
@@ -180,15 +183,6 @@ export function App({ port }: { port: Port }) {
       }),
     );
   }, [screen, port]);
-
-  const reloadPackages = useCallback((): Promise<void> => {
-    const s = storeRef.current;
-    if (!s) return Promise.resolve();
-    const n = ++reading.current;
-    const read = loadBrandPackages(port, s).then((p) => (n === reading.current ? setPackages(p) : latestRead.current));
-    latestRead.current = read;
-    return read;
-  }, [port]);
 
   // One decision file write at a time: a second one would find the file changed under it. The bar and the skip buttons
   // wait while it runs.
