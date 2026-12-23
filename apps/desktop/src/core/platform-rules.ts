@@ -63,11 +63,11 @@ const BLUESKY_IMAGES = "https://github.com/bluesky-social/bsky/blob/main/lexicon
 
 const MB = 1024 * 1024;
 
-// Counters only the content card shows: X's photos in one post or reply and an image description's length
-// (read 2026-12-06), a YouTube title's length (read 2026-12-07), the files of an Instagram or Threads carousel, Bluesky's
+// Counters only the content card shows: X's photos in one post or reply (20 since 2026-11-12, read 2026-12-23), an image
+// description's length there (read 2026-12-06), a YouTube title's length (read 2026-12-07), the files of an Instagram or Threads carousel, Bluesky's
 // images in one post, and Instagram's one orientation for every page of a post (read 2026-12-11).
 export const CARD_LIMITS = {
-  xPhotos: { max: 4, source: "https://help.x.com/en/using-x/posting-gifs-and-pictures" },
+  xPhotos: { max: 20, source: X_MEDIA },
   xAlt: { max: 1000, source: "https://help.x.com/en/using-x/write-image-descriptions" },
   youtubeTitle: { max: 100, source: YT_API },
   // The `images` array's `maxLength` in Bluesky's own post schema.

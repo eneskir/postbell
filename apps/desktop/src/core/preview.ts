@@ -38,7 +38,8 @@ const own = (f: ContentFile) => Math.min(Math.max(f.width / f.height, 3 / 4), 16
 type Spot = readonly [col: number, cols: number, row: number, rowSpan: number];
 type Shape = { readonly ratio: number; readonly columns: number; readonly rows: readonly number[]; readonly spots: readonly Spot[] };
 
-// X and Bluesky: side by side, the first beside the other two, two by two; X's cells are wider.
+// X and Bluesky: side by side, the first beside the other two, two by two; X's cells are wider. Above four there is no
+// preview: Bluesky takes no more, and how X lays them out was not observed.
 function feedShape(network: "x" | "bluesky", files: readonly ContentFile[]): Shape | null {
   const wide = network === "x" ? 16 / 9 : 3 / 2;
   const [first] = files;
