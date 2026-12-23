@@ -45,12 +45,16 @@ pub struct Change {
 
 /// A folder, symlink or junction at the name is unreadable: following a link would send the text of a file outside the
 /// brand folder to the UI. `path` must be canonical (`packages::read_capped`).
-pub fn scan(path: &Path) -> Scanned {
+/// Also returns the bytes read, which a folder's text limit counts whether they are text or not.
+pub fn scan(path: &Path) -> (Scanned, u64) {
     match packages::read_capped(path, MAX_BYTES) {
-        Capped::Missing => Scanned::None,
-        Capped::Bytes(bytes) => String::from_utf8(bytes).map_or(Scanned::NotUtf8, |text| Scanned::Text { text }),
-        Capped::TooLarge => Scanned::TooLarge,
-        Capped::Unreadable => Scanned::Unreadable,
+        Capped::Missing => (Scanned::None, 0),
+        Capped::Bytes(bytes) => {
+            let read = bytes.len() as u64;
+            (String::from_utf8(bytes).map_or(Scanned::NotUtf8, |text| Scanned::Text { text }), read)
+        }
+        Capped::TooLarge => (Scanned::TooLarge, 0),
+        Capped::Unreadable => (Scanned::Unreadable, 0),
     }
 }
 

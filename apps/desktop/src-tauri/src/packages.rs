@@ -16,8 +16,9 @@ pub(crate) const MAX_MANIFEST: u64 = 1024 * 1024;
 pub(crate) const MAX_PACKAGES: usize = 5_000;
 const MAX_FILES: usize = 10_000;
 /// Manifest and decision text and listed file paths of one folder together, as long as they are in the JSON reply: a
-/// decision file may be 16 MiB, so without this a few thousand packages would make one reply of gigabytes. Far above a
-/// real brand folder; more makes the folder an error.
+/// decision file may be 16 MiB, so without this a few thousand packages would make one reply of gigabytes. A manifest or
+/// decision file that is not text counts by its bytes, as it is read too. Far above a real brand folder; more makes the
+/// folder an error.
 pub(crate) const MAX_TEXT: u64 = 64 * 1024 * 1024;
 /// Files listed in one folder together: the per-package cap alone allows 50 million entries in one reply. Far above a
 /// real brand folder; more makes the folder an error.
@@ -87,7 +88,8 @@ pub fn is_local(p: &Path) -> bool {
 }
 
 /// Whether `path` and every link on the way to it lead to a drive of this computer (`is_local`), told by reading the
-/// links, never by following one: opening a link to a network share would already connect to that computer.
+/// links, never by following one: opening a link to a network share would already connect to that computer. A name that
+/// Windows rewrites (`rewritten`) hides the link it stands for, so a path with one is refused.
 pub(crate) fn stays_local(path: &Path) -> bool {
     let mut path = path.to_path_buf();
     for _ in 0..MAX_LINKS {
@@ -104,6 +106,9 @@ pub(crate) fn stays_local(path: &Path) -> bool {
                 }
                 Some(part) => {
                     at.push(part);
+                    if matches!(part, Component::Normal(name) if name.to_str().is_none_or(rewritten)) {
+                        return false;
+                    }
                     if let (Component::Normal(_), Ok(target)) = (part, fs::read_link(&at)) {
                         at.pop();
                         break at.join(target).join(parts.as_path());
@@ -155,9 +160,10 @@ impl Registry {
         self.folders.iter().filter_map(|(raw, _)| fs::canonicalize(raw).ok()).any(|f| canonical != f && canonical.starts_with(&f))
     }
 
-    /// Whether `path`, named below a registered folder, goes through a link there (`through_link`).
+    /// Whether `path`, named below a registered folder, goes through a link there (`through_link`) or has a name that
+    /// cannot be checked for one (`plain_relative`).
     pub fn linked(&self, path: &Path) -> bool {
-        self.folders.iter().any(|(raw, _)| path.strip_prefix(raw).is_ok_and(|rel| through_link(Path::new(raw), rel)))
+        self.folders.iter().any(|(raw, _)| path.strip_prefix(raw).is_ok_and(|rel| !rel.to_str().is_some_and(plain_relative) || through_link(Path::new(raw), rel)))
     }
 }
 
@@ -251,9 +257,15 @@ pub(crate) fn ms_since_epoch(t: SystemTime) -> i64 {
     }
 }
 
-/// Only plain names between separators: no root, drive, empty part, `.` or `..`.
+/// Windows drops the periods and spaces at the end of a name from a path without the `\\?\` prefix, so such a name would be
+/// checked as one file and opened as another. Explorer cannot make one.
+pub(crate) fn rewritten(name: &str) -> bool {
+    name.ends_with(['.', ' '])
+}
+
+/// Only plain names between separators: no root, drive, empty part, `.` or `..`, and none that Windows rewrites.
 pub(crate) fn plain_relative(p: &str) -> bool {
-    p.split(['/', '\\']).all(|part| !part.is_empty() && part != "." && part != "..")
+    p.split(['/', '\\']).all(|part| !part.is_empty() && !rewritten(part))
         && Path::new(p).components().all(|c| matches!(c, Component::Normal(_)))
 }
 
@@ -400,12 +412,13 @@ fn rel(base: &Path, p: &Path) -> String {
     p.strip_prefix(base).unwrap_or(p).components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
-// `DirEntry::file_type` does not follow links, so junctions and symlinks cannot lead outside the brand folder.
+// `DirEntry::file_type` does not follow links, so junctions and symlinks cannot lead outside the brand folder. A name that
+// Windows rewrites is left out, here and in `list`: the window could show another folder's file for it.
 fn subdirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut v = Vec::new();
     for e in fs::read_dir(dir)? {
         let e = e?;
-        if e.file_type()?.is_dir() {
+        if e.file_type()?.is_dir() && !rewritten(&e.file_name().to_string_lossy()) {
             v.push(e.path());
         }
     }
@@ -423,16 +436,19 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
         if out.len() >= MAX_PACKAGES {
             return Err(std::io::Error::other(format!("more than {MAX_PACKAGES} packages")));
         }
-        let manifest = match read_capped(&manifest, MAX_MANIFEST) {
-            Capped::Bytes(b) => String::from_utf8(b).ok(),
-            _ => None,
+        let (manifest, manifest_read) = match read_capped(&manifest, MAX_MANIFEST) {
+            Capped::Bytes(b) => {
+                let read = b.len() as u64;
+                (String::from_utf8(b).ok(), read)
+            }
+            _ => (None, 0),
         };
         // Read after `list`: a decision file replaced in between pairs the old size and time with the new text, which
         // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
-        let decision = decision::scan(&dir.join(decision::FILE));
-        let decided = if let decision::Scanned::Text { text: t } = &decision { json_len(t) } else { 0 };
+        let (decision, decision_read) = decision::scan(&dir.join(decision::FILE));
+        let decided = if let decision::Scanned::Text { text: t } = &decision { json_len(t) } else { decision_read };
         let paths: u64 = files.iter().map(|f| json_len(&f.path)).sum();
-        *text += manifest.as_deref().map_or(0, json_len) + decided + paths;
+        *text += manifest.as_deref().map_or(manifest_read, json_len) + decided + paths;
         if *text > MAX_TEXT {
             return Err(std::io::Error::other(format!("more than {} MiB of manifest, decision and path text", MAX_TEXT >> 20)));
         }
@@ -451,6 +467,9 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
 fn list(base: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageFile>) -> std::io::Result<()> {
     for e in fs::read_dir(dir)? {
         let e = e?;
+        if rewritten(&e.file_name().to_string_lossy()) {
+            continue;
+        }
         let t = e.file_type()?;
         if t.is_file() {
             if out.len() >= MAX_FILES {
@@ -520,6 +539,10 @@ mod tests {
         assert!(stays_local(&root.join("inside").join("a.png")), "a link to this computer is fine");
         assert!(stays_local(&root.join("not-there").join("a.png")));
         assert!(!stays_local(Path::new(r"\\server\share\a.png")));
+        // Windows opens `inside` for the first and a folder of its own for the second, so neither can be checked.
+        for p in [root.join("inside.").join("a.png"), root.join("inside ").join("a.png")] {
+            assert!(!stays_local(&p), "{}", p.display());
+        }
         // Two junctions that lead to each other: no answer, so no.
         let (one, two) = (root.join("one"), root.join("two"));
         fs::create_dir(&one).unwrap();
@@ -716,6 +739,75 @@ mod tests {
         assert_eq!(read(&r, &d.display().to_string()).unwrap().len(), 4);
         fs::write(d.join("package-0").join("manifest.json"), "{ }").unwrap();
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+    }
+
+    #[test]
+    fn the_window_refuses_a_package_above_this_hash_limit() {
+        assert_eq!(MAX_HASHED, 8 * 1024 * 1024 * 1024);
+        assert!(include_str!("../../src/core/packages.ts").contains("export const MAX_PACKAGE_HASHED = 8 * 1024 ** 3;"));
+    }
+
+    /// A manifest or decision file that is not text is read as well, so its bytes count.
+    #[test]
+    fn files_that_are_not_text_count_in_the_folders_limit() {
+        let d = TestDir::new("text-bytes");
+        let mut r = Registry::default();
+        r.set(vec![d.display().to_string()]);
+        let add = |i: u64, manifest: &[u8], decision: u64| {
+            let pkg = d.join(format!("package-{i}"));
+            fs::create_dir_all(&pkg).unwrap();
+            fs::write(pkg.join("manifest.json"), manifest).unwrap();
+            fs::write(pkg.join(decision::FILE), [0xFF]).unwrap();
+            fs::File::options().write(true).open(pkg.join(decision::FILE)).unwrap().set_len(decision).unwrap();
+        };
+        for i in 0..3 {
+            add(i, b"{}", MAX_TEXT / 4);
+        }
+        let list = read(&r, &d.display().to_string()).unwrap();
+        assert!(list.len() == 3 && list.iter().all(|p| p.decision == decision::Scanned::NotUtf8));
+        add(3, b"{}", MAX_TEXT / 4);
+        assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+        // One byte of manifest more than what is left.
+        let bytes = vec![0xFF; 1 << 20];
+        let left = MAX_TEXT / 4 - 4 * ("manifest.json".len() + decision::FILE.len()) as u64 - 3 * 2 - bytes.len() as u64;
+        add(3, &bytes, left);
+        assert!(read(&r, &d.display().to_string()).unwrap().iter().any(|p| p.manifest.is_none()));
+        add(3, &bytes, left + 1);
+        assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
+    }
+
+    /// Windows drops the period and the space from these names in a plain path, so the file checked is not the one opened.
+    #[test]
+    #[cfg(windows)]
+    fn names_that_windows_rewrites_are_neither_listed_nor_opened() {
+        let d = tree("rewritten");
+        let (r, folder) = registered(&d);
+        // A path with the `\\?\` prefix makes them as named.
+        let day = fs::canonicalize(d.join("brand").join("2026-11-12")).unwrap();
+        for name in ["package.", "package .", "last "] {
+            fs::create_dir(day.join(name)).unwrap();
+            for file in ["manifest.json", "main.mp4"] {
+                fs::write(day.join(name).join(file), "other").unwrap();
+            }
+        }
+        // `package .` ends as `package ` in the middle of a path: here a link beside it.
+        fs::create_dir_all(d.join("brand").join("target")).unwrap();
+        fs::write(d.join("brand").join("target").join("main.mp4"), "linked").unwrap();
+        junction(&d.join("made"), &d.join("brand").join("target"));
+        fs::rename(d.join("made"), day.join("package ")).unwrap();
+        fs::write(day.join("package").join("dotted.png."), "x").unwrap();
+        assert_eq!(fs::read(d.join("brand").join("2026-11-12").join("package .").join("main.mp4")).unwrap(), b"linked", "Windows goes through the link");
+        let list = read(&r, &folder).unwrap();
+        assert_eq!(list.iter().map(|p| p.dir.as_str()).collect::<Vec<_>>(), [PKG]);
+        assert!(list[0].files.iter().all(|f| f.path != "dotted.png."));
+        for dir in ["2026-11-12/package.", "2026-11-12/package .", "2026-11-12/package ", "2026-11-12/last "] {
+            let path = format!("{dir}/main.mp4");
+            assert_eq!(crate::open::reveal_target(&r, &folder, &path).unwrap_err().code, "FOLDER_NOT_REGISTERED", "{path}");
+            assert_eq!(crate::restore::restore_target(&r, &folder, &path).unwrap_err().code, "FOLDER_NOT_REGISTERED", "{path}");
+            assert_eq!(hash(&r, &folder, dir, &paths(&["main.mp4"])).unwrap_err().code, "FOLDER_NOT_REGISTERED", "{path}");
+            assert!(r.linked(&Path::new(&folder).join(&path)), "the media protocol asks this: {path}");
+        }
+        assert!(!r.linked(&Path::new(&folder).join(PKG).join("main.mp4")));
     }
 
     /// Control characters take six bytes each in the reply, so they fill the limit six times as fast.

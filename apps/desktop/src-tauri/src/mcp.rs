@@ -24,6 +24,9 @@ const DECISION: &str = "postbell-decision.json";
 /// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
 /// which would otherwise make the whole brand unreadable once AI posts piled up.
 const MAX_AI_POSTS: usize = 500;
+/// The pixels of a post's images together: the content card shows them on one page, and each may have `MAX_PIXELS`. Sixty
+/// photos of 16 megapixels fit.
+const MAX_POST_PIXELS: u64 = 1_000_000_000;
 /// Enough for most image headers, EXIF and colour profile included; only a header that does not end here is read further.
 const IMAGE_HEAD: u64 = 1 << 20;
 /// The most read to measure an image: an edited photo can carry megabytes of data before its size.
@@ -278,8 +281,7 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
     for (i, d) in drafts.iter().enumerate() {
         crate::brands::add_account(&mut dry, &id, d, &format!("accounts[{i}]"))?;
     }
-    // The folders this call makes, deepest first, so a brand that is not saved leaves none of them behind.
-    let made: Vec<PathBuf> = Path::new(&folder).ancestors().take_while(|a| fs::symlink_metadata(a).is_err()).map(Path::to_path_buf).collect();
+    let made = missing_folders(Path::new(&folder))?;
     // `remove_dir` removes only an empty folder: anything put in it meanwhile keeps it.
     let forget = || {
         for d in &made {
@@ -295,6 +297,15 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
         Ok(json!({"id": id, "folder": folder, "accounts": accounts, "next": "The brand is in Postbell. The designer adds the accounts' passwords and posting times there."}))
     });
     saved.inspect_err(|_| forget())
+}
+
+/// The folders `create_brand` makes for `folder`, deepest first, so a brand that is not saved leaves none of them behind.
+/// Asked first whether the path stays on this computer: looking for them would already follow a link on the way.
+fn missing_folders(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    if !crate::packages::stays_local(folder) {
+        return Err(format!("folder: {} is or leads to a network path, or has a name that ends in a period or a space, which Windows opens under another name", folder.display()));
+    }
+    Ok(folder.ancestors().take_while(|a| fs::symlink_metadata(a).is_err()).map(Path::to_path_buf).collect())
 }
 
 /// `Documents\Postbell\<id>`, with the id the brand would get from its name, so the folder's name gives that same id.
@@ -344,7 +355,7 @@ fn reach<'a>(store: &Value, data_dir: &Path, user: &'a UserFolders) -> crate::br
 /// so the check holds for the bytes then read even if a name on the path is swapped for a link meanwhile.
 fn open_source(data_dir: &Path, user: &UserFolders, source: &Path) -> Result<fs::File, String> {
     if !crate::packages::stays_local(source) {
-        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths and links to them are refused".into());
+        return Err("an absolute path on a drive of this computer, such as <user folder>\\Pictures\\a.png; network paths, links to them and names that end in a period or a space are refused".into());
     }
     let s = store(data_dir)?;
     let file = fs::File::open(source).map_err(|e| format!("cannot open {}: {e}", source.display()))?;
@@ -438,6 +449,7 @@ pub fn build(args: &Value, open: &dyn Fn(&Path) -> Result<fs::File, String>) -> 
     let mut files = vec![];
     let mut copies = vec![];
     let mut kinds = std::collections::HashMap::new();
+    let mut pixels: u64 = 0;
     for (i, f) in files_in.iter().enumerate() {
         let fid = str_arg(f, "id").map_err(|e| format!("files[{i}].{e}"))?;
         // `postbell-` names are Postbell's own files in a package, which its parser refuses as content.
@@ -463,6 +475,10 @@ pub fn build(args: &Value, open: &dyn Fn(&Path) -> Result<fs::File, String>) -> 
             let (w, h) = image_size(&mut file).ok_or(format!("files[{i}].source: cannot read the image size of {}", source.display()))?;
             if w.saturating_mul(h) > crate::board::MAX_PIXELS {
                 return Err(format!("files[{i}].source: the image has more than {} megapixels", crate::board::MAX_PIXELS / 1_000_000));
+            }
+            pixels = pixels.saturating_add(w.saturating_mul(h));
+            if pixels > MAX_POST_PIXELS {
+                return Err(format!("files: the images have more than {} megapixels together: use smaller copies", MAX_POST_PIXELS / 1_000_000));
             }
             (w, h)
         } else {
@@ -622,6 +638,9 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     if replace {
         owned(&dir, brand, id)?;
     } else {
+        if has_records(data_dir, brand, id)? {
+            return Err(format!("an earlier post {id} was already shared or skipped, and a new one would count as shared too: use another id"));
+        }
         let posts = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).map_or(0, |l| l.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count());
         if posts >= MAX_AI_POSTS {
             return Err(format!("this brand already has {posts} AI posts, the most Postbell keeps: withdraw posts that were shared or dropped first"));
@@ -798,11 +817,9 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
     for d in dirs {
         let crate::packages::Capped::Bytes(b) = crate::packages::read_capped(&d.join("manifest.json"), crate::packages::MAX_MANIFEST) else { continue };
         let m: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
-        let decided = match crate::decision::scan(&d.join(DECISION)) {
-            crate::decision::Scanned::Text { text } => Some(text),
-            _ => None,
-        };
-        read += (b.len() + decided.as_ref().map_or(0, String::len)) as u64;
+        let (decision, decision_read) = crate::decision::scan(&d.join(DECISION));
+        let decided = if let crate::decision::Scanned::Text { text } = decision { Some(text) } else { None };
+        read += b.len() as u64 + decision_read;
         if read > crate::packages::MAX_TEXT {
             return Err(format!("the brand's AI posts hold more than {} MiB of text: the designer can remove what does not belong in {}", crate::packages::MAX_TEXT >> 20, ai.display()));
         }
@@ -860,6 +877,14 @@ fn withdraw(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, 
     drop(pinned);
     fs::remove_dir(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
     Ok(json!({"withdrawn": id}))
+}
+
+/// Whether the window keeps a share record for a post of this id: its key is `<brand>/<post id>/<platform>` (`shares.ts`),
+/// and the record outlives a withdrawn post.
+fn has_records(data_dir: &Path, brand: &str, id: &str) -> Result<bool, String> {
+    let prefix = format!("{brand}/{id}/");
+    let s = store(data_dir)?;
+    Ok(s.get("records").and_then(Value::as_array).is_some_and(|l| l.iter().any(|r| r.get("share").and_then(Value::as_str).is_some_and(|k| k.starts_with(&prefix)))))
 }
 
 /// Marks a post's folder as made by this tool, so it changes or removes only folders it made.
@@ -1068,8 +1093,10 @@ fn edit_board(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value
         for u in &update_cards {
             let id = str_arg(u, "id")?;
             let i = b.cards.iter().position(|c| c.id == id).ok_or_else(|| format!("no card {id:?}"))?;
-            if let Some(t) = opt_str(u, "text")? {
+            if let Some(t) = opt_str(u, "text")?.filter(|t| *t != b.cards[i].text) {
                 b.cards[i].text = t.to_string();
+                // The board marks what an AI app wrote, also in a card the designer made.
+                b.cards[i].by = By::Ai;
             }
             if let Some(c) = color_arg(u)? {
                 b.cards[i].color = c;
@@ -1646,6 +1673,91 @@ mod tests {
         junction(&brand.join("ai"), &outside);
         assert_eq!(tool(&data, "list_posts", json!({"brand": "acme"})).1, "[]", "a junction at ai is skipped");
         fs::remove_dir(brand.join("ai")).unwrap();
+    }
+
+    #[test]
+    fn a_new_post_never_takes_the_id_of_a_shared_one() {
+        let (d, data, _) = setup("mcp-reused-id");
+        let id = post(&d)["id"].as_str().unwrap().to_string();
+        let set = |share: String| {
+            let mut s: Value = serde_json::from_str(&fs::read_to_string(crate::store::path(&data)).unwrap()).unwrap();
+            s["records"] = json!([{"share": share, "status": "done", "at": "2026-12-01T10:00"}]);
+            fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        };
+        set(format!("acme/{id}/x"));
+        let (err, text) = tool(&data, "create_post", post(&d));
+        assert!(err && text.contains("use another id"), "{text}");
+        for other in [format!("acme/{id}2/x"), format!("other/{id}/x")] {
+            set(other);
+            assert!(!tool(&data, "create_post", post(&d)).0);
+            assert!(!tool(&data, "withdraw_post", json!({"brand": "acme", "id": id})).0);
+        }
+    }
+
+    #[test]
+    fn the_images_of_a_post_are_bounded_together() {
+        let (d, data, _) = setup("mcp-post-pixels");
+        png(&d.join("big.png"), 12_000, 12_500);
+        let with = |n: usize| {
+            let mut p = post(&d);
+            let file = |i: usize| json!({"id": format!("f{i}"), "source": d.join("big.png")});
+            p["files"] = Value::Array((0..n).map(file).collect());
+            p["entries"] = json!([{"platform": "x", "files": ["f0"], "text": "Hello"}]);
+            p
+        };
+        let (err, text) = tool(&data, "create_post", with(7));
+        assert!(err && text.contains("megapixels together"), "{text}");
+        let (err, text) = tool(&data, "create_post", with(6));
+        assert!(!err, "{text}");
+    }
+
+    #[test]
+    fn listing_counts_decision_files_that_are_not_text() {
+        let (_d, data, brand) = setup("mcp-list-bytes");
+        for i in 0..5 {
+            let dir = brand.join("ai").join(format!("p{i}"));
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("manifest.json"), format!(r#"{{"id": "p{i}"}}"#)).unwrap();
+            fs::write(dir.join(DECISION), [0xFF]).unwrap();
+        }
+        assert!(!tool(&data, "list_posts", json!({"brand": "acme"})).0);
+        for i in 0..5 {
+            fs::File::options().write(true).open(brand.join("ai").join(format!("p{i}")).join(DECISION)).unwrap().set_len(crate::packages::MAX_TEXT / 4).unwrap();
+        }
+        let (err, text) = tool(&data, "list_posts", json!({"brand": "acme"}));
+        assert!(err && text.contains("MiB of text"), "{text}");
+    }
+
+    /// The check comes before the first look at the path; `packages.rs` tests `stays_local` with links to a network share.
+    #[test]
+    #[cfg(windows)]
+    fn a_new_brands_folder_is_checked_before_it_is_looked_up() {
+        let d = TestDir::new("mcp-missing-folders");
+        assert_eq!(missing_folders(&d.join("a").join("b")).unwrap(), [d.join("a").join("b"), d.join("a")]);
+        assert_eq!(missing_folders(&d).unwrap(), Vec::<PathBuf>::new());
+        assert!(missing_folders(Path::new(r"\\server.invalid\share\a")).unwrap_err().contains("network path"));
+        let link = d.join("share");
+        if let Err(e) = std::os::windows::fs::symlink_dir(r"\\server.invalid\share", &link) {
+            assert!(std::env::var_os("CI").is_none(), "no symbolic link could be made: {e}");
+            return;
+        }
+        assert!(missing_folders(&link.join("a")).unwrap_err().contains("network path"));
+    }
+
+    #[test]
+    fn a_card_whose_text_an_ai_app_wrote_is_marked_as_its_own() {
+        let (_d, data, _) = setup("mcp-card-by");
+        let card = |id: &str, text: &str| crate::board::Card { id: id.into(), x: 0.0, y: 0.0, w: crate::board::CARD_WIDTH, text: text.into(), by: crate::board::By::User, color: None, post: None };
+        crate::board::edit(&data, "acme", |b| {
+            b.cards = vec![card("one", "mine"), card("two", "mine too")];
+            Ok(())
+        })
+        .unwrap();
+        // Moved, colored or given the same text, it stays the designer's.
+        assert!(!tool(&data, "edit_board", json!({"board": "acme", "update_cards": [{"id": "one", "text": "rewritten"}, {"id": "two", "text": "mine too", "color": "green", "x": 40}]})).0);
+        let v: Value = serde_json::from_str(&tool(&data, "read_board", json!({"board": "acme"})).1).unwrap();
+        let by: Vec<&str> = v["cardsInNoFrame"].as_array().unwrap().iter().map(|c| c["by"].as_str().unwrap()).collect();
+        assert_eq!(by, ["ai", "user"]);
     }
 
     #[test]
