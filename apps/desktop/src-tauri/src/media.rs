@@ -159,6 +159,10 @@ fn serve(path: &Path, head: bool, range_header: Option<&str>) -> std::io::Result
             return Ok(r.body(Vec::new()).unwrap_or_default());
         }
         Ok(None) if size > WHOLE_MAX => return Ok(status(StatusCode::PAYLOAD_TOO_LARGE)),
+        // A small file can hold an image of gigabytes once it is drawn; a package's author picks the file.
+        Ok(None) if mime(path).starts_with("image/") && crate::mcp::image_size(&mut f).is_some_and(|(w, h)| w.saturating_mul(h) > crate::board::MAX_PIXELS) => {
+            return Ok(status(StatusCode::PAYLOAD_TOO_LARGE));
+        }
         Ok(None) => (builder.status(StatusCode::OK), 0, size),
         Ok(Some((s, e))) => (builder.status(StatusCode::PARTIAL_CONTENT).header(header::CONTENT_RANGE, format!("bytes {s}-{e}/{size}")), s, e - s + 1),
     };
@@ -222,6 +226,20 @@ mod tests {
         assert_eq!(head.headers()[header::CONTENT_RANGE], "bytes 0-0/10");
         assert_eq!(respond(Ok(p.clone()), &Method::GET, Some("bytes=10-"), None, &log).status(), StatusCode::RANGE_NOT_SATISFIABLE);
         assert_eq!(respond(Ok(p), &Method::POST, None, None, &log).status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[test]
+    fn an_image_too_big_to_draw_is_not_sent() {
+        let (d, _) = tree("pixels");
+        let log = Log::new(&d);
+        let png = |w: u32, h: u32| [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &w.to_be_bytes(), &h.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
+        let p = d.join("p.png");
+        for (w, h, code) in [(15_000, 10_000, StatusCode::OK), (15_001, 10_000, StatusCode::PAYLOAD_TOO_LARGE), (u32::MAX, u32::MAX, StatusCode::PAYLOAD_TOO_LARGE)] {
+            fs::write(&p, png(w, h)).unwrap();
+            let r = respond(Ok(p.clone()), &Method::GET, None, None, &log);
+            assert_eq!(r.status(), code, "{w} x {h}");
+            assert_eq!(r.body().len(), if code == StatusCode::OK { png(w, h).len() } else { 0 }, "sent whole, from its first byte");
+        }
     }
 
     #[test]

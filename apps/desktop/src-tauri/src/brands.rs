@@ -316,10 +316,9 @@ fn fresh_part() -> String {
     format!("{:08x}", h.finish() as u32)
 }
 
-/// The brand folder an AI app names: an absolute path on a drive of this computer, below a drive's root, with no `..`,
-/// away from the `protected` folders and, without `Reach::Anywhere`, inside the user's own folders; it is created when
-/// missing. The part that exists is followed to its real place first, so nothing is made in a refused folder.
-pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<String, String> {
+/// `raw` when it may name a brand folder: an absolute path on a drive of this computer, below a drive's root, with no
+/// `..`. It reads only the text, so a network path is refused before anything contacts its computer.
+pub fn folder_form(raw: &str) -> Result<&str, String> {
     let folder = trim_folder(raw);
     if folder.chars().count() > FOLDER_MAX {
         return Err(format!("folder: at most {FOLDER_MAX} characters"));
@@ -329,6 +328,14 @@ pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<S
     if !crate::packages::is_local(path) || normal == 0 || path.components().any(|c| c == Component::ParentDir) {
         return Err("folder: an absolute path to a folder on a drive of this computer, such as <user folder>\\Documents\\Postbell\\acme; not a drive's root, a network path or a path with ..".into());
     }
+    Ok(folder)
+}
+
+/// The brand folder an AI app names, as `folder_form` allows it, away from the `protected` folders and, without `Reach::Anywhere`, inside the user's own folders; it is created when
+/// missing. The part that exists is followed to its real place first, so nothing is made in a refused folder.
+pub fn brand_folder(raw: &str, protected: &[PathBuf], reach: &Reach) -> Result<String, String> {
+    let folder = folder_form(raw)?;
+    let path = Path::new(folder);
     let wrong = |p: &Path| refused(p, protected).or_else(|| (!crate::packages::is_local(p)).then(|| "a network drive".to_string()));
     let real = real_path(path).map_err(|e| format!("folder: {e}"))?;
     let own = |p: &Path| match reach {
@@ -421,8 +428,10 @@ pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, 
     if let Some(b) = brands.iter().find(|b| folder_key(text(b, "folder")) == folder_key(folder)) {
         return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
     }
-    let real = fs::canonicalize(folder).ok();
-    if let Some(b) = brands.iter().find(|b| real.is_some() && fs::canonicalize(text(b, "folder")).ok() == real) {
+    // A stored brand folder on the network is compared by name only: resolving it would contact that computer.
+    let resolved = |f: &str| crate::packages::is_local(Path::new(f)).then(|| fs::canonicalize(f).ok()).flatten();
+    let real = resolved(folder);
+    if let Some(b) = brands.iter().find(|b| real.is_some() && resolved(text(b, "folder")) == real) {
         return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
     }
     let base = folder.split(['\\', '/']).rfind(|p| !p.is_empty()).unwrap_or("");

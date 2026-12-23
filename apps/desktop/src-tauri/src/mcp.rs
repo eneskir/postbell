@@ -268,9 +268,10 @@ fn create_brand(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Val
     // Tried on the store as read before the folder is made, so a refused brand leaves no new folder behind.
     let mut dry = store(data_dir)?;
     let folder = match opt_str(args, "folder")? {
-        Some(f) => crate::brands::trim_folder(f).to_string(),
+        Some(f) => f.to_string(),
         None => default_folder(&dry, name, user)?,
     };
+    let folder = crate::brands::folder_form(&folder)?.to_string();
     let id = crate::brands::add_brand(&mut dry, name, &folder)?;
     for (i, d) in drafts.iter().enumerate() {
         crate::brands::add_account(&mut dry, &id, d, &format!("accounts[{i}]"))?;
@@ -457,7 +458,11 @@ pub fn build(args: &Value, open: &dyn Fn(&Path) -> Result<fs::File, String>) -> 
         }
         let mut file = open(&source).map_err(|e| format!("files[{i}].source: {e}"))?;
         let (width, height) = if kind == "image" {
-            image_size(&mut file).ok_or(format!("files[{i}].source: cannot read the image size of {}", source.display()))?
+            let (w, h) = image_size(&mut file).ok_or(format!("files[{i}].source: cannot read the image size of {}", source.display()))?;
+            if w.saturating_mul(h) > crate::board::MAX_PIXELS {
+                return Err(format!("files[{i}].source: the image has more than {} megapixels", crate::board::MAX_PIXELS / 1_000_000));
+            }
+            (w, h)
         } else {
             let px = |k: &str| f.get(k).and_then(Value::as_u64).filter(|v| *v >= 1).ok_or(format!("files[{i}].{k}: a video needs its {k} in pixels"));
             (px("width")?, px("height")?)
@@ -665,7 +670,8 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     }
     // Files a replaced post no longer lists are removed, so the folder holds only this version; a link is removed, never followed.
     let keep: Vec<&str> = copies.iter().map(|(_, n)| n.as_str()).collect();
-    if let Ok(list) = fs::read_dir(&dir) {
+    let held = crate::decision::hold(&dir, "manifest.json");
+    if let (Ok(_), Ok(list)) = (&held, fs::read_dir(&dir)) {
         for f in list.flatten() {
             let name = f.file_name().to_string_lossy().to_string();
             let file = f.file_type().is_ok_and(|t| !t.is_dir());
@@ -722,10 +728,15 @@ fn forget_removed(data_dir: &Path, board: &str) -> Result<(), String> {
 }
 
 /// Writes `name` in `dir` through a new file that nothing was at before, then moves it over the old one. The copy is
-/// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it again.
+/// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it
+/// again. Nothing is written when `dir`, which the caller pinned, now leads elsewhere.
 fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
     let tmp = dir.join(format!(".{name}.{}.part", std::process::id()));
-    let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| fill(&mut f)).and_then(|()| fs::rename(&tmp, dir.join(name)));
+    let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| {
+        crate::decision::made_in(&f, dir).map_err(|e| io::Error::other(e.detail))?;
+        fill(&mut f)
+    });
+    let done = done.and_then(|()| fs::rename(&tmp, dir.join(name)));
     if done.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -818,6 +829,7 @@ fn withdraw(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, 
     }
     let pinned = crate::decision::pin(&dir).map_err(|e| format!("{} changed while it was being withdrawn: {}", dir.display(), e.detail))?;
     owned(&dir, brand, id)?;
+    let held = crate::decision::hold(&dir, MARKER).map_err(|e| format!("cannot open {MARKER} in {}: {}", dir.display(), e.detail))?;
     // The whole post goes, the designer's decision included, as the contract says; only plain files, and a folder or a
     // link inside, which Postbell never writes there, stops it before anything is removed.
     let mut files = vec![];
@@ -828,11 +840,13 @@ fn withdraw(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, 
         }
         files.push(f.path());
     }
-    // The marker goes last, so a withdrawal cut halfway can be done again.
-    files.sort_by_key(|p| p.file_name().is_some_and(|n| n == MARKER));
-    for f in files {
-        fs::remove_file(&f).map_err(|e| format!("cannot remove {}: {e}", f.display()))?;
+    let remove = |f: &Path| fs::remove_file(f).map_err(|e| format!("cannot remove {}: {e}", f.display()));
+    for f in files.iter().filter(|p| p.file_name().is_none_or(|n| n != MARKER)) {
+        remove(f)?;
     }
+    // The marker goes last, so a withdrawal cut halfway can be done again.
+    drop(held);
+    remove(&dir.join(MARKER))?;
     drop(pinned);
     fs::remove_dir(&dir).map_err(|e| format!("cannot remove {}: {e}", dir.display()))?;
     Ok(json!({"withdrawn": id}))
@@ -1125,7 +1139,20 @@ pub fn image_size_of(b: &[u8]) -> Option<(u64, u64)> {
         let be32 = |i: usize| Some(u64::from(u32::from_be_bytes(b.get(i..i + 4)?.try_into().ok()?)));
         (be32(16)?, be32(20)?)
     } else if b.starts_with(b"GIF8") {
-        (le16(6)?, le16(8)?)
+        // Decoders enlarge the image to its first frame when that is larger than the size in the header.
+        let flags = *b.get(10)?;
+        let mut i = 13 + if flags & 0x80 != 0 { 3 << ((flags & 7) + 1) } else { 0 };
+        while *b.get(i)? == 0x21 {
+            i += 2;
+            while *b.get(i)? != 0 {
+                i += 1 + usize::from(*b.get(i)?);
+            }
+            i += 1;
+        }
+        if *b.get(i)? != 0x2c {
+            return None;
+        }
+        (le16(6)?.max(le16(i + 1)? + le16(i + 5)?), le16(8)?.max(le16(i + 3)? + le16(i + 7)?))
     } else if b.starts_with(b"\xff\xd8") {
         let mut i = 2;
         loop {
@@ -1133,6 +1160,19 @@ pub fn image_size_of(b: &[u8]) -> Option<(u64, u64)> {
                 return None;
             }
             let marker = *b.get(i + 1)?;
+            // A fill byte, and a marker that carries no length: decoders skip both, so the size read here is the drawn one.
+            if marker == 0xff {
+                i += 1;
+                continue;
+            }
+            if marker == 0x01 || (0xd0..=0xd7).contains(&marker) {
+                i += 2;
+                continue;
+            }
+            // The image data or its end came before any size.
+            if [0xd8, 0xd9, 0xda].contains(&marker) {
+                return None;
+            }
             if (0xc0..=0xcf).contains(&marker) && ![0xc4, 0xc8, 0xcc].contains(&marker) {
                 break (be16(i + 7)?, be16(i + 5)?);
             }
@@ -1458,6 +1498,7 @@ mod tests {
         refused("create_brand", json!({"name": "Other", "folder": format!("{}/", folder.display().to_string().to_uppercase())}), "already uses this folder");
         refused("create_brand", json!({"name": "ÇİÇEK", "folder": other}), "a brand named");
         refused("create_brand", json!({"name": "Other", "folder": r"\\host\share\other"}), "on a drive of this computer");
+        refused("create_brand", json!({"name": "ÇİÇEK", "folder": r"\\host\share\other"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "Other", "folder": "relative"}), "on a drive of this computer");
         refused("create_brand", json!({"name": "Other", "folder": data.join("brands")}), "only in the user folder");
         refused("create_brand", json!({"name": "Other", "folder": other, "accounts": [{"network": "x", "handle": "o", "language": "de"}]}), "language");
@@ -1956,6 +1997,18 @@ mod tests {
     }
 
     #[test]
+    fn a_post_takes_no_image_too_big_to_draw() {
+        let d = TestDir::new("mcp-pixels");
+        let p = d.join("pic.png");
+        let args = post(&d);
+        let build = || build(&args, &|p| fs::File::open(p).map_err(|e| e.to_string()));
+        png(&p, 15_001, 10_000);
+        assert!(build().unwrap_err().contains("more than 150 megapixels"));
+        png(&p, 15_000, 10_000);
+        assert!(build().is_ok());
+    }
+
+    #[test]
     fn image_sizes_and_dates() {
         let d = TestDir::new("mcp-images");
         png(&d.join("a.png"), 3, 2);
@@ -1964,10 +2017,21 @@ mod tests {
         big.resize(3 * IMAGE_HEAD as usize, 0);
         fs::write(d.join("big.png"), big).unwrap();
         assert_eq!(image_size(&mut fs::File::open(d.join("big.png")).unwrap()), Some((3, 2)), "only the head is needed");
-        fs::write(d.join("a.gif"), b"GIF89a\x05\x00\x07\x00").unwrap();
+        let gif = |flags: u8, between: &[u8], frame: [u8; 8]| [&b"GIF89a\x05\x00\x07\x00"[..], &[flags, 0, 0], between, &[0x2c], &frame].concat();
+        fs::write(d.join("a.gif"), gif(0, b"", [0, 0, 0, 0, 5, 0, 7, 0])).unwrap();
         assert_eq!(image_size(&mut fs::File::open(d.join("a.gif")).unwrap()), Some((5, 7)));
+        // A colour table of four, a comment and an animation block come before a first frame larger than the header says.
+        let between = [&[9; 12][..], b"\x21\xfe\x02hi\x00", b"\x21\xf9\x04\x00\x00\x00\x00\x00"].concat();
+        assert_eq!(image_size_of(&gif(0x81, &between, [1, 0, 2, 0, 0, 1, 0, 2])), Some((257, 514)));
+        assert_eq!(image_size_of(b"GIF89a\x05\x00\x07\x00\x00\x00\x00;"), None, "no frame, nothing to draw");
         fs::write(d.join("a.jpg"), b"\xff\xd8\xff\xe0\x00\x04\x00\x00\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00").unwrap();
         assert_eq!(image_size(&mut fs::File::open(d.join("a.jpg")).unwrap()), Some((3, 2)));
+        // The real size follows a fill byte and a marker without a length; read as a block, they would hide it.
+        let real = b"\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00";
+        for skipped in [&b"\xff"[..], b"\xff\xff\xff", b"\xff\x01", b"\xff\xd0", b"\xff\xd7\xff\xff"] {
+            assert_eq!(image_size_of(&[b"\xff\xd8", skipped, real].concat()), Some((3, 2)), "{skipped:x?}");
+        }
+        assert_eq!(image_size_of(&[&b"\xff\xd8\xff\xda\x00\x02"[..], real].concat()), None, "image data before any size");
         fs::write(d.join("x.png"), b"not an image").unwrap();
         assert_eq!(image_size(&mut fs::File::open(d.join("x.png")).unwrap()), None);
         assert!(is_date("2028-02-29") && !is_date("2027-02-29") && !is_date("2026-13-01") && !is_date("26-12-01"));
