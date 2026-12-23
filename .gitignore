@@ -30,8 +30,10 @@ credentials.json
 *service-account*.json
 *firebase-adminsdk*.json
 
-# Claude Code's local settings file (machine-specific)
+# Claude Code's local settings, dev server list and agent worktrees (machine-specific)
 .claude/settings.local.json
+.claude/launch.json
+.claude/worktrees/
 
 # Root notes carry personal names and stay untracked: a name in git history cannot be removed.
 # Repository documents are let in one by one.
