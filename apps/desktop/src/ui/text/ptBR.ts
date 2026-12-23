@@ -1144,6 +1144,18 @@ function portuguese() {
         return parts.length ? parts.join(" · ") : "Nada mais para compartilhar hoje";
       },
     },
+    session: {
+      start: "Agendar a semana",
+      eyebrow: (n: number, total: number, s: Share) => `${n} de ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
+      when: (p: PlannedAt) => (p.kind === "at" ? `${capitalize(fullDay(utc(dateOf(p.at))))}, ${clock(timeOf(p.at))}` : `${capitalize(fullDay(utc(p.date)))}, sem horário`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, sem horário`),
+      later: "Depois",
+      endTitle: "Semana pronta",
+      endBody: (n: number) => (n === 0 ? "Nenhuma publicação para agendar nesta semana." : n === 1 ? "1 publicação espera na plataforma dela." : `${n} publicações esperam nas plataformas delas.`),
+      // Posts of the week no platform takes ahead of time.
+      left: "Para compartilhar à mão",
+      exit: "Voltar ao Postbell",
+    },
     share: {
       eyebrow: (s: Share) =>
         [
@@ -1178,6 +1190,9 @@ function portuguese() {
       copy: "Copiar legenda",
       reveal: "Mostrar na pasta",
       revealMany: "Mostrar na pasta",
+      copyFiles: (n: number) => (n === 1 ? "Copiar arquivo" : "Copiar arquivos"),
+      dragOut: (n: number) => (n === 1 ? "Arraste para o navegador" : "Arraste todos para o navegador"),
+      dragHint: (n: number) => (n === 1 ? "Você também pode arrastar o arquivo para o navegador." : "Você também pode arrastar os arquivos juntos para o navegador."),
       // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
       cropped: "Cortada como a primeira página",
       item: fileLabel,
@@ -1322,6 +1337,9 @@ function portuguese() {
       present: "O arquivo já está no lugar.",
       fileType: (ext: string) => `Tipo de arquivo errado. Escolha um arquivo terminado em ${ext}.`,
       restoreFailed: "Não foi possível copiar o arquivo.",
+      filesCopied: "Copiado. Cole com Ctrl+V.",
+      filesNotCopied: "Não foi possível copiar os arquivos.",
+      dragFailed: "Não foi possível arrastar os arquivos. Tente copiar.",
       undo: "Desfazer",
     },
     formats: FORMATS,

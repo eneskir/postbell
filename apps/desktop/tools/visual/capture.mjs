@@ -152,6 +152,18 @@ const ungroup = async () => {
   await groupMenu();
   await tap('[role="menuitem"]', t.nav.removeGroup);
 };
+// The weekly session of Initech's week, in a window as small as the shell makes it.
+const session = async () => {
+  await ungroup();
+  await open("Initech", t.page.calendar);
+  await tap(".calendar-nav .button", t.session.start);
+  await send("Emulation.setDeviceMetricsOverride", { width: 400, height: 720, deviceScaleFactor: 1, mobile: false });
+  await sleep(600);
+};
+const inSession = async (label) => {
+  await tap(".session-bar .button", label);
+  await sleep(600);
+};
 const collapse = () => tap(".nav-row", t.nav.collapse);
 const away = () => mouse("mouseMoved", WIDTH - 140, 600);
 // Onay with Fri 20 in the middle of the screen, so Mon 23 shows below it.
@@ -978,6 +990,41 @@ const scenes = [
   ["schedule_v1--calendar", "?store=scheduled", async () => { await open(); await ungroup(); await row("YouTube Shorts"); await tap("aside.panel button", t.share.markScheduled); await key("Escape", "Escape", 27); await tap(".sidebar .nav-row, .nav-row", t.page.calendar); await away(); }],
   ["schedule_v1--contents", "?store=scheduled", async () => { await ungroup(); await open("Initech", t.page.contents); await tap(".share-row-main", "The dog hiding in the corner"); await away(); }],
   ["schedule_v1--history", "?store=scheduled", async () => { await open(); await ungroup(); await row("YouTube Shorts"); await tap("aside.panel button", t.share.markScheduled); await tap(".nav-row", t.page.history); await away(); }],
+  // The weekly session: the button, the first post, the next one, a put-off one, a changed one and the end.
+  ["session_v1--calendar", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await away(); }],
+  ["session_v1--calendar-panel", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await tap(".chip", "A signature under the varnish"); await away(); }],
+  ["session_v1--first", "", session],
+  ["session_v1--handed", "", async () => {
+    await session();
+    const p = await at(".drag-out", "");
+    await dragTo(p, p.x + 60, p.y + 40);
+    await mouse("mouseReleased", p.x + 60, p.y + 40, false);
+    const dragged = await ev("JSON.stringify(window.postbellHanded ?? null)");
+    await ev("window.postbellHanded = undefined");
+    await tap("aside.panel .button", t.share.copyFiles(1));
+    const copied = await ev("JSON.stringify(window.postbellHanded ?? null)");
+    if (dragged === "null" || dragged !== copied) throw new Error(`dragged ${dragged}, copied ${copied}`);
+    say("  handed:", dragged);
+  }],
+  ["session_v1--next", "", async () => { await session(); await inSession(t.share.scheduledIt); }],
+  ["session_v1--later", "", async () => { await session(); await inSession(t.session.later); }],
+  ["session_v1--changed", "?store=scheduled", async () => {
+    await session();
+    for (let i = 0; i < 12 && !(await ev(`document.querySelector(".session-bar")?.innerText.includes(${JSON.stringify(t.share.changedThere)})`)); i++) await inSession(t.session.later);
+  }],
+  ["session_v1--end", "", async () => {
+    await session();
+    for (let i = 0; i < 12 && (await ev(`!!document.querySelector(".session-bar")`)); i++) await inSession(t.share.scheduledIt);
+    await mouse("mouseMoved", 200, 600);
+    await until(`document.querySelector(".toast") === null`, "the toast to leave");
+  }],
+  ["session_v1--back", "", async () => {
+    await session();
+    await tap("aside.panel .panel-close");
+    await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    if (!(await ev(`!!document.querySelector(".calendar-grid")`))) throw new Error("the calendar did not come back");
+  }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
   ["help_v1--guide", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
   ["help_v1--connect", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await tap("button", t.help.connect); await away(); }],

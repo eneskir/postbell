@@ -1154,6 +1154,18 @@ function french() {
         return parts.length ? parts.join(" · ") : "Plus rien à partager aujourd'hui";
       },
     },
+    session: {
+      start: "Programmer la semaine",
+      eyebrow: (n: number, total: number, s: Share) => `${n} sur ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
+      when: (p: PlannedAt) => (p.kind === "at" ? `${capitalize(fullDay(utc(dateOf(p.at))))}, ${clock(timeOf(p.at))}` : `${capitalize(fullDay(utc(p.date)))}, sans heure`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, sans heure`),
+      later: "Plus tard",
+      endTitle: "Semaine programmée",
+      endBody: (n: number) => (n === 0 ? "Plus rien à programmer cette semaine." : n === 1 ? "1 publication attend sur sa plateforme." : `${n} publications attendent sur leurs plateformes.`),
+      // Posts of the week no platform takes ahead of time.
+      left: "À partager à la main",
+      exit: "Revenir à Postbell",
+    },
     share: {
       eyebrow: (s: Share) =>
         [
@@ -1188,6 +1200,9 @@ function french() {
       copy: "Copier la légende",
       reveal: "Afficher dans le dossier",
       revealMany: "Afficher dans le dossier",
+      copyFiles: (n: number) => (n === 1 ? "Copier le fichier" : "Copier les fichiers"),
+      dragOut: (n: number) => (n === 1 ? "Faites-le glisser dans le navigateur" : "Faites-les glisser ensemble dans le navigateur"),
+      dragHint: (n: number) => (n === 1 ? "Vous pouvez aussi faire glisser le fichier dans le navigateur." : "Vous pouvez aussi faire glisser les fichiers ensemble dans le navigateur."),
       // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
       cropped: "Recadrée comme la première page",
       item: fileLabel,
@@ -1334,6 +1349,9 @@ function french() {
       present: "Le fichier est déjà en place.",
       fileType: (ext: string) => `Mauvais type de fichier. Choisissez un fichier se terminant par ${ext}.`,
       restoreFailed: "Impossible de copier le fichier.",
+      filesCopied: "Copié. Collez avec Ctrl+V.",
+      filesNotCopied: "Impossible de copier les fichiers.",
+      dragFailed: "Impossible de faire glisser les fichiers. Essayez de les copier.",
       undo: "Annuler",
     },
     formats: FORMATS,

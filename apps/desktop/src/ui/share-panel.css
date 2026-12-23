@@ -25,6 +25,11 @@
   object-fit: contain;
 }
 
+.drag-out {
+  flex: none;
+  cursor: grab;
+}
+
 .share-preview-empty {
   background: var(--color-border);
 }
@@ -248,4 +253,22 @@
   width: var(--size-icon);
   height: var(--size-icon);
   font: var(--text-caption);
+}
+
+.session-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+}
+
+.session-when {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--text-title);
+}
+
+.session-left-when {
+  flex: none;
+  color: var(--color-text-muted);
+  font: var(--text-label);
 }

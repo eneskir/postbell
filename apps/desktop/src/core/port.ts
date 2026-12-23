@@ -58,6 +58,10 @@ export interface Port extends ReadyPort {
     // `files` are all that are picked there, each with its `stamp`, null when the scan did not find it: when one is not the
     // file last scanned, the answer is `file-changed` and nothing opens.
     reveal(folder: string, files: readonly { readonly path: string; readonly stamp: FileStamp | null }[]): Promise<PortResult<void>>;
+    // Gives the files to another program: `drag` takes over the drag the pointer has begun and answers whether a program
+    // took them, `copy` puts them on the clipboard. Checked as in `reveal`.
+    drag(folder: string, files: readonly HandedFile[]): Promise<PortResult<boolean>>;
+    copy(folder: string, files: readonly HandedFile[]): Promise<PortResult<void>>;
     // Copies a file picked in the Windows file dialog into the package under its manifest name, never overwriting.
     // The picked path never reaches the UI; another extension gives `file-type`.
     restore(folder: string, path: string): Promise<PortResult<RestoreResult>>;
@@ -81,6 +85,8 @@ export interface Port extends ReadyPort {
     minimize(): Promise<void>;
     toggleMaximize(): Promise<void>;
     close(): Promise<void>;
+    // The weekly session's small window, above the others; false brings the window back to where it was.
+    session(on: boolean): Promise<void>;
   };
   // `set` takes the whole list on every change. A notification click focuses the window and reports its target, null for a grouped one (Home).
   readonly alarms: {
@@ -218,6 +224,9 @@ export const RESTORE_RESULTS: readonly RestoreResult[] = ["copied", "present", "
 
 export type ShareOpenResult = "opened" | "text-dropped";
 export const SHARE_OPEN_RESULTS: readonly ShareOpenResult[] = ["opened", "text-dropped"];
+
+// A package's file with its `stamp`, or the crop that stands in for an Instagram page.
+export type HandedFile = { readonly path: string; readonly stamp: FileStamp | null } | { readonly crop: string };
 
 export type PortErrorCode =
   | "store-read"

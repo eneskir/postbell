@@ -3,10 +3,11 @@ import { accountRows, addAccount, draftFor, draftOf, removeAccount, setupStepOf,
 import { alarmsOf, digestsOf } from "../core/alarms.ts";
 import type { AppInfo, ParseResult } from "../core/app-info.ts";
 import { addBrand, removeBrand, type BrandDraft } from "../core/brands.ts";
-import type { Port, PortError, PortErrorCode } from "../core/port.ts";
+import type { HandedFile, Port, PortError, PortErrorCode, PortResult } from "../core/port.ts";
 import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markScheduled, markShare } from "../core/panel-steps.ts";
+import { putOff, sessionView, type Session } from "../core/session.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, dayOf, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
@@ -56,6 +57,7 @@ import { foreignAccounts } from "../core/text-checks.ts";
 import { namedProfile } from "../core/browsers.ts";
 import { useBrowserProfiles } from "./browser-profiles.ts";
 import { useOpenedChange } from "./opened-change.ts";
+import { SessionBar, SessionEnd } from "./session-panel.tsx";
 import { SharePanel, type ShareActions } from "./share-panel.tsx";
 import { Shell, useMenuYields, type PanelView } from "./shell.tsx";
 import { Sidebar } from "./sidebar.tsx";
@@ -325,8 +327,27 @@ export function App({ port }: { port: Port }) {
     [write],
   );
 
+  // The weekly session shows the panel alone in a small window; going to any page ends it.
+  const [session, setSession] = useState<Session | null>(null);
+  const inSession = useRef(true);
+  const endSession = useCallback(() => {
+    if (!inSession.current) return;
+    inSession.current = false;
+    setSession(null);
+    void port.window.session(false);
+  }, [port]);
+  // A page loaded again while the window was small starts without a session, so the window goes back too.
+  useEffect(endSession, [endSession]);
+  const startSession = (s: Session) => {
+    inSession.current = true;
+    setPanel({ kind: "closed" });
+    setSession(s);
+    void port.window.session(true);
+  };
+
   const go = useCallback(
     (r: Route) => {
+      endSession();
       setRoute((now) => {
         if (r.kind === "brand-new" && now.kind !== "brand-new") before.current = now;
         return r;
@@ -487,7 +508,9 @@ export function App({ port }: { port: Port }) {
     goApproval: (brand) => go({ kind: "brand", brand, page: "approval" }),
   });
   // Files dropped on a brand's page become a new post, or join the one the form shows.
-  const dropBrand = route.kind === "brand" && route.page !== "accounts" && packages && ["read", "empty"].includes(readingOf(packages, route.brand)?.folder.kind ?? "") ? route.brand : null;
+  // Files dragged out of the window and let go over it are no new post.
+  const [draggingOut, setDraggingOut] = useState(false);
+  const dropBrand = session === null && !draggingOut && route.kind === "brand" && route.page !== "accounts" && packages && ["read", "empty"].includes(readingOf(packages, route.brand)?.folder.kind ?? "") ? route.brand : null;
   const fileDrag = useFileDrop(dropBrand !== null, dateOf(now), (files, day) => {
     if (panel.kind === "post") posts.addFiles(postKey(panel.brand, panel.dir), files);
     else if (dropBrand) posts.openNew(dropBrand, day, files);
@@ -988,12 +1011,14 @@ export function App({ port }: { port: Port }) {
         shares={shares}
         packages={packages?.packages.packages ?? []}
         today={dateOf(now)}
+        now={now}
         selected={panel.kind === "share" ? panel.share : null}
         compact={panel.kind !== "closed"}
         openPanel={pickShare}
         move={writing ? null : moveShare}
         dropDay={panel.kind === "post" ? null : (fileDrag?.day ?? null)}
         write={(day) => posts.openNew(route.brand, day)}
+        startSession={(days) => startSession({ brand: route.brand, days, later: [] })}
         go={go}
         reread={() => void reloadPackages()}
       />
@@ -1065,6 +1090,25 @@ export function App({ port }: { port: Port }) {
       else say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
     });
   };
+  // An Instagram page cropped in Postbell goes out as its crop.
+  const handOver = (s: Share, files: readonly ContentFile[]): { readonly folder: string; readonly files: readonly HandedFile[] } | null => {
+    const places = files.map((f) => shareFile(s, f));
+    const [first] = places;
+    if (!first || places.some((p) => !p)) return null;
+    return { folder: first.folder, files: files.map((f, i) => (croppedOf(s, f)?.handed ?? places[i])!) };
+  };
+  const handed = async <T,>(s: Share, files: readonly ContentFile[], give: (folder: string, files: readonly HandedFile[]) => Promise<PortResult<T>>, failed: string): Promise<boolean> => {
+    const h = handOver(s, files);
+    if (!h) {
+      say(text.toast.fileMissing);
+      return false;
+    }
+    const r = await give(h.folder, h.files);
+    if (r.ok) return true;
+    if (r.error.code === "file-changed") readChanged();
+    else say(r.error.code === "file-missing" ? text.toast.fileMissing : failed);
+    return false;
+  };
   const copyText = (value: string, failed: string = text.toast.copyFailed) =>
     navigator.clipboard.writeText(value).then(
       () => true,
@@ -1076,6 +1120,11 @@ export function App({ port }: { port: Port }) {
   const actionsOf = (s: Share): ShareActions => ({
     copy: copyText,
     reveal: (files) => reveal(files.map((f) => shareFile(s, f))),
+    drag: (files) => {
+      setDraggingOut(true);
+      void handed(s, files, port.files.drag, text.toast.dragFailed).finally(() => setDraggingOut(false));
+    },
+    copyFiles: (files) => handed(s, files, port.files.copy, text.toast.filesNotCopied),
     restore: (f) => {
       const place = shareFile(s, f);
       if (!place) return;
@@ -1104,6 +1153,7 @@ export function App({ port }: { port: Port }) {
     if (n === undefined || !crop) return null;
     return {
       url: port.crops.url(crop.file),
+      handed: { crop: crop.file },
       reveal: () =>
         void port.crops.reveal(crop.file).then((r) => {
           if (!r.ok) say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
@@ -1156,159 +1206,179 @@ export function App({ port }: { port: Port }) {
     return pkg && folder !== undefined ? { folder, path: `${pkg.dir}/${path}`, stamp: file ? { size: file.size, modifiedMs: file.modifiedMs } : null } : null;
   };
   const busyDays = useMemo(() => new Set(panel.kind === "post" ? (packages?.packages.packages ?? []).filter((p) => p.brand === panel.brand && p.dir !== panel.dir).map(dayOf) : []), [panel, packages]);
-  const panelView: PanelView | null = selectedShare
-    ? {
-        eyebrow: text.share.eyebrow(selectedShare),
-        content: (
-          <SharePanel
-            key={selectedShare.id}
-            share={selectedShare}
-            now={now}
-            sizeOf={(f) => shareFile(selectedShare, f)?.stamp?.size}
-            urlOf={(f) => urlOf(shareFile(selectedShare, f))}
-            cropOf={(f) => croppedOf(selectedShare, f)}
-            snippets={store?.brands.find((b) => b.id === selectedShare.brand)?.snippets ?? []}
-            repeat={repeatsOf(selectedShare.brand, selectedShare.content, [selectedShare.platform])[0] ?? null}
-            foreign={foreignIn(selectedShare.brand, selectedShare.content, [selectedShare.platform])}
-            opensIn={selectedShare.account?.opensIn && profiles ? namedProfile(selectedShare.account.opensIn, profiles) : null}
-            go={go}
-            actions={actionsOf(selectedShare)}
-            tools={<PostTools tools={posts.toolsFor(packageOf(selectedShare.brand, selectedShare.content))} />}
-          />
-        ),
-        onClose: closePanel,
-      }
-    : approvalRow && shownCard
-      ? {
-          eyebrow: text.approval.card.eyebrow(approvalRow.day, shownCard.networks),
-          content: (
-            <ApprovalCard
-              key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
-              row={approvalRow}
-              card={shownCard}
-              urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
-              crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => saveCrop(f.path, rect, bytes), remove: pageCrops.remove }}
-              copy={copyText}
-              notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
-              skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
-              decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
-              today={dateOf(now)}
-              repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
-              foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
-              opened={openedChange}
-              tools={<PostTools tools={posts.toolsFor(approvalRow.pkg)} />}
-            />
-          ),
-          bar: decidablePkg ? (
-            <DecisionBar
-              key={packageKey(decidablePkg)}
-              pkg={decidablePkg}
-              today={dateOf(now)}
-              targets={noteTargets(shownCard, skipped)}
-              shared={sharingOnly(shownCard, skipped)}
-              locked={writing}
-              changed={openedChange !== null}
-              blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
-              notes={shownNotes}
-              addNote={(note) => {
-                changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
-                setAddedNote(note);
-              }}
-              run={(action, progress) => decide(decidablePkg, action, progress)}
-            />
-          ) : approvalRow.pkg.decision.kind === "newer" ? (
-            <p className="decision-newer">{text.approval.decision.newer}</p>
-          ) : undefined,
-          onClose: closePanel,
-        }
-    : selectedContent
-      ? {
-          eyebrow: text.contents.eyebrow(selectedContent.file),
-          content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.stamp?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} tools={<PostTools tools={posts.toolsFor(packageOf(selectedContent.brand, selectedContent.content))} />} />,
-          onClose: closePanel,
-        }
-    : shownAccount && store
-      ? panel.kind === "account" && panel.editing
+  const sharePanel = (s: Share, inSession: boolean) => (
+    <SharePanel
+      key={s.id}
+      share={s}
+      now={now}
+      sizeOf={(f) => shareFile(s, f)?.stamp?.size}
+      urlOf={(f) => urlOf(shareFile(s, f))}
+      cropOf={(f) => croppedOf(s, f)}
+      snippets={store?.brands.find((b) => b.id === s.brand)?.snippets ?? []}
+      repeat={repeatsOf(s.brand, s.content, [s.platform])[0] ?? null}
+      foreign={foreignIn(s.brand, s.content, [s.platform])}
+      opensIn={s.account?.opensIn && profiles ? namedProfile(s.account.opensIn, profiles) : null}
+      go={go}
+      actions={actionsOf(s)}
+      tools={inSession ? null : <PostTools tools={posts.toolsFor(packageOf(s.brand, s.content))} />}
+      session={inSession}
+    />
+  );
+  const sessionPanel = (s: Session): PanelView => {
+    const v = sessionView(shares, s, now);
+    const c = v.current;
+    return {
+      eyebrow: c ? text.session.eyebrow(v.done + 1, v.total, c) : text.session.start,
+      content: (
+        <>
+          {saveNotice}
+          {c ? sharePanel(c, true) : <SessionEnd view={v} exit={endSession} />}
+        </>
+      ),
+      bar: c ? <SessionBar share={c} waiting={v.waiting} schedule={() => schedule(c)} later={() => setSession(putOff(s, c.id))} /> : undefined,
+      onClose: endSession,
+    };
+  };
+  const saveNotice = saveError && (
+    <Notice tone="danger">
+      <MessageText m={text.nav.saveError(saveError)} />
+    </Notice>
+  );
+  const panelView: PanelView | null = session
+    ? sessionPanel(session)
+    : selectedShare
+      ? { eyebrow: text.share.eyebrow(selectedShare), content: sharePanel(selectedShare, false), onClose: closePanel }
+      : approvalRow && shownCard
         ? {
-            eyebrow: text.accounts.eyebrowEdit,
+            eyebrow: text.approval.card.eyebrow(approvalRow.day, shownCard.networks),
             content: (
-              <AccountForm
-                key={shownAccount.id}
-                store={store}
-                brand={shownAccount.brand}
-                initial={draftOf(shownAccount)}
-                self={shownAccount.id}
-                networkFixed
-                profiles={profiles}
-                title={() => text.accounts.editTitle(shownAccount.name ?? shownAccount.handle, shownAccount.network)}
-                stored={vault.kind === "ready" ? vault.status.get(shownAccount.id) : undefined}
-                onSave={(d, secrets) => saveAccount(shownAccount.id, d, secrets)}
-                onCancel={() => showDetail(shownAccount.id)}
-                onRemove={() => askRemoveAccount(shownAccount.id)}
+              <ApprovalCard
+                key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
+                row={approvalRow}
+                card={shownCard}
+                urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
+                crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => saveCrop(f.path, rect, bytes), remove: pageCrops.remove }}
+                copy={copyText}
+                notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
+                skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
+                decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
+                today={dateOf(now)}
+                repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+                foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+                opened={openedChange}
+                tools={<PostTools tools={posts.toolsFor(approvalRow.pkg)} />}
               />
             ),
-            onClose: closePanel,
-          }
-        : {
-            eyebrow: text.accounts.eyebrowView,
-            content: (
-              <AccountDetail
-                key={shownAccount.id}
-                account={shownAccount}
-                profiles={profiles}
-                vault={vault}
-                onEdit={() => setPanel({ kind: "account", account: shownAccount.id, editing: true })}
-                reveal={() => revealPassword(shownAccount.id)}
-                copy={() => copyPassword(shownAccount.id)}
-                openNetwork={openNetworkOf(shownAccount)}
+            bar: decidablePkg ? (
+              <DecisionBar
+                key={packageKey(decidablePkg)}
+                pkg={decidablePkg}
+                today={dateOf(now)}
+                targets={noteTargets(shownCard, skipped)}
+                shared={sharingOnly(shownCard, skipped)}
+                locked={writing}
+                changed={openedChange !== null}
+                blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
+                notes={shownNotes}
+                addNote={(note) => {
+                  changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
+                  setAddedNote(note);
+                }}
+                run={(action, progress) => decide(decidablePkg, action, progress)}
               />
-            ),
+            ) : approvalRow.pkg.decision.kind === "newer" ? (
+              <p className="decision-newer">{text.approval.decision.newer}</p>
+            ) : undefined,
             onClose: closePanel,
           }
-      : panel.kind === "account-new" && store && route.kind === "brand"
+      : selectedContent
         ? {
-            eyebrow: text.accounts.eyebrowNew,
-            content: (
-              <AccountForm
-                key={JSON.stringify(panel)}
-                store={store}
-                brand={route.brand}
-                initial={panel.draft}
-                networkFixed={panel.row !== null}
-                profiles={profiles}
-                title={(d) => text.accounts.newTitle(d.network, panel.row?.languageShown ? d.language : null)}
-                onSave={(d, secrets) => createAccount(route.brand, d, secrets)}
-                onCancel={closePanel}
-              />
-            ),
+            eyebrow: text.contents.eyebrow(selectedContent.file),
+            content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.stamp?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} tools={<PostTools tools={posts.toolsFor(packageOf(selectedContent.brand, selectedContent.content))} />} />,
             onClose: closePanel,
           }
-        : panel.kind === "post" && store
+      : shownAccount && store
+        ? panel.kind === "account" && panel.editing
           ? {
-              eyebrow: panel.dir === null ? text.post.eyebrowNew : text.post.eyebrowEdit,
+              eyebrow: text.accounts.eyebrowEdit,
               content: (
-                <PostFields
-                  key={postKey(panel.brand, panel.dir)}
-                  desk={posts}
-                  brand={panel.brand}
-                  dir={panel.dir}
-                  accounts={store.accounts}
-                  snippets={store.brands.find((b) => b.id === panel.brand)?.snippets ?? []}
-                  today={dateOf(now)}
-                  busy={busyDays}
-                  urlOf={(f) => urlOf(packagePlace(panel.brand, panel.dir, f.path))}
-                  addAccount={() => {
-                    go({ kind: "brand", brand: panel.brand, page: "accounts" });
-                    openAccountNew(draftFor(store.accounts, panel.brand, shares), null);
-                  }}
+                <AccountForm
+                  key={shownAccount.id}
+                  store={store}
+                  brand={shownAccount.brand}
+                  initial={draftOf(shownAccount)}
+                  self={shownAccount.id}
+                  networkFixed
+                  profiles={profiles}
+                  title={() => text.accounts.editTitle(shownAccount.name ?? shownAccount.handle, shownAccount.network)}
+                  stored={vault.kind === "ready" ? vault.status.get(shownAccount.id) : undefined}
+                  onSave={(d, secrets) => saveAccount(shownAccount.id, d, secrets)}
+                  onCancel={() => showDetail(shownAccount.id)}
+                  onRemove={() => askRemoveAccount(shownAccount.id)}
                 />
               ),
-              bar: store.accounts.some((a) => a.brand === panel.brand) || panel.dir !== null ? <PostBar key={postKey(panel.brand, panel.dir)} desk={posts} brand={panel.brand} dir={panel.dir} /> : undefined,
               onClose: closePanel,
             }
-        : panel.kind === "guide"
-          ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} connect={mcpPath === undefined ? undefined : connectAi} />, onClose: closePanel }
-          : null;
+          : {
+              eyebrow: text.accounts.eyebrowView,
+              content: (
+                <AccountDetail
+                  key={shownAccount.id}
+                  account={shownAccount}
+                  profiles={profiles}
+                  vault={vault}
+                  onEdit={() => setPanel({ kind: "account", account: shownAccount.id, editing: true })}
+                  reveal={() => revealPassword(shownAccount.id)}
+                  copy={() => copyPassword(shownAccount.id)}
+                  openNetwork={openNetworkOf(shownAccount)}
+                />
+              ),
+              onClose: closePanel,
+            }
+        : panel.kind === "account-new" && store && route.kind === "brand"
+          ? {
+              eyebrow: text.accounts.eyebrowNew,
+              content: (
+                <AccountForm
+                  key={JSON.stringify(panel)}
+                  store={store}
+                  brand={route.brand}
+                  initial={panel.draft}
+                  networkFixed={panel.row !== null}
+                  profiles={profiles}
+                  title={(d) => text.accounts.newTitle(d.network, panel.row?.languageShown ? d.language : null)}
+                  onSave={(d, secrets) => createAccount(route.brand, d, secrets)}
+                  onCancel={closePanel}
+                />
+              ),
+              onClose: closePanel,
+            }
+          : panel.kind === "post" && store
+            ? {
+                eyebrow: panel.dir === null ? text.post.eyebrowNew : text.post.eyebrowEdit,
+                content: (
+                  <PostFields
+                    key={postKey(panel.brand, panel.dir)}
+                    desk={posts}
+                    brand={panel.brand}
+                    dir={panel.dir}
+                    accounts={store.accounts}
+                    snippets={store.brands.find((b) => b.id === panel.brand)?.snippets ?? []}
+                    today={dateOf(now)}
+                    busy={busyDays}
+                    urlOf={(f) => urlOf(packagePlace(panel.brand, panel.dir, f.path))}
+                    addAccount={() => {
+                      go({ kind: "brand", brand: panel.brand, page: "accounts" });
+                      openAccountNew(draftFor(store.accounts, panel.brand, shares), null);
+                    }}
+                  />
+                ),
+                bar: store.accounts.some((a) => a.brand === panel.brand) || panel.dir !== null ? <PostBar key={postKey(panel.brand, panel.dir)} desk={posts} brand={panel.brand} dir={panel.dir} /> : undefined,
+                onClose: closePanel,
+              }
+          : panel.kind === "guide"
+            ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} connect={mcpPath === undefined ? undefined : connectAi} />, onClose: closePanel }
+            : null;
   if (menuKept && panelView === null) setMenuKept(false);
   const yielding = narrow && panelView !== null && !menuKept;
   const sidebar = store && (yielding ? { ...store.sidebar, collapsed: true } : store.sidebar);
@@ -1320,14 +1390,8 @@ export function App({ port }: { port: Port }) {
   const nav = <Sidebar store={store} collapsed={sidebar?.collapsed ?? false} route={route} go={go} late={late} pending={pending} update={update} onToggleCollapsed={toggleMenu} onRemoveBrand={askRemove} />;
 
   return (
-    <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }}>
-      {saveError && (
-        <div className="page-body">
-          <Notice tone="danger">
-            <MessageText m={text.nav.saveError(saveError)} />
-          </Notice>
-        </div>
-      )}
+    <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }} small={session !== null}>
+      {saveNotice && <div className="page-body">{saveNotice}</div>}
       <PageContent route={route} view={view} screen={screen} go={go} retry={() => setAttempt((a) => a + 1)} reading={brandReading} reread={() => void reloadPackages()}>
         {page}
       </PageContent>

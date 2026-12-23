@@ -20,6 +20,9 @@ export type ShareActions = {
   // All files of the text's own post: Explorer shows them in one folder.
   readonly reveal: (files: readonly ContentFile[]) => void;
   readonly open: () => void;
+  // Gives the files to another program: by dragging them out of the window, or through the clipboard.
+  readonly drag: (files: readonly ContentFile[]) => void;
+  readonly copyFiles: (files: readonly ContentFile[]) => Promise<boolean>;
   readonly restore: (file: ContentFile) => void;
   // `link`: a checked post link, or none.
   readonly mark: (link?: string) => void;
@@ -49,11 +52,13 @@ type Props = {
   readonly actions: ShareActions;
   // «Düzenle» and «Kaldır» of a post Postbell wrote.
   readonly tools: ReactNode;
+  // In the weekly session the bar under the panel marks the post, and its files go to the browser beside it.
+  readonly session?: boolean;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions, tools }: Props) {
+export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions, tools, session = false }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -61,6 +66,7 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
   const file = s.entry.files[0] ?? null;
   const tag = headTag(s);
   const steps = panelSteps(s);
+  const present = s.entry.files.filter((f) => sizeOf(f) !== undefined);
   const [returnStep, move] = useReducer(nextReturnStep, "idle");
   const asking = returnStep === "asking" && steps.mark.kind === "ready";
   const finished = steps.mark.kind === "done";
@@ -123,11 +129,12 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
   };
   // Ctrl+C with nothing selected copies the first caption, Ctrl+O opens the share page, Ctrl+Enter marks the post shared.
   const canOpen = steps.share.kind === "ready" && !!s.account;
-  const canMark = !finished && !asking;
+  const canMark = session || (!finished && !asking);
+  const markNow = session ? actions.schedule : markShared;
   // Read by the key handler: the latest render's actions without re-adding the listener on every render.
-  const keys = useRef({ canOpen, canMark, open, markShared });
+  const keys = useRef({ canOpen, canMark, open, markNow });
   useEffect(() => {
-    keys.current = { canOpen, canMark, open, markShared };
+    keys.current = { canOpen, canMark, open, markNow };
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -142,7 +149,7 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
       const copy = document.querySelector<HTMLButtonElement>(".share-caption + .share-actions > button");
       if (key === "c" && copy && !inField && (window.getSelection()?.toString() ?? "") === "") copy.click();
       else if (key === "o" && k.canOpen) k.open();
-      else if (key === "enter" && k.canMark) k.markShared();
+      else if (key === "enter" && k.canMark) k.markNow();
       else return;
       e.preventDefault();
     };
@@ -151,7 +158,7 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
   }, []);
   const toSettings = () => go({ kind: "brand-settings", brand: s.brand });
   const post = (p: StepPost, title: string, hint: string | null) => (
-    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} snippets={p.reply === null ? snippets : []} sizeOf={sizeOf} urlOf={urlOf} cropOf={cropOf} actions={actions} restore={restore} />
+    <PostStep key={`${s.id}-${p.reply ?? "post"}`} share={s} post={p} title={title} hint={hint} listed={flow.listed} snippets={p.reply === null ? snippets : []} sizeOf={sizeOf} urlOf={urlOf} cropOf={cropOf} actions={actions} restore={restore} session={session} />
   );
   const step = (st: FlowStep): ReactNode => {
     switch (st.kind) {
@@ -165,11 +172,11 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
         return (
           <section key="share" className="share-step">
             <h3 className="share-step-title">{text.share.steps.share(st.at)}</h3>
-            {shareStep(s, sizeOf, steps.share, opensIn, open, asking || finished ? "secondary" : "primary", actions.addAccount, shareButton)}
+            {shareStep(s, sizeOf, steps.share, opensIn, open, session || asking || finished ? "secondary" : "primary", actions.addAccount, shareButton)}
           </section>
         );
       case "mark":
-        return (
+        return session ? null : (
           <section key="mark" className="share-step">
             <h3 className="share-step-title">{text.share.steps.mark(st.at)}</h3>
             {/* Always mounted so that screen readers announce the question when it appears. */}
@@ -250,7 +257,7 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
         {tools}
       </div>
       {s.status.kind === "scheduled" && isStale(s) && (
-        <Notice tone="neutral" stacked action={{ label: text.share.changedThere, onClick: schedule }}>
+        <Notice tone="neutral" stacked action={session ? undefined : { label: text.share.changedThere, onClick: schedule }}>
           {[s.status.moved ? text.share.moved(s.platform, s.status.there, s.plannedAt) : null, s.status.edited ? text.share.edited(s.platform) : null]
             .flatMap((x) => x?.split("\n") ?? [])
             .map((x) => (
@@ -272,7 +279,9 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
       ) : (
         file && (
           <>
-            <Preview file={file} url={missing ? null : urlOf(file)} />
+            <DragOut files={present} drag={actions.drag}>
+              <Preview file={file} url={missing ? null : urlOf(file)} />
+            </DragOut>
             <p className={`share-file${missing ? " share-file-missing" : ""}`}>{text.share.fileLine(file, missing ? null : (sizeOf(file) ?? null))}</p>
             {missing && (
               <div className="share-missing">
@@ -287,7 +296,7 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
       )}
       <hr className="share-divider" />
       {flow.steps.map(step)}
-      {steps.skip && (
+      {steps.skip && !session && (
         <>
           <hr className="share-divider" />
           <div className="share-defer">
@@ -314,10 +323,30 @@ type PostProps = {
   readonly cropOf: Props["cropOf"];
   readonly actions: ShareActions;
   readonly restore: (f: ContentFile) => void;
+  readonly session: boolean;
 };
 
+// A picture that can be dragged into the browser's upload area, with all of its post's files at once.
+function DragOut({ files, drag, children }: { files: readonly ContentFile[]; drag: ShareActions["drag"]; children: ReactNode }) {
+  if (files.length === 0) return children;
+  return (
+    <div
+      className="drag-out"
+      draggable
+      title={text.share.dragOut(files.length)}
+      onDragStart={(e) => {
+        // Windows takes the drag over from the page, which cannot hand files to another program.
+        e.preventDefault();
+        drag(files);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 // A text to post, the button that copies it, its files' folder and, when the files are listed, each file with its alt text.
-function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, urlOf, cropOf, actions, restore }: PostProps) {
+function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, urlOf, cropOf, actions, restore, session }: PostProps) {
   // A snippet the text already holds is left out, so it is not pasted twice.
   const extra = snippets.filter((x) => !p.text.includes(x.text));
   const present = p.files.filter((f) => sizeOf(f.file) !== undefined).map((f) => f.file);
@@ -330,12 +359,16 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
       </p>
       <div className="share-actions">
         <CopyButton label={text.share.copy} copy={() => actions.copy(p.text)} />
-        {present.length > 0 && (
-          <Button variant="tertiary" onClick={() => actions.reveal(present)}>
-            {p.files.length > 1 ? text.share.revealMany : text.share.reveal}
-          </Button>
-        )}
+        {present.length > 0 &&
+          (session ? (
+            <CopyButton label={text.share.copyFiles(present.length)} copied={text.toast.filesCopied} copy={() => actions.copyFiles(present)} />
+          ) : (
+            <Button variant="tertiary" onClick={() => actions.reveal(present)}>
+              {p.files.length > 1 ? text.share.revealMany : text.share.reveal}
+            </Button>
+          ))}
       </div>
+      {session && present.length > 0 && <p className="share-hint share-hint-muted">{text.share.dragHint(present.length)}</p>}
       <HiddenNote text={p.text} />
       {extra.length > 0 && (
         <div className="share-snippets" role="group" aria-label={text.snippets.group}>
@@ -345,21 +378,23 @@ function PostStep({ share: s, post: p, title, hint, listed, snippets, sizeOf, ur
           ))}
         </div>
       )}
-      {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} cropped={cropOf(f.file)} actions={actions} restore={restore} />)}
+      {listed && p.files.map((f) => <FileRow key={f.file.id} item={f} size={sizeOf(f.file)} url={urlOf(f.file)} cropped={cropOf(f.file)} actions={actions} restore={restore} post={present} />)}
     </section>
   );
 }
 
-type RowProps = { item: StepFile; size: number | undefined; url: string | null; cropped: Cropped | null; actions: ShareActions; restore: (f: ContentFile) => void };
+type RowProps = { item: StepFile; size: number | undefined; url: string | null; cropped: Cropped | null; actions: ShareActions; restore: (f: ContentFile) => void; post: readonly ContentFile[] };
 
 // A file without an alt text shows its name and size instead; a missing one says so and offers to choose it. A cropped
 // page shows its crop, which lives in Postbell's data folder, with a button that shows it there.
-function FileRow({ item: { file, label }, size, url, cropped, actions, restore }: RowProps) {
+function FileRow({ item: { file, label }, size, url, cropped, actions, restore, post }: RowProps) {
   const missing = size === undefined;
   const crop = missing ? null : cropped;
   return (
     <div className="share-item">
-      <Thumb file={file} url={missing ? null : (crop?.url ?? url)} className="share-item-thumb" />
+      <DragOut files={missing ? [] : post} drag={actions.drag}>
+        <Thumb file={file} url={missing ? null : (crop?.url ?? url)} className="share-item-thumb" />
+      </DragOut>
       <div className="share-item-text">
         <p className="share-item-name">{text.share.item(label)}</p>
         {file.alt !== undefined && <p className="share-item-alt">{file.alt}</p>}

@@ -113,14 +113,19 @@ pub struct Shown {
     stamp: Option<Stamp>,
 }
 
+/// The file's own path, once it is still the one the window last read.
+pub fn still_shown(registry: &Registry, folder: &str, f: &Shown) -> Result<PathBuf, PortErr> {
+    let target = reveal_target(registry, folder, &f.path)?;
+    still(&target, f.stamp)?;
+    Ok(target)
+}
+
 /// The file Explorer opens on, the first of `files`, once each of them is still the one the window last read: the designer
 /// picks all of a post's files from the folder that opens.
 pub fn shown(registry: &Registry, folder: &str, files: &[Shown]) -> Result<PathBuf, PortErr> {
     let mut first = None;
     for f in files {
-        let target = reveal_target(registry, folder, &f.path)?;
-        still(&target, f.stamp)?;
-        first.get_or_insert(target);
+        first.get_or_insert(still_shown(registry, folder, f)?);
     }
     first.ok_or_else(|| PortErr::new("FILE_MISSING", folder))
 }

@@ -76,6 +76,11 @@ export const tauriPort: Port = {
     // The shell reads only the path; the query makes a changed file another address (`files.url` in `port.ts`).
     url: (folder, path, { size, modifiedMs }) => `${convertFileSrc(`${folder.replace(/[\\/]+$/, "")}/${path}`, "postbell-file")}?v=${size}-${modifiedMs}`,
     reveal: (folder, files) => call<void>("file_reveal", { folder, files }),
+    async drag(folder, files) {
+      const r = await call<unknown>("files_drag", { folder, files });
+      return r.ok ? { ok: true, value: r.value === true } : r;
+    },
+    copy: (folder, files) => call<void>("files_copy", { folder, files }),
     async restore(folder, path) {
       const r = await call<unknown>("file_restore", { folder, path });
       if (!r.ok) return r;
@@ -107,6 +112,7 @@ export const tauriPort: Port = {
     minimize: () => getCurrentWindow().minimize(),
     toggleMaximize: () => getCurrentWindow().toggleMaximize(),
     close: () => getCurrentWindow().close(),
+    session: async (on) => void (await call<void>("session_window", { on })),
   },
   alarms: {
     // Sent as JSON text so the shell parses it and logs a bad plan instead of failing the call.

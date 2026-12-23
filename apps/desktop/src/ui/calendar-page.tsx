@@ -1,10 +1,11 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { waitingIn } from "../core/approval.ts";
 import { weekStart, weekView } from "../core/calendar.ts";
+import { sessionView } from "../core/session.ts";
 import { decidable } from "../core/decision-write.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import { contentKeyOf, isMarked, isStale, plannedDate, type BrandId, type ContentId, type ContentKey, type Share, type ShareId } from "../core/shares.ts";
-import { timeOf, type LocalDate } from "../core/time.ts";
+import { timeOf, type LocalDate, type LocalMs } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
 import { Button, EmptyState } from "./components.tsx";
 import { MoveBox, useDayDrag } from "./move-day.tsx";
@@ -18,6 +19,7 @@ type Props = {
   readonly shares: readonly Share[];
   readonly packages: readonly ReviewedPackage[];
   readonly today: LocalDate;
+  readonly now: LocalMs;
   readonly selected: ShareId | null;
   // With the panel open the columns narrow and cards drop to their short form.
   readonly compact: boolean;
@@ -28,6 +30,8 @@ type Props = {
   readonly dropDay: LocalDate | null;
   // Opens a new post, on the day given.
   readonly write: (day: LocalDate | null) => void;
+  // Starts the weekly session with the days shown.
+  readonly startSession: (days: readonly LocalDate[]) => void;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
 };
@@ -35,7 +39,7 @@ type Props = {
 const SKELETON_DAYS = 5;
 const SKELETON_CARDS = 3;
 
-export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, move, dropDay, write, go, reread }: Props) {
+export function CalendarPage({ brand, reading, shares, packages, today, now, selected, compact, openPanel, move, dropDay, write, startSession, go, reread }: Props) {
   const [weeks, setWeeks] = useState(0);
   const drag = useDayDrag(today, (s: Share, day) => move?.(s, day));
   const block = reading && folderBlock(brand, reading, go, reread, () => write(null));
@@ -43,7 +47,9 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
   const view = weekView(shares, brand, weekStart(today, weeks));
   const loading = reading === null;
   const empty = !loading && view.total === 0;
-  const waiting = loading ? 0 : waitingIn(packages, brand, view.days.map((d) => d.date));
+  const days = view.days.map((d) => d.date);
+  const schedulable = !loading && sessionView(shares, { brand, days, later: [] }, now).waiting > 0;
+  const waiting = loading ? 0 : waitingIn(packages, brand, days);
   // A content moves with all its platforms, so one already shared or skipped on any platform stays on its day.
   const settled = new Set<ContentKey>(shares.filter((s) => s.status.kind === "done" || s.status.kind === "skipped").map(keyOf));
   // The new day goes into the decision file, which an old package version does not have.
@@ -76,6 +82,11 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
           <Button variant="tertiary" label={text.calendar.next} onClick={() => setWeeks((w) => w + 1)}>
             ›
           </Button>
+          {schedulable && (
+            <Button variant="secondary" onClick={() => startSession(days)}>
+              {text.session.start}
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => write(null)}>
             {text.post.new}
           </Button>

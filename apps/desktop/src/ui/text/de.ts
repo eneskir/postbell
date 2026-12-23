@@ -1120,6 +1120,18 @@ export const de = {
       return parts.length ? parts.join(" · ") : "Heute ist nichts mehr zu teilen";
     },
   },
+  session: {
+    start: "Woche planen",
+    eyebrow: (n: number, total: number, s: Share) => `${n} von ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
+    when: (p: PlannedAt) => (p.kind === "at" ? `${fullDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${fullDay(utc(p.date))}, ohne Zeit`),
+    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, ohne Zeit`),
+    later: "Später",
+    endTitle: "Die Woche ist geplant",
+    endBody: (n: number) => (n === 0 ? "Diese Woche ist kein Beitrag mehr zu planen." : n === 1 ? "1 Beitrag wartet auf seiner Plattform." : `${n} Beiträge warten auf ihren Plattformen.`),
+    // Posts of the week no platform takes ahead of time.
+    left: "Selbst zu teilen",
+    exit: "Zurück zu Postbell",
+  },
   share: {
     eyebrow: (s: Share) =>
       [
@@ -1152,6 +1164,9 @@ export const de = {
     copy: "Beschreibung kopieren",
     reveal: "Im Ordner zeigen",
     revealMany: "Im Ordner zeigen",
+    copyFiles: (n: number) => (n === 1 ? "Datei kopieren" : "Dateien kopieren"),
+    dragOut: (n: number) => (n === 1 ? "In den Browser ziehen" : "Alle zusammen in den Browser ziehen"),
+    dragHint: (n: number) => (n === 1 ? "Du kannst die Datei auch in den Browser ziehen." : "Du kannst die Dateien auch zusammen in den Browser ziehen."),
     // A cropped page's row: its copy is in Postbell's data folder, which «Show in folder» opens.
     cropped: "Wie die erste Seite zugeschnitten",
     item: fileLabel,
@@ -1296,6 +1311,9 @@ export const de = {
     present: "Die Datei ist schon vorhanden.",
     fileType: (ext: string) => `Falscher Dateityp. Wähle eine Datei mit der Endung ${ext}.`,
     restoreFailed: "Die Datei konnte nicht kopiert werden.",
+    filesCopied: "Kopiert. Mit Strg+V einfügen.",
+    filesNotCopied: "Die Dateien konnten nicht kopiert werden.",
+    dragFailed: "Die Dateien ließen sich nicht ziehen. Versuch es mit Kopieren.",
     undo: "Zurück",
   },
   formats: FORMATS,
