@@ -984,16 +984,23 @@ export function App({ port }: { port: Port }) {
   };
   const shareFile = (s: Share, f: ContentFile) => placeOfFile(s.brand, s.content.id as ContentId, f.path);
   const urlOf = (place: ReturnType<typeof placeOfFile>) => (place && place.stamp !== null ? port.files.url(place.folder, place.path, place.stamp) : null);
+  const readChanged = () => {
+    say(text.toast.fileChanged);
+    void reloadPackages();
+  };
+  const saveCrop: typeof pageCrops.save = async (...crop) => {
+    const r = await pageCrops.save(...crop);
+    if (!r.ok && r.error.code === "file-changed") readChanged();
+    return r;
+  };
   const reveal = (places: readonly ReturnType<typeof placeOfFile>[]) => {
     const files = places.filter((p) => p !== null);
     const [first] = files;
     if (!first) return say(text.toast.fileMissing);
     void port.files.reveal(first.folder, files).then((r) => {
       if (r.ok) return;
-      if (r.error.code === "file-changed") {
-        say(text.toast.fileChanged);
-        void reloadPackages();
-      } else say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
+      if (r.error.code === "file-changed") readChanged();
+      else say(r.error.code === "file-missing" ? text.toast.fileMissing : text.toast.revealFailed);
     });
   };
   const copyText = (value: string, failed: string = text.toast.copyFailed) =>
@@ -1104,7 +1111,7 @@ export function App({ port }: { port: Port }) {
               row={approvalRow}
               card={shownCard}
               urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
-              crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => pageCrops.save(f.path, rect, bytes), remove: pageCrops.remove }}
+              crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => saveCrop(f.path, rect, bytes), remove: pageCrops.remove }}
               copy={copyText}
               notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
               skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}

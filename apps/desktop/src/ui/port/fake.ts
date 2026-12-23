@@ -355,14 +355,14 @@ export const fakePort: Port = {
     },
     imageUrl: (file) => (window as { postbellBoardImages?: Record<string, string> }).postbellBoardImages?.[file] ?? sampleImageUrl(file),
   },
-  // Pages are hashed as `packages.hash` hashes them here. `?crop=fail`: saving fails.
+  // Pages are hashed as `packages.hash` hashes them here. `?crop=fail`: saving fails; `?crop=changed`: the page changed.
   crops: {
     async find(folder, dir, paths) {
       const r = await fakePort.packages.hash(folder, dir, paths);
       if (!r.ok) return r;
       return { ok: true, value: r.value.map((h) => ("sha256" in h ? (cropStore().index.get(h.sha256) ?? null) : null)) };
     },
-    async put({ folder, dir, path, x, y, w, h }, bytes) {
+    async put({ folder, dir, path, stamp, x, y, w, h }, bytes) {
       const refused = (detail: string) => ({ ok: false, error: { code: "crop-image", detail: `fake shell: ${detail}` } }) as const;
       if (new URLSearchParams(location.search).get("crop") === "fail") return { ok: false, error: { code: "crop-write", detail: "fake shell: ?crop=fail" } };
       const ext = bytes[0] === 0x89 ? "png" : bytes[0] === 0xff ? "jpg" : null;
@@ -374,6 +374,8 @@ export const fakePort: Port = {
       if (!r.ok) return r;
       const page = r.value[0];
       if (!page || !("sha256" in page)) return { ok: false, error: { code: "file-missing", detail: path } };
+      const changed = new URLSearchParams(location.search).get("crop") === "changed" || page.size !== stamp?.size || page.modifiedMs !== stamp.modifiedMs;
+      if (changed) return { ok: false, error: { code: "file-changed", detail: path } };
       const crop: Crop = { source: page.sha256, x, y, w, h, file: `${byteName(bytes)}.${ext}` };
       const store = cropStore();
       store.files[crop.file] ??= URL.createObjectURL(blob);

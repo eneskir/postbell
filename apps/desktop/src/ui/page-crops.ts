@@ -41,8 +41,9 @@ export function usePageCrops(port: Port, pkg: CropPackage | null, read: unknown)
     known,
     save: async (path, rect, bytes) => {
       if (!pkg || key === null) return { ok: false, error: { code: "crop-image", detail: "no package" } };
-      const r = await port.crops.put({ folder: pkg.folder, dir: pkg.dir, path, ...rect }, bytes);
-      if (r.ok) setFound((f) => ({ key, crops: new Map([...(f.key === key ? f.crops : []), [path, r.value]]) }));
+      const r = await port.crops.put({ folder: pkg.folder, dir: pkg.dir, path, stamp: pkg.stampOf(path), ...rect }, bytes);
+      // Read again meanwhile, another answer holds the crops, this one among them.
+      if (r.ok) setFound((f) => (f.key === key ? { key, crops: new Map([...f.crops, [path, r.value]]) } : f));
       return r;
     },
     remove: async (crop) => {

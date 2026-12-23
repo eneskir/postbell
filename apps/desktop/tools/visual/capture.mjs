@@ -544,6 +544,13 @@ const scenes = [
     await ev(`document.querySelector("aside.panel .card-cropped").scrollIntoView({ block: "center" })`);
     await away();
   }],
+  // The page's file changed while the window was open: no crop is kept for a picture nobody saw.
+  ["app--crop-changed", "?crop=changed", async () => {
+    await cropCard(); await cropOpen();
+    await tap(".dialog button", t.approval.card.crop.save);
+    await until(`(document.querySelector(".toast")?.innerText ?? "").includes(${JSON.stringify(t.toast.fileChanged)})`, "the message about the changed page");
+    await until(`document.querySelector(".dialog").innerText.includes(${JSON.stringify(t.approval.card.crop.failed)})`, "the window to say the crop was not saved");
+  }],
   // Opened again, the window starts at the saved crop and offers to remove it.
   ["app--crop-remove", "", async () => {
     await cropCard(); await cropOpen();

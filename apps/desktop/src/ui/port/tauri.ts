@@ -127,9 +127,9 @@ export const tauriPort: Port = {
       return list ? { ok: true, value: list } : { ok: false, error: { code: "shell-unavailable", detail: "CROPS_FIND_SHAPE" } };
     },
     // The bytes go as the raw request body, the page as percent-encoded JSON in a header (`crop_put` in lib.rs).
-    async put({ folder, dir, path, x, y, w, h }, bytes) {
+    async put({ folder, dir, path, stamp, x, y, w, h }, bytes) {
       try {
-        const target = encodeURIComponent(JSON.stringify({ folder, dir, path, x, y, w, h }));
+        const target = encodeURIComponent(JSON.stringify({ folder, dir, path, stamp, x, y, w, h }));
         const c = parseCrop(await invoke<unknown>("crop_put", bytes, { headers: { "postbell-crop": target } }));
         return c ? { ok: true, value: c } : { ok: false, error: { code: "shell-unavailable", detail: "CROP_PUT_SHAPE" } };
       } catch (e) {
