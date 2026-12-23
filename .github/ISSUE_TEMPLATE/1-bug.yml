@@ -26,6 +26,6 @@ body:
     id: version
     attributes:
       label: Postbell and Windows version
-      placeholder: Postbell 0.5.1 on Windows 11
+      placeholder: Postbell 0.6.0 on Windows 11
     validations:
       required: true
