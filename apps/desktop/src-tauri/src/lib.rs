@@ -637,13 +637,21 @@ fn second_instance(app: &AppHandle, argv: Vec<String>) {
 const WEBVIEW_BUSY: &str = "HRESULT(0x800700AA)";
 const WEBVIEW_BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Whether a window may open `url`: the app's own page only, so nothing dropped or linked in it replaces the app.
+fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>) -> bool {
+    let origin = url.origin().ascii_serialization();
+    origin == media::APP_ORIGIN || dev.is_some_and(|d| d.origin().ascii_serialization() == origin)
+}
+
 /// The main window has `create: false` in `tauri.conf.json` so that setup mode never builds it.
 fn open_main(app: &tauri::App, log: &log::Log) -> Result<(), Box<dyn std::error::Error>> {
     let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("WINDOW_CONFIG_MISSING")?;
     let start = std::time::Instant::now();
     let mut busy = false;
+    let dev = tauri::is_dev().then(|| app.config().build.dev_url.clone()).flatten();
     loop {
-        let e = match tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.build()) {
+        let dev = dev.clone();
+        let e = match tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.on_navigation(move |u| own_page(u, dev.as_ref())).build()) {
             Ok(_) => {
                 if busy {
                     log.line(&format!("window: WebView2 was busy, opened after {} ms", start.elapsed().as_millis()));
@@ -744,6 +752,7 @@ fn run_setup(args: &[String], options: Options, context: tauri::Context<tauri::W
                 .visible(false)
                 .background_color(tauri::window::Color(0x19, 0x19, 0x19, 0xff))
                 .data_directory(ctx.webview_dir.clone())
+                .on_navigation(|u| own_page(u, None))
                 .build();
             if let Err(e) = built {
                 setup::webview_missing(&e.to_string(), ctx.language);
@@ -821,7 +830,9 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let stored = app.try_state::<DataDir>().and_then(|d| media::stored(&d.0, request.uri().path()));
-                let path = match (stored, app.state::<Registry>().0.lock()) {
+                // Cloned first, so a slow drive holds up only the file on it and never the other commands.
+                let folders = app.state::<Registry>().0.lock().map(|r| r.clone()).map_err(drop);
+                let path = match (stored, folders) {
                     (Some(p), _) => p,
                     (None, Ok(r)) => media::resolve(&r, request.uri().path()),
                     (None, Err(_)) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
