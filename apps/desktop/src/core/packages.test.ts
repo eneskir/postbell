@@ -74,6 +74,12 @@ test("unreadable, invalid, other-brand and duplicate-id packages are rejected wi
   );
 });
 
+test("a post of an AI app never takes the place of another package with its id, wherever that one lies", async () => {
+  const r = await loadPackages([scan([pkg("ai/launch", manifest("launch")), pkg("content/launch", manifest("launch")), pkg("air/other", manifest("other"))])], noHash);
+  assert.deepEqual([...r.dirs.values()], ["air/other", "content/launch"]);
+  assert.deepEqual(r.rejected.map((x) => [x.dir, x.why.code]), [["ai/launch", "duplicate-id"]]);
+});
+
 test("a version 1 package waiting for approval is listed, not shared, not rejected and holds no id; a newer version is rejected as newer", async () => {
   const raw = (id: string, patch: object) => JSON.stringify({ ...JSON.parse(manifest(id)), ...patch });
   const r = await loadPackages(

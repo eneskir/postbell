@@ -451,9 +451,18 @@ pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, 
     }
     // A stored brand folder on the network is compared by name only: resolving it would contact that computer.
     let resolved = |f: &str| crate::packages::stays_local(Path::new(f)).then(|| fs::canonicalize(f).ok()).flatten();
-    let real = resolved(folder);
-    if let Some(b) = brands.iter().find(|b| real.is_some() && resolved(text(b, "folder")) == real) {
-        return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
+    if let Ok(real) = real_path(Path::new(folder)) {
+        for b in brands {
+            let Some(other) = resolved(text(b, "folder")) else { continue };
+            if other == real {
+                return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
+            }
+            // The scan of one would also find, and count, the posts of the other, in its `ai/<id>`.
+            let read_with = |inner: &Path, outer: &Path| inner.strip_prefix(outer).is_ok_and(|rest| rest.components().count() + 2 <= crate::packages::FIND_DEPTH);
+            if read_with(&real, &other) || read_with(&other, &real) {
+                return Err(format!("folder: it lies right in the folder of the brand {:?} or holds it: choose a folder beside it", text(b, "name")));
+            }
+        }
     }
     let base = folder.split(['\\', '/']).rfind(|p| !p.is_empty()).unwrap_or("");
     let from_folder = slug(base, "");

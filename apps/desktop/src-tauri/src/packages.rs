@@ -8,7 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Bounded so that a whole drive picked by mistake stays cheap to scan.
-const FIND_DEPTH: usize = 3;
+/// How far below a brand's folder a package is found.
+pub(crate) const FIND_DEPTH: usize = 3;
 const LIST_DEPTH: usize = 3;
 /// Far above any manifest the schema allows; a larger one is treated as unreadable.
 pub(crate) const MAX_MANIFEST: u64 = 1024 * 1024;
@@ -91,7 +92,7 @@ pub fn is_local(p: &Path) -> bool {
 /// links, never by following one: opening a link to a network share would already connect to that computer. A name that
 /// Windows rewrites (`rewritten`) hides the link it stands for, so a path with one is refused.
 pub(crate) fn stays_local(path: &Path) -> bool {
-    let mut path = path.to_path_buf();
+    let mut path = without_parents(path);
     for _ in 0..MAX_LINKS {
         if !is_local(&path) && !on_volume(&path) {
             return false;
@@ -101,9 +102,6 @@ pub(crate) fn stays_local(path: &Path) -> bool {
         path = loop {
             match parts.next() {
                 None => return true,
-                Some(Component::ParentDir) => {
-                    at.pop();
-                }
                 Some(part) => {
                     at.push(part);
                     if matches!(part, Component::Normal(name) if name.to_str().is_none_or(rewritten)) {
@@ -111,13 +109,27 @@ pub(crate) fn stays_local(path: &Path) -> bool {
                     }
                     if let (Component::Normal(_), Ok(target)) = (part, fs::read_link(&at)) {
                         at.pop();
-                        break at.join(target).join(parts.as_path());
+                        break without_parents(&at.join(target).join(parts.as_path()));
                     }
                 }
             }
         };
     }
     false
+}
+
+/// `path` with each `..` taken out together with the name before it. Windows does so before it follows any link, in a path
+/// it is given and in a link's own target, so `link\..\a` is `a` beside the link, not beside what the link leads to.
+fn without_parents(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        if part == Component::ParentDir {
+            out.pop();
+        } else {
+            out.push(part);
+        }
+    }
+    out
 }
 
 /// A drive mounted in a folder: its link names the volume, not a drive letter.
@@ -187,9 +199,7 @@ pub fn read(registry: &Registry, folder: &str) -> Result<Vec<PackageDir>, PortEr
     let mut out = Vec::new();
     let mut files_left = MAX_FOLDER_FILES;
     find(&root, &root, 0, &mut out, &mut 0, &mut files_left).map_err(|e| PortErr::new("FOLDER_READ", e))?;
-    // The window keeps the first of two packages with one id: an AI app's post never takes the place of another package.
-    let from_ai = |dir: &str| dir.split('/').next().is_some_and(|top| top.eq_ignore_ascii_case(crate::mcp::AI_DIR));
-    out.sort_by(|a, b| (from_ai(&a.dir), &a.dir).cmp(&(from_ai(&b.dir), &b.dir)));
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
     Ok(out)
 }
 
@@ -259,13 +269,13 @@ pub(crate) fn ms_since_epoch(t: SystemTime) -> i64 {
     }
 }
 
-/// Whether Windows reads a name in a path without the `\\?\` prefix as something else, so that one file would be checked and
-/// another opened: it drops the periods and spaces at the end, takes a reserved name such as `nul`, also with an ending,
-/// for a device, and what follows a colon for a stream. Explorer cannot make such a name.
+/// Whether Windows opens `name`, in a path without the `\\?\` prefix, as something else, so that one file would be checked
+/// and another opened: it drops the periods and spaces at the end, and takes what follows a colon for a stream and a
+/// reserved name for a device. Which names are reserved depends on its version (`nul` always, `aux.png` before Windows 11),
+/// so Windows is asked; that reads no disk.
 pub(crate) fn rewritten(name: &str) -> bool {
-    let base = name.split('.').next().unwrap_or(name).trim_end().to_ascii_uppercase();
-    let port = |device: &str| base.strip_prefix(device).is_some_and(|n| n.chars().count() == 1 && n.chars().all(|c| "0123456789¹²³".contains(c)));
-    name.ends_with(['.', ' ']) || name.contains(':') || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&base.as_str()) || port("COM") || port("LPT")
+    let at = Path::new(r"C:\").join(name);
+    name.ends_with(['.', ' ']) || name.contains(':') || (cfg!(windows) && !std::path::absolute(&at).is_ok_and(|p| p.as_os_str() == at.as_os_str()))
 }
 
 /// Only plain names between separators: no root, drive, empty part, `.` or `..`, and none that Windows rewrites.
@@ -555,6 +565,12 @@ mod tests {
         fs::remove_dir(&one).unwrap();
         junction(&one, &two);
         assert!(!stays_local(&one.join("a.png")));
+        // `..` goes with the name before it, here a link, as Windows reads it: `one` beside the link, not beside its target.
+        fs::write(root.join("name.txt"), "beside the link").unwrap();
+        fs::write(d.join("name.txt"), "beside its target").unwrap();
+        assert_eq!(fs::read(root.join(r"inside\..\name.txt")).unwrap(), b"beside the link");
+        assert!(stays_local(&root.join(r"inside\..\name.txt")));
+        assert!(!stays_local(&root.join(r"inside\..\one\a.png")));
         use std::os::windows::fs::{symlink_dir, symlink_file};
         // `.invalid` names no computer, should a mistake here ever open one.
         if let Err(e) = symlink_file(r"\\server.invalid\share\a.png", root.join("a.png")) {
@@ -563,7 +579,11 @@ mod tests {
         }
         symlink_dir(r"\\server.invalid\share", root.join("share")).unwrap();
         symlink_dir(r"..\root\share", d.join("real").join("again")).unwrap();
-        for p in [root.join("a.png"), root.join("share").join("a.png"), root.join("inside").join("again").join("a.png")] {
+        // The same in a link's own target.
+        symlink_file(r"inside\..\name.txt", root.join("reads.txt")).unwrap();
+        assert_eq!(fs::read(root.join("reads.txt")).unwrap(), b"beside the link");
+        symlink_dir(r"inside\..\share", root.join("hop")).unwrap();
+        for p in [root.join("a.png"), root.join("share").join("a.png"), root.join("inside").join("again").join("a.png"), root.join("hop").join("a.png")] {
             assert!(!stays_local(&p), "{}", p.display());
         }
     }
@@ -746,26 +766,19 @@ mod tests {
         assert_eq!(read(&r, &d.display().to_string()).unwrap_err().code, "FOLDER_READ");
     }
 
+    /// A name counts as rewritten exactly when a plain path with it does not open the file of that name.
+    #[cfg(windows)]
     #[test]
     fn a_name_windows_reads_as_something_else_is_known() {
-        for name in ["a.", "a ", "a. .", "nul", "NUL.png", "Con", "aux .txt", "com1.tar.gz", "LPT9", "com\u{b9}", "conin$", "a:b", "link::$INDEX_ALLOCATION"] {
-            assert!(rewritten(name), "{name}");
+        let d = TestDir::new("rewritten-names");
+        let verbatim = fs::canonicalize(&*d).unwrap();
+        for name in ["a.", "a ", "a. .", "nul", "NUL", "nul.png", "con.mp4", "Con. flyer.png", "aux.png", "com1", "com10", ".hidden", "a.b c.png", "çizim.png"] {
+            fs::write(verbatim.join(name), name).unwrap();
+            let opened = fs::read(d.join(name)).is_ok_and(|b| b == name.as_bytes());
+            assert_eq!(rewritten(name), !opened, "{name}");
+            fs::remove_file(verbatim.join(name)).unwrap();
         }
-        for name in [".hidden", "a.png", "null", "com", "com10", "console.png", "aux-1", "a.b c.png", "çizim.png"] {
-            assert!(!rewritten(name), "{name}");
-        }
-    }
-
-    /// The window keeps the first of two packages with one id.
-    #[test]
-    fn posts_of_ai_apps_come_after_every_other_package() {
-        let d = tree("ai-last");
-        for dir in ["ai/post", "zeta"] {
-            fs::create_dir_all(d.join("brand").join(dir)).unwrap();
-            fs::write(d.join("brand").join(dir).join("manifest.json"), "{}").unwrap();
-        }
-        let (r, folder) = registered(&d);
-        assert_eq!(read(&r, &folder).unwrap().iter().map(|p| p.dir.as_str()).collect::<Vec<_>>(), [PKG, "zeta", "ai/post"]);
+        assert!(rewritten("nul") && rewritten("a:b") && rewritten("link::$INDEX_ALLOCATION"));
     }
 
     #[test]
