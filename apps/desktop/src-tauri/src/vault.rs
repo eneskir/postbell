@@ -269,12 +269,18 @@ pub fn copy(secret: Secret, after: Duration) -> Result<(), PortErr> {
         n
     };
     std::thread::spawn(move || {
-        std::thread::sleep(after);
-        clear_copy(Some(n));
+        for _ in 0..CLEAR_ROUNDS {
+            std::thread::sleep(after);
+            if clear_copy(Some(n)) {
+                break;
+            }
+        }
     });
     Ok(())
 }
 
+/// A program that holds the clipboard longer than the tries below is waited for this many times.
+const CLEAR_ROUNDS: u32 = 10;
 const CLEAR_TRIES: u32 = 10;
 const CLEAR_WAIT: Duration = Duration::from_millis(200);
 
@@ -288,21 +294,23 @@ fn clear_if(secret: &Secret) -> Result<(), arboard::Error> {
     }
 }
 
-/// Clears the clipboard if it still holds the latest copy (`only`: that copy's number; `None`: whichever it is).
-pub fn clear_copy(only: Option<u64>) {
+/// Clears the clipboard if it still holds the latest copy (`only`: that copy's number; `None`: whichever it is). False
+/// when it could not be cleared; the copy is then remembered, so a later call tries again.
+pub fn clear_copy(only: Option<u64>) -> bool {
     let mut last = LAST_COPY.lock().unwrap_or_else(|e| e.into_inner());
-    let Some((n, secret)) = last.as_ref() else { return };
+    let Some((n, secret)) = last.as_ref() else { return true };
     if only.is_some_and(|o| o != *n) {
-        return;
+        return true;
     }
     // Another program may hold the clipboard for a moment; giving up at once would leave the password in it.
     for _ in 0..CLEAR_TRIES {
         if clear_if(secret).is_ok() {
-            break;
+            *last = None;
+            return true;
         }
         std::thread::sleep(CLEAR_WAIT);
     }
-    *last = None;
+    false
 }
 
 #[cfg(test)]

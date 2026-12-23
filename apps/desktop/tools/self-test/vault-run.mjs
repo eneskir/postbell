@@ -164,7 +164,7 @@ try {
   say(`  table: ${JSON.stringify(await a.ev("__cells()"))}; details: ${JSON.stringify(await a.ev("__detail()"))}`);
   check(listed(), "2. saved: the entry is in Credential Manager");
   check((await a.ev(`__detail()["Yedek kod"]`)) === "2 kod, kasada", "2. the panel counts 2 codes");
-  check((await a.ev(`__cells()`)).includes("X=••••••••"), "2. the table shows the password masked");
+  check((await a.ev(`__cells()`)).includes("X (İngilizce)=••••••••"), "2. the table shows the password masked");
   const read = credRead();
   say(`  another process (python CredReadW): ${read}`);
   check(/persist Local/.test(read), "3. the entry is kept on this computer only (persist Local)");
