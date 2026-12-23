@@ -17,7 +17,8 @@ export type SessionView = {
   // Of these the platforms already hold `done`.
   readonly total: number;
   readonly done: number;
-  // Posts of the week still ahead that no platform can take: Bluesky, which has no scheduler, and those with a file missing.
+  // Posts of the week still ahead that the session passes over: Bluesky, which has no scheduler, those with a file missing
+  // and those whose account is not in Postbell.
   readonly left: readonly Share[];
 };
 
@@ -27,14 +28,16 @@ const byTime = (a: Share, b: Share) => timeKey(a) - timeKey(b) || a.content.id.l
 // whole week, so it stays the same while posts leave the queue.
 const placeOf = (s: Share): string => s.account?.id ?? networkOf(s.platform);
 
+const fits = (s: Share, now: LocalMs): boolean => s.account !== null && canSchedule(s, now);
+
 export function sessionView(shares: readonly Share[], { brand, days, later }: Session, now: LocalMs): SessionView {
   const week = shares.filter((s) => s.brand === brand && days.includes(plannedDate(s))).sort(byTime);
-  const waiting = week.filter((s) => canSchedule(s, now) || (isStale(s) && now < outBy(s.plannedAt)));
+  const waiting = week.filter((s) => fits(s, now) || (isStale(s) && now < outBy(s.plannedAt)));
   const places = [...new Set(week.map(placeOf))];
   const putOff = (s: Share) => later.indexOf(s.id);
   const queue = waiting.sort((a, b) => putOff(a) - putOff(b) || places.indexOf(placeOf(a)) - places.indexOf(placeOf(b)) || byTime(a, b));
   const done = week.filter((s) => s.status.kind === "scheduled" && !isStale(s)).length;
-  const left = week.filter((s) => !isMarked(s) && !canSchedule(s, now) && now < outBy(s.plannedAt));
+  const left = week.filter((s) => !isMarked(s) && !fits(s, now) && now < outBy(s.plannedAt));
   return { current: queue[0] ?? null, waiting: queue.length, total: queue.length + done, done, left };
 }
 

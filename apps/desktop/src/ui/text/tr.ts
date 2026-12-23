@@ -1209,7 +1209,7 @@ export const tr = {
     start: "Haftayı zamanla",
     eyebrow: (n: number, total: number, s: Share) => `${n} / ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
     when: (p: PlannedAt) => (p.kind === "at" ? `${longDay(dateOf(p.at))} ${formatTime(timeOf(p.at))}` : `${longDay(p.date)}, saat yok`),
-    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${SHORT_DAYS[new Date(p.at).getUTCDay()]} ${new Date(p.at).getUTCDate()}, ${formatTime(timeOf(p.at))}` : `${SHORT_DAYS[new Date(`${p.date}T00:00:00Z`).getUTCDay()]} ${Number(p.date.slice(8))}, saat yok`),
+    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${SHORT_DAYS[new Date(p.at).getUTCDay()]} ${new Date(p.at).getUTCDate()}, ${formatTime(timeOf(p.at))}` : `${SHORT_DAYS[new Date(`${p.date}T00:00:00Z`).getUTCDay()]} ${Number(p.date.slice(8))}`),
     later: "Sonraya bırak",
     endTitle: "Bu hafta tamam",
     endBody: (n: number) => (n === 0 ? "Bu hafta zamanlanacak gönderi kalmadı." : `${n} gönderi platformlarda saatini bekliyor.`),

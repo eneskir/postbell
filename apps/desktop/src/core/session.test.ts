@@ -61,6 +61,13 @@ test("a session leaves out what is past, another brand's and what is already han
   assert.deepEqual([missing.total, missing.left.map(nameOf)], [2, ["dog/bluesky", "sky/pinterest", "sky/x"]]);
 });
 
+test("a post whose account is not in Postbell is named at the end, not brought up", () => {
+  const contents = [testContent({ id: "dog", date: "2026-11-12", platforms: ["x", "instagram-post"] })];
+  const stamps = new Map(contents.flatMap((c) => c.files.map((f) => [fileKeyOf(B, c.id as ContentId, f.path), { size: 100 }] as const)));
+  const v = sessionView(deriveShares({ contents, accounts, records: [], now: NOW, missingFiles: new Set(), stamps }), week, NOW);
+  assert.deepEqual([nameOf(v.current), v.total, v.left.map(nameOf)], ["dog/x", 1, ["dog/instagram-post"]]);
+});
+
 test("a post changed after it was scheduled comes back into the session", () => {
   const s = shares().find((x) => nameOf(x) === "dog/x")!;
   const old = { ...scheduled(s), planned: { kind: "at", at: on("2026-11-12", "17:00") } as const };
