@@ -180,14 +180,28 @@ pub fn toast_xml(title: &str, body: &str, buttons: Option<(&str, &str)>) -> Stri
         .unwrap_or_default();
     format!(
         "<toast activationType=\"foreground\" launch=\"{OPEN_ARG}\"><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>",
-        xml(&clip(title, 200)),
-        xml(&clip(body, 1000))
+        clip(title, 300),
+        clip(body, 1500)
     )
 }
 
-/// Windows refuses a toast of more than 5 KB, and shows a few lines at most; a refused one is a lost reminder.
+/// `s` escaped for the toast, in at most `max` bytes. Windows refuses a toast of more than 5 KB, and a refused one is a
+/// lost reminder; it shows a few lines at most, so the limits leave room also when each byte takes two.
 fn clip(s: &str, max: usize) -> String {
-    if s.chars().count() <= max { s.to_string() } else { s.chars().take(max - 1).chain(['\u{2026}']).collect() }
+    let whole = xml(s);
+    if whole.len() <= max {
+        return whole;
+    }
+    let mut out = String::new();
+    for c in s.chars() {
+        let c = xml(c.encode_utf8(&mut [0; 4]));
+        if out.len() + c.len() + '\u{2026}'.len_utf8() > max {
+            break;
+        }
+        out.push_str(&c);
+    }
+    out.push('\u{2026}');
+    out
 }
 
 const OPEN_ARG: &str = "open";
@@ -556,8 +570,11 @@ mod tests {
 
     #[test]
     fn xml_escapes_text() {
-        let long = toast_xml(&"\u{1F514}".repeat(5000), &"\u{1F514}".repeat(5000), None);
-        assert_eq!(long.matches('\u{1F514}').count(), 199 + 999, "clipped by characters, so Windows takes it");
+        for c in ["\u{1F514}", "a", "\"", "&"] {
+            let long = toast_xml(&c.repeat(5000), &c.repeat(5000), Some(("Open Postbell", "Remind me in 15 minutes")));
+            assert!(long.encode_utf16().count() * 2 < 5 * 1024 && long.contains("\u{2026}</text>"), "{c}: {} bytes", long.encode_utf16().count() * 2);
+            assert!(!long.contains("&am\u{2026}") && !long.contains("&quo\u{2026}"), "never cut inside an escape");
+        }
         let x = toast_xml("Saati geldi: @a · X", "Tom & Jerry <\"'>", Some(("Aç", "Ertele")));
         assert!(x.contains("<text>Saati geldi: @a · X</text><text>Tom &amp; Jerry &lt;&quot;&apos;&gt;</text>"));
         assert!(x.contains("content=\"Aç\""));
