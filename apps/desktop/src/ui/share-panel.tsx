@@ -4,6 +4,7 @@ import { nextReturnStep, panelSteps, shareFlow, type FlowStep, type StepFile, ty
 import { checklistOf, type Todo } from "../core/platform-rules.ts";
 import { LINK_MAX, postLinkOf, type LinkProblem } from "../core/post-link.ts";
 import type { Share } from "../core/shares.ts";
+import type { NamedProfile } from "../core/browsers.ts";
 import type { ForeignAccount } from "../core/text-checks.ts";
 import type { Snippet } from "../core/store.ts";
 import { timeOf } from "../core/time.ts";
@@ -39,13 +40,15 @@ type Props = {
   readonly repeat: ShownRepeat | null;
   // Other brands' accounts its texts name.
   readonly foreign: readonly ForeignAccount[];
+  // The browser profile the share page opens in; null for the default browser, and until the profiles are read.
+  readonly opensIn: NamedProfile | null;
   readonly go: (r: Route) => void;
   readonly actions: ShareActions;
 };
 
 export type Cropped = { readonly url: string; readonly reveal: () => void };
 
-export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, go, actions }: Props) {
+export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, foreign, opensIn, go, actions }: Props) {
   const flow = shareFlow(s.entry);
   const missing = s.blockers.includes("file-missing");
   const missingLabels = flow.files.flatMap((f) => (sizeOf(f.file) === undefined ? [f.label] : []));
@@ -151,7 +154,7 @@ export function SharePanel({ share: s, sizeOf, urlOf, cropOf, snippets, repeat, 
         return (
           <section key="share" className="share-step">
             <h3 className="share-step-title">{text.share.steps.share(st.at)}</h3>
-            {shareStep(s, sizeOf, steps.share, open, asking || finished ? "secondary" : "primary", actions.addAccount, shareButton)}
+            {shareStep(s, sizeOf, steps.share, opensIn, open, asking || finished ? "secondary" : "primary", actions.addAccount, shareButton)}
           </section>
         );
       case "mark":
@@ -346,7 +349,7 @@ function FileRow({ item: { file, label }, size, url, cropped, actions, restore }
   );
 }
 
-function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof panelSteps>["share"], open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
+function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof panelSteps>["share"], opensIn: NamedProfile | null, open: () => void, openVariant: ButtonVariant, toAccounts: () => void, ref: Ref<HTMLButtonElement>): ReactNode {
   if (state.kind === "blocked" && state.reason === "media-missing") return <p className="share-hint share-hint-muted">{text.share.mediaNeeded(s.platform)}</p>;
   if (state.kind === "blocked" && state.reason === "file-missing") return <p className="share-hint share-hint-muted">{text.share.fileWait}</p>;
   if (state.kind === "blocked" || !s.account)
@@ -365,6 +368,7 @@ function shareStep(s: Share, sizeOf: Props["sizeOf"], state: ReturnType<typeof p
       <Button variant={openVariant} ref={ref} onClick={open}>
         {page ? text.share.openPage(s.account.name ?? s.account.handle) : text.share.open(s.account.handle, s.platform)}
       </Button>
+      {opensIn && <p className="share-hint share-hint-muted">{text.share.opensIn(opensIn)}</p>}
     </>
   );
 }

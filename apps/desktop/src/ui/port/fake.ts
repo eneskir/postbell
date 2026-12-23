@@ -1,3 +1,4 @@
+import { profileKey, type BrowserProfile, type FoundProfile } from "../../core/browsers.ts";
 import { parseAppInfo } from "../../core/app-info.ts";
 import { passphraseLongEnough } from "../../core/backup.ts";
 import { BOARD_SAMPLE, sampleImageUrl } from "./fake-board.ts";
@@ -72,6 +73,12 @@ const account = (network: Network, times: Times, language: Language = "en", deta
   times,
   ...details,
 });
+// `?store=browser`: Initech's X account opens in a Brave profile, its Instagram account in one that is gone.
+const FAKE_PROFILES: readonly FoundProfile[] = [
+  { browser: "chrome", profile: "Default", name: "Firstname" },
+  { browser: "brave", profile: "Default", name: "Initech" },
+  { browser: "brave", profile: "Profile 1", name: "Globex" },
+];
 // `?snippets`: Initech has two snippets.
 const FAKE_SNIPPETS = [
   { id: "signature", name: "Signature", text: "Drawn by hand in the studio. Prints at example.com", always: true },
@@ -287,11 +294,13 @@ export const fakePort: Port = {
   },
   // The last request is kept in `window.postbellOpened`. `?open=`: error (open fails), long (text too long for the URL).
   links: {
-    async openSharePage(platform, text, page) {
-      (window as { postbellOpened?: { platform: string; text: string; page?: string } }).postbellOpened = { platform, text, page };
+    async openSharePage(platform, text, { page, opensIn }) {
+      (window as { postbellOpened?: { platform: string; text: string; page?: string; opensIn?: BrowserProfile } }).postbellOpened = { platform, text, page, opensIn };
+      if (opensIn && !FAKE_PROFILES.some((p) => profileKey(p) === profileKey(opensIn))) return { ok: false, error: { code: "profile-missing", detail: profileKey(opensIn) } };
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       return { ok: true, value: openScenario() === "long" ? "text-dropped" : "opened" };
     },
+    profiles: async () => ({ ok: true, value: FAKE_PROFILES }),
     // The last post opened is kept in `window.postbellPost`.
     async openPost(platform, url) {
       (window as { postbellPost?: { platform: string; url: string } }).postbellPost = { platform, url };
@@ -525,6 +534,8 @@ export const fakePort: Port = {
         store = withRecord(store, { share: id("instagram-reels"), status: "done", at: at(day, T("09:05")), link: "https://www.instagram.com/reel/ABC123/" });
         store = withRecord(store, { share: id("tiktok"), status: "skipped", at: at(day, T("10:00")) });
       }
+      if (scenario === "browser")
+        store = { ...store, accounts: store.accounts.map((a) => (a.id === "initech-x" ? { ...a, opensIn: { browser: "brave", profile: "Default" } } : a.id === "initech-instagram" ? { ...a, opensIn: { browser: "brave", profile: "Profile 3" } } : a)) };
       if (scenario === "foreign" && !store.accounts.some((a) => a.brand === "globex"))
         store = { ...store, accounts: [...store.accounts, { ...account("instagram", {}), id: "globex-instagram" as AccountId, brand: "globex" as BrandId, handle: "@globex.studio" }] };
       // `repeat`: Green sky went out on X earlier and is marked «Don't repost»; two others' X texts say nearly the same.

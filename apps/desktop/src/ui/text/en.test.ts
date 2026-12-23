@@ -77,6 +77,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "accounts.summary": [[1, 0], [5, 0], [3, 3], [5, 2]],
   "accounts.network": [["x"], ["threads"], ["facebook"]],
   "accounts.via": [["instagram"], ["facebook"]],
+  "accounts.profile": [[{ browser: "brave", name: "Initech" }], [{ browser: "edge", name: null }]],
+  "share.opensIn": [[{ browser: "brave", name: "Initech" }], [{ browser: "edge", name: null }]],
   "accounts.language": [["en"], ["tr"]],
   "accounts.label": [["instagram", null], ["instagram", "tr"]],
   "accounts.twoStepShort": [[undefined], ["none"], ["app"]],

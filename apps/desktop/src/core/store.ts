@@ -1,4 +1,5 @@
 import { LANGUAGES, type Platform } from "./manifest.ts";
+import { BROWSERS, PROFILE_PATTERN, type BrowserProfile } from "./browsers.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LINK_MAX, postLinkOf } from "./post-link.ts";
 import { LANGUAGE_SETTINGS } from "./language.ts";
@@ -12,8 +13,8 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
 // an older file, and the mark on a brand an AI app made; version 12 a brand's snippets and the morning notice's switch
-// and time. An older file reads with the newer fields at their defaults; the next save writes the current version.
-export const STORE_VERSION = 12;
+// and time; version 13 an account's browser profile. An older file reads with the newer fields at their defaults; the next save writes the current version.
+export const STORE_VERSION = 13;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
 
@@ -98,6 +99,7 @@ const accountV1: Record<string, Schema> = {
 };
 const accountV2: Record<string, Schema> = { ...accountV1, email: str(EMAIL_MAX), twoStep: { type: "string", enum: TWO_STEP }, recoveryEmail: str(EMAIL_MAX), note: str(NOTE_MAX) };
 const accountV8: Record<string, Schema> = { ...accountV2, name: str(NAME_MAX) };
+const accountV13: Record<string, Schema> = { ...accountV8, opensIn: obj({ browser: { type: "string", enum: BROWSERS }, profile: str(20, { pattern: PROFILE_PATTERN }) }) };
 const recordV1: Record<string, Schema> = {
   share: str(200, { pattern: "^[a-z0-9-]+/[a-z0-9-]+/[a-z-]+$" }),
   status: { type: "string", enum: ["done", "skipped"] },
@@ -106,7 +108,7 @@ const recordV1: Record<string, Schema> = {
 const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned: { type: "string", pattern: `${LOCAL_MINUTE}|${LOCAL_DAY}` } };
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -148,7 +150,7 @@ const storeSchema = (version: Version): Schema => {
     type: "array",
     items: obj({ id: str(40, { pattern: SLUG }), name: str(80), open: { type: "boolean" }, brands: { type: "array", items: str(40, { pattern: SLUG }) } }),
   },
-  accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(version >= 8 ? accountV8 : accountV2, Object.keys(accountV1)) },
+  accounts: { type: "array", items: version === 1 ? obj(accountV1) : obj(version >= 13 ? accountV13 : version >= 8 ? accountV8 : accountV2, Object.keys(accountV1)) },
   records: { type: "array", items: version === 1 ? obj(recordV1) : obj(version >= 9 ? recordV9 : recordV2, Object.keys(recordV1)) },
   settings: version >= 4 ? settingsSchema(version) : obj({}, []),
   sidebar: obj({
@@ -180,7 +182,8 @@ export function parseStoreText(text: string | null): StoreState {
   }
   const version = typeof raw === "object" && raw !== null ? (raw as { version?: unknown }).version : undefined;
   if (typeof version === "number" && Number.isInteger(version) && version > STORE_VERSION) return { kind: "newer-version", version };
-  const v = validate(storeSchema(version === 1 || version === 2 || version === 3 || version === 4 || version === 5 || version === 6 || version === 7 || version === 8 || version === 9 || version === 10 || version === 11 ? version : STORE_VERSION), raw);
+  const numbered = typeof version === "number" && Number.isInteger(version) && version >= 1;
+  const v = validate(storeSchema(numbered ? (version as Version) : STORE_VERSION), raw);
   if (v) return { kind: "unreadable", reason: "invalid-shape", path: v.path, rule: v.rule };
   const r = raw as RawStore;
   const records: ShareRecord[] = [];
@@ -271,7 +274,7 @@ type RawStore = {
   lastPage?: RawPlace;
 };
 type RawSettings = Partial<Omit<Settings, "morningTime">> & { morningTime?: string };
-type RawDetails = { name?: string; email?: string; twoStep?: TwoStep; recoveryEmail?: string; note?: string };
+type RawDetails = { name?: string; email?: string; twoStep?: TwoStep; recoveryEmail?: string; note?: string; opensIn?: BrowserProfile };
 type RawPlace = { kind: Place["kind"]; brand?: string; page?: BrandPage };
 
 function settingsOf({ morningTime, ...rest }: RawSettings): Settings {
@@ -292,15 +295,17 @@ function placeOf(p: RawPlace): Place | null {
   }
 }
 
-// An absent field stays absent, so a store read back equals the one written. A Page keeps its name and note only, so
+// An absent field stays absent, so a store read back equals the one written. A Page keeps no sign-in field, so
 // a Facebook account saved with sign-in fields before version 8 reads without them; another account keeps no name.
 function detailsOf(network: Network, d: AccountDetails): AccountDetails {
-  if (isPage(network)) return { ...(d.name === undefined ? {} : { name: d.name }), ...(d.note === undefined ? {} : { note: d.note }) };
+  const opensIn = d.opensIn === undefined ? {} : { opensIn: { browser: d.opensIn.browser, profile: d.opensIn.profile } };
+  if (isPage(network)) return { ...(d.name === undefined ? {} : { name: d.name }), ...(d.note === undefined ? {} : { note: d.note }), ...opensIn };
   return {
     ...(d.email === undefined ? {} : { email: d.email }),
     ...(d.twoStep === undefined ? {} : { twoStep: d.twoStep }),
     ...(d.recoveryEmail === undefined ? {} : { recoveryEmail: d.recoveryEmail }),
     ...(d.note === undefined ? {} : { note: d.note }),
+    ...opensIn,
   };
 }
 

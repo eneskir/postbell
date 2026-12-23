@@ -6,6 +6,7 @@ import { parseBoardText, parseStoredImage } from "../../core/board.ts";
 import { parseCrop, parseFoundCrops } from "../../core/crop.ts";
 import { parseHashedFiles } from "../../core/fingerprint.ts";
 import { parseFileStamp, parsePackageDirs } from "../../core/packages.ts";
+import { parseProfiles } from "../../core/browsers.ts";
 import { parseAlarmTarget, parsePortError, RESTORE_RESULTS, SHARE_OPEN_RESULTS, type Port, type PortResult } from "../../core/port.ts";
 import { serializeStore } from "../../core/store.ts";
 import { parseVaultStatus } from "../../core/vault.ts";
@@ -68,11 +69,15 @@ export const tauriPort: Port = {
     },
   },
   links: {
-    async openSharePage(platform, text, page) {
-      const r = await call<unknown>("share_page_open", { platform, text, page: page ?? null });
+    async openSharePage(platform, text, { page, opensIn }) {
+      const r = await call<unknown>("share_page_open", { platform, text, page: page ?? null, opensIn: opensIn ?? null });
       if (!r.ok) return r;
       const v = SHARE_OPEN_RESULTS.find((x) => x === r.value);
       return v ? { ok: true, value: v } : { ok: false, error: { code: "shell-unavailable", detail: `share_page_open: ${JSON.stringify(r.value)}` } };
+    },
+    async profiles() {
+      const r = await call<unknown>("browser_profiles");
+      return r.ok ? { ok: true, value: parseProfiles(r.value) } : r;
     },
     openPost: (platform, url) => call<void>("post_open", { platform, url }),
   },

@@ -28,7 +28,7 @@ const full: StoreFile = withRecord(
 );
 
 const FILE = `{
-  "version": 12,
+  "version": 13,
   "brands": [
     {
       "id": "initech",
@@ -91,9 +91,11 @@ const FILE = `{
   }
 }
 `;
+// The same store as version 12 wrote it: nothing of what version 13 added is in it.
+const V12 = FILE.replace('"version": 13', '"version": 12');
 // The same store as version 11 wrote it: no morning notice settings.
 const MORNING_TEXT = ',\n    "morningNotice": true,\n    "morningTime": "09:00"';
-const V11 = FILE.replace('"version": 12', '"version": 11').replace(MORNING_TEXT, "");
+const V11 = FILE.replace('"version": 13', '"version": 11').replace(MORNING_TEXT, "");
 // The same store as version 10 wrote it: no AI file setting.
 const AI_TEXT = ',\n    "aiFilesAnywhere": false';
 const V10 = V11.replace('"version": 11', '"version": 10').replace(AI_TEXT, "");
@@ -103,7 +105,7 @@ const LAST_PAGE_TEXT = /,\n {2}"lastPage": \{\n[^}]*\}/;
 const V5 = V10.replace('"version": 10', '"version": 5').replace(',\n    "language": "system"', "");
 // The same store as an older version wrote it: no settings or last page, and before version 3 no backup state.
 const older = (v: 1 | 2 | 3, text = FILE) => {
-  const t = text.replace('"version": 12', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
+  const t = text.replace('"version": 13', `"version": ${v}`).replace(SETTINGS_TEXT, '"settings": {}').replace(LAST_PAGE_TEXT, "");
   return v === 3 ? t : t.replace(',\n  "backup": {}', "");
 };
 
@@ -184,7 +186,7 @@ test("version 8: a Facebook Page's name is stored and read back the same, and re
   const s: StoreFile = { ...full, accounts: [...full.accounts, page] };
   const text = serializeStore(s);
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: s });
-  const found = parseStoreText(text.replace('"version": 12', '"version": 7').replace(MORNING_TEXT, "").replace(AI_TEXT, ""));
+  const found = parseStoreText(text.replace('"version": 13', '"version": 7').replace(MORNING_TEXT, "").replace(AI_TEXT, ""));
   assert.deepEqual([found.kind, found.kind === "unreadable" && found.reason === "invalid-shape" ? found.rule : null], ["unreadable", "additionalProperties"]);
   const old = JSON.parse(text.replace(MORNING_TEXT, "").replace(AI_TEXT, "")) as { version: number; accounts: Record<string, unknown>[] };
   const { name: _, ...rest } = page;
@@ -327,7 +329,7 @@ test("version 11: the AI file setting is stored and read back the same, off by d
   assert.equal((parseStoreText(V10) as { store: StoreFile }).store.settings.aiFilesAnywhere, false, "an older file reads with it off");
   const cases: Array<[string, unknown]> = [
     [FILE.replace('"aiFilesAnywhere": false', '"aiFilesAnywhere": "yes"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.aiFilesAnywhere", rule: "type" }],
-    [FILE.replace('"version": 12', '"version": 10').replace(MORNING_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.aiFilesAnywhere", rule: "additionalProperties" }],
+    [FILE.replace('"version": 13', '"version": 10').replace(MORNING_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "settings.aiFilesAnywhere", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
   assert.equal(importedStore(full, on).settings.aiFilesAnywhere, false, "a file from elsewhere never turns it on");
@@ -345,7 +347,7 @@ test("version 11: a brand an AI app made keeps its mark through a save, an impor
   assert.equal(importedStore(ai, full).brands[0]?.madeBy, undefined);
   const cases: Array<[string, unknown]> = [
     [text.replace('"madeBy": "ai"', '"madeBy": "designer"'), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "enum" }],
-    [text.replace('"version": 12', '"version": 10').replace(MORNING_TEXT, "").replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "additionalProperties" }],
+    [text.replace('"version": 13', '"version": 10').replace(MORNING_TEXT, "").replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
 });
@@ -358,7 +360,7 @@ test("version 12: the morning notice is on at 09:00 in an older file, kept as se
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: early });
   assert.deepEqual(importedStore(full, early).settings, early.settings);
   const cases: Array<[string, unknown]> = [
-    [FILE.replace('"version": 12', '"version": 11'), { kind: "unreadable", reason: "invalid-shape", path: "settings.morningNotice", rule: "additionalProperties" }],
+    [FILE.replace('"version": 13', '"version": 11'), { kind: "unreadable", reason: "invalid-shape", path: "settings.morningNotice", rule: "additionalProperties" }],
     [text.replace('"07:30"', '"7:30"'), { kind: "unreadable", reason: "invalid-shape", path: "settings.morningTime", rule: "pattern" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
@@ -377,7 +379,7 @@ test("version 12: a brand's snippets are stored and read back the same, within t
   assert.equal(parseStoreText(serializeStore(withSnippets(most))).kind, "ready");
   const list = "brands[0].snippets";
   const cases: Array<[string, unknown]> = [
-    [text.replace('"version": 12', '"version": 11').replace(MORNING_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: list, rule: "additionalProperties" }],
+    [text.replace('"version": 13', '"version": 11').replace(MORNING_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: list, rule: "additionalProperties" }],
     [serializeStore(withSnippets([...most, tags])), { kind: "unreadable", reason: "invalid-shape", path: list, rule: "maxItems" }],
     [serializeStore(withSnippets([{ ...tags, text: "x".repeat(501) }])), { kind: "unreadable", reason: "invalid-shape", path: `${list}[0].text`, rule: "maxLength" }],
     [serializeStore(withSnippets([{ ...tags, name: "" }])), { kind: "unreadable", reason: "invalid-shape", path: `${list}[0].name`, rule: "minLength" }],
@@ -400,7 +402,7 @@ test("version 9: a post link and the «do not share again» mark are stored and 
   assert.ok(text.includes('"link": "https://x.com/initech/status/1",' + "\n" + '      "noRepost": true'), text);
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: s });
   const cases: Array<[string, unknown]> = [
-    [text.replace('"version": 12', '"version": 8').replace(MORNING_TEXT, "").replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "records[0].link", rule: "additionalProperties" }],
+    [text.replace('"version": 13', '"version": 8').replace(MORNING_TEXT, "").replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "records[0].link", rule: "additionalProperties" }],
     [text.replace("https://x.com/", "https://instagram.com/"), { kind: "unreadable", reason: "invalid-shape", path: "records[0].link", rule: "link" }],
     [text.replace("https://x.com/", "http://x.com/"), { kind: "unreadable", reason: "invalid-shape", path: "records[0].link", rule: "pattern" }],
     [text.replace('"noRepost": true', '"noRepost": false'), { kind: "unreadable", reason: "invalid-shape", path: "records[0].noRepost", rule: "const" }],
@@ -418,4 +420,20 @@ test("the «do not share again» mark is set and cleared on one record only", ()
   assert.deepEqual(withNoRepost(marked, titled.share, false).records, [titled, unscheduled]);
   assert.deepEqual(withNoRepost(s, "initech/none/x" as ShareId, true).records, s.records);
   assert.deepEqual(withoutRecord(marked, titled.share).records, [unscheduled], "undo takes the mark with the record");
+});
+
+test("version 13: an account's browser profile is stored and read back the same, a Page's too, and refused in a version 12 file", () => {
+  const opensIn = { browser: "brave", profile: "Profile 2" } as const;
+  const page = { id: "initech-facebook" as AccountId, brand: "initech" as BrandId, network: "facebook" as const, handle: "@initech.page", language: "en" as const, times: {}, name: "Initech", opensIn };
+  const store = { ...full, accounts: [...full.accounts.map((a) => ({ ...a, opensIn })), page] };
+  const text = serializeStore(store);
+  assert.deepEqual(parseStoreText(text), { kind: "ready", store });
+  assert.deepEqual(parseStoreText(V12), { kind: "ready", store: full });
+  const at = "accounts[0].opensIn";
+  for (const [bad, path, rule] of [
+    [text.replace('"version": 13', '"version": 12'), at, "additionalProperties"],
+    [text.replace('"browser": "brave"', '"browser": "netscape"'), `${at}.browser`, "enum"],
+    [text.replace('"profile": "Profile 2"', '"profile": "Profile 2/.."'), `${at}.profile`, "pattern"],
+  ] as const)
+    assert.deepEqual(parseStoreText(bad), { kind: "unreadable", reason: "invalid-shape", path, rule });
 });

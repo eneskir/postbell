@@ -3,6 +3,7 @@ mod autostart;
 mod backup;
 mod board;
 mod brands;
+mod browsers;
 mod crop;
 mod data;
 mod decision;
@@ -313,10 +314,18 @@ async fn file_restore(app: AppHandle, folder: String, path: String) -> Result<&'
 }
 
 #[tauri::command]
-fn share_page_open(platform: String, text: String, page: Option<String>) -> Result<&'static str, PortErr> {
+fn share_page_open(platform: String, text: String, page: Option<String>, opens_in: Option<browsers::Place>) -> Result<&'static str, PortErr> {
     let (url, dropped) = open::share_url(&platform, &text, page.as_deref()).ok_or_else(|| PortErr::new("OPEN_FAILED", format!("unknown platform: {platform}")))?;
-    open::open_url(&url)?;
+    match opens_in {
+        Some(place) => browsers::open(&place, &url)?,
+        None => open::open_url(&url)?,
+    }
     Ok(if dropped { "text-dropped" } else { "opened" })
+}
+
+#[tauri::command]
+async fn browser_profiles() -> Result<Vec<browsers::Profile>, PortErr> {
+    tauri::async_runtime::spawn_blocking(browsers::list).await.map_err(|e| PortErr::new("FOLDER_READ", e))
 }
 
 /// Opens a post link from the store; one not on the platform's own site is refused, not opened.
@@ -844,7 +853,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

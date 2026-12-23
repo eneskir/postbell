@@ -1,6 +1,7 @@
 import type { AppInfo, ParseResult } from "./app-info.ts";
 import type { BackupAccount, BackupSaved, Restored } from "./backup.ts";
 import type { BoardName, BoardText, StoredImage } from "./board.ts";
+import type { BrowserProfile, FoundProfile } from "./browsers.ts";
 import type { Crop, CropTarget } from "./crop.ts";
 import type { HashedFile } from "./fingerprint.ts";
 import type { Platform } from "./manifest.ts";
@@ -48,8 +49,11 @@ export interface Port extends ReadyPort {
   };
   // Opens the platform's share page in the default browser (URLs in `src-tauri/src/open.rs`); only X, Threads and Bluesky take the text. `text-dropped`: the text did not fit the URL.
   // `page`: a Facebook Page's handle, whose own page opens, as Facebook has no share page that takes text.
+  // `opensIn`: the browser profile the page opens in; `profile-missing` when it is gone, and then nothing opens.
   readonly links: {
-    openSharePage(platform: Platform, text: string, page?: string): Promise<PortResult<ShareOpenResult>>;
+    openSharePage(platform: Platform, text: string, to: { readonly page?: string; readonly opensIn?: BrowserProfile }): Promise<PortResult<ShareOpenResult>>;
+    // The profiles of the browsers on this computer: their folders and names, nothing else in them is read.
+    profiles(): Promise<PortResult<readonly FoundProfile[]>>;
     // A post link from the store; the shell opens it only on the platform's own site (`post_url` in `src-tauri/src/open.rs`).
     openPost(platform: Platform, url: string): Promise<PortResult<void>>;
   };
@@ -216,6 +220,7 @@ export type PortErrorCode =
   | "file-type"
   | "file-write"
   | "open-failed"
+  | "profile-missing"
   | "vault-unavailable"
   | "vault-too-large"
   | "vault-not-found"
@@ -245,7 +250,7 @@ export type PortError = { readonly code: PortErrorCode; readonly detail: string 
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "profile-missing", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

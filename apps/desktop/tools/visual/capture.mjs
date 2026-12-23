@@ -886,6 +886,24 @@ const scenes = [
     await until(`document.querySelector(".toast") !== null && document.querySelector(".card-change") === null`, "the approval to be written");
     await away();
   }],
+  // The browser profile an account opens in: its form, its details, the share panel, and one the browser no longer has.
+  ["browser_v1--form", "?store=browser", async () => {
+    await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "X");
+    await tap("aside.panel button", t.accounts.editDetails); await pick(t.accounts.fieldOpensIn, "brave/Profile 1"); await away();
+  }],
+  ["browser_v1--detail", "?store=browser", async () => { await ungroup(); await open("Initech", t.page.accounts); await tap(".account-row-main", "X"); await away(); }],
+  ["browser_v1--share", "?store=browser", async () => {
+    await open(); await ungroup(); await tap(".share-row-main", "X"); await tap("aside.panel .share-step button", t.share.open("@initech", "x")); await away();
+    const to = await ev(`JSON.stringify(window.postbellOpened?.opensIn ?? null)`);
+    if (to !== '{"browser":"brave","profile":"Default"}') throw new Error(`the share page opened in ${to}`);
+  }],
+  ["browser_v1--missing", "?store=browser", async () => {
+    await open(); await ungroup(); await tap(".share-row-main", "Instagram"); await tap("aside.panel .share-step button", t.share.open("@initech", "instagram-reels")); await away();
+  }],
+  ["browser_v1--missing-form", "?store=browser", async () => {
+    await open(); await ungroup(); await tap(".share-row-main", "Instagram"); await tap("aside.panel .share-step button", t.share.open("@initech", "instagram-reels"));
+    await tap(".toast button", t.accounts.editDetails); await away();
+  }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
   ["help_v1--guide", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
   ["help_v1--connect", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await tap("button", t.help.connect); await away(); }],
