@@ -60,9 +60,9 @@ export type LoadedPackages = {
   readonly packages: readonly ReviewedPackage[];
   // The approved packages as shared: on the designer's day, without the platforms the designer skipped.
   readonly contents: readonly Content[];
-  // Files the manifests list: those not in the folder, and the byte size of those found.
+  // Files the manifests list: those not in the folder, and the size and modification time of those found.
   readonly missingFiles: ReadonlySet<FileKey>;
-  readonly sizes: ReadonlyMap<FileKey, number>;
+  readonly stamps: ReadonlyMap<FileKey, FileStamp>;
   // The package folder relative to the brand folder.
   readonly dirs: ReadonlyMap<ContentKey, string>;
   readonly rejected: readonly RejectedPackage[];
@@ -169,6 +169,10 @@ function readManifest(text: string): ManifestResult | null {
   }
 }
 
+// Bytes hashed for one package at most, as the shell's `MAX_HASHED` limits one call; a decision hashes file by file, so it
+// adds them up itself.
+export const MAX_PACKAGE_HASHED = 8 * 1024 ** 3;
+
 // Bytes hashed for one brand folder in a reading at most: the shell's limit is per package, and every brand waits for the
 // hashes. Far above a real folder's changed files; the packages past it show as ones that could not be checked.
 export const MAX_FOLDER_HASHED = 32 * 1024 ** 3;
@@ -189,7 +193,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
   const reviewed: ReviewedPackage[] = [];
   const contents: Content[] = [];
   const missingFiles = new Set<FileKey>();
-  const sizes = new Map<FileKey, number>();
+  const stamps = new Map<FileKey, FileStamp>();
   const dirs = new Map<ContentKey, string>();
   const rejected: RejectedPackage[] = [];
   for (const { brand, folder, packages } of scans) {
@@ -225,12 +229,12 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
         }
         seen.add(r.content.id);
         dirs.set(contentKeyOf(brand, r.content.id as ContentId), p.dir);
-        const present = new Map(p.files.map((f) => [f.path, f.size]));
+        const present = new Map(p.files.map((f) => [f.path, { size: f.size, modifiedMs: f.modifiedMs }]));
         for (const f of r.content.files) {
           const key = fileKeyOf(brand, r.content.id as ContentId, f.path);
-          const size = present.get(f.path);
-          if (size === undefined) missingFiles.add(key);
-          else sizes.set(key, size);
+          const stamp = present.get(f.path);
+          if (stamp === undefined) missingFiles.add(key);
+          else stamps.set(key, stamp);
         }
       }
       const decision = r.approval.by === "manifest" ? ({ kind: "manifest" } as const) : decisionOf(p, r.content.id);
@@ -239,5 +243,5 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
       if (review.kind === "approved") contents.push(shared(r.content, decision));
     }
   }
-  return { packages: reviewed, contents, missingFiles, sizes, dirs, rejected };
+  return { packages: reviewed, contents, missingFiles, stamps, dirs, rejected };
 }

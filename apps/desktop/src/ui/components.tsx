@@ -283,7 +283,8 @@ export function TextThumb() {
 }
 
 // A video loads its first frame only once its row scrolls into view: a list can grow long (İçerikler's Bitenler).
-// `className` sizes the box; a row's thumbnail by default.
+// `className` sizes the box; a row's thumbnail by default. Keyed by its address: a replaced file's old picture leaves at
+// once instead of staying until the new one has loaded.
 export function Thumb({ file, url, className = "content-thumb", style }: { file: ContentFile; url: string | null; className?: string; style?: CSSProperties }) {
   const box = useRef<HTMLSpanElement>(null);
   const [seen, setSeen] = useState(file.kind === "image");
@@ -302,9 +303,9 @@ export function Thumb({ file, url, className = "content-thumb", style }: { file:
     <span ref={box} className={className} style={style} aria-hidden="true">
       {show &&
         (file.kind === "image" ? (
-          <img className="content-thumb-media" src={url} alt="" loading="lazy" draggable={false} onError={() => setFailed(url)} />
+          <img key={url} className="content-thumb-media" src={url} alt="" loading="lazy" draggable={false} onError={() => setFailed(url)} />
         ) : (
-          <video className="content-thumb-media" src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
+          <video key={url} className="content-thumb-media" src={`${url}#t=0.1`} muted playsInline preload="metadata" onError={() => setFailed(url)} />
         ))}
     </span>
   );

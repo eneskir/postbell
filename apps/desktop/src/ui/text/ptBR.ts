@@ -243,6 +243,8 @@ function decisionWhy(code: WriteFailure): string {
       return "A decisão deste item foi alterada fora desta janela enquanto você a mantinha aberta. O cartão já está atualizado, então confira de novo.";
     case "package-changed":
       return "O conteúdo mudou enquanto você o mantinha aberto. O cartão já está atualizado, então confira de novo.";
+    case "package-files":
+      return "Os arquivos somam mais de 8 GB, e o Postbell não consegue verificá-los. Troque-os por arquivos menores.";
     case "credit-missing":
       return "Faltam alguns dados de crédito, então o conteúdo ainda não pode ser aprovado.";
     case "decision-nothing-to-undo":
@@ -1183,6 +1185,7 @@ function portuguese() {
       skipped: "Publicação pulada.",
       skippedMany: (n: number) => `${plural(n, "publicação pulada", "publicações puladas")}.`,
       fileMissing: "Arquivo não encontrado.",
+      fileChanged: "O arquivo mudou e o conteúdo está sendo lido de novo. Uma publicação aprovada volta para Aprovação.",
       revealFailed: "Não foi possível abrir o Explorador de Arquivos.",
       openFailed: "Não foi possível abrir o navegador.",
       textDropped: (n: Network) => `A legenda é longa demais para ser preenchida automaticamente no ${NETWORK_NAMES[n]}. Copie e cole lá você mesmo.`,

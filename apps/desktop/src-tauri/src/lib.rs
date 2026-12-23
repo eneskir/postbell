@@ -286,9 +286,8 @@ async fn decision_write(app: AppHandle, folder: String, dir: String, change: dec
 }
 
 #[tauri::command]
-fn file_reveal(folder: String, path: String, registry: State<Registry>) -> Result<(), PortErr> {
-    let target = open::reveal_target(&*registry.allow_list()?, &folder, &path)?;
-    open::reveal(&target)
+fn file_reveal(folder: String, files: Vec<open::Shown>, registry: State<Registry>) -> Result<(), PortErr> {
+    open::reveal(&open::shown(&*registry.allow_list()?, &folder, &files)?)
 }
 
 /// The target is resolved again after the dialog, because the store may change while it is open.

@@ -3,7 +3,7 @@ import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fing
 import { storedDay } from "./approval.ts";
 import { creditGap } from "./approval-card.ts";
 import type { EntryPlatform } from "./manifest.ts";
-import type { PackageDecision, ReviewedPackage } from "./packages.ts";
+import { MAX_PACKAGE_HASHED, type PackageDecision, type ReviewedPackage } from "./packages.ts";
 import type { Port, PortErrorCode } from "./port.ts";
 import type { LocalDate } from "./time.ts";
 
@@ -30,8 +30,9 @@ export const skippedOf = (pkg: DecidablePackage): readonly EntryPlatform[] => (p
 
 // `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer
 // did not see. `credit-missing`: an approval of a content whose credits lack a field its rights need (`contracts/README.md`).
+// `package-files`: more to hash than `MAX_PACKAGE_HASHED`.
 // The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
-const REFUSALS = ["package-changed", "credit-missing", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
+const REFUSALS = ["package-changed", "package-files", "credit-missing", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
 export type WriteFailure = PortErrorCode | (typeof REFUSALS)[number];
 export type WriteOutcome = { readonly ok: true } | { readonly ok: false; readonly code: WriteFailure };
 
@@ -55,6 +56,7 @@ export async function writeDecision(io: DecisionIo, folder: string, pkg: Decidab
   const previous = currentOf(file)?.fingerprint ?? null;
   const paths = filesToHash(listed, pkg.files, previous);
   const scanned = new Map(pkg.files.map((f) => [f.path, f]));
+  if (paths.reduce((n, path) => n + (scanned.get(path)?.size ?? 0), 0) > MAX_PACKAGE_HASHED) return { ok: false, code: "package-files" };
   const hashed: HashedFile[] = [];
   progress(0, paths.length);
   for (const path of paths) {

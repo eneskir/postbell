@@ -238,6 +238,8 @@ function decisionWhy(code: WriteFailure): string {
       return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
     case "package-changed":
       return "The content changed while you had it open. The card is up to date now, so check it again.";
+    case "package-files":
+      return "The files add up to more than 8 GB, too much for Postbell to check. Replace them with smaller ones.";
     case "credit-missing":
       return "Some credit details are missing, so the content can't be approved yet.";
     case "decision-nothing-to-undo":
@@ -1175,6 +1177,7 @@ function english(locale: "en-US" | "en-GB") {
       skipped: "Post skipped.",
       skippedMany: (n: number) => `${plural(n, "post")} skipped.`,
       fileMissing: "File not found.",
+      fileChanged: "The file changed, so the content is being read again. An approved post goes back to Approval.",
       revealFailed: "Couldn't open File Explorer.",
       openFailed: "Couldn't open the browser.",
       textDropped: (n: Network) => `The caption is too long to fill in on ${NETWORK_NAMES[n]} automatically. Copy it and paste it there yourself.`,

@@ -570,6 +570,12 @@ const scenes = [
     const revealed = await ev(`window.postbellCrops.revealed ?? "none"`);
     if (!/^[0-9a-f]{16}[.]png$/.test(revealed)) throw new Error(`«${t.share.reveal}» showed ${revealed}, not the crop`);
     say("  revealed:", revealed);
+    // The post's own button has the shell check every file of the carousel, not the first alone.
+    await tap("aside.panel .share-actions button", t.share.revealMany);
+    await sleep(200);
+    const shown = await ev(`window.postbellRevealed ?? []`);
+    if (shown.length < 2) throw new Error("only " + JSON.stringify(shown) + " was checked before the folder opened");
+    say("  checked:", shown.length, "files");
     await away();
   }],
   ["approval_v1--decision", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
@@ -1017,6 +1023,13 @@ const scenes = [
   ["today_v2--unscheduled", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row(NINE); await away(); }],
   ["today_v2--unscheduled-selected", "", async () => { await open(); await ungroup(); await clearTime("TikTok"); await row("TikTok"); await away(); }],
   ["today_v2--toast", "", async () => { await open(); await ungroup(); await row(NINE); await tap("aside.panel button", t.share.copy); await sleep(200); await away(); }],
+  // A file that changed since it was read is not shown in Explorer: a message says so and the content is read again.
+  ["app--file-changed", "?open=changed", async () => {
+    await open(); await ungroup(); await row(NINE);
+    await tap("aside.panel button", t.share.reveal);
+    await until(`(document.querySelector(".toast")?.innerText ?? "").includes(${JSON.stringify(t.toast.fileChanged)})`, "the message about the changed file");
+    await away();
+  }],
   ["today-all_v1--default", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await away(); }],
   ["today-all_v1--problems", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await away(); }],
   ["app--home-problems-open", "", async () => { await ungroup(); await expand(); await row(NINE); await noDump(); await tap(".notice button", t.notice.details); await away(); }],

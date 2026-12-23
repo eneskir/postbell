@@ -247,6 +247,8 @@ function decisionWhy(code: WriteFailure): string {
       return "La decisión de este contenido se cambió desde fuera de esta ventana mientras lo tenías abierto. La tarjeta ya está actualizada, así que revísala de nuevo.";
     case "package-changed":
       return "El contenido cambió mientras lo tenías abierto. La tarjeta ya está actualizada, así que revísala de nuevo.";
+    case "package-files":
+      return "Los archivos suman más de 8 GB y Postbell no puede comprobarlos. Sustitúyelos por otros más pequeños.";
     case "credit-missing":
       return "Faltan algunos datos de crédito, así que el contenido aún no se puede aprobar.";
     case "decision-nothing-to-undo":
@@ -1187,6 +1189,7 @@ function spanish() {
       skipped: "Publicación omitida.",
       skippedMany: (n: number) => `${POSTS(n)} ${n === 1 ? "omitida" : "omitidas"}.`,
       fileMissing: "Archivo no encontrado.",
+      fileChanged: "El archivo cambió y el contenido se está leyendo de nuevo. Una publicación aprobada vuelve a Aprobación.",
       revealFailed: "No se pudo abrir el Explorador de archivos.",
       openFailed: "No se pudo abrir el navegador.",
       textDropped: (n: Network) => `La descripción es demasiado larga para rellenarla automáticamente en ${NETWORK_NAMES[n]}. Cópiala y pégala allí manualmente.`,

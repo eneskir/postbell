@@ -242,12 +242,16 @@ export const fakePort: Port = {
   files: {
     // A file not in the fixtures fails to load, as a file the real shell cannot read does.
     url: (folder, path) => fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
-    async reveal(folder, path) {
+    async reveal(folder, files) {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
-      if (!(`${fixturePath(folder)}${path}` in fileUrls)) return { ok: false, error: { code: "file-missing", detail: path } };
+      if (openScenario() === "changed") return { ok: false, error: { code: "file-changed", detail: "fake shell: ?open=changed" } };
+      const missing = files.find((f) => !(`${fixturePath(folder)}${f.path}` in fileUrls));
+      if (missing) return { ok: false, error: { code: "file-missing", detail: missing.path } };
+      (window as { postbellRevealed?: readonly string[] }).postbellRevealed = files.map((f) => f.path);
       return { ok: true, value: undefined };
     },
-    // `?open=`: cancel, type (wrong file type), error (write fails).
+    // The files last shown are kept in `window.postbellRevealed`.
+    // `?open=`: cancel, type (wrong file type), error (write fails); changed (Show file finds another file).
     async restore(folder, path) {
       const key = `${fixturePath(folder)}${path}`;
       const scenario = openScenario();
