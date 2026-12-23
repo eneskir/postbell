@@ -159,8 +159,10 @@ fn serve(path: &Path, head: bool, range_header: Option<&str>) -> std::io::Result
             return Ok(r.body(Vec::new()).unwrap_or_default());
         }
         Ok(None) if size > WHOLE_MAX => return Ok(status(StatusCode::PAYLOAD_TOO_LARGE)),
-        // A small file can hold an image of gigabytes once it is drawn; a package's author picks the file.
-        Ok(None) if mime(path).starts_with("image/") && crate::mcp::image_size(&mut f).is_some_and(|(w, h)| w.saturating_mul(h) > crate::board::MAX_PIXELS) => {
+        // A small file can hold an image of gigabytes once it is drawn; a package's author picks the file and its name.
+        // Only an image element asks for a file whole, a video element asks for ranges, so a file whose image size
+        // cannot be read is not sent either, whatever its name.
+        Ok(None) if crate::mcp::image_size(&mut f).is_none_or(|(w, h)| w.saturating_mul(h) > crate::board::MAX_PIXELS) => {
             return Ok(status(StatusCode::PAYLOAD_TOO_LARGE));
         }
         Ok(None) => (builder.status(StatusCode::OK), 0, size),
@@ -211,8 +213,8 @@ mod tests {
         let (d, r) = tree("range");
         let log = Log::new(&d);
         let p = resolve(&r, &uri(&d.join("brand").join("package").join("main.mp4"))).unwrap();
-        let full = respond(Ok(p.clone()), &Method::GET, None, None, &log);
-        assert_eq!((full.status(), full.body().as_slice()), (StatusCode::OK, b"0123456789".as_slice()));
+        let full = respond(Ok(p.clone()), &Method::GET, Some("bytes=0-"), None, &log);
+        assert_eq!((full.status(), full.body().as_slice()), (StatusCode::PARTIAL_CONTENT, b"0123456789".as_slice()));
         assert_eq!(full.headers()[header::CONTENT_TYPE], "video/mp4");
         let part = respond(Ok(p.clone()), &Method::GET, Some("bytes=2-5"), None, &log);
         assert_eq!((part.status(), part.body().as_slice()), (StatusCode::PARTIAL_CONTENT, b"2345".as_slice()));
@@ -239,6 +241,20 @@ mod tests {
             let r = respond(Ok(p.clone()), &Method::GET, None, None, &log);
             assert_eq!(r.status(), code, "{w} x {h}");
             assert_eq!(r.body().len(), if code == StatusCode::OK { png(w, h).len() } else { 0 }, "sent whole, from its first byte");
+        }
+    }
+
+    #[test]
+    fn a_file_without_a_readable_image_size_is_only_sent_in_ranges() {
+        let (d, _) = tree("unknown");
+        let log = Log::new(&d);
+        let png = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &15_001_u32.to_be_bytes(), &10_000_u32.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
+        let bmp = [&b"BM"[..], &[0; 16], &15_001_u32.to_le_bytes(), &10_000_u32.to_le_bytes()].concat();
+        for (name, bytes) in [("no-extension", &png), ("a.mp4", &png), ("b.png", &bmp), ("c.mp4", &b"0123456789".to_vec())] {
+            fs::write(d.join(name), bytes).unwrap();
+            let r = respond(Ok(d.join(name)), &Method::GET, None, None, &log);
+            assert_eq!((r.status(), r.body().len()), (StatusCode::PAYLOAD_TOO_LARGE, 0), "{name}");
+            assert_eq!(respond(Ok(d.join(name)), &Method::GET, Some("bytes=0-"), None, &log).status(), StatusCode::PARTIAL_CONTENT, "{name}");
         }
     }
 

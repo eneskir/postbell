@@ -218,6 +218,10 @@ fn user_folder(_: &str) -> Option<PathBuf> {
 /// Where `path` really is: the deepest part that exists followed to its real place (a short 8.3 name, a trailing dot,
 /// a junction, a mapped network drive), and the rest as named.
 pub fn real_path(path: &Path) -> Result<PathBuf, String> {
+    // Asked before anything is opened: following a link to a network share would contact that computer.
+    if !crate::packages::stays_local(path) {
+        return Err(format!("{} is or leads to a network path", path.display()));
+    }
     let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("no drive for {}", path.display()))?;
     let real_found = fs::canonicalize(found).map_err(|e| format!("cannot open {}: {e}", found.display()))?;
     Ok(real_found.join(path.strip_prefix(found).unwrap_or(Path::new(""))))
@@ -429,7 +433,7 @@ pub fn add_brand(store: &mut Value, name: &str, folder: &str) -> Result<String, 
         return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
     }
     // A stored brand folder on the network is compared by name only: resolving it would contact that computer.
-    let resolved = |f: &str| crate::packages::is_local(Path::new(f)).then(|| fs::canonicalize(f).ok()).flatten();
+    let resolved = |f: &str| crate::packages::stays_local(Path::new(f)).then(|| fs::canonicalize(f).ok()).flatten();
     let real = resolved(folder);
     if let Some(b) = brands.iter().find(|b| real.is_some() && resolved(text(b, "folder")) == real) {
         return Err(format!("folder: the brand {:?} already uses this folder", text(b, "name")));
