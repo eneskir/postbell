@@ -302,3 +302,13 @@ test("the write's answer is the written file's stamp", () => {
     assert.equal(parseFileStamp(wrong), null, JSON.stringify(wrong));
   }
 });
+
+test("a manifest made to break the reader costs only its own package", async () => {
+  const nested = (depth: number) => `${"[".repeat(depth)}${"]".repeat(depth)}`;
+  const crafted = (value: string) => manifest("bad").replace(/}$/, `,"constructor":${value}}`);
+  for (const value of ["1", nested(100_000)]) {
+    const r = await loadPackages([scan([pkg("a", crafted(value)), pkg("b", manifest("good"))]), scan([pkg("c", manifest("other", "globex"))], "globex" as BrandId)], noHash);
+    assert.deepEqual(r.packages.map((p) => p.content.id), ["good", "other"]);
+    assert.deepEqual(r.rejected, [{ brand: B, dir: "a", why: { code: "manifest", error: { code: "invalid-shape", path: "constructor", rule: "additionalProperties" } } }]);
+  }
+});

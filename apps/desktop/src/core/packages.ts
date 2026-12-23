@@ -1,6 +1,6 @@
 import { currentOf, DECISION_FILE, isNewerDecision, parseDecisionText, type DecisionError, type DecisionFile } from "./decision.ts";
 import { changedSince, filesToHash, fingerprintOf, listedPaths, matches, type HashedFile, type PackageChange } from "./fingerprint.ts";
-import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError } from "./manifest.ts";
+import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError, type ManifestResult } from "./manifest.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -159,6 +159,16 @@ function shared(content: Content, decision: PackageDecision): Content {
   return { ...content, date: day ?? content.date, entries: content.entries.filter((e) => !skipped.includes(e.platform)) };
 }
 
+// A package is someone else's file: a manifest that breaks the reader itself costs only its own package, never the other
+// brands'.
+function readManifest(text: string): ManifestResult | null {
+  try {
+    return parseManifestText(text);
+  } catch {
+    return null;
+  }
+}
+
 // Hashes only the files of an approved or revised package whose size or time differ from its decision.
 export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles): Promise<LoadedPackages> {
   const reviewed: ReviewedPackage[] = [];
@@ -175,7 +185,11 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
         reject({ code: "manifest-unreadable" });
         continue;
       }
-      const r = parseManifestText(p.manifest);
+      const r = readManifest(p.manifest);
+      if (r === null) {
+        reject({ code: "manifest-unreadable" });
+        continue;
+      }
       if (!r.ok) {
         const v = r.error.code === "unknown-version" ? r.error.version : null;
         reject(typeof v === "number" && Number.isInteger(v) && v > NEWEST_VERSION ? { code: "newer-version", version: v } : { code: "manifest", error: r.error });
