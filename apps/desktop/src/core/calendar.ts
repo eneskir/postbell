@@ -1,4 +1,4 @@
-import { FORMATS, isMarked, plannedDate, type BrandId, type Share } from "./shares.ts";
+import { FORMATS, isWaiting, plannedDate, type BrandId, type Share } from "./shares.ts";
 import { DAY, dateOf, weekOf, type LocalDate, type LocalMs } from "./time.ts";
 
 export type WeekDay = { readonly date: LocalDate; readonly shares: readonly Share[] };
@@ -22,7 +22,7 @@ export function weekView(shares: readonly Share[], brand: BrandId, day: LocalDat
   }
   const days = dates.map((date) => ({ date, shares: (byDay.get(date) ?? []).sort(byTime) }));
   const all = days.flatMap((d) => d.shares);
-  return { days, total: all.length, finished: all.filter(isMarked).length };
+  return { days, total: all.length, finished: all.filter((s) => !isWaiting(s)).length };
 }
 
 // The Monday `weeks` weeks away from the week holding `day`.

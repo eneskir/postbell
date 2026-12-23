@@ -158,7 +158,7 @@ const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.b
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "inglés", tr: "turco" } satisfies Record<Language, string>;
 // A plan inside a sentence.
-const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sin hora`);
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sin hora`).replaceAll(" ", "\u00a0");
 const FILE_LABELS = { image: "Imagen", page: "Página", video: "Video", "video-cover": "Portada del video" } satisfies Record<FileLabel["kind"], string>;
 const FILE_LABELS_PLURAL = { image: "Imágenes", page: "Páginas", video: "Videos", "video-cover": "Portadas del video" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
@@ -1221,8 +1221,8 @@ function spanish() {
       markScheduled: "Marcar como programada",
       scheduledIt: "La programé",
       // A post scheduled on its platform and moved or changed in Postbell since.
-      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la publicará el ${planned(there)}. Aquí su nueva hora es: ${planned(here)}.`,
-      edited: (p: Platform) => `La publicación cambió después de que la programaras. ${NETWORK_NAMES[networkOf(p)]} publicará la versión anterior.`,
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la\u00a0publicará el\u00a0${planned(there)}.\nAquí su nueva hora es: ${planned(here)}.`,
+      edited: (p: Platform) => `La publicación cambió después de\u00a0que la\u00a0programaras.\n${NETWORK_NAMES[networkOf(p)]} publicará la versión anterior.`,
       changedThere: "Ya la cambié allí",
     },
     post: {

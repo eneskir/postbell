@@ -210,11 +210,12 @@ export function ErrorState({ tag, title, body, action, link }: { tag: string; ti
 }
 
 // `details`: lines «Ayrıntı» shows inside the notice; no button when there are none.
-export function Notice({ tone, children, action, later, details = [] }: { tone: "neutral" | "danger"; children: ReactNode; action?: Action; later?: Action; details?: readonly string[] }) {
+// `stacked`: the action goes under the text, for more than a line of it in the narrow panel.
+export function Notice({ tone, children, action, later, details = [], stacked = false }: { tone: "neutral" | "danger"; stacked?: boolean; children: ReactNode; action?: Action; later?: Action; details?: readonly string[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <div className={`notice${tone === "danger" ? " notice-danger" : ""}`} role={tone === "danger" ? "alert" : "status"}>
+    <div className={`notice${tone === "danger" ? " notice-danger" : ""}${stacked ? " notice-stacked" : ""}`} role={tone === "danger" ? "alert" : "status"}>
       <div className="notice-row">
         <p className="notice-text">{children}</p>
         {details.length > 0 && (

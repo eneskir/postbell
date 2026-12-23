@@ -250,8 +250,14 @@ export function SharePanel({ share: s, now, sizeOf, urlOf, cropOf, snippets, rep
         {tools}
       </div>
       {s.status.kind === "scheduled" && isStale(s) && (
-        <Notice tone="neutral" action={{ label: text.share.changedThere, onClick: schedule }}>
-          {[s.status.moved ? text.share.moved(s.platform, s.status.there, s.plannedAt) : null, s.status.edited ? text.share.edited(s.platform) : null].filter(Boolean).join(" ")}
+        <Notice tone="neutral" stacked action={{ label: text.share.changedThere, onClick: schedule }}>
+          {[s.status.moved ? text.share.moved(s.platform, s.status.there, s.plannedAt) : null, s.status.edited ? text.share.edited(s.platform) : null]
+            .flatMap((x) => x?.split("\n") ?? [])
+            .map((x) => (
+              <span key={x} className="notice-line">
+                {x}
+              </span>
+            ))}
         </Notice>
       )}
       {!finished && <ForeignWarning accounts={foreign} />}

@@ -146,7 +146,7 @@ const profileText = (p: NamedProfile) => (p.name === null ? `${BROWSER_NAMES[p.b
 const NETWORK_NAMES = { x: "X", instagram: "Instagram", threads: "Threads", facebook: "Facebook", bluesky: "Bluesky", tiktok: "TikTok", youtube: "YouTube", pinterest: "Pinterest" } satisfies Record<Network, string>;
 const LANGUAGE_NAMES = { en: "EN", tr: "TR" } satisfies Record<Language, string>;
 // A plan inside a sentence.
-const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, ohne Zeit`);
+const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, ohne Zeit`).replaceAll(" ", "\u00a0");
 const FILE_LABELS = { image: "Bild", page: "Seite", video: "Video", "video-cover": "Videocover" } satisfies Record<FileLabel["kind"], string>;
 const FILE_LABELS_MANY = { image: "Bilder", page: "Seiten", video: "Videos", "video-cover": "Videocover" } satisfies Record<FileLabel["kind"], string>;
 const fileLabel = (l: FileLabel) => `${FILE_LABELS[l.kind]}${l.n === null ? "" : ` ${l.n}`}`;
@@ -1191,8 +1191,8 @@ export const de = {
     markScheduled: "Als geplant markieren",
     scheduledIt: "Geplant",
     // A post scheduled on its platform and moved or changed in Postbell since.
-    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} veröffentlicht diesen Beitrag am ${planned(there)}. Hier gilt jetzt: ${planned(here)}.`,
-    edited: (p: Platform) => `Der Beitrag wurde geändert, nachdem du ihn geplant hast. ${NETWORK_NAMES[networkOf(p)]} veröffentlicht die alte Fassung.`,
+    moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} veröffentlicht diesen Beitrag am\u00a0${planned(there)}.\nHier gilt jetzt: ${planned(here)}.`,
+    edited: (p: Platform) => `Der Beitrag wurde geändert, nachdem du ihn geplant hast.\n${NETWORK_NAMES[networkOf(p)]} veröffentlicht die alte Fassung.`,
     changedThere: "Dort auch geändert",
   },
   post: {

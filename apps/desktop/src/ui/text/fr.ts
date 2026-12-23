@@ -353,7 +353,7 @@ const SETUP_ERRORS: Readonly<Record<string, readonly [title: string, fix: string
 function french() {
   const { clock, meridiem, monthDay, fullDay, shortDay, withYear, dayAfter, dayWord, dateRange, decidedAt, decidedOn } = dates();
   // A plan inside a sentence.
-  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sans heure`);
+  const planned = (p: PlannedAt) => (p.kind === "at" ? `${monthDay(new Date(p.at))}, ${clock(timeOf(p.at))}` : `${monthDay(utc(p.date))}, sans heure`).replaceAll(" ", "\u00a0");
   return {
     locale: "fr",
     // A time of day as this language writes it, and whether its time field reads AM and PM.
@@ -1229,8 +1229,8 @@ function french() {
       markScheduled: "Marquer comme programmée",
       scheduledIt: "Programmée",
       // A post scheduled on its platform and moved or changed in Postbell since.
-      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la publiera le ${planned(there)}. Ici, elle est maintenant prévue le ${planned(here)}.`,
-      edited: (p: Platform) => `La publication a changé après sa programmation. ${NETWORK_NAMES[networkOf(p)]} publiera l'ancienne version.`,
+      moved: (p: Platform, there: PlannedAt, here: PlannedAt) => `${NETWORK_NAMES[networkOf(p)]} la\u00a0publiera le\u00a0${planned(there)}.\nIci, elle est maintenant prévue le\u00a0${planned(here)}.`,
+      edited: (p: Platform) => `La publication a changé après sa\u00a0programmation.\n${NETWORK_NAMES[networkOf(p)]} publiera l'ancienne version.`,
       changedThere: "Changée là-bas aussi",
     },
     post: {
