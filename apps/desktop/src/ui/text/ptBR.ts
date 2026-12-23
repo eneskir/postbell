@@ -1148,7 +1148,7 @@ function portuguese() {
       start: "Agendar a semana",
       eyebrow: (n: number, total: number, s: Share) => `${n} de ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
       when: (p: PlannedAt) => (p.kind === "at" ? `${capitalize(fullDay(utc(dateOf(p.at))))}, ${clock(timeOf(p.at))}` : `${capitalize(fullDay(utc(p.date)))}, sem horário`),
-      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, sem horário`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}`),
       later: "Depois",
       endTitle: "Semana pronta",
       endBody: (n: number) => (n === 0 ? "Nenhuma publicação para agendar nesta semana." : n === 1 ? "1 publicação espera na plataforma dela." : `${n} publicações esperam nas plataformas delas.`),

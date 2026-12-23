@@ -1142,7 +1142,7 @@ function english(locale: "en-US" | "en-GB") {
       start: "Schedule the week",
       eyebrow: (n: number, total: number, s: Share) => `${n} of ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
       when: (p: PlannedAt) => (p.kind === "at" ? `${fullDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${fullDay(utc(p.date))}, no time`),
-      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, no time`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}`),
       later: "Later",
       endTitle: "That's the week",
       endBody: (n: number) => (n === 0 ? "No posts left to schedule this week." : `${n} ${n === 1 ? "post is" : "posts are"} waiting on ${n === 1 ? "its platform" : "their platforms"}.`),

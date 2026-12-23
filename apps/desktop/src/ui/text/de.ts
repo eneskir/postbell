@@ -1124,7 +1124,7 @@ export const de = {
     start: "Woche planen",
     eyebrow: (n: number, total: number, s: Share) => `${n} von ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
     when: (p: PlannedAt) => (p.kind === "at" ? `${fullDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${fullDay(utc(p.date))}, ohne Zeit`),
-    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, ohne Zeit`),
+    shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}`),
     later: "Später",
     endTitle: "Die Woche ist geplant",
     endBody: (n: number) => (n === 0 ? "Diese Woche ist kein Beitrag mehr zu planen." : n === 1 ? "1 Beitrag wartet auf seiner Plattform." : `${n} Beiträge warten auf ihren Plattformen.`),

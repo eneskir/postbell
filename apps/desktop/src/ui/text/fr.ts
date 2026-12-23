@@ -1158,7 +1158,7 @@ function french() {
       start: "Programmer la semaine",
       eyebrow: (n: number, total: number, s: Share) => `${n} sur ${total} · ${s.account ? `${s.account.handle} · ` : ""}${SHORT_FORMATS[s.platform]}`,
       when: (p: PlannedAt) => (p.kind === "at" ? `${capitalize(fullDay(utc(dateOf(p.at))))}, ${clock(timeOf(p.at))}` : `${capitalize(fullDay(utc(p.date)))}, sans heure`),
-      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}, sans heure`),
+      shortWhen: (p: PlannedAt) => (p.kind === "at" ? `${shortDay(utc(dateOf(p.at)))}, ${clock(timeOf(p.at))}` : `${shortDay(utc(p.date))}`),
       later: "Plus tard",
       endTitle: "Semaine programmée",
       endBody: (n: number) => (n === 0 ? "Plus rien à programmer cette semaine." : n === 1 ? "1 publication attend sur sa plateforme." : `${n} publications attendent sur leurs plateformes.`),

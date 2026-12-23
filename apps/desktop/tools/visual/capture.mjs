@@ -164,6 +164,12 @@ const inSession = async (label) => {
   await tap(".session-bar .button", label);
   await sleep(600);
 };
+const sessionEnd = async () => {
+  await session();
+  for (let i = 0; i < 12 && (await ev(`!!document.querySelector(".session-bar")`)); i++) await inSession(t.share.scheduledIt);
+  await mouse("mouseMoved", 200, 600);
+  await until(`document.querySelector(".toast") === null`, "the toast to leave");
+};
 const collapse = () => tap(".nav-row", t.nav.collapse);
 const away = () => mouse("mouseMoved", WIDTH - 140, 600);
 // Onay with Fri 20 in the middle of the screen, so Mon 23 shows below it.
@@ -1012,12 +1018,9 @@ const scenes = [
     await session();
     for (let i = 0; i < 12 && !(await ev(`document.querySelector(".session-bar")?.innerText.includes(${JSON.stringify(t.share.changedThere)})`)); i++) await inSession(t.session.later);
   }],
-  ["session_v1--end", "", async () => {
-    await session();
-    for (let i = 0; i < 12 && (await ev(`!!document.querySelector(".session-bar")`)); i++) await inSession(t.share.scheduledIt);
-    await mouse("mouseMoved", 200, 600);
-    await until(`document.querySelector(".toast") === null`, "the toast to leave");
-  }],
+  ["session_v1--end", "", sessionEnd],
+  // Instagram has no account here, so its posts are left to share by hand.
+  ["session_v1--end-left", "?store=no-instagram", sessionEnd],
   ["session_v1--back", "", async () => {
     await session();
     await tap("aside.panel .panel-close");

@@ -611,13 +611,14 @@ export const fakePort: Port = {
   store: {
     // `?store=`: missing (first run), corrupt, newer (newer version), wait (never resolves), groups (extra closed empty group), finished (done and skipped records),
     // backup (last backup on 3 Kasım and a new account since, as `accounts/V1 · backup-reminder` and `settings/V1 · default`),
-    // threads (a Threads account with no password of its own, which signs in with Instagram), post-time (Instagram posts at 18:30, as in the share frames), no-times (no posting time anywhere).
+    // threads (a Threads account with no password of its own, which signs in with Instagram), post-time (Instagram posts at 18:30, as in the share frames), no-times (no posting time anywhere), no-instagram (no Instagram account).
     async load() {
       const scenario = new URLSearchParams(location.search).get("store");
       if (scenario === "wait") return new Promise(() => undefined);
       if (scenario === "missing") store = emptyStore();
       if (scenario === "backup" && store.backup.last === undefined) store = { ...store, backup: { last: at(parseDate("2026-11-03") as LocalDate, T("10:00")), pending: "new-account" } };
       if (scenario === "threads" && !store.accounts.some((a) => a.network === "threads")) store = { ...store, accounts: [...store.accounts, account("threads", {})] };
+      if (scenario === "no-instagram") store = { ...store, accounts: store.accounts.filter((a) => a.network !== "instagram") };
       if (scenario === "post-time")
         store = { ...store, accounts: store.accounts.map((a) => (a.id === "initech-instagram" ? { ...a, times: { ...a.times, "instagram-post": T("18:30") } } : a)) };
       if (scenario === "no-page") store = { ...store, accounts: store.accounts.filter((a) => a.network !== "facebook") };
