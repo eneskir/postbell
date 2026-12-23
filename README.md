@@ -6,7 +6,7 @@ A Windows desktop app for posting the same content to several social accounts by
 
 It supports X, Instagram, Threads, Facebook, Bluesky, TikTok, YouTube Shorts and Pinterest. Postbell is not affiliated with any of them.
 
-Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English and Turkish.
+Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English, Turkish, German, Spanish, French and Portuguese (Brazil).
 
 ## Preparing posts with AI
 
