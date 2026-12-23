@@ -175,6 +175,11 @@
   font: var(--text-label);
 }
 
+/* Always there, so a screen reader says what it gets; empty, it takes no room in the card's column. */
+.card-live:empty {
+  position: absolute;
+}
+
 .card-warning {
   display: flex;
   flex-direction: column;
@@ -473,6 +478,17 @@
   margin: 0;
   color: var(--color-warning);
   font: var(--text-label);
+}
+
+/* Stands in a post's text for a character that does not show; copying the text by hand leaves it out. */
+.post-hidden {
+  padding-inline: var(--space-2xs);
+  border-radius: var(--radius-s);
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  font: var(--text-caption);
+  white-space: nowrap;
+  user-select: none;
 }
 
 .card-change {

@@ -4,7 +4,7 @@ import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
-import type { CardChanges } from "../../core/card-changes.ts";
+import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
@@ -16,6 +16,7 @@ import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rule
 import type { PackageRejection, Review } from "../../core/packages.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
+import type { Hidden } from "../../core/text-checks.ts";
 import { DAY, dateOf, formatTime, timeOf, weekOf, type LocalDate, type LocalMs, type TimeOfDay } from "../../core/time.ts";
 import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
@@ -405,6 +406,16 @@ export const de = {
     remove: "Marke entfernen",
     removeHelp: "Entfernt die Marke und ihre Daten aus Postbell. Ihr Inhaltsordner und die Dateien bleiben unberührt.",
     removeOpen: "Entfernen…",
+  },
+  // A post that names an account of another brand, on its approval card and in the share panel.
+  foreign: {
+    title: "Dieser Beitrag nennt das Konto einer anderen Marke",
+    line: (brand: string, handle: string) => `${handle} gehört zu ${brand}.`,
+  },
+  // The label standing in a post's text for characters that do not show, and the line under the text.
+  hidden: {
+    label: (kind: Hidden["kind"], n: number) => `${kind === "direction" ? "Textrichtung" : "versteckt"}${n > 1 ? ` ×${n}` : ""}`,
+    note: (n: number) => `${plural(n, "verstecktes Zeichen", "versteckte Zeichen")} in diesem Text. Beim Kopieren ${n === 1 ? "kommt es" : "kommen sie"} mit.`,
   },
   // A post that repeats one already shared, on its approval card and in the share panel.
   repeat: {
@@ -855,7 +866,7 @@ export const de = {
     },
     // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
     changed: {
-      title: (since: CardChanges["since"]) => (since === "approved" ? "Nach deiner Freigabe geändert" : "Nach deiner Änderungsanfrage geändert"),
+      title: (since: Since) => ({ approved: "Nach deiner Freigabe geändert", revision: "Nach deiner Änderungsanfrage geändert", opened: "Geändert, während du ihn geöffnet hattest" })[since],
       // «Der Ersteller hat 1 Bild, 2 Texte und weitere Details geändert.»; without the manifest before, only that it changed.
       body: ({ since, summary }: CardChanges) => {
         const parts = summary
@@ -867,12 +878,12 @@ export const de = {
             ]
           : [];
         const what = parts.length > 0 ? `Der Ersteller hat ${andList(parts)} geändert.` : "Der Ersteller hat den Inhalt geändert.";
-        return since === "approved" ? `${what} Er wird erst geteilt, wenn du ihn erneut freigibst.` : what;
+        return { approved: `${what} Er wird erst geteilt, wenn du ihn erneut freigibst.`, revision: what, opened: `${what} Lies ihn noch einmal, bevor du entscheidest.` }[since];
       },
       file: "Datei geändert",
       // «Geändert: Cover und Notizseite 2.»
       pages: (names: readonly AltName[]) => `Geändert: ${andList(names.map(fileName))}.`,
-      before: (since: CardChanges["since"]) => (since === "approved" ? "Die Version, die du freigegeben hast" : "Die Version, für die du Änderungen angefordert hast"),
+      before: (since: Since) => ({ approved: "Die Version, die du freigegeben hast", revision: "Die Version, für die du Änderungen angefordert hast", opened: "Die Version, die du geöffnet hast" })[since],
     },
     // «Entscheidungsverlauf» at the card's end, newest first.
     history: {

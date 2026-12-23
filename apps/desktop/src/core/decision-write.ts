@@ -26,6 +26,12 @@ export function standingDecision(pkg: DecidablePackage): StandingRow | null {
   return row && row.state !== "pending" && pkg.review.kind !== "changed" ? row : null;
 }
 
+// Postbell writes its decision, and none stands yet.
+export function undecided(p: ReviewedPackage | null): boolean {
+  const pkg = p && decidable(p);
+  return pkg !== null && standingDecision(pkg) === null;
+}
+
 export const skippedOf = (pkg: DecidablePackage): readonly EntryPlatform[] => (pkg.decision.kind === "read" ? pkg.decision.file.skipped : []);
 
 // `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer

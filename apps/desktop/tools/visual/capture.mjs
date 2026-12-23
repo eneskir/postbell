@@ -850,6 +850,42 @@ const scenes = [
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
   ["repeat_v1--panel", "?store=repeat", async () => { await open(); await ungroup(); await tap(".share-row-main"); await away(); }],
   ["repeat_v1--card", "?store=repeat", async () => { await ungroup(); await open("Initech", t.page.approval); await row("The same coast on five platforms"); await away(); }],
+  // Another brand's account and characters that do not show, on the card and in the share panel.
+  ["warnings_v1--card", "?packages=card&store=foreign", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
+  ["warnings_v1--text", "?packages=card&store=foreign", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
+    await ev(`document.querySelector(".post-hidden").scrollIntoView({ block: "center" })`); await away();
+  }],
+  ["warnings_v1--panel", "?store=foreign", async () => { await open(); await ungroup(); await tap(".share-row-main"); await away(); }],
+  // An AI app rewrites the post while its card is open: the card says so, and a press right after it approves nothing.
+  ["warnings_v1--changed", "?packages=card", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
+    await ev(`window.fakeRewrite = true; window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".card-change") !== null`, "the change to show");
+    await key("a", "KeyA", 65);
+    await sleep(300);
+    if (await ev(`document.querySelector(".decision-decided") !== null`)) throw new Error("a press right after the change approved the post");
+    await away();
+  }],
+  // Skipping a platform writes Postbell's own file, which is no change of the post: the approval pressed right after it counts.
+  ["warnings_v1--skip-approve", "?packages=card", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
+    await tap(".card-section-head .button", t.approval.skip.skip("x"));
+    await until(`[...document.querySelectorAll(".card-section-head .button")].every((b) => b.textContent !== ${JSON.stringify(t.approval.skip.skip("x"))})`, "the platform to be skipped");
+    await key("a", "KeyA", 65);
+    await until(`document.querySelector(".toast") !== null`, "the approval to be written");
+    await away();
+  }],
+  ["warnings_v1--changed-approve", "?packages=card", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
+    await ev(`window.fakeRewrite = true; window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".card-change") !== null`, "the change to show");
+    await sleep(1100);
+    await tap(".panel-bar button", t.approval.decision.approve);
+    // The next post's card opens, without the change of this one.
+    await until(`document.querySelector(".toast") !== null && document.querySelector(".card-change") === null`, "the approval to be written");
+    await away();
+  }],
   ["help_v1--list", "", async () => { await tap(".nav-row", t.page.help); await away(); }],
   ["help_v1--guide", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await away(); }],
   ["help_v1--connect", "?packaged", async () => { await tap(".nav-row", t.page.help); await tap(".guide-row"); await tap("button", t.help.connect); await away(); }],
