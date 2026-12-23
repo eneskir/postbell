@@ -23,7 +23,8 @@ pub const MAX_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 150_000_000;
 const IMAGE_SIDE: (f64, f64) = (16.0, 8000.0);
 pub const FILES: &str = "files";
-/// An image file no board names is removed only after this long, so one just added before its board is written stays.
+/// An image file no board names is removed only after this long, so one just added before its board is written stays, and
+/// one just taken off a board is still there for an undo or a paste.
 const UNUSED_FOR: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 pub const MAX_TEXT: usize = 2000;
 pub const MAX_TITLE: usize = 120;
@@ -170,8 +171,8 @@ pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
     fs::create_dir_all(&folder).map_err(fail)?;
     let path = folder.join(&file);
     if fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64) {
-        // Kept again: its age restarts, so a sweep cannot take it before the board that names it is written.
-        let _ = fs::OpenOptions::new().write(true).open(&path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        // Before the board that names it is written.
+        keep(&path);
     } else {
         let tmp = folder.join(format!(".{file}.{}.part", std::process::id()));
         let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all())).and_then(|()| fs::rename(&tmp, &path));
@@ -181,6 +182,11 @@ pub fn put_image(dir: &Path, bytes: &[u8]) -> Result<Stored, PortErr> {
         done.map_err(fail)?;
     }
     Ok(Stored { file, width, height })
+}
+
+/// Starts the image file's `UNUSED_FOR` again, so a sweep cannot take it before then.
+fn keep(path: &Path) {
+    let _ = fs::OpenOptions::new().write(true).open(path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
 }
 
 /// Removes image files no board names any more, once they are older than `UNUSED_FOR`.
@@ -343,7 +349,7 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
     if text.len() as u64 > MAX_BYTES {
         return Err(PortErr::new("BOARD_WRITE", "the board is larger than 2 MiB"));
     }
-    parse(text).map_err(|e| PortErr::new("BOARD_INVALID", e))?;
+    let next = parse(text).map_err(|e| PortErr::new("BOARD_INVALID", e))?;
     let path = file(dir, board)?;
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let fail = |e: std::io::Error| PortErr::new("BOARD_WRITE", e);
@@ -351,8 +357,8 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
     fs::create_dir_all(&folder).map_err(fail)?;
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(folder.join(".lock")).map_err(fail)?;
     lock.lock().map_err(fail)?;
-    let now = read(dir, board)?.rev;
-    if now.as_deref() != previous {
+    let now = read(dir, board)?;
+    if now.rev.as_deref() != previous {
         return Err(PortErr::new("BOARD_CHANGED", "the board changed since it was read"));
     }
     let tmp = folder.join(format!(".{board}.{}.part", std::process::id()));
@@ -366,11 +372,16 @@ pub fn write(dir: &Path, board: &str, text: &str, previous: Option<&str>) -> Res
         let _ = fs::remove_file(&tmp);
     }
     done.map_err(fail)?;
+    let before = now.text.and_then(|t| parse(&t).ok()).unwrap_or_default();
+    for gone in before.images.iter().filter(|i| next.images.iter().all(|n| n.file != i.file)) {
+        keep(&folder.join(FILES).join(&gone.file));
+    }
     sweep(dir);
     Ok(rev(text))
 }
 
-/// Deletes the board, as when its brand is removed; its images go with the next sweep once no other board names them.
+/// Deletes the board, as when its brand is removed; its images stay for `UNUSED_FOR`, as a copied one can still be
+/// pasted on another board.
 pub fn remove(dir: &Path, board: &str) -> Result<(), PortErr> {
     let path = file(dir, board)?;
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
@@ -381,9 +392,13 @@ pub fn remove(dir: &Path, board: &str) -> Result<(), PortErr> {
     }
     let lock = fs::OpenOptions::new().create(true).truncate(false).write(true).open(folder.join(".lock")).map_err(fail)?;
     lock.lock().map_err(fail)?;
+    let before = read(dir, board).ok().and_then(|t| t.text).and_then(|t| parse(&t).ok()).unwrap_or_default();
     match fs::remove_file(&path) {
         Err(e) if e.kind() != ErrorKind::NotFound => return Err(fail(e)),
         _ => {}
+    }
+    for gone in &before.images {
+        keep(&folder.join(FILES).join(&gone.file));
     }
     sweep(dir);
     Ok(())
@@ -630,6 +645,30 @@ mod tests {
         write(&d, "general", &serde_json::to_string(&b).unwrap(), None).unwrap();
         assert!(files.join(&kept).is_file() && files.join(&fresh).is_file() && files.join(&back).is_file());
         assert!(!files.join(&gone).exists());
+    }
+
+    /// Undo and paste find the file of an image taken off the board, however long it was there.
+    #[test]
+    fn an_image_taken_off_a_board_stays_for_a_day() {
+        let d = TestDir::new("board-undo");
+        let file = put_image(&d, &png(10, 10)).unwrap().file;
+        let path = d.join("boards").join("files").join(&file);
+        let age = |h: u64| fs::File::options().write(true).open(&path).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(h * 3600)).unwrap();
+        let with = Board { images: vec![Image { id: "i".into(), x: 0.0, y: 0.0, w: 16.0, h: 16.0, file, flip: false, by: By::User }], ..Board::default() };
+        let text = |b: &Board| serde_json::to_string(b).unwrap();
+        let on = write(&d, "general", &text(&with), None).unwrap();
+        age(48);
+        let off = write(&d, "general", &text(&Board::default()), Some(&on)).unwrap();
+        assert!(path.is_file(), "taken off after two days on the board");
+        age(25);
+        write(&d, "general", &(text(&Board::default()) + "\n"), Some(&off)).unwrap();
+        assert!(!path.exists(), "a day after no board named it");
+        // A copied image can still be pasted on another board after its own board went with the brand.
+        assert_eq!(put_image(&d, &png(10, 10)).unwrap().file, with.images[0].file);
+        write(&d, "acme", &text(&with), None).unwrap();
+        age(48);
+        remove(&d, "acme").unwrap();
+        assert!(path.is_file(), "its board was removed");
     }
 
     #[test]
