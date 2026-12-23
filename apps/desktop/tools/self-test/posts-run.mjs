@@ -115,7 +115,7 @@ try {
   const names = manifest.files.map((f) => f.path);
   check(sha(readFileSync(join(dir, names[0]))) === given["Deniz Feneri 1.png"].sha, `${names[0]} is the small picture byte for byte`);
   check(sha(readFileSync(join(dir, names[1]))) === given["Deniz Feneri 2.png"].sha, `${names[1]} is the large picture byte for byte`);
-  check(manifest.version === 2 && manifest.id === id && manifest.brand === "initech", "a version 2 manifest with the brand and the folder's id");
+  check(manifest.schemaVersion === 2 && manifest.id === id && manifest.brand === "initech", "a version 2 manifest with the brand and the folder's id");
   check(L(manifest).includes("Üç baskı, tek gece."), "the text with its Turkish letters");
   check(existsSync(join(dir, "postbell-post.json")), "the marker");
   check(!readdirSync(dir).some((f) => /tmp|part/i.test(f)), "no temporary file left");
@@ -145,7 +145,7 @@ try {
   await ev(`[...document.querySelectorAll(".share-row-main")].find((r) => r.innerText.includes("lit at last")).click()`);
   await press("aside.panel", t.post.edit);
   await waitFor(`!!document.getElementById("post-text")`, "the form");
-  const other = L(edited).replace("lit at last", "lit by someone else");
+  const other = L(edited).replaceAll("lit at last", "lit by someone else");
   writeFileSync(join(dir, "manifest.json"), other);
   await type("post-text", "My own words");
   await press("aside.panel", t.post.save);
