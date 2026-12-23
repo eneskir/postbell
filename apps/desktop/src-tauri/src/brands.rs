@@ -155,8 +155,22 @@ fn inside(a: &str, b: &str) -> bool {
 /// exists): Windows may name a known folder by a short 8.3 name or through a link, while a path checked against it is resolved.
 fn keys(p: &Path) -> Vec<String> {
     let mut out = vec![key_of(p)];
-    out.extend(real_path(p).ok().map(|c| key_of(&c)));
+    out.extend(real_path(&as_opened(p)).ok().map(|c| key_of(&c)));
     out
+}
+
+/// A folder Windows or the designer named, without the periods and spaces Windows drops at the end of a name, so that
+/// its real place is still found. A path an AI app names is refused instead (`folder_form`).
+fn as_opened(p: &Path) -> PathBuf {
+    if matches!(p.components().next(), Some(Component::Prefix(x)) if x.kind().is_verbatim()) {
+        return p.to_path_buf();
+    }
+    p.components()
+        .map(|c| match c {
+            Component::Normal(n) => n.to_str().map_or(PathBuf::from(n), |n| PathBuf::from(n.trim_end_matches(['.', ' ']))),
+            c => PathBuf::from(c.as_os_str()),
+        })
+        .collect()
 }
 
 fn refused(path: &Path, protected: &[PathBuf]) -> Option<String> {
@@ -215,12 +229,12 @@ fn user_folder(_: &str) -> Option<PathBuf> {
     None
 }
 
-/// Where `path` really is: the deepest part that exists followed to its real place (a short 8.3 name, a trailing dot,
-/// a junction, a mapped network drive), and the rest as named.
+/// Where `path` really is: the deepest part that exists followed to its real place (a short 8.3 name, a
+/// junction, a mapped network drive), and the rest as named.
 pub fn real_path(path: &Path) -> Result<PathBuf, String> {
     // Asked before anything is opened: following a link to a network share would contact that computer.
     if !crate::packages::stays_local(path) {
-        return Err(format!("{} is or leads to a network path", path.display()));
+        return Err(format!("{} is or leads to a network path, or has a name that ends in a period or a space, which Windows opens under another name", path.display()));
     }
     let found = path.ancestors().find(|a| fs::symlink_metadata(a).is_ok()).ok_or_else(|| format!("no drive for {}", path.display()))?;
     let real_found = fs::canonicalize(found).map_err(|e| format!("cannot open {}: {e}", found.display()))?;
@@ -331,6 +345,9 @@ pub fn folder_form(raw: &str) -> Result<&str, String> {
     let normal = path.components().filter(|c| matches!(c, Component::Normal(_))).count();
     if !crate::packages::is_local(path) || normal == 0 || path.components().any(|c| c == Component::ParentDir) {
         return Err("folder: an absolute path to a folder on a drive of this computer, such as <user folder>\\Documents\\Postbell\\acme; not a drive's root, a network path or a path with ..".into());
+    }
+    if path.components().any(|c| matches!(c, Component::Normal(n) if n.to_str().is_some_and(crate::packages::rewritten))) {
+        return Err("folder: a folder's name may not end in a period or a space, which Windows drops: leave it out".into());
     }
     Ok(folder)
 }
@@ -498,6 +515,13 @@ mod tests {
         // Spellings that reach a protected folder by its real place are refused before anything is made there.
         fs::create_dir_all(&windows).unwrap();
         assert!(brand_folder(&format!("{}./acme", windows.display()), &guarded, &Reach::Own(&user)).is_err(), "a trailing dot");
+        for name in ["Acme Inc.", "Acme .", "Acme. /posts"] {
+            let err = brand_folder(&format!("{}/{name}", d.display()), &guarded, &Reach::Own(&user)).unwrap_err();
+            assert!(err.contains("may not end in a period"), "{name}: {err}");
+        }
+        // Windows may name a protected folder with a period it drops: its real place is guarded all the same.
+        #[cfg(windows)]
+        assert!(refused(&real_path(&windows.join("acme")).unwrap(), &[PathBuf::from(format!("{}.", windows.display()))]).is_some());
         #[cfg(windows)]
         {
             let link = d.join("brands").join("link");
