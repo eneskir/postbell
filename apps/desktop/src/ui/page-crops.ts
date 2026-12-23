@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { cropCandidates, NO_CROPS, type Crop, type PageCrops, type Rect } from "../core/crop.ts";
 import type { Content } from "../core/manifest.ts";
+import type { FileStamp } from "../core/packages.ts";
 import type { Port, PortResult } from "../core/port.ts";
 
-// The package in the panel: its brand folder, its folder in it, and the content its manifest describes.
-export type CropPackage = { readonly folder: string; readonly dir: string; readonly content: Content };
+// The package in the panel: its brand folder, its folder in it, the content its manifest describes, and its files as last
+// scanned, null for one that is not there.
+export type CropPackage = { readonly folder: string; readonly dir: string; readonly content: Content; readonly stampOf: (path: string) => FileStamp | null };
 
 export type PageCropsState = {
   // The crops of the package's Instagram pages of another shape, by page path.
@@ -16,10 +18,11 @@ export type PageCropsState = {
 };
 
 // Asks the shell for the package's crops, again whenever `read` changes (each reading of the packages), since a page's
-// crop follows the file's bytes.
+// crop follows the file's bytes. A page whose file changed has no crop until the shell answers: its old crop would show a
+// picture the decision no longer covers.
 export function usePageCrops(port: Port, pkg: CropPackage | null, read: unknown): PageCropsState {
   const paths = pkg ? cropCandidates(pkg.content.entries) : [];
-  const key = pkg && paths.length > 0 ? JSON.stringify([pkg.folder, pkg.dir, paths]) : null;
+  const key = pkg && paths.length > 0 ? JSON.stringify([pkg.folder, pkg.dir, paths, paths.map(pkg.stampOf)]) : null;
   const [found, setFound] = useState<{ readonly key: string | null; readonly crops: PageCrops }>({ key: null, crops: NO_CROPS });
   useEffect(() => {
     if (key === null) return;

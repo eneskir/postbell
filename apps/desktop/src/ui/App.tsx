@@ -386,7 +386,8 @@ export function App({ port }: { port: Port }) {
   const cropOwner = approvalRow ? { brand: approvalRow.pkg.brand, content: approvalRow.pkg.content } : instagramShare;
   const cropFolder = cropOwner && store?.brands.find((b) => b.id === cropOwner.brand)?.folder;
   const cropDir = cropOwner && packages?.packages.dirs.get(contentKeyOf(cropOwner.brand, cropOwner.content.id as ContentId));
-  const pageCrops = usePageCrops(port, cropOwner && cropFolder !== undefined && cropDir !== undefined ? { folder: cropFolder, dir: cropDir, content: cropOwner.content } : null, packages);
+  const cropStamp = (path: string) => (cropOwner && packages?.packages.stamps.get(fileKeyOf(cropOwner.brand, cropOwner.content.id as ContentId, path))) || null;
+  const pageCrops = usePageCrops(port, cropOwner && cropFolder !== undefined && cropDir !== undefined ? { folder: cropFolder, dir: cropDir, content: cropOwner.content, stampOf: cropStamp } : null, packages);
 
   const showPanel = useCallback((next: PanelState) => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
