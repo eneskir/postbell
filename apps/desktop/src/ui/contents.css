@@ -85,6 +85,11 @@
   font: var(--text-label);
 }
 
+/* With no status on any row, the names take its column too. */
+.share-minis:not(:has(.share-mini-status > *)) .share-mini-status {
+  display: none;
+}
+
 .share-mini-status {
   display: flex;
   flex: none;

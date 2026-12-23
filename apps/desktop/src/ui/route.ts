@@ -17,6 +17,8 @@ export type PanelState =
   | { readonly kind: "guide"; readonly guide: GuideId }
   // A package on the Onay page, by its folder in the brand folder: a pending version 1 package holds no id.
   | { readonly kind: "approval"; readonly brand: BrandId; readonly dir: string }
+  // The designer's own post in the form, by its folder; `dir` is null for a new one.
+  | { readonly kind: "post"; readonly brand: BrandId; readonly dir: string | null }
   | { readonly kind: "account"; readonly account: AccountId; readonly editing?: boolean }
   | { readonly kind: "account-new"; readonly draft: AccountDraft; readonly row: { readonly languageShown: boolean } | null };
 

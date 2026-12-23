@@ -8,7 +8,7 @@ import { dateOf, timeOf, type LocalDate } from "../core/time.ts";
 import { loadStore, storeScreenOf, type Screen, type StoreScreenError } from "../core/screen.ts";
 import { markShare } from "../core/panel-steps.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
-import { approvalView, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
+import { approvalView, dayOf, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
 import type { Note } from "../core/decision.ts";
@@ -44,6 +44,9 @@ import { HomePage } from "./home-page.tsx";
 import { alarmPlan } from "./notify.ts";
 import { usePageCrops } from "./page-crops.ts";
 import { PageContent } from "./pages.tsx";
+import { DropNote, useFileDrop } from "./post-drop.tsx";
+import { PostBar, PostFields, PostTools } from "./post-panel.tsx";
+import { postKey, usePosts } from "./posts.ts";
 import { isRefreshKey } from "./refresh-keys.ts";
 import { GuidePanel, HelpPage } from "./help-page.tsx";
 import { HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
@@ -100,10 +103,16 @@ export function App({ port }: { port: Port }) {
   const before = useRef<Route>(HOME);
   // The newest package read; a read it overtook resolves only once this one is applied.
   const latestRead = useRef<Promise<void>>(Promise.resolve());
+  // The packages as last read, for work that goes on before the next render.
+  const packagesNow = useRef<BrandPackages | null>(null);
   const reloadPackages = useMemo(() => {
     const read = inTurn(
       async () => (storeRef.current ? loadBrandPackages(port, storeRef.current) : null),
-      (p) => p && setPackages(p),
+      (p) => {
+        if (!p) return;
+        packagesNow.current = p;
+        setPackages(p);
+      },
     );
     return (): Promise<void> => (latestRead.current = read());
   }, [port]);
@@ -231,12 +240,12 @@ export function App({ port }: { port: Port }) {
     });
   const skip = (pkg: DecidablePackage, platform: EntryPlatform, skipIt: boolean) =>
     writeFile(pkg, (folder) => writeSkip({ write: port.decisions.write }, folder, pkg, platform, skipIt));
-  // The packages as last read, for an undo that runs after the move's own reread.
-  const packagesNow = useRef(packages);
-  packagesNow.current = packages;
-  const moveTo = async (brand: BrandId, dir: string, day: LocalDate, undo: LocalDate | null) => {
+  const settled = async () => {
     await lastWrite.current.catch(() => undefined);
     await latestRead.current;
+  };
+  const moveTo = async (brand: BrandId, dir: string, day: LocalDate, undo: LocalDate | null) => {
+    await settled();
     const found = packagesNow.current?.packages.packages.find((p) => p.brand === brand && p.dir === dir);
     const pkg = found && decidable(found);
     if (!pkg) return say(text.approval.move.failed("package-changed"));
@@ -464,6 +473,26 @@ export function App({ port }: { port: Port }) {
     [panel, closePanel, showPanel],
   );
   const pickShare = useCallback((share: ShareId) => pickRow({ kind: "share", share }), [pickRow]);
+  const posts = usePosts({
+    port,
+    storeNow: () => storeRef.current,
+    packagesNow: () => packagesNow.current?.packages.packages ?? [],
+    settled,
+    reload: reloadPackages,
+    writeFile,
+    say,
+    panel,
+    showPanel,
+    closePanel,
+    goApproval: (brand) => go({ kind: "brand", brand, page: "approval" }),
+  });
+  // Files dropped on a brand's page become a new post, or join the one the form shows.
+  const dropBrand = route.kind === "brand" && route.page !== "accounts" && packages && ["read", "empty"].includes(readingOf(packages, route.brand)?.folder.kind ?? "") ? route.brand : null;
+  const fileDrag = useFileDrop(dropBrand !== null, dateOf(now), (files, day) => {
+    if (panel.kind === "post") posts.addFiles(postKey(panel.brand, panel.dir), files);
+    else if (dropBrand) posts.openNew(dropBrand, day, files);
+  });
+  const packageOf = (brand: BrandId, content: Content) => packages?.packages.packages.find((p) => p.brand === brand && p.content.id === content.id);
 
   useEffect(() => {
     if (panel.kind === "share" && store && packages && !shares.some((s) => s.id === panel.share)) closePanel();
@@ -907,6 +936,7 @@ export function App({ port }: { port: Port }) {
         openPanel={(content) => pickRow({ kind: "content", content })}
         go={go}
         reread={() => void reloadPackages()}
+        write={() => posts.openNew(route.brand, null)}
       />
     ) : route.kind === "brand" && route.page === "approval" && store ? (
       <ApprovalPage
@@ -922,6 +952,7 @@ export function App({ port }: { port: Port }) {
         writing={writing}
         go={go}
         reread={() => void reloadPackages()}
+        write={() => posts.openNew(route.brand, null)}
       />
     ) : route.kind === "history" && store ? (
       <HistoryPage
@@ -961,6 +992,8 @@ export function App({ port }: { port: Port }) {
         compact={panel.kind !== "closed"}
         openPanel={pickShare}
         move={writing ? null : moveShare}
+        dropDay={panel.kind === "post" ? null : (fileDrag?.day ?? null)}
+        write={(day) => posts.openNew(route.brand, day)}
         go={go}
         reread={() => void reloadPackages()}
       />
@@ -977,6 +1010,7 @@ export function App({ port }: { port: Port }) {
         skipEarlier={skipEarlier}
         go={go}
         reread={() => void reloadPackages()}
+        write={() => posts.openNew(route.brand, null)}
       />
     ) : null;
   const unrecord = (id: ShareId) => {
@@ -1102,6 +1136,14 @@ export function App({ port }: { port: Port }) {
     go({ kind: "settings" });
     requestAnimationFrame(() => document.getElementById(AI_SETTINGS)?.focus());
   };
+  // By folder, as a post the designer has not approved is on no list of contents.
+  const packagePlace = (brand: BrandId, dir: string | null, path: string) => {
+    const pkg = packages?.packages.packages.find((p) => p.brand === brand && p.dir === dir);
+    const folder = store?.brands.find((b) => b.id === brand)?.folder;
+    const file = pkg?.files.find((f) => f.path === path);
+    return pkg && folder !== undefined ? { folder, path: `${pkg.dir}/${path}`, stamp: file ? { size: file.size, modifiedMs: file.modifiedMs } : null } : null;
+  };
+  const busyDays = useMemo(() => new Set(panel.kind === "post" ? (packages?.packages.packages ?? []).filter((p) => p.brand === panel.brand && p.dir !== panel.dir).map(dayOf) : []), [panel, packages]);
   const panelView: PanelView | null = selectedShare
     ? {
         eyebrow: text.share.eyebrow(selectedShare),
@@ -1118,6 +1160,7 @@ export function App({ port }: { port: Port }) {
             opensIn={selectedShare.account?.opensIn && profiles ? namedProfile(selectedShare.account.opensIn, profiles) : null}
             go={go}
             actions={actionsOf(selectedShare)}
+            tools={<PostTools tools={posts.toolsFor(packageOf(selectedShare.brand, selectedShare.content))} />}
           />
         ),
         onClose: closePanel,
@@ -1140,6 +1183,7 @@ export function App({ port }: { port: Port }) {
               repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
               foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
               opened={openedChange}
+              tools={<PostTools tools={posts.toolsFor(approvalRow.pkg)} />}
             />
           ),
           bar: decidablePkg ? (
@@ -1167,7 +1211,7 @@ export function App({ port }: { port: Port }) {
     : selectedContent
       ? {
           eyebrow: text.contents.eyebrow(selectedContent.file),
-          content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.stamp?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} />,
+          content: <ContentPanel key={selectedContent.key} row={selectedContent} size={contentPlace?.stamp?.size ?? null} url={urlOf(contentPlace)} actions={contentActionsOf(selectedContent)} tools={<PostTools tools={posts.toolsFor(packageOf(selectedContent.brand, selectedContent.content))} />} />,
           onClose: closePanel,
         }
     : shownAccount && store
@@ -1226,6 +1270,29 @@ export function App({ port }: { port: Port }) {
             ),
             onClose: closePanel,
           }
+        : panel.kind === "post" && store
+          ? {
+              eyebrow: panel.dir === null ? text.post.eyebrowNew : text.post.eyebrowEdit,
+              content: (
+                <PostFields
+                  key={postKey(panel.brand, panel.dir)}
+                  desk={posts}
+                  brand={panel.brand}
+                  dir={panel.dir}
+                  accounts={store.accounts}
+                  snippets={store.brands.find((b) => b.id === panel.brand)?.snippets ?? []}
+                  today={dateOf(now)}
+                  busy={busyDays}
+                  urlOf={(f) => urlOf(packagePlace(panel.brand, panel.dir, f.path))}
+                  addAccount={() => {
+                    go({ kind: "brand", brand: panel.brand, page: "accounts" });
+                    openAccountNew(draftFor(store.accounts, panel.brand, shares), null);
+                  }}
+                />
+              ),
+              bar: store.accounts.some((a) => a.brand === panel.brand) || panel.dir !== null ? <PostBar key={postKey(panel.brand, panel.dir)} desk={posts} brand={panel.brand} dir={panel.dir} /> : undefined,
+              onClose: closePanel,
+            }
         : panel.kind === "guide"
           ? { eyebrow: text.help.eyebrow, content: <GuidePanel key={panel.guide} id={panel.guide} copy={(v) => copyText(v)} connect={mcpPath === undefined ? undefined : connectAi} />, onClose: closePanel }
           : null;
@@ -1260,6 +1327,17 @@ export function App({ port }: { port: Port }) {
           cancel={text.removeBrand.cancel}
           onConfirm={confirmRemove}
           onCancel={cancelRemove}
+        />
+      )}
+      <DropNote over={fileDrag} open={panel.kind === "post"} />
+      {posts.removing && (
+        <ConfirmDialog
+          title={text.post.removeTitle(posts.removing.title)}
+          body={text.post.removeBody}
+          confirm={text.post.removeConfirm}
+          cancel={text.post.cancel}
+          onConfirm={() => void posts.confirmRemove()}
+          onCancel={posts.cancelRemove}
         />
       )}
       {importing && (

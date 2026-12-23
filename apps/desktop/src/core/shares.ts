@@ -67,8 +67,10 @@ export type Account = AccountDetails & {
   readonly times: Times; // only `formatsOf(network)`, checked at the store boundary
 };
 
-export function accountFor(accounts: readonly Account[], brand: BrandId, platform: Platform, language: Language): Account | null {
-  const network = networkOf(platform);
+export const accountFor = (accounts: readonly Account[], brand: BrandId, platform: Platform, language: Language): Account | null => accountOn(accounts, brand, networkOf(platform), language);
+
+// A network's only account posts in every language.
+export function accountOn(accounts: readonly Account[], brand: BrandId, network: Network, language: Language): Account | null {
   const same = accounts.filter((a) => a.brand === brand && a.network === network);
   if (same.length === 1) return same[0]!;
   return same.find((a) => a.language === language) ?? null;
@@ -102,6 +104,7 @@ export type ShareBlocker = "media-missing" | "file-missing" | "account-missing";
 
 // The platforms that post text on its own; the others need at least one picture or video.
 const TEXT_POSTS: ReadonlySet<Platform> = new Set(["x", "threads", "facebook", "bluesky"]);
+export const postsText = (p: Platform): boolean => TEXT_POSTS.has(p);
 
 export type Share = {
   readonly id: ShareId;

@@ -97,7 +97,7 @@ test("an alt text names its networks, «her platform» when three or more all po
 test("card names: the panel bar's day and networks, an alt text's picture and networks", () => {
   const c = text.approval.card;
   assert.equal(c.eyebrow("2026-11-22" as LocalDate, ["x", "instagram"]), "Paz 22 Kasım · X ve Instagram");
-  assert.equal(c.eyebrow("2026-11-20" as LocalDate, ["x", "instagram", "tiktok"]), "Cum 20 Kasım · X, Instagram ve TikTok");
+  assert.equal(c.eyebrow("2026-11-20" as LocalDate, ["x", "instagram", "tiktok"]), "Cum 20 Kasım · 3 platform");
   assert.equal(c.alt({ role: "cover", n: null, part: null }, ["instagram"], ["x"]), "Kapak · Instagram");
   assert.equal(c.alt({ role: "work", n: 1, part: null }, ["x", "instagram"], []), "Görsel 1 · X ve Instagram");
   assert.equal(c.alt({ role: "work", n: 1, part: 2 }, ["x"], ["instagram"]), "Görsel 1b · X");

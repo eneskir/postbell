@@ -6,7 +6,7 @@ import type { Crop } from "../../core/crop.ts";
 import { DECISION_FILE } from "../../core/decision.ts";
 import type { Language } from "../../core/manifest.ts";
 import type { FileStamp, PackageDir } from "../../core/packages.ts";
-import { parseAlarmTarget, type AlarmPlan, type Port, type PortResult, type TrayTexts } from "../../core/port.ts";
+import { parseAlarmTarget, type AlarmPlan, type Port, type PortErrorCode, type PortResult, type TrayTexts } from "../../core/port.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile } from "../../core/store.ts";
@@ -217,11 +217,55 @@ function cropStore(): FakeCrops {
   return w.postbellCrops;
 }
 
+// Posts written in this session, by `fixtures/<brand>/<dir>/`. `?post=`: fail (every write), full (no room for the files),
+// changed (the post changed on disk), slow (each part takes a while).
+type FakePost = { folder: string; dir: string; manifest: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean }> };
+const writtenPosts = new Map<string, FakePost>();
+const removedPosts = new Set<string>();
+const postScenario = () => new URLSearchParams(location.search).get("post");
+const postRefused = (code: PortErrorCode) => ({ ok: false, error: { code, detail: `fake shell: ?post=${postScenario() ?? ""}` } }) as const;
+const FILE_TYPES: Readonly<Record<string, string>> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+
+// The scan with this session's posts: a new one is added, an edited or removed one replaces the fixture's.
+function withPosts(folder: string, list: readonly PackageDir[]): readonly PackageDir[] {
+  const own = (dir: string) => `${fixturePath(folder)}${dir}/`;
+  const posts = [...writtenPosts.values()].filter((p) => p.folder === folder && p.manifest !== null);
+  const kept = list
+    .filter((p) => !removedPosts.has(own(p.dir)))
+    .map((p) => {
+      const edited = posts.find((x) => x.dir === p.dir);
+      if (!edited) return p;
+      const added = [...edited.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: edited.stamp.modifiedMs }));
+      return { ...p, manifest: edited.manifest, files: [...p.files.filter((f) => f.path !== "manifest.json" && !edited.files.has(f.path)), { path: "manifest.json", ...edited.stamp }, ...added] };
+    });
+  const added = posts
+    .filter((p) => !list.some((x) => x.dir === p.dir) && !removedPosts.has(own(p.dir)))
+    .map((p): PackageDir => ({
+      dir: p.dir,
+      manifest: p.manifest,
+      files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: p.stamp.modifiedMs }))],
+      decision: { kind: "none" },
+    }));
+  return [...kept, ...added];
+}
+
 type FakeBoards = Record<string, { text: string; rev: string }>;
 function boards(): FakeBoards {
   const w = window as { postbellBoards?: FakeBoards };
   w.postbellBoards ??= new URLSearchParams(location.search).get("board") === "sample" ? { general: { text: BOARD_SAMPLE, rev: "sample" } } : {};
   return w.postbellBoards;
+}
+
+// The post at `dir` in this session, made from the fixture's when it is first edited.
+function openPost(folder: string, dir: string): FakePost {
+  const key = `${fixturePath(folder)}${dir}/`;
+  const post = writtenPosts.get(key) ?? { folder, dir, manifest: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() };
+  writtenPosts.set(key, post);
+  return post;
+}
+function writtenFile(folder: string, path: string): string | null {
+  for (const p of writtenPosts.values()) if (p.folder === folder && path.startsWith(`${p.dir}/`)) return p.files.get(path.slice(p.dir.length + 1))?.url ?? null;
+  return null;
 }
 
 export const fakePort: Port = {
@@ -237,7 +281,7 @@ export const fakePort: Port = {
   packages: {
     async read(folder) {
       const r = await scanBrand(folder);
-      return r.ok ? { ok: true, value: r.value.map((p) => withWritten(folder, p)) } : r;
+      return r.ok ? { ok: true, value: withPosts(folder, r.value).map((p) => withWritten(folder, p)) } : r;
     },
     // The sha256 of the text Vite gives for the file, which for an image is not its bytes; a file with no fixture text
     // that the scan listed hashes its path, with the scanned size and time.
@@ -268,13 +312,53 @@ export const fakePort: Port = {
       return { ok: true, value: stamp };
     },
   },
+  posts: {
+    async begin(folder, _brand, id) {
+      if (postScenario() === "fail") return postRefused("post-read-only");
+      const key = `${fixturePath(folder)}posts/${id}/`;
+      if (writtenPosts.has(key)) return { ok: false, error: { code: "post-exists", detail: id } };
+      writtenPosts.set(key, { folder, dir: `posts/${id}`, manifest: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() });
+      return { ok: true, value: undefined };
+    },
+    async put({ folder, dir, name, offset, last }, bytes) {
+      if (postScenario() === "slow") await new Promise((r) => setTimeout(r, 1500));
+      if (postScenario() === "full") return postRefused("post-disk-full");
+      const post = openPost(folder, dir);
+      const file = offset === 0 ? { parts: [], size: 0, url: null, done: false } : post.files.get(name);
+      if (!file || file.size !== offset || file.done) return { ok: false, error: { code: "post-write", detail: name } };
+      file.parts.push(bytes.slice());
+      file.size += bytes.byteLength;
+      if (last) {
+        file.done = true;
+        file.url = URL.createObjectURL(new Blob(file.parts as BlobPart[], { type: FILE_TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "" }));
+      }
+      post.files.set(name, file);
+      return { ok: true, value: undefined };
+    },
+    async save(folder, dir, manifest, previous) {
+      if (postScenario() === "changed" && previous) return postRefused("post-changed");
+      const post = openPost(folder, dir);
+      post.manifest = manifest;
+      post.stamp = { size: new TextEncoder().encode(manifest).byteLength, modifiedMs: Date.now() };
+      return { ok: true, value: undefined };
+    },
+    async discard(folder, dir) {
+      writtenPosts.delete(`${fixturePath(folder)}${dir}/`);
+      return { ok: true, value: undefined };
+    },
+    async remove(folder, dir) {
+      if (postScenario() === "fail") return postRefused("post-read-only");
+      removedPosts.add(`${fixturePath(folder)}${dir}/`);
+      return { ok: true, value: undefined };
+    },
+  },
   files: {
     // A file not in the fixtures fails to load, as a file the real shell cannot read does.
-    url: (folder, path) => fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
+    url: (folder, path) => writtenFile(folder, path) ?? fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
     async reveal(folder, files) {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       if (openScenario() === "changed") return { ok: false, error: { code: "file-changed", detail: "fake shell: ?open=changed" } };
-      const missing = files.find((f) => !(`${fixturePath(folder)}${f.path}` in fileUrls));
+      const missing = files.find((f) => !(`${fixturePath(folder)}${f.path}` in fileUrls) && writtenFile(folder, f.path) === null);
       if (missing) return { ok: false, error: { code: "file-missing", detail: missing.path } };
       (window as { postbellRevealed?: readonly string[] }).postbellRevealed = files.map((f) => f.path);
       return { ok: true, value: undefined };

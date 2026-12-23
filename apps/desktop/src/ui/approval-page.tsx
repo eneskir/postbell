@@ -5,7 +5,7 @@ import type { Review } from "../core/packages.ts";
 import type { BrandId } from "../core/shares.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { BrandReading } from "./brand-data.ts";
-import { EmptyState, Tag, TextThumb, Thumb } from "./components.tsx";
+import { Button, EmptyState, Tag, TextThumb, Thumb } from "./components.tsx";
 import { DropLine, MoveBox, MoveMenu, useDayDrag, type MenuAt } from "./move-day.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import { assertNever, type Route } from "./route.ts";
@@ -29,9 +29,11 @@ type PageProps = {
   readonly writing: boolean;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
+  // Opens a new post.
+  readonly write: () => void;
 };
 
-export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, repeated, openPanel, move, writing, go, reread }: PageProps) {
+export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, repeated, openPanel, move, writing, go, reread, write }: PageProps) {
   // The moved row is drawn again in its new place; focus follows it there.
   const moveRow = (row: ApprovalRow, day: LocalDate) =>
     void move(row, day).then(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(row.pkg.dir)}"] .share-row-main`)?.focus()));
@@ -40,7 +42,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
   // Weeks the designer opened although every item in them is approved.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   if (!reading || !view) return <ApprovalSkeleton />;
-  // An empty folder is an empty Onay: the next step is the producer's, so it offers no button.
+  // An empty folder is an empty Onay.
   const block = reading.folder.kind === "empty" ? null : folderBlock(brand, reading, go, reread);
   if (block) return block;
   if (view.total === 0)
@@ -51,7 +53,7 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
             <RejectedNotice reading={reading} reread={reread} />
           </div>
         )}
-        <EmptyState drawing="whirl-3" title={text.approval.emptyTitle} body={text.approval.emptyBody} />
+        <EmptyState drawing="whirl-3" title={text.approval.emptyTitle} body={text.approval.emptyBody} action={{ label: text.post.new, onClick: write }} />
       </>
     );
   // While a row is dragged over a day, the weeks count it there.
@@ -59,7 +61,12 @@ export function ApprovalPage({ brand, reading, view, today, thumbUrl, selected, 
   return (
     <div className="contents">
       <RejectedNotice reading={reading} reread={reread} />
-      <p className="page-summary">{text.approval.summary(view.total, view.tally.pending, view.tally.revision)}</p>
+      <div className="page-top">
+        <p className="page-summary">{text.approval.summary(view.total, view.tally.pending, view.tally.revision)}</p>
+        <Button variant="secondary" onClick={write}>
+          {text.post.new}
+        </Button>
+      </div>
       <div className="today-groups" data-moving={drag.active ? true : undefined}>
         {view.weeks.map((w) => {
           const c = counted.weeks.find((x) => x.start === w.start) ?? w;

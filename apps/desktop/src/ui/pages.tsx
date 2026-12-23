@@ -79,7 +79,8 @@ export function PageContent({ route, view, screen, go, retry, reading, reread, c
   }
 }
 
-export function folderBlock(brand: BrandId, r: BrandReading, go: (r: Route) => void, reread: () => void): ReactNode {
+// `write` opens a new post, which an empty folder offers first.
+export function folderBlock(brand: BrandId, r: BrandReading, go: (r: Route) => void, reread: () => void, write?: () => void): ReactNode {
   const settings = { label: text.folder.settings, onClick: () => go({ kind: "brand-settings", brand }) };
   switch (r.folder.kind) {
     case "missing":
@@ -87,7 +88,7 @@ export function folderBlock(brand: BrandId, r: BrandReading, go: (r: Route) => v
     case "unreadable":
       return <ErrorState tag={text.folder.tag} title={text.folder.unreadableTitle} body={text.folder.unreadableBody(r.folder.code)} action={{ label: text.folder.retry, onClick: reread }} link={settings} />;
     case "empty":
-      return <EmptyState drawing="whirl-3" title={text.folder.emptyTitle} body={text.folder.emptyBody} action={settings} />;
+      return <EmptyState drawing="whirl-3" title={text.folder.emptyTitle} body={text.folder.emptyBody} {...(write ? { action: { label: text.post.new, onClick: write }, link: settings } : { action: settings })} />;
     case "read":
       return null;
     default:

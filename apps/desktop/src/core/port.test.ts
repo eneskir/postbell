@@ -15,6 +15,13 @@ test("a shell error is typed at the boundary; an unknown code becomes shell-unav
     ["DECISION_WRITE", "decision-write"],
     // `src-tauri/src/backup.rs`.
     ["BACKUP_PARTIAL", "backup-partial"],
+    // `src-tauri/src/posts.rs`.
+    ["POST_EXISTS", "post-exists"],
+    ["POST_CHANGED", "post-changed"],
+    ["POST_READ_ONLY", "post-read-only"],
+    ["POST_DISK_FULL", "post-disk-full"],
+    ["POST_INVALID", "post-invalid"],
+    ["POST_WRITE", "post-write"],
   ]) {
     assert.deepEqual(parsePortError({ code: shell, detail: "d" }), { code, detail: "d" });
   }

@@ -24,6 +24,10 @@ type Props = {
   readonly openPanel: (share: ShareId) => void;
   // Null while a decision is being written.
   readonly move: ((share: Share, day: LocalDate) => void) | null;
+  // The day files are dragged over.
+  readonly dropDay: LocalDate | null;
+  // Opens a new post, on the day given.
+  readonly write: (day: LocalDate | null) => void;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
 };
@@ -31,10 +35,10 @@ type Props = {
 const SKELETON_DAYS = 5;
 const SKELETON_CARDS = 3;
 
-export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, move, go, reread }: Props) {
+export function CalendarPage({ brand, reading, shares, packages, today, selected, compact, openPanel, move, dropDay, write, go, reread }: Props) {
   const [weeks, setWeeks] = useState(0);
   const drag = useDayDrag(today, (s: Share, day) => move?.(s, day));
-  const block = reading && folderBlock(brand, reading, go, reread);
+  const block = reading && folderBlock(brand, reading, go, reread, () => write(null));
   if (block) return block;
   const view = weekView(shares, brand, weekStart(today, weeks));
   const loading = reading === null;
@@ -72,6 +76,9 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
           <Button variant="tertiary" label={text.calendar.next} onClick={() => setWeeks((w) => w + 1)}>
             ›
           </Button>
+          <Button variant="secondary" onClick={() => write(null)}>
+            {text.post.new}
+          </Button>
         </div>
       </div>
       <div className="calendar-head" aria-hidden={empty || undefined}>
@@ -91,7 +98,7 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
               key={d.date}
               className={`calendar-column${d.date === today ? " calendar-column-today" : ""}`}
               data-move-day={d.date}
-              data-drop={drag.active?.day === d.date || undefined}
+              data-drop={drag.active?.day === d.date || dropDay === d.date || undefined}
               aria-label={text.calendar.day(d.date)}
             >
               {loading
@@ -109,6 +116,11 @@ export function CalendarPage({ brand, reading, shares, packages, today, selected
                       onPointerDown={move && movable.has(keyOf(s)) && !settled.has(keyOf(s)) ? drag.start(s, keyOf(s), plannedDate(s)) : undefined}
                     />
                   ))}
+              {!loading && d.date >= today && (
+                <button type="button" className="calendar-add" aria-label={text.post.newOn(d.date)} title={text.post.newOn(d.date)} onClick={() => write(d.date)}>
+                  +
+                </button>
+              )}
             </section>
           ))}
         </div>

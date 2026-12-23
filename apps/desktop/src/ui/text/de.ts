@@ -7,6 +7,7 @@ import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
 import type { WriteFailure } from "../../core/decision-write.ts";
+import type { DraftProblem } from "../../core/draft.ts";
 import type { ContentFile, EntryPlatform, Language, ManifestError, Platform, Rights, Work } from "../../core/manifest.ts";
 import type { SetupStep } from "../../core/accounts.ts";
 import type { ContentGroup, ContentTag } from "../../core/contents.ts";
@@ -15,6 +16,7 @@ import type { LinkProblem } from "../../core/post-link.ts";
 import { RIGHTS, STANDINGS, type Standing } from "../../core/approval.ts";
 import type { AiSwitch, Effect, Failed, Measure } from "../../core/platform-rules.ts";
 import type { PackageRejection, Review } from "../../core/packages.ts";
+import type { PortErrorCode } from "../../core/port.ts";
 import type { ReminderInterval, StartScreen } from "../../core/settings.ts";
 import { networkOf, plannedDate, type Network, type Share, type ShareRecord, type TodayGroups, type TwoStep } from "../../core/shares.ts";
 import type { Hidden } from "../../core/text-checks.ts";
@@ -81,6 +83,22 @@ const decidedOn = (at: LocalMs, today: LocalDate) => {
   const when = decidedAt(at, today);
   return when.startsWith("heute") || when.startsWith("gestern") ? when : `am ${when}`;
 };
+
+// Why a post could not be written or removed.
+function postWhy(code: WriteFailure): string {
+  switch (code) {
+    case "post-read-only":
+      return "In den Ordner der Marke kann nicht geschrieben werden. Er darf nicht schreibgeschützt sein, und kein anderes Programm darf die Dateien des Beitrags geöffnet haben.";
+    case "post-disk-full":
+      return "Der\u00a0Speicher ist voll. Gib etwas Platz frei und versuche es erneut.";
+    case "post-changed":
+      return "Er\u00a0wurde außerhalb dieses Formulars geändert, während du ihn geöffnet hattest. Kopiere den Text, den du behalten willst, und öffne dann die neue Version.";
+    case "file-missing":
+      return "Eine hinzugefügte Datei wurde verschoben oder geändert. Entferne sie und füge sie neu hinzu.";
+    default:
+      return "Versuche es erneut.";
+  }
+}
 
 const count = new Intl.NumberFormat("de");
 // «1 Beitrag», «1.204 Beiträge».
@@ -796,8 +814,9 @@ export const de = {
     card: {
       // «So, 22. Nov. · X und Instagram».
       eyebrow: (day: LocalDate, networks: readonly Network[]) => {
+        // Three names would not fit the panel's top line, and the card's sections name them.
         const d = utc(day);
-        return `${shortDay(d)} · ${andList(networks.map((n) => NETWORK_NAMES[n]))}`;
+        return `${shortDay(d)} · ${networks.length > 2 ? `${networks.length} Plattformen` : andList(networks.map((n) => NETWORK_NAMES[n]))}`;
       },
       meta: (rights: Rights | null, review: Review) => [...(rights ? [RIGHTS_NAMES[rights]] : []), STATUS[review.kind]].join(" · "),
       works: "Bilder",
@@ -1165,6 +1184,84 @@ export const de = {
     undo: "Zurück",
     skip: "Diesen Beitrag überspringen",
     skipNote: "Im\u00a0Verlauf änderbar.",
+  },
+  post: {
+    new: "Neuer Beitrag",
+    newOn: (day: LocalDate) => `Neuer Beitrag am ${fullDay(utc(day))}`,
+    eyebrowNew: "Neuer Beitrag",
+    eyebrowEdit: "Beitrag bearbeiten",
+    title: "Eigenen Beitrag schreiben",
+    files: "Bilder oder Video",
+    drop: "Zieh Bilder oder ein Video hierher, oder füge ein kopiertes Bild mit Strg+V ein.",
+    pick: "Dateien auswählen",
+    addMore: "Weitere hinzufügen",
+    dropNew: "Loslassen für einen neuen Beitrag",
+    dropDay: (day: LocalDate) => `Loslassen für einen Beitrag am ${fullDay(utc(day))}`,
+    dropHere: "Loslassen, um sie dem Beitrag hinzuzufügen",
+    reading: "Dateien werden gelesen…",
+    refused: (names: readonly string[]) => `Nicht hinzugefügt: ${names.join(", ")}. Möglich sind Bilder als PNG, JPEG, WebP oder GIF und Videos als MP4, MOV oder WebM.`,
+    full: "Ein Beitrag fasst bis zu 20 Dateien. Die übrigen wurden weggelassen.",
+    file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} von ${of}. Mit den Pfeiltasten links und rechts verschieben.`),
+    removeFile: (name: string) => `${name} entfernen`,
+    filesFixed: "Die Konten in diesem Beitrag verwenden verschiedene Dateien. Hier lassen sie sich nicht ändern.",
+    text: "Text",
+    // The choice of whose text the field holds: every account's, or one's own.
+    whose: "Wessen Text",
+    everyone: "Für alle Konten",
+    only: (n: Network, own: boolean) => (own ? `${NETWORK_NAMES[n]}: eigener Text` : `Nur ${NETWORK_NAMES[n]}`),
+    sameText: "Gemeinsamen Text verwenden",
+    insert: (name: string) => `+ ${name}`,
+    accounts: "Konten",
+    account: (n: Network, handle: string | null) => (handle === null ? `${NETWORK_NAMES[n]} · kein Konto hinzugefügt` : `${NETWORK_NAMES[n]} · ${handle}`),
+    needs: (what: "media" | "video") => (what === "media" ? "Braucht Bild oder Video" : "Braucht ein Video"),
+    count: (n: number, max: number | null) => (max === null ? count.format(n) : `${count.format(n)} / ${count.format(max)}`),
+    youtubeTitle: "YouTube-Titel",
+    day: "Tag",
+    dayName: (day: LocalDate, today: LocalDate) => {
+      const name = fullDay(utc(day));
+      const diff = daysFrom(today, day);
+      return diff === 0 ? `Heute · ${name}` : diff === 1 ? `Morgen · ${name}` : name;
+    },
+    dayLabel: (day: LocalDate, today: LocalDate, busy: boolean) => [fullDay(utc(day)), ...(day === today ? ["heute"] : []), ...(busy ? ["hat einen Beitrag"] : [])].join(", "),
+    dayHint: "Jedes Konto postet zu seiner eigenen Uhrzeit.",
+    month: (day: LocalDate) => `${MONTHS[utc(day).getUTCMonth()]} ${day.slice(0, 4)}`,
+    previousMonth: "Voriger Monat",
+    nextMonth: "Nächster Monat",
+    ai: "Bild oder Video wurde mit KI erstellt",
+    toCalendar: "In den Kalender",
+    toApproval: "Zur Freigabe",
+    save: "Speichern",
+    cancel: "Abbrechen",
+    saving: "Beitrag wird gespeichert…",
+    reopen: "Neue Version öffnen",
+    problem: (p: DraftProblem) => {
+      switch (p.field) {
+        case "networks":
+          return "Wähle mindestens ein Konto.";
+        case "title":
+          return "Schreib den Titel, den YouTube verlangt.";
+        case "text":
+          if (p.code === "empty") return "Schreib einen Text oder füge eine Datei hinzu.";
+          return p.network === null ? "Der Text ist zu lang. Erlaubt sind 5.000 Zeichen." : `Der Text für ${NETWORK_NAMES[p.network]} ist zu lang. Erlaubt sind 5.000 Zeichen.`;
+      }
+    },
+    failed: (code: WriteFailure) => coded(`Der Beitrag konnte nicht gespeichert werden. ${postWhy(code)}`, code),
+    notApproved: (code: WriteFailure) => coded("Der Beitrag ist gespeichert, steht aber noch nicht im Kalender. Gib ihn auf der Seite „Freigabe“ frei.", code),
+    added: (day: LocalDate) => `Beitrag für ${fullDay(utc(day))} hinzugefügt.`,
+    waiting: "Gespeichert. Der Beitrag wartet auf der Seite „Freigabe“.",
+    saved: "Beitrag gespeichert.",
+    dropped: "Deine Änderungen wurden verworfen.",
+    // The name of a post with no words in it, such as an image named with symbols only.
+    untitled: "Beitrag ohne Titel",
+    noAccountsTitle: "Füge zuerst ein Konto hinzu",
+    noAccountsBody: "Beiträge werden von den Konten der Marke geteilt.",
+    edit: "Bearbeiten",
+    remove: "Entfernen",
+    removeTitle: (title: string) => `„${title}“ entfernen?`,
+    removeBody: "Der Beitrag und seine Dateien kommen in den Papierkorb. Dort kannst du sie wiederherstellen.",
+    removeConfirm: "In den Papierkorb",
+    removed: "Beitrag in den Papierkorb verschoben.",
+    removeFailed: (code: PortErrorCode) => coded(`Der Beitrag konnte nicht entfernt werden. ${postWhy(code)}`, code),
   },
   toast: {
     launchOffer: "Erinnerungen kommen nur, solange Postbell geöffnet ist.",

@@ -700,19 +700,8 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
         return Err(e);
     }
-    // Files a replaced post no longer lists are removed, so the folder holds only this version; a link is removed, never followed.
     let keep: Vec<&str> = copies.iter().map(|(_, n)| n.as_str()).collect();
-    let held = crate::decision::hold(&dir, "manifest.json");
-    if let (Ok(_), Ok(list)) = (&held, fs::read_dir(&dir)) {
-        for f in list.flatten() {
-            let name = f.file_name().to_string_lossy().to_string();
-            let file = f.file_type().is_ok_and(|t| !t.is_dir());
-            // `postbell-*` in any letter case is Postbell's own: the designer's decision and this tool's marker.
-            if file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
-                let _ = fs::remove_file(f.path());
-            }
-        }
-    }
+    sweep(&dir, &keep);
     // Canonical paths carry the `\\?\` prefix, which means nothing to the person the AI app shows this path to.
     let shown = dir.display().to_string();
     let shown = shown.strip_prefix(r"\\?\").filter(|s| s.as_bytes().get(1) == Some(&b':')).map_or(shown.clone(), String::from);
@@ -724,6 +713,22 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
     }
     Ok(done)
+}
+
+/// Removes the files the manifest just written in the pinned folder `dir` does not list, so the folder holds only this
+/// version; a link is removed, never followed.
+pub(crate) fn sweep(dir: &Path, keep: &[&str]) {
+    let held = crate::decision::hold(dir, "manifest.json");
+    if let (Ok(_), Ok(list)) = (&held, fs::read_dir(dir)) {
+        for f in list.flatten() {
+            let name = f.file_name().to_string_lossy().to_string();
+            let file = f.file_type().is_ok_and(|t| !t.is_dir());
+            // `postbell-*` in any letter case is Postbell's own: the designer's decision and the post's marker.
+            if file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
+                let _ = fs::remove_file(f.path());
+            }
+        }
+    }
 }
 
 /// Empties the pinned folder of a new post cut halfway, so its id can be used again. The marker is the first file written
@@ -773,7 +778,7 @@ fn forget_removed(data_dir: &Path, board: &str) -> Result<(), String> {
 /// Writes `name` in `dir` through a new file that nothing was at before, then moves it over the old one. The copy is
 /// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it
 /// again. Nothing is written when `dir`, which the caller pinned, now leads elsewhere.
-fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
+pub(crate) fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
     let tmp = dir.join(format!(".{name}.{}.part", std::process::id()));
     let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| {
         crate::decision::made_in(&f, dir).map_err(|e| io::Error::other(e.detail))?;
@@ -902,7 +907,7 @@ fn has_records(data_dir: &Path, brand: &str, id: &str) -> Result<bool, String> {
 }
 
 /// Marks a post's folder as made by this tool, so it changes or removes only folders it made.
-const MARKER: &str = "postbell-ai.json";
+pub(crate) const MARKER: &str = "postbell-ai.json";
 
 fn marker(brand: &str, id: &str) -> String {
     json!({"brand": brand, "id": id}).to_string()

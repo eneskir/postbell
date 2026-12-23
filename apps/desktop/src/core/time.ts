@@ -61,3 +61,20 @@ export function weekOf(date: LocalDate): readonly LocalDate[] {
   const weekday = (new Date(start).getUTCDay() + 6) % 7;
   return Array.from({ length: 7 }, (_, i) => dateOf((start + (i - weekday) * DAY) as LocalMs));
 }
+
+export const addDays = (date: LocalDate, n: number): LocalDate => dateOf((Date.parse(`${date}T00:00:00Z`) + n * DAY) as LocalMs);
+
+// The Monday-first weeks that hold the month of `date`, with the days around it that fill them.
+export function monthWeeks(date: LocalDate): readonly (readonly LocalDate[])[] {
+  const month = date.slice(0, 7);
+  const weeks: (readonly LocalDate[])[] = [];
+  for (let day = `${month}-01` as LocalDate; day.slice(0, 7) === month; day = addDays(weeks.at(-1)![6]!, 1)) weeks.push(weekOf(day));
+  return weeks;
+}
+
+// The first day of the month `n` months after that of `date`.
+export function monthAfter(date: LocalDate, n: number): LocalDate {
+  const d = new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return dateOf(d.getTime() as LocalMs);
+}

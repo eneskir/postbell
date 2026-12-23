@@ -158,6 +158,25 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "home.problems": [[named.slice(0, 1)], [named.slice(2)], [named]],
   "home.problemsDetail": [[named.slice(0, 1)], [named.slice(2)], [named]],
   "toast.skippedMany": [[2]],
+  "post.newOn": [["2026-11-12"]],
+  "post.dropDay": [["2026-11-12"]],
+  "post.refused": [[["notes.pdf"]], [["notes.pdf", "a.psd", "b.ai"]]],
+  "post.file": [[1, 1, "poster.png"], [2, 3, "poster.png"]],
+  "post.removeFile": [["poster.png"]],
+  "post.only": [["x", true], ["instagram", false]],
+  "post.insert": [["Signature"]],
+  "post.account": [["x", "@initech"], ["facebook", null]],
+  "post.needs": [["media"], ["video"]],
+  "post.count": [[120, 280], [1204, null]],
+  "post.dayName": [["2026-11-12", "2026-11-12"], ["2026-11-13", "2026-11-12"], ["2026-11-20", "2026-11-12"]],
+  "post.dayLabel": [["2026-11-12", "2026-11-12", true], ["2026-11-13", "2026-11-12", false]],
+  "post.month": [["2026-11-12"]],
+  "post.problem": [[{ field: "networks", code: "none" }], [{ field: "title", code: "empty" }], [{ field: "text", code: "empty" }], [{ field: "text", code: "long", network: null }], [{ field: "text", code: "long", network: "x" }]],
+  "post.failed": ["post-read-only", "post-disk-full", "post-changed", "file-missing", "post-write"].map((c) => [c]),
+  "post.notApproved": [["package-changed"]],
+  "post.added": [["2026-11-12"]],
+  "post.removeTitle": [["The hidden dog"]],
+  "post.removeFailed": [["post-read-only"], ["post-write"]],
   "toast.fileType": [[".mp4"]],
   "dev.languageLine": [["en-US", ["en-US", "tr"]]],
   "dev.stateLine": [["ok", 1], ["ok", 31]],
@@ -426,7 +445,7 @@ test("dates and times in the United Kingdom order: day before month, no comma, 2
   assert.equal(uk.approval.week(D("2026-11-09"), 0, today), "This week · 9-15 November");
   assert.equal(uk.approval.week(D("2026-11-30"), 2, today), "30 November-6 December");
   assert.equal(uk.approval.week(D("2026-12-28"), 6, today), "28 December 2026-3 January 2027");
-  assert.equal(uk.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun 22 Nov · X, Instagram and TikTok");
+  assert.equal(uk.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun 22 Nov · 3 platforms");
   assert.equal(uk.approval.decision.decided("approved", atToday, today), "You approved it today at 14:20.");
   assert.equal(uk.approval.decision.decided("held", yesterday, today), "You put it on hold yesterday at 21:40.");
   assert.equal(uk.approval.decision.decided("held", mid, today), "You put it on hold on 10 November at 14:20.");
@@ -482,7 +501,7 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.week(D("2026-11-09"), 0, today), "This week · November 9-15");
   assert.equal(en.approval.week(D("2026-11-30"), 2, today), "November 30-December 6");
   assert.equal(en.approval.week(D("2026-12-28"), 6, today), "December 28, 2026-January 3, 2027");
-  assert.equal(en.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun, Nov 22 · X, Instagram and TikTok");
+  assert.equal(en.approval.card.eyebrow(D("2026-11-22"), ["x", "instagram", "tiktok"]), "Sun, Nov 22 · 3 platforms");
   assert.equal(en.approval.summary(12, 3, 1), "12 items, 3 awaiting approval, 1 with changes requested.");
   assert.equal(en.approval.tally({ approved: 2, pending: 0, revision: 1, held: 1 }), "2 approved, 1 with changes requested, 1 on hold");
   assert.equal(en.approval.mix({ "public-domain": 5, own: 1, recent: 2 }), "5 public domain, 1 own work, 2 recent works");

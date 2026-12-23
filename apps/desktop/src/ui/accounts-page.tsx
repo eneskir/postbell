@@ -6,6 +6,7 @@ import { isPage, NETWORKS, TWO_STEP, type Account, type AccountId, type BrandId,
 import { EMAIL_MAX, NAME_MAX, NOTE_MAX, type BackupPending, type StoreFile } from "../core/store.ts";
 import { CODES_MAX, EMPTY_VAULT_DRAFT, PASSWORD_MAX, signsInWith, type VaultDraft, type VaultStatus } from "../core/vault.ts";
 import { Button, EmptyState, MessageText, Notice } from "./components.tsx";
+import { FormField, Select, TextInput } from "./form.tsx";
 import { text, type Message } from "./text.ts";
 
 type MissingRow = Extract<AccountRow, { kind: "missing" }>;
@@ -414,45 +415,5 @@ export function AccountForm({ store, brand, initial, self, networkFixed, profile
         )}
       </div>
     </form>
-  );
-}
-
-function TextInput({ id, value, max, onChange, type = "text" }: { id: string; value: string | undefined; max: number; onChange: (v: string) => void; type?: "text" | "email" }) {
-  return <input id={id} className="field field-block" type={type} value={value ?? ""} maxLength={max} spellCheck={false} autoComplete="off" onChange={(e) => onChange(e.target.value)} />;
-}
-
-function FormField({ id, label, error = null, children }: { id: string; label: string; error?: string | null; children: ReactNode }) {
-  return (
-    <div className="form-field">
-      <label className="form-field-label" htmlFor={id}>
-        {label}
-      </label>
-      {children}
-      {error && (
-        <span className="form-field-error" id={`${id}-note`} role="alert">
-          {error}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// A transparent native select sits on top, so focus, keys and the dropdown stay native.
-function Select<T extends string>({ id, value, options, onChange, invalid = false }: { id: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; invalid?: boolean }) {
-  const label = options.find(([v]) => v === value)?.[1] ?? "";
-  return (
-    <span className="field field-block field-select" data-invalid={invalid || undefined}>
-      <span className="field-select-value" aria-hidden="true">
-        <span className="field-select-label">{label}</span>
-        <span>▾</span>
-      </span>
-      <select id={id} value={value} aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-note` : undefined} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>
-            {l}
-          </option>
-        ))}
-      </select>
-    </span>
   );
 }

@@ -196,9 +196,9 @@ const posters = async (time) => {
   await sleep(300);
 };
 // The 09:00 row, as the language writes that time.
-// Waits up to 5 s for a page expression to hold.
+// Waits up to 15 s for a page expression to hold.
 const until = async (expr, what) => {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 150; i++) {
     if (await ev(expr).catch(() => false)) return;
     await sleep(100);
   }
@@ -212,6 +212,61 @@ const cropCard = async () => {
 const cropOpen = async () => {
   await tap("aside.panel .card-page-actions button", t.approval.card.crop.button(2));
   await until(`!!document.querySelector(".crop-stage")`, "the crop window's page");
+};
+// The post form, opened from Contents.
+const postForm = async () => {
+  await ungroup(); await open("Initech", t.page.contents); await tap(".page-top button", t.post.new);
+};
+// Files as a drag from Explorer gives them: pictures of the given sizes and, with `video`, a second of video recorded here
+// as that type. `type` is the drag event, `on` the element under the pointer.
+const giveFiles = async (sizes, { type = "drop", on = "aside.panel", video = false, extra = [] } = {}) => {
+  await ev(`(async () => {
+    const dt = new DataTransfer();
+    for (const [i, [w, h, name]] of ${JSON.stringify(sizes)}.entries()) {
+      const c = new OffscreenCanvas(w, h);
+      const g = c.getContext("2d");
+      g.fillStyle = ["#c8553d", "#2f6690", "#588157", "#e9c46a"][i % 4];
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = "#ffffff";
+      g.beginPath(); g.arc(w * (0.3 + 0.15 * i), h / 2, Math.min(w, h) / 4, 0, 7); g.fill();
+      dt.items.add(new File([await c.convertToBlob()], name, { type: "image/png" }));
+    }
+    const type = ${JSON.stringify(video)};
+    if (type) {
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [1080, 1920];
+      const g = c.getContext("2d");
+      const recorder = new MediaRecorder(c.captureStream(30), { mimeType: "video/" + type });
+      const parts = [];
+      recorder.ondataavailable = (e) => parts.push(e.data);
+      const stopped = new Promise((r) => (recorder.onstop = r));
+      const size = () => parts.reduce((n, p) => n + p.size, 0);
+      recorder.start(200);
+      // On a busy computer the encoder gives its first bytes late.
+      for (let i = 0; i < 30 || (size() < 1000 && i < 400); i++) {
+        g.fillStyle = "#2f6690"; g.fillRect(0, 0, 1080, 1920);
+        g.fillStyle = "#ffffff"; g.fillRect(140, 300 + (i % 30) * 20, 800, 500);
+        await new Promise((r) => setTimeout(r, 33));
+      }
+      recorder.stop(); await stopped;
+      if (size() < 1000) throw new Error("the recording holds " + size() + " bytes");
+      dt.items.add(new File(parts, "making-of." + type, { type: "video/" + type }));
+    }
+    for (const name of ${JSON.stringify(extra)}) dt.items.add(new File(["x"], name));
+    document.querySelector(${JSON.stringify(on)}).dispatchEvent(new DragEvent(${JSON.stringify(type)}, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  })()`);
+  await sleep(500);
+};
+const POSTERS = [[1080, 1350, "lighthouse-1.png"], [1080, 1350, "lighthouse-2.png"], [1080, 1350, "lighthouse-3.png"]];
+const postText = async (value) => {
+  await ev(`document.getElementById("post-text").focus()`);
+  await send("Input.insertText", { text: value });
+  await sleep(200);
+};
+const POST_TEXT = "The lighthouse nobody lit\n\nThree sheets from the harbour series, drawn from the keeper's own logbook.";
+const postSave = async (label) => {
+  await tap("aside.panel .decision-bar button", label);
+  await until(`!document.querySelector("aside.panel")`, "the form to close");
 };
 const NINE = t.time(9 * 60);
 const NARROW = { width: 1248, height: 900 };
@@ -929,6 +984,91 @@ const scenes = [
     const copied = await ev(`navigator.clipboard.readText()`);
     if (copied !== t.help.request("phone-alerts")) throw new Error("copied: " + copied);
   }],
+  // The designer's own post: the form, its saves and the ways into it.
+  ["post_v1--empty", "", async () => { await postForm(); await away(); }],
+  ["post_v1--filled", "?snippets", async () => { await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await away(); }],
+  ["post_v1--own-text", "?snippets", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await pick(t.post.whose, "x"); await postText(" Only on X."); await away();
+  }],
+  ["post_v1--video", "", async () => { await postForm(); await giveFiles([], { video: "mp4" }); await until(`!!document.querySelector(".post-file")`, "the video"); await postText(POST_TEXT); await away(); }],
+  // A recording that states no length.
+  ["post_v1--video-webm", "", async () => { await postForm(); await giveFiles([], { video: "webm" }); await until(`!!document.querySelector(".post-file")`, "the video"); await away(); }],
+  ["post_v1--video-title", "", async () => {
+    await postForm(); await giveFiles([], { video: "mp4" }); await until(`!!document.querySelector(".post-file")`, "the video"); await postText(POST_TEXT);
+    await until(`!!document.getElementById("post-title")`, "the YouTube title");
+    await ev(`document.getElementById("post-title").scrollIntoView({ block: "center" })`); await away();
+  }],
+  ["post_v1--day", "", async () => {
+    await postForm(); await postText(POST_TEXT); await tap(".post-day");
+    await ev(`document.querySelector(".post-month").scrollIntoView({ block: "center" })`); await away();
+  }],
+  // Arrow keys walk the month, and Escape closes only the month.
+  ["post_v1--day-keys", "", async () => {
+    await postForm(); await tap(".post-day");
+    await key("ArrowDown", "ArrowDown", 40); await key("ArrowRight", "ArrowRight", 39);
+    const day = await ev(`document.activeElement.dataset.day`);
+    if (day !== "2026-11-21") throw new Error(`the arrows reached ${day}`);
+    await esc();
+    if (!(await ev(`!document.querySelector(".post-month") && !!document.querySelector("aside.panel .post-form")`))) throw new Error("Escape closed more than the month");
+    await away();
+  }],
+  // Arrow keys and a drag both change the order of the files.
+  ["post_v1--order", "", async () => {
+    await postForm(); await giveFiles(POSTERS);
+    const order = () => ev(`[...document.querySelectorAll("[data-post-file]")].map((e) => e.dataset.postFile).join(" ")`);
+    await ev(`document.querySelectorAll(".post-file-main")[0].focus()`);
+    await key("ArrowRight", "ArrowRight", 39);
+    const keyed = await order();
+    if (keyed !== "lighthouse-2 lighthouse-1 lighthouse-3") throw new Error(`by keys: ${keyed}`);
+    const [from, to] = await ev(`[2, 0].map((i) => { const r = document.querySelectorAll(".post-file")[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })`);
+    await dragTo(from, to.x, to.y); await mouse("mouseReleased", to.x, to.y);
+    const dragged = await order();
+    if (dragged !== "lighthouse-3 lighthouse-2 lighthouse-1") throw new Error(`by drag: ${dragged}`);
+    await away();
+  }],
+  ["post_v1--problems", "", async () => {
+    await postForm(); await ev(`document.querySelectorAll("aside.panel .post-account input:checked").forEach((c) => c.click())`);
+    await tap("aside.panel .decision-bar button", t.post.toCalendar); await away();
+  }],
+  ["post_v1--refused", "", async () => { await postForm(); await giveFiles(POSTERS.slice(0, 1), { extra: ["notes.pdf", "poster.psd"] }); await away(); }],
+  ["post_v1--saving", "?post=slow", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await tap("aside.panel .decision-bar button", t.post.toCalendar); await sleep(1600); await away();
+  }],
+  ["post_v1--failed", "?post=full", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await tap("aside.panel .decision-bar button", t.post.toCalendar); await sleep(500); await away();
+  }],
+  // Ctrl+Enter saves, and the post is on the calendar.
+  ["post_v1--added", "", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 2 });
+    await until(`document.querySelector(".toast")?.innerText.includes(${JSON.stringify(t.post.added("2026-11-13"))}) === true`, "the toast of the added post");
+    await tap(".nav-row", t.page.calendar);
+    await until(`[...document.querySelectorAll('[data-move-day="2026-11-13"] .chip')].some((c) => c.getAttribute("aria-label").includes("lighthouse"))`, "the post on the calendar"); await away();
+  }],
+  ["post_v1--waiting", "", async () => {
+    await postForm(); await postText(POST_TEXT); await postSave(t.post.toApproval);
+    await tap(".toast button"); await tap(".share-row-main", "The lighthouse nobody lit"); await away();
+  }],
+  ["post_v1--tools", "", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await postSave(t.post.toCalendar);
+    await tap(".nav-row", t.page.calendar); await tap(".chip", "The lighthouse nobody lit"); await away();
+  }],
+  ["post_v1--edit", "", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await postSave(t.post.toCalendar);
+    await tap(".share-row-main", "The lighthouse nobody lit");
+    await tap("aside.panel .post-tools button", t.post.edit); await postText(" Printed in two colours."); await away();
+  }],
+  ["post_v1--remove", "", async () => {
+    await postForm(); await postText(POST_TEXT); await postSave(t.post.toCalendar);
+    await tap(".share-row-main", "The lighthouse nobody lit");
+    await tap("aside.panel .post-tools button", t.post.remove); await away();
+  }],
+  ["post_v1--cancelled", "", async () => { await postForm(); await postText(POST_TEXT); await tap("aside.panel .decision-bar button", t.post.cancel); await away(); }],
+  ["post_v1--drop-day", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await giveFiles(POSTERS, { type: "dragover", on: '.calendar-column[data-move-day="2026-11-14"]' }); }],
+  ["post_v1--dropped-day", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await giveFiles(POSTERS, { on: '.calendar-column[data-move-day="2026-11-14"]' }); await away(); }],
+  ["post_v1--calendar-add", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await hover('.calendar-column[data-move-day="2026-11-14"] .calendar-add'); }],
+  ["post_v1--empty-folder", "?packages=empty", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
+  ["post_v1--no-accounts", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.contents); await tap("main button", t.post.new); await away(); }],
   ["snippets_v1--list", "?snippets", async () => { await settings(); await toSnippets(); await away(); }],
   ["snippets_v1--edit", "?snippets", async () => { await settings(); await toSnippets(); await tap(`[aria-label="${t.snippets.edit}: Signature"]`); await away(); }],
   ["snippets_v1--errors", "", async () => { await settings(); await toSnippets(); await tap(".setting-row button", t.snippets.addButton); await toSnippets(); await tap(".snippet-form button", t.snippets.save); await away(); }],

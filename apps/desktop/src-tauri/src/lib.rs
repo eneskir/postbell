@@ -17,6 +17,7 @@ mod media;
 mod open;
 mod packaging;
 mod packages;
+mod posts;
 mod restore;
 #[cfg(windows)]
 mod setup;
@@ -284,6 +285,48 @@ async fn decision_write(app: AppHandle, folder: String, dir: String, change: dec
     tauri::async_runtime::spawn_blocking(move || decision::write(&registry, &folder, &dir, &change))
         .await
         .map_err(|e| PortErr::new("DECISION_WRITE", e))?
+}
+
+/// On the blocking pool, as every post command: a brand folder may be on a slow drive.
+#[tauri::command]
+async fn post_begin(app: AppHandle, folder: String, brand: String, id: String) -> Result<(), PortErr> {
+    on_posts(app, move |r| posts::begin(r, &folder, &brand, &id)).await
+}
+
+/// The part's bytes come as the raw request body like `board_image_put`, where they go as percent-encoded JSON in the
+/// `postbell-post` header.
+#[tauri::command]
+async fn post_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), PortErr> {
+    let part: posts::Part = request
+        .headers()
+        .get("postbell-post")
+        .and_then(|v| v.to_str().ok())
+        .and_then(media::decode)
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .ok_or_else(|| PortErr::new("POST_WRITE", "the file is not named"))?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(PortErr::new("POST_WRITE", "the file must come as raw bytes")) };
+    let bytes = bytes.clone();
+    on_posts(app, move |r| posts::put(r, &part, &bytes)).await
+}
+
+#[tauri::command]
+async fn post_save(app: AppHandle, folder: String, dir: String, manifest: String, previous: Option<decision::Stamp>) -> Result<(), PortErr> {
+    on_posts(app, move |r| posts::save(r, &folder, &dir, &manifest, previous.as_ref())).await
+}
+
+#[tauri::command]
+async fn post_discard(app: AppHandle, folder: String, dir: String) -> Result<(), PortErr> {
+    on_posts(app, move |r| posts::discard(r, &folder, &dir)).await
+}
+
+#[tauri::command]
+async fn post_remove(app: AppHandle, folder: String, dir: String) -> Result<(), PortErr> {
+    on_posts(app, move |r| posts::remove(r, &folder, &dir)).await
+}
+
+async fn on_posts(app: AppHandle, run: impl FnOnce(&packages::Registry) -> Result<(), PortErr> + Send + 'static) -> Result<(), PortErr> {
+    let registry = app.state::<Registry>().allow_list()?.clone();
+    tauri::async_runtime::spawn_blocking(move || run(&registry)).await.map_err(|e| PortErr::new("POST_WRITE", e))?
 }
 
 #[tauri::command]
@@ -853,7 +896,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

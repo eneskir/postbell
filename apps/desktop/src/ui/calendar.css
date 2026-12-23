@@ -162,3 +162,26 @@
 .chip-skeleton:hover {
   background: var(--color-surface-raised);
 }
+
+/* A new post on this day: shown while the pointer or the focus is in its column. */
+.calendar-add {
+  flex: none;
+  height: var(--size-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: var(--text-body);
+  opacity: 0;
+}
+
+.calendar-column:hover .calendar-add,
+.calendar-add:focus-visible {
+  opacity: 1;
+}
+
+.calendar-add:hover {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}

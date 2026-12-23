@@ -3,7 +3,7 @@ import type { BrandId, Share, ShareId } from "../core/shares.ts";
 import { dateOf, type LocalMs } from "../core/time.ts";
 import { todayView } from "../core/today.ts";
 import type { BrandReading } from "./brand-data.ts";
-import { EmptyState, Notice, SkeletonList } from "./components.tsx";
+import { Button, EmptyState, Notice, SkeletonList } from "./components.tsx";
 import { folderBlock, RejectedNotice } from "./pages.tsx";
 import type { Route } from "./route.ts";
 import { ShareGroups } from "./share-list.tsx";
@@ -21,16 +21,18 @@ type Props = {
   readonly skipEarlier: () => void;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
+  // Opens a new post.
+  readonly write: () => void;
 };
 
-export function TodayPage({ brand, reading, setup, shares, now, selected, openPanel, undo, skipEarlier, go, reread }: Props) {
+export function TodayPage({ brand, reading, setup, shares, now, selected, openPanel, undo, skipEarlier, go, reread, write }: Props) {
   if (!reading)
     return (
       <div className="page-body">
         <SkeletonList label={text.sharesLoading} />
       </div>
     );
-  const block = folderBlock(brand, reading, go, reread);
+  const block = folderBlock(brand, reading, go, reread, write);
   if (block) return block;
   const today = dateOf(now);
   const view = todayView(shares, brand, today);
@@ -66,13 +68,19 @@ export function TodayPage({ brand, reading, setup, shares, now, selected, openPa
                 : text.today.noNext
           }
           action={{ label: text.today.openCalendar, onClick: () => go({ kind: "brand", brand, page: "calendar" }) }}
+          link={{ label: text.post.new, onClick: write }}
         />
       </>
     );
   return (
     <div className="today">
       {rejected}
-      <p className="page-summary">{text.todaySummary(view.total, view.late, view.unscheduled)}</p>
+      <div className="page-top">
+        <p className="page-summary">{text.todaySummary(view.total, view.late, view.unscheduled)}</p>
+        <Button variant="secondary" onClick={write}>
+          {text.post.new}
+        </Button>
+      </div>
       <ShareGroups groups={view.groups} today={today} selected={selected} openPanel={openPanel} undo={undo} skipEarlier={skipEarlier} />
     </div>
   );

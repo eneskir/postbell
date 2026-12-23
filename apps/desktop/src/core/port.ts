@@ -34,6 +34,21 @@ export interface Port extends ReadyPort {
     // returns the written file's stamp, the `previous` of the next write.
     write(folder: string, dir: string, change: DecisionWrite): Promise<PortResult<FileStamp>>;
   };
+  // Posts written in Postbell, each a package in the brand folder's `posts` (`src-tauri/src/posts.rs`). Only a folder with
+  // Postbell's marker is written, and only with the file names of a package; `dir` is as `packages.read` gives it.
+  readonly posts: {
+    // Makes the empty folder of a new post; one that is there gives `post-exists`.
+    begin(folder: string, brand: string, id: string): Promise<PortResult<void>>;
+    // Adds a part to a file of the post, in order from offset 0; a finished file is never written over.
+    put(part: PostPart, bytes: Uint8Array): Promise<PortResult<void>>;
+    // Writes the manifest, after which the scan finds the post. `previous`: the manifest's stamp as last scanned, null for a
+    // new post; a file on disk that differs gives `post-changed`.
+    save(folder: string, dir: string, manifest: string, previous: FileStamp | null): Promise<PortResult<void>>;
+    // Removes a new post that has no manifest yet.
+    discard(folder: string, dir: string): Promise<PortResult<void>>;
+    // Moves the post to the Recycle Bin.
+    remove(folder: string, dir: string): Promise<PortResult<void>>;
+  };
   // `path` is relative to the brand folder, with "/"; the shell serves only registered brand folders.
   readonly files: {
     // `stamp`: the file as last scanned. It is part of the address, so a file replaced under the same name is loaded again and
@@ -155,6 +170,9 @@ export interface Port extends ReadyPort {
 // `postbell-decision-broken-<YYYYMMDDTHHMMSSZ>.json`, never over an existing one.
 export type DecisionWrite = { readonly text: string; readonly previous: FileStamp | null; readonly setAside: boolean };
 
+// Mirrors `src-tauri/src/posts.rs` `Part`; `last` finishes the file.
+export type PostPart = { readonly folder: string; readonly dir: string; readonly name: string; readonly offset: number; readonly last: boolean };
+
 // Sent to the shell's alarm service (`src-tauri/src/alarms.rs` `Plan`); `at` is Unix milliseconds.
 export type AlarmTarget = { readonly brand: BrandId; readonly share: ShareId };
 export type WireAlarm = {
@@ -244,13 +262,19 @@ export type PortErrorCode =
   | "board-image"
   | "crop-image"
   | "crop-write"
+  | "post-exists"
+  | "post-changed"
+  | "post-read-only"
+  | "post-disk-full"
+  | "post-invalid"
+  | "post-write"
   | "shell-unavailable";
 
 export type PortError = { readonly code: PortErrorCode; readonly detail: string };
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "profile-missing", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "profile-missing", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "post-exists", "post-changed", "post-read-only", "post-disk-full", "post-invalid", "post-write", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

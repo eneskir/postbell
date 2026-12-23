@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CONTENT_GROUPS, type ContentRow, type ContentsView, type ContentTag } from "../core/contents.ts";
 import type { ContentKey, Share } from "../core/shares.ts";
 import { timeOf, type LocalDate } from "../core/time.ts";
@@ -22,16 +23,18 @@ type PageProps = {
   readonly openPanel: (content: ContentKey) => void;
   readonly go: (r: Route) => void;
   readonly reread: () => void;
+  // Opens a new post.
+  readonly write: () => void;
 };
 
-export function ContentsPage({ brand, reading, view, pending, today, selected, thumbUrl, openPanel, go, reread }: PageProps) {
+export function ContentsPage({ brand, reading, view, pending, today, selected, thumbUrl, openPanel, go, reread, write }: PageProps) {
   if (!reading)
     return (
       <div className="page-body">
         <SkeletonList label={text.contents.loading} />
       </div>
     );
-  const block = folderBlock(brand, reading, go, reread);
+  const block = folderBlock(brand, reading, go, reread, write);
   if (block) return block;
   if (view.total === 0)
     return (
@@ -45,7 +48,8 @@ export function ContentsPage({ brand, reading, view, pending, today, selected, t
           drawing="whirl-3"
           title={text.folder.emptyTitle}
           body={text.folder.emptyBody}
-          action={
+          action={{ label: text.post.new, onClick: write }}
+          link={
             pending > 0
               ? { label: text.page.goApproval(pending), onClick: () => go({ kind: "brand", brand, page: "approval" }) }
               : { label: text.folder.settings, onClick: () => go({ kind: "brand-settings", brand }) }
@@ -56,7 +60,12 @@ export function ContentsPage({ brand, reading, view, pending, today, selected, t
   return (
     <div className="contents">
       <RejectedNotice reading={reading} reread={reread} />
-      <p className="page-summary">{text.contents.summary(view.total, view.groups.today.length)}</p>
+      <div className="page-top">
+        <p className="page-summary">{text.contents.summary(view.total, view.groups.today.length)}</p>
+        <Button variant="secondary" onClick={write}>
+          {text.post.new}
+        </Button>
+      </div>
       <div className="today-groups">
         {CONTENT_GROUPS.map((g) =>
           view.groups[g].length === 0 ? null : (
@@ -99,9 +108,9 @@ export type ContentActions = {
   readonly skipLeft: () => void;
 };
 
-type PanelProps = { readonly row: ContentRow; readonly size: number | null; readonly url: string | null; readonly actions: ContentActions };
+type PanelProps = { readonly row: ContentRow; readonly size: number | null; readonly url: string | null; readonly actions: ContentActions; readonly tools: ReactNode };
 
-export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
+export function ContentPanel({ row: r, size, url, actions, tools }: PanelProps) {
   const missing = size === null;
   const left = r.shares.some((s) => s.status.kind !== "done" && s.status.kind !== "skipped");
   return (
@@ -109,6 +118,7 @@ export function ContentPanel({ row: r, size, url, actions }: PanelProps) {
       <div className="share-head">
         {r.tag && <ContentTagView tag={r.tag} />}
         <h2 className="panel-heading">{r.content.title}</h2>
+        {tools}
       </div>
       {r.file && (
         <>
