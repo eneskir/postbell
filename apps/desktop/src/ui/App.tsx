@@ -1379,7 +1379,7 @@ export function App({ port }: { port: Port }) {
                 targets={noteTargets(shownCard, skipped)}
                 looking={picture?.target ?? null}
                 shared={sharingOnly(shownCard, skipped)}
-                locked={writing}
+                locked={writing || corrections.picking}
                 changed={openedChange !== null}
                 blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
                 notes={shownNotes}

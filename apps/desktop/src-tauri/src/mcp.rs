@@ -732,10 +732,17 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
             put(&dir, MARKER, |to| to.write_all(marker(brand, id).as_bytes())).map_err(|e| format!("cannot write {MARKER}: {e}"))?;
         }
         // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
-        for (from, name) in &copies {
+        let (pages_file, images): (Vec<_>, Vec<_>) = copies.iter().partition(|(_, name)| name == mcp_pages::FILE);
+        let copy = |(from, name): &(fs::File, String)| {
             let mut from = from;
-            put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?;
+            put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))
+        };
+        images.into_iter().try_for_each(copy)?;
+        if replace {
+            // The designer may also have saved a corrected page while the images were copied.
+            mcp_pages::check_seen(&dir, args)?;
         }
+        pages_file.into_iter().try_for_each(copy)?;
         put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))
     })();
     if let Err(e) = written {

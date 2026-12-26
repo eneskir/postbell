@@ -47,6 +47,14 @@ test("a photo only one page shows keeps its id when its credit is corrected or a
   assert.ok(readable(other));
 });
 
+test("a shared photo keeps its id on the page that still shows it when another page gets a new photo", () => {
+  const other = { ...draftOfPage(set, set.pages[0]!), photo: { path: path(3), keep: null }, credit: "" };
+  const text = { ...draftOfPage(set, set.pages[1]!), text: "An hour later" };
+  const next = corrected(set, new Map([[file(1), other], [file(2), text]]));
+  assert.deepEqual(next.pictures.map((p) => [p.id, p.path]), [["street", path(1)], ["park", path(2)], ["photo-1", path(3)]]);
+  assert.deepEqual(next.pages.map((p) => ("picture" in p ? p.picture : null)), ["photo-1", "street", "park", null]);
+});
+
 test("another kind of page takes what it shows and forgets nothing until it is saved", () => {
   for (const kind of PAGE_KINDS) {
     const next = change(1, { kind, number: "7" });

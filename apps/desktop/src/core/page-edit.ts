@@ -48,18 +48,27 @@ const shown = (d: PageDraft) =>
   JSON.stringify([d.kind, d.text.trim(), d.kind === "number" ? d.number.trim() : "", ...(kindShowsPhoto(d.kind) ? [d.photo?.path, d.credit.trim(), takes(d.kind, "move") ? d.move : null] : [])]);
 export const isCorrected = (set: PageSet, p: Page, d: PageDraft): boolean => shown(d) !== shown(draftOfPage(set, p));
 
+type Shown = Omit<Picture, "id">;
+const same = (a: Shown, b: Shown): boolean => JSON.stringify([a.path, a.keep, a.credit]) === JSON.stringify([b.path, b.keep, b.credit]);
+const pictureIn = (d: PageDraft): Shown | null => {
+  if (!kindShowsPhoto(d.kind) || !d.photo) return null;
+  const credit = d.credit.trim();
+  return { path: d.photo.path, ...(d.photo.keep ? { keep: d.photo.keep } : {}), ...(credit ? { credit } : {}) };
+};
+
 // The post's pages with the corrections; every page still names the file it was last drawn into.
 export function corrected(set: PageSet, drafts: PageDrafts): PageSet {
   const pictures = new Map<string, Picture>();
   for (const p of set.pages) {
-    const picture = drafts.has(p.file) ? null : pictureOf(set, p);
-    if (picture) pictures.set(picture.id, picture);
+    const picture = pictureOf(set, p);
+    const d = drafts.get(p.file);
+    const wanted = d ? pictureIn(d) : picture;
+    if (picture && wanted && same(picture, wanted)) pictures.set(picture.id, picture);
   }
   // A corrected credit or another photo belongs to its page only, also where two pages showed the same photo. The photo
   // keeps its id when no other page needs it, since an AI app knows it by that.
-  const place = (wanted: Omit<Picture, "id">, before: string | undefined): string => {
-    const same = ({ id: _, ...p }: Picture) => JSON.stringify([p.path, p.keep, p.credit]) === JSON.stringify([wanted.path, wanted.keep, wanted.credit]);
-    const known = [...pictures.values()].find(same);
+  const place = (wanted: Shown, before: string | undefined): string => {
+    const known = [...pictures.values()].find((p) => same(p, wanted));
     if (known) return known.id;
     const taken = new Set([...pictures.keys(), ...set.pictures.map((p) => p.id)]);
     let n = 1;
@@ -74,9 +83,9 @@ export function corrected(set: PageSet, drafts: PageDrafts): PageSet {
     const text = d.text.trim();
     const about = { file: p.file, checks: p.checks };
     if (d.kind === "number") return { kind: d.kind, number: d.number.trim(), text, ...about };
-    if (!kindShowsPhoto(d.kind) || !d.photo) return { kind: "text", text, ...about };
-    const credit = d.credit.trim();
-    const picture = place({ path: d.photo.path, ...(d.photo.keep ? { keep: d.photo.keep } : {}), ...(credit ? { credit } : {}) }, pictureOf(set, p)?.id);
+    const wanted = pictureIn(d);
+    if (!wanted) return { kind: "text", text, ...about };
+    const picture = place(wanted, pictureOf(set, p)?.id);
     if (d.kind === "whole-photo") return { kind: d.kind, ...(text ? { text } : {}), picture, ...about };
     return { kind: d.kind as "cover" | "photo" | "text-photo", text, picture, ...(d.move ? { move: d.move } : {}), ...about };
   });

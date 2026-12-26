@@ -82,6 +82,9 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   const [allUndone, setAllUndone] = useState<ReadonlyMap<string, PageDrafts>>(new Map());
   const [drawn, setDrawn] = useState<{ readonly of: string; readonly views: Views }>({ of: "", views: NO_VIEWS });
   const picked = useRef(new Map<string, Picked>());
+  const jpegs = useRef(new Set<string>());
+  // The posts a chosen photo is being read for, one entry for each photo.
+  const [picking, setPicking] = useState<readonly string[]>([]);
   const loaded = useRef({ of: "", images: new Map<string, Promise<HTMLImageElement>>() });
 
   const post = useMemo(() => postOf(pkg, folder), [pkg, folder]);
@@ -102,7 +105,10 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     if (!post || !page) return;
     setAll((m) => {
       const pages = new Map(m.get(post.key));
-      pages.set(file, { ...(pages.get(file) ?? draftOfPage(post.set, page)), ...to });
+      const before = draftOfPage(post.set, page);
+      const draft = { ...(pages.get(file) ?? before), ...to };
+      if (JSON.stringify(draft) === JSON.stringify(before)) pages.delete(file);
+      else pages.set(file, draft);
       return new Map(m).set(post.key, pages);
     });
     if (undone.has(file)) setUndone(file, null);
@@ -129,6 +135,24 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     setAll((m) => new Map(m).set(post.key, new Map(kept)));
     lost.current(drafts.size - kept.length);
   }, [post, drafts]);
+
+  // Files no page shows any more are let go: a photo can be 40 MB.
+  useEffect(() => {
+    const used = new Set([...all.values(), ...allUndone.values()].flatMap((pages) => [...pages.values()].map((d) => d.photo?.path)));
+    for (const [path, { url }] of picked.current)
+      if (!used.has(path)) {
+        URL.revokeObjectURL(url);
+        picked.current.delete(path);
+      }
+  }, [all, allUndone]);
+  useEffect(() => {
+    const used = new Set([...drawn.views.values()].map((v) => v.jpeg?.url));
+    for (const url of jpegs.current)
+      if (!used.has(url)) {
+        URL.revokeObjectURL(url);
+        jpegs.current.delete(url);
+      }
+  }, [drawn]);
 
   const imageOf = ({ key, pkg, folder }: Post, path: string): Promise<HTMLImageElement> => {
     if (loaded.current.of !== key) loaded.current = { of: key, images: new Map() };
@@ -209,6 +233,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
         if (!view?.page) continue;
         const blob = await jpegOf(view.page.canvas);
         const jpeg = { blob, url: URL.createObjectURL(blob) };
+        jpegs.current.add(jpeg.url);
         setDrawn((d) => (d.of === of && d.views.get(file) === view ? { of, views: new Map(d.views).set(file, { ...view, jpeg }) } : d));
       }
     }, REST_MS);
@@ -217,6 +242,15 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
 
   // Answers whether the file can be used.
   const pick = async (file: string, chosen: File): Promise<boolean> => {
+    if (!post) return false;
+    setPicking((keys) => [...keys, post.key]);
+    try {
+      return await take(file, chosen);
+    } finally {
+      setPicking((keys) => keys.filter((_, i) => i !== keys.indexOf(post.key)));
+    }
+  };
+  const take = async (file: string, chosen: File): Promise<boolean> => {
     const type = PHOTO_TYPES[chosen.type];
     if (!type || chosen.size > PHOTO_BYTES) return false;
     // A copy: the file may be moved or changed before the correction is saved.
@@ -241,7 +275,14 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
 
   // Writes what is corrected in a post, and of its files only what that changes. Answers with the manifest the post has then.
   const save = async (pkg: ReviewedPackage, folder: string): Promise<Saved> => {
+    const key = `${pkg.brand}/${pkg.dir}`;
     const post = postOf(pkg, folder);
+    // The post has no pages any more, so what was corrected on them is gone: the designer looks at it again first.
+    if (pkg.pages === null && all.get(key)?.size) {
+      setAll((m) => new Map([...m].filter(([k]) => k !== key)));
+      return { ok: false, code: "package-changed" };
+    }
+    if (picking.includes(key)) return { ok: false, code: "page-unfinished" };
     const known = post && drawn.of === readingOf(post) ? drawn.views : NO_VIEWS;
     const changed = post ? pagesOf(post, all.get(post.key) ?? NO_DRAFTS, known).filter((p) => p.corrected) : [];
     if (!post || changed.length === 0) return { ok: true, manifest: pkg.manifest };
@@ -271,7 +312,8 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     const to = { dir: pkg.dir, previous: { size: manifest.size, modifiedMs: manifest.modifiedMs } };
     const r = await writePost(port.posts, { folder, files, to, manifest: () => written.manifest, pages: serializePages(written.set) }, () => undefined);
     if (!r.ok) return { ok: false, code: r.error.code === "post-changed" ? "package-changed" : r.error.code };
-    setAll((m) => new Map([...m].filter(([k]) => k !== post.key)));
+    const saved = new Map(changed.map((p) => [p.file, JSON.stringify(p.draft)]));
+    setAll((m) => new Map(m).set(key, new Map([...(m.get(key) ?? NO_DRAFTS)].filter(([file, d]) => saved.get(file) !== JSON.stringify(d)))));
     return { ok: true, manifest: written.manifest };
   };
 
@@ -279,6 +321,8 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     // None for a post that has no pages to correct here.
     pages,
     changed,
+    // A photo chosen for this post is still being read.
+    picking: post !== null && picking.includes(post.key),
     set,
     // A corrected page as a file to show in place of the post's.
     url: (file: string): string | null => (changed.some((p) => p.file === file) ? (views.get(file)?.jpeg?.url ?? null) : null),
