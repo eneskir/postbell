@@ -51,6 +51,8 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   codeLine: [["SETUP_APP_RUNNING"]],
   version: [["0.2.0"]],
   appInfoError: [["app-info"]],
+  "look.swatch": [["Background"]],
+  "look.logoFailed": [["folder-missing"]],
   delay: [[5], [60], [125]],
   lateBadge: [[1], [12]],
   "nav.lateTip": [["Initech", 1]],

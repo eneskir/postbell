@@ -56,6 +56,10 @@
   --size-tile: 40px;
   --size-field-name: 320px;
   --size-field-time: 96px;
+  --size-field-color: 120px;
+  --size-look-cover: 88px;
+  --size-look-cover-narrow: 72px;
+  --size-look-preview: 696px;
   --size-dialog: 440px;
   --size-preview: 220px;
   --size-preview-media: 200px;

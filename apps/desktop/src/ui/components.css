@@ -288,6 +288,8 @@
   z-index: 3;
   box-sizing: border-box;
   width: var(--size-menu);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
   padding: var(--space-2xs);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-m);

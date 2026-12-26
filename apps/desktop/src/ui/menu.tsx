@@ -22,12 +22,16 @@ type ContentProps = {
   readonly fit?: boolean;
   // As wide as its longest item, never narrower than a menu.
   readonly grow?: boolean;
+  // Opens a long list at its chosen item.
+  readonly showChecked?: boolean;
 };
 
-export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus, side = "bottom", align = "end", fit = false, grow = false }: ContentProps) {
+const toChecked = (el: HTMLElement | null) => el?.querySelector('[data-state="checked"]')?.scrollIntoView({ block: "center" });
+
+export function MenuContent({ children, sideOffset, alignOffset, onCloseAutoFocus, side = "bottom", align = "end", fit = false, grow = false, showChecked = false }: ContentProps) {
   return (
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className={fit ? "menu menu-fit" : grow ? "menu menu-grow" : "menu"} side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus}>
+      <DropdownMenu.Content className={fit ? "menu menu-fit" : grow ? "menu menu-grow" : "menu"} side={side} align={align} sideOffset={sideOffset} alignOffset={alignOffset} onCloseAutoFocus={onCloseAutoFocus} ref={showChecked ? toChecked : undefined}>
         {children}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>
