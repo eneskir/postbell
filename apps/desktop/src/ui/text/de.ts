@@ -27,6 +27,7 @@ import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
 import { coded } from "./coded.ts";
 import { duration } from "./tr.ts";
+import type { Unmade } from "../page-make.ts";
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
@@ -990,6 +991,8 @@ export const de = {
       revert: "Änderungen verwerfen",
       restore: "Änderungen wiederherstellen",
       corrected: "Geändert",
+      // Under the text of a page that has none yet; `whole` is the kind of page that needs none.
+      write: (whole: string) => `Schreib den Text der Seite. Soll sie ohne Text bleiben, wähle als Seitenart „${whole}“.`,
       missing: { text: "Diese Seite braucht einen Text.", number: "Diese Seite braucht eine große Zahl.", photo: "Diese Seitenart braucht ein Foto." } satisfies Record<Missing, string>,
       trouble: {
         font: "Die Schriftart dieser Seiten ist auf diesem Computer nicht vorhanden, deshalb lassen sie sich hier nicht ändern.",
@@ -997,7 +1000,9 @@ export const de = {
         logo: "Das Logo auf diesen Seiten lässt sich nicht öffnen, deshalb lassen sie sich hier nicht ändern.",
       } satisfies Record<Trouble, string>,
       // Why no decision can be taken yet.
-      unfinished: (n: number, why: Missing | Trouble) => ({ text: `Seite ${n} hat keinen Text.`, number: `Seite ${n} hat keine große Zahl.`, photo: `Seite ${n} hat kein Foto.`, font: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.`, logo: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.` })[why],
+      // The pages that wait for their text; a decision can be taken once they have it.
+      textless: (pages: readonly number[]) => `${pages.length === 1 ? "Auf Seite" : "Auf den Seiten"} ${andList(pages.map(String))} fehlt noch der Text.`,
+      unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `Seite ${n} hat keine große Zahl.`, photo: `Seite ${n} hat kein Foto.`, font: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.`, logo: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.` })[why],
       lost: (pages: number) => `Dieser Beitrag wurde außerhalb dieses Fensters geändert, deshalb ${pages === 1 ? "ging eine deiner Änderungen" : `gingen ${pages} deiner Änderungen`} verloren.`,
     },
     large: {
@@ -1339,6 +1344,23 @@ export const de = {
     filesFixed: "Die Konten in diesem Beitrag verwenden verschiedene Dateien. Hier lassen sie sich nicht ändern.",
     pagesFixed: "Postbell hat diese Bilder gezeichnet, deshalb kannst du hier keine Dateien hinzufügen.",
     openPages: "Seiten bearbeiten",
+    toPages: "Seiten erstellen",
+    toPagesHint: "Aus\u00a0jedem Foto wird eine Seite im\u00a0Stil der\u00a0Marke. Den\u00a0Text jeder Seite schreibst du\u00a0im\u00a0nächsten Schritt.",
+    unmade: (why: Unmade) => {
+      switch (why.code) {
+        case "font":
+          return "Die\u00a0Seiten konnten nicht erstellt werden. Die\u00a0Schriftart im\u00a0Seitendesign der\u00a0Marke fehlt auf\u00a0diesem Computer. Wähle\u00a0in\u00a0den\u00a0Markeneinstellungen eine andere.";
+        case "logo":
+          return "Die\u00a0Seiten konnten nicht erstellt werden. Das\u00a0Logo der\u00a0Marke lässt sich nicht öffnen. Wähle\u00a0es\u00a0in\u00a0den\u00a0Markeneinstellungen neu\u00a0aus.";
+        case "photo":
+          return `Die\u00a0Seiten konnten nicht erstellt werden. ${why.name} lässt sich nicht öffnen oder ist\u00a0zu\u00a0groß. Entferne\u00a0die\u00a0Datei oder füge ein\u00a0Foto mit\u00a0höchstens 40\u00a0MB hinzu.`;
+        case "failed":
+          return "Die\u00a0Seiten konnten nicht erstellt werden. Versuche\u00a0es\u00a0noch einmal.";
+      }
+    },
+    pagesMade: (n: number) => (n === 1 ? "1 Seite erstellt. Schreib ihren Text und gib den Beitrag dann frei." : `${n} Seiten erstellt. Schreib ihre Texte und gib den Beitrag dann frei.`),
+    // Why Undo did nothing: another new post was started, or the post was decided.
+    notUndone: (why: "started" | "decided") => ({ started: "Nicht rückgängig gemacht. Du hast schon einen anderen neuen Beitrag angefangen.", decided: "Nicht rückgängig gemacht. Du hast über diesen Beitrag schon entschieden." })[why],
     text: "Text",
     // The choice of whose text the field holds: every account's, or one's own.
     whose: "Wessen Text",

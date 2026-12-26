@@ -27,6 +27,8 @@ type Props = {
   // The pages the designer corrected, by file; null until one is drawn.
   readonly corrected: ReadonlyMap<string, HTMLCanvasElement | null>;
   readonly hold: PhotoHold | null;
+  // The page shown alone waits for its text, whose field takes the focus.
+  readonly waits: boolean;
   readonly urlOf: (f: ContentFile) => string | null;
   readonly show: (next: Large) => void;
 };
@@ -36,7 +38,7 @@ const shape = (f: ContentFile) => ({ "--page-ratio": ratioOf(f) }) as CSSPropert
 
 // A post's images at a size they can be judged at, in place of the approval list: all of them side by side, or one as
 // tall as the window lets it be, with the others in a strip.
-export function LargeView({ large, pictures, drawn, notes, corrected, hold, urlOf, show }: Props) {
+export function LargeView({ large, pictures, drawn, notes, corrected, hold, waits, urlOf, show }: Props) {
   const root = useRef<HTMLElement>(null);
   const grid = useGrid(root, pictures);
   const t = text.approval.large;
@@ -49,7 +51,9 @@ export function LargeView({ large, pictures, drawn, notes, corrected, hold, urlO
   useEffect(() => {
     if (!sized) return;
     const el = root.current;
-    (el?.querySelector<HTMLElement>(`[data-file="${CSS.escape(large.at)}"]`) ?? el)?.focus();
+    const at = el?.querySelector<HTMLElement>(`[data-file="${CSS.escape(large.at)}"]`) ?? el;
+    if (waits) at?.scrollIntoView({ block: "nearest" });
+    else at?.focus();
   }, [sized, large.at, large.alone]);
 
   const onKeyDown = (e: KeyboardEvent) => {

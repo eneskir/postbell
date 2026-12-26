@@ -338,6 +338,7 @@ export const fakePort: Port = {
       if (postScenario() === "fail") return postRefused("post-read-only");
       const key = `${fixturePath(folder)}posts/${id}/`;
       if (writtenPosts.has(key)) return { ok: false, error: { code: "post-exists", detail: id } };
+      removedPosts.delete(key);
       writtenPosts.set(key, { folder, dir: `posts/${id}`, manifest: null, pages: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() });
       return { ok: true, value: undefined };
     },
@@ -361,6 +362,10 @@ export const fakePort: Port = {
       const post = openPost(folder, dir);
       post.manifest = manifest;
       post.pages = pages ?? post.pages;
+      // The shell gives a new post the brand's logo its pages carry.
+      const logo = writtenLogos.get(folder);
+      const name = pages === null || previous ? undefined : (JSON.parse(pages) as { look: { logo?: string } }).look.logo;
+      if (name && logo) post.files.set(name, { parts: [], size: 1, url: logo, done: true });
       post.stamp = { size: new TextEncoder().encode(manifest).byteLength, modifiedMs: Date.now() };
       return { ok: true, value: undefined };
     },
@@ -370,7 +375,9 @@ export const fakePort: Port = {
     },
     async remove(folder, dir) {
       if (postScenario() === "fail") return postRefused("post-read-only");
-      removedPosts.add(`${fixturePath(folder)}${dir}/`);
+      const key = `${fixturePath(folder)}${dir}/`;
+      writtenPosts.delete(key);
+      removedPosts.add(key);
       return { ok: true, value: undefined };
     },
   },

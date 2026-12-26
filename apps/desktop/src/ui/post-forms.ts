@@ -3,6 +3,8 @@ import type { EditedDraft, PostDraft } from "../core/draft.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
 import type { FileStamp } from "../core/packages.ts";
 import type { LocalDate } from "../core/time.ts";
+import type { Words } from "../core/page-make.ts";
+import type { Unmade } from "./page-make.ts";
 import type { AddedFile } from "./post-files.ts";
 
 // The post under edit as it was when the form opened: `stamp` is its manifest's, `day` the day it stood on, and
@@ -32,6 +34,10 @@ export type PostForm = {
   // The names of the files that could not be added, and whether some were over the limit.
   readonly refused: readonly string[];
   readonly full: boolean;
+  // Why its photos could not become pages.
+  readonly unmade: Unmade | null;
+  // What was written on its photos' pages before Undo brought them back here, by photo.
+  readonly words: ReadonlyMap<string, Words>;
   // How many times save was pressed with something missing: from the first on, the fields say what.
   readonly tried: number;
   readonly step: SaveStep;

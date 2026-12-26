@@ -15,6 +15,7 @@ import { backLarge, openLarge, type Large } from "../core/large-grid.ts";
 import { LargeView, type PhotoHold } from "./large-view.tsx";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
+import type { ReviewedPackage } from "../core/packages.ts";
 import { pulled, zoomed, zoomOf } from "../core/page-place.ts";
 import type { Move } from "../core/pages.ts";
 import type { Note } from "../core/decision.ts";
@@ -527,6 +528,13 @@ export function App({ port }: { port: Port }) {
     [panel, closePanel, showPanel],
   );
   const pickShare = useCallback((share: ShareId) => pickRow({ kind: "share", share }), [pickRow]);
+  // The first page of a post alone, with its fields.
+  const showPages = (p: ReviewedPackage) => {
+    const first = p.content.files[0];
+    if (!first) return;
+    if (route.kind !== "brand" || route.brand !== p.brand || route.page !== "approval") go({ kind: "brand", brand: p.brand, page: "approval" });
+    showPanel({ kind: "approval", brand: p.brand, dir: p.dir, large: { at: first.id, alone: true } });
+  };
   const posts = usePosts({
     port,
     storeNow: () => storeRef.current,
@@ -535,6 +543,9 @@ export function App({ port }: { port: Port }) {
     reload: reloadPackages,
     writeFile,
     withCorrections,
+    draftsOf: corrections.draftsOf,
+    setDrafts: corrections.setDrafts,
+    showPages,
     say,
     panel,
     showPanel,
@@ -955,12 +966,7 @@ export function App({ port }: { port: Port }) {
   // The way from the post's form to its pages, while they can still be corrected.
   const openPagesOf = (brand: BrandId, dir: string | null) => {
     const pkg = packages?.packages.packages.find((p) => p.brand === brand && p.dir === dir);
-    const first = pkg?.content.files[0];
-    if (!pkg || !first || !undecided(pkg)) return null;
-    return () => {
-      if (route.kind !== "brand" || route.brand !== brand || route.page !== "approval") go({ kind: "brand", brand, page: "approval" });
-      showPanel({ kind: "approval", brand, dir: pkg.dir, large: { at: first.id, alone: true } });
-    };
+    return pkg && undecided(pkg) ? () => showPages(pkg) : null;
   };
   const view = viewOf(route, brandOf);
   const brandReading = (b: BrandId) => (packages ? readingOf(packages, b) : null);
@@ -1303,7 +1309,11 @@ export function App({ port }: { port: Port }) {
   };
   const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => corrections.url(f.path) ?? urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
   const openPage = corrections.pages.find((p) => p.file === picture?.file.path);
-  const unfinished = corrections.changed.find((p) => p.missing || p.trouble);
+  const unfinished = corrections.changed.flatMap((p) => {
+    const why = p.missing === "text" ? null : (p.missing ?? p.trouble);
+    return why ? [{ why: text.approval.page.unfinished(p.n, why), wrong: p.missing === null }] : [];
+  })[0];
+  const textless = corrections.changed.filter((p) => p.missing === "text").map((p) => p.n);
   const largeView = large && approvalRow && shownCard && {
     content: (
       <LargeView
@@ -1313,6 +1323,7 @@ export function App({ port }: { port: Port }) {
         notes={shownNotes}
         corrected={new Map(corrections.changed.map((p) => [p.file, p.page?.canvas ?? null]))}
         hold={openPage && !writing ? photoHold(openPage, (move) => corrections.change(openPage.file, { move })) : null}
+        waits={openPage?.missing === "text"}
         urlOf={pictureUrl(approvalRow)}
         show={showLarge}
       />
@@ -1384,7 +1395,7 @@ export function App({ port }: { port: Port }) {
                 blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
                 notes={shownNotes}
                 corrected={corrections.changed.map((p) => p.n)}
-                unfinished={unfinished ? text.approval.page.unfinished(unfinished.n, unfinished.missing ?? unfinished.trouble ?? "photo") : null}
+                unfinished={textless.length > 0 ? { why: text.approval.page.textless(textless), wrong: false } : (unfinished ?? null)}
                 addNote={(note) => {
                   changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
                   setAddedNote(note);

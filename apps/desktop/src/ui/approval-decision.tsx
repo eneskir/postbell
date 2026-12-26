@@ -28,8 +28,9 @@ type Props = {
   readonly notes: readonly Note[];
   // The numbers of the pages the designer corrected; they are written with the next decision too.
   readonly corrected: readonly number[];
-  // Why no decision can be taken: a corrected page is not finished. Null when all are.
-  readonly unfinished: string | null;
+  // Why no decision can be taken: a corrected page is not finished. Null when all are. `wrong`: it cannot be drawn, and is
+  // not just waiting to be filled in.
+  readonly unfinished: { readonly why: string; readonly wrong: boolean } | null;
   readonly addNote: (note: Note) => void;
   // Writes the decision and resolves once the package is read again.
   readonly run: (action: DecisionAction, progress: Progress) => Promise<WriteOutcome>;
@@ -181,11 +182,13 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
     );
   }
 
-  // What a decision now carries: the platforms it shares on, the notes it writes.
-  const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length + corrected.length > 0 ? [text.approval.notes.pending(notes.length, corrected)] : [])];
+  // What a decision now carries: the platforms it shares on, the notes it writes and, once they are finished, the pages.
+  const toFill = unfinished?.wrong === false;
+  const saves = toFill ? [] : corrected;
+  const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length + saves.length > 0 ? [text.approval.notes.pending(notes.length, saves)] : [])];
   const counted = lines.length > 0 || changed ? messageId : undefined;
   // A closed button stays focusable so that a screen reader reads why.
-  const why = unfinished ?? blocked;
+  const why = unfinished?.why ?? blocked;
   const others = [...(unfinished !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
   const approveBy = [...(why !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
   return (
@@ -195,7 +198,7 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
         ((why !== null || counted) && (
           <div className="decision-message">
             {why !== null && (
-              <p className="decision-error" id={blockedId}>
+              <p className={toFill ? "decision-info" : "decision-error"} id={blockedId}>
                 {why}
               </p>
             )}

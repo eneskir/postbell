@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { undecided, type WriteFailure } from "../core/decision-write.ts";
-import { writtenHere } from "../core/draft.ts";
-import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, type DrawnFile, type PageDraft, type Missing, type PageDrafts, type Trouble } from "../core/page-edit.ts";
+import { byDesigner, writtenHere } from "../core/draft.ts";
+import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, withoutCredit, type DrawnFile, type PageDraft, type Missing, type PageDrafts, type Trouble } from "../core/page-edit.ts";
 import { showsPhoto } from "../core/page-layout.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import { serializePages, type PageSet, type PostPage } from "../core/pages.ts";
 import type { Port } from "../core/port.ts";
 import { drawPage, FontMissing, jpegOf, loadFonts, loadImage, type DrawnPage } from "./page-draw.ts";
+import { canBePhoto, markOf, openPhoto } from "./page-photo.ts";
 import { writePost, type PostFile } from "./post-save.ts";
 
 // A page of the post on the card, with what is corrected on it. `page` is null until it is drawn, and stays as it was
@@ -29,11 +31,6 @@ type Views = ReadonlyMap<string, View>;
 
 // A photo of the designer's: not in the post's folder until the correction is saved.
 type Picked = { readonly blob: Blob; readonly url: string };
-const PHOTO_TYPES: Readonly<Record<string, string>> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-export const PHOTO_ACCEPT = Object.keys(PHOTO_TYPES).join(",");
-// What the shell serves again (`src-tauri/src/board.rs`).
-const PHOTO_BYTES = 40 * 1024 * 1024;
-const PHOTO_PIXELS = 150_000_000;
 // A page becomes a file once the designer stops typing or dragging.
 const REST_MS = 200;
 const NO_VIEWS: Views = new Map();
@@ -41,17 +38,13 @@ const NO_DRAFTS: PageDrafts = new Map();
 
 const breathe = () => new Promise((r) => setTimeout(r));
 
-async function markOf(blob: Blob): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  return [...new Uint8Array(hash).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 // A post whose pages can be corrected here: written by Postbell, made of pages, still waiting for a decision.
 type Post = { readonly key: string; readonly pkg: ReviewedPackage; readonly folder: string; readonly set: PageSet };
 const postOf = (pkg: ReviewedPackage | null, folder: string | null): Post | null =>
   pkg?.pages && folder !== null && undecided(pkg) && writtenHere(pkg.dir, pkg.files) ? { key: `${pkg.brand}/${pkg.dir}`, pkg, folder, set: pkg.pages } : null;
-// A drawing belongs to one reading of the post.
-const readingOf = (post: Post) => `${post.key} ${post.pkg.manifest}`;
+// A drawing belongs to one reading of the post, its look and its logo's file included: a post made anew from the same
+// photos can have the same files.
+const readingOf = ({ key, pkg, set }: Post) => JSON.stringify([key, pkg.manifest, set.look, pkg.files.find((f) => f.path === set.look.logo) ?? null]);
 
 function pagesOf({ set }: Post, drafts: PageDrafts, views: Views, undone: PageDrafts = NO_DRAFTS): readonly OpenPage[] {
   return set.pages.map((p, i) => {
@@ -123,6 +116,17 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     setUndone(file, draft);
   };
 
+  const draftsOf = (brand: string, dir: string): PageDrafts => all.get(`${brand}/${dir}`) ?? NO_DRAFTS;
+  // For a post written or removed here: from now on its pages have these drafts and no others. At once, as the same save can
+  // go on to approve the post.
+  const setDrafts = (brand: string, dir: string, drafts: PageDrafts) => {
+    const key = `${brand}/${dir}`;
+    flushSync(() => {
+      setAll((m) => new Map(m).set(key, drafts));
+      setAllUndone((m) => new Map([...m].filter(([k]) => k !== key)));
+    });
+  };
+
   const lost = useRef(onLost);
   useEffect(() => {
     lost.current = onLost;
@@ -157,14 +161,15 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   const imageOf = ({ key, pkg, folder }: Post, path: string): Promise<HTMLImageElement> => {
     if (loaded.current.of !== key) loaded.current = { of: key, images: new Map() };
     const { images } = loaded.current;
-    const known = images.get(path);
-    if (known) return known;
     const stamp = pkg.files.find((f) => f.path === path);
+    const kept = JSON.stringify([path, stamp?.size, stamp?.modifiedMs]);
+    const known = images.get(kept);
+    if (known) return known;
     const url = picked.current.get(path)?.url ?? (stamp ? port.files.url(folder, `${pkg.dir}/${path}`, stamp) : null);
     const image = url === null ? Promise.reject<HTMLImageElement>(new Error("PICTURE_GONE")) : loadImage(url);
-    images.set(path, image);
+    images.set(kept, image);
     // One that failed is tried again with the next drawing.
-    image.catch(() => images.delete(path));
+    image.catch(() => images.delete(kept));
     return image;
   };
 
@@ -185,7 +190,8 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     const image = await orNone(picture?.path);
     if (image === "gone") return as(null, "photo");
     const photo = picture && image ? { ...picture, image, width: image.naturalWidth, height: image.naturalHeight } : null;
-    return as(drawPage(one.look, page, photo, logo), null);
+    const drawn = drawPage(one.look, page, photo, logo);
+    return as(byDesigner(post.pkg.dir) ? { ...drawn, checks: withoutCredit(drawn.checks) } : drawn, null);
   };
 
   const pages = post ? pagesOf(post, drafts, views, undone) : [];
@@ -251,21 +257,15 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     }
   };
   const take = async (file: string, chosen: File): Promise<boolean> => {
-    const type = PHOTO_TYPES[chosen.type];
-    if (!type || chosen.size > PHOTO_BYTES) return false;
+    if (!canBePhoto(chosen)) return false;
     // A copy: the file may be moved or changed before the correction is saved.
     const blob = await chosen.arrayBuffer().then(
       (bytes) => new Blob([bytes], { type: chosen.type }),
       () => null,
     );
-    if (!blob) return false;
-    const url = URL.createObjectURL(blob);
-    const photo = await loadImage(url).catch(() => null);
-    if (!photo || photo.naturalWidth * photo.naturalHeight > PHOTO_PIXELS) {
-      URL.revokeObjectURL(url);
-      return false;
-    }
-    const path = `postbell-picture-${await markOf(blob)}.${type}`;
+    const photo = blob && (await openPhoto(blob));
+    if (!photo) return false;
+    const { path, url } = photo;
     if (picked.current.has(path)) URL.revokeObjectURL(url);
     else picked.current.set(path, { blob, url });
     // Another photo has its own subject and its own maker.
@@ -326,6 +326,8 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     set,
     // A corrected page as a file to show in place of the post's.
     url: (file: string): string | null => (changed.some((p) => p.file === file) ? (views.get(file)?.jpeg?.url ?? null) : null),
+    draftsOf,
+    setDrafts,
     change,
     undo,
     pick,

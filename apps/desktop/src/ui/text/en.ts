@@ -27,6 +27,7 @@ import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
 import { coded } from "./coded.ts";
 import { duration } from "./tr.ts";
+import type { Unmade } from "../page-make.ts";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1007,6 +1008,8 @@ function english(locale: "en-US" | "en-GB") {
         revert: "Undo changes",
         restore: "Redo changes",
         corrected: "Changed",
+        // Under the text of a page that has none yet; `whole` is the kind of page that needs none.
+        write: (whole: string) => `Write the page's text. To leave the page without text, set its type to "${whole}".`,
         missing: { text: "This page needs text.", number: "This page needs a large number.", photo: "This page type needs a photo." } satisfies Record<Missing, string>,
         trouble: {
           font: "The font of these pages isn't on this computer, so they can't be changed here.",
@@ -1014,7 +1017,9 @@ function english(locale: "en-US" | "en-GB") {
           logo: "The logo on these pages can't be opened, so they can't be changed here.",
         } satisfies Record<Trouble, string>,
         // Why no decision can be taken yet.
-        unfinished: (n: number, why: Missing | Trouble) => ({ text: `Page ${n} has no text.`, number: `Page ${n} has no large number.`, photo: `Page ${n} has no photo.`, font: `Page ${n} can't be drawn on this computer.`, logo: `Page ${n} can't be drawn on this computer.` })[why],
+        // The pages that wait for their text; a decision can be taken once they have it.
+        textless: (pages: readonly number[]) => `${pages.length === 1 ? "Page" : "Pages"} ${andList(pages.map(String))} still ${pages.length === 1 ? "needs its" : "need their"} text.`,
+        unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `Page ${n} has no large number.`, photo: `Page ${n} has no photo.`, font: `Page ${n} can't be drawn on this computer.`, logo: `Page ${n} can't be drawn on this computer.` })[why],
         lost: (pages: number) => `This post was changed outside this window, so ${pages === 1 ? "one of your changes was" : `${pages} of your changes were`} not kept.`,
       },
       large: {
@@ -1356,6 +1361,23 @@ function english(locale: "en-US" | "en-GB") {
       filesFixed: "The accounts in this post use different files, so the files can't be changed here.",
       pagesFixed: "Postbell drew these images, so you can't add files here.",
       openPages: "Edit pages",
+      toPages: "Make pages",
+      toPagesHint: "Each photo becomes a page in the brand's style. In\u00a0the next step, you write the text on each page.",
+      unmade: (why: Unmade) => {
+        switch (why.code) {
+          case "font":
+            return "Couldn't make the pages. The\u00a0font in the brand's page design isn't on this computer. Choose\u00a0another font in the brand settings.";
+          case "logo":
+            return "Couldn't make the pages. The\u00a0brand's logo can't be opened. Choose\u00a0it again in the brand settings.";
+          case "photo":
+            return `Couldn't make the pages. ${why.name} can't be opened or is too large. Remove\u00a0it, or add a photo of 40\u00a0MB or less.`;
+          case "failed":
+            return "Couldn't make the pages. Try\u00a0again.";
+        }
+      },
+      pagesMade: (n: number) => `${n === 1 ? "1 page" : `${n} pages`} made. Write ${n === 1 ? "its" : "their"} text, then approve the post.`,
+      // Why Undo did nothing: another new post was started, or the post was decided.
+      notUndone: (why: "started" | "decided") => ({ started: "Nothing was undone. You've started another new post.", decided: "Nothing was undone. You've already decided on this post." })[why],
       text: "Text",
       // The choice of whose text the field holds: every account's, or one's own.
       whose: "Whose text",

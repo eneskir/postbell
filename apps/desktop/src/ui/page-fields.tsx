@@ -1,10 +1,11 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { kindShowsPhoto, takes, type PageDraft } from "../core/page-edit.ts";
 import { ZOOM_MAX, zoomed, zoomOf } from "../core/page-place.ts";
 import { PAGE_KINDS } from "../core/pages.ts";
 import { Button } from "./components.tsx";
 import { FormField, Select, TextInput } from "./form.tsx";
-import { PHOTO_ACCEPT, type OpenPage } from "./page-corrections.ts";
+import type { OpenPage } from "./page-corrections.ts";
+import { PHOTO_ACCEPT } from "./page-photo.ts";
 import { text } from "./text.ts";
 
 type Props = {
@@ -32,13 +33,21 @@ export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
   const t = text.approval.page;
   const input = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState(false);
+  // A page opened without its text is there to be written on, and nothing is wrong with it yet.
+  const words = useRef<HTMLTextAreaElement>(null);
+  const [blank, setBlank] = useState(p.missing === "text");
+  const opened = useRef(blank);
+  useEffect(() => {
+    if (opened.current) words.current?.focus({ preventScroll: true });
+  }, []);
   const { draft: d } = p;
   const photo = kindShowsPhoto(d.kind);
   const spot = (p.missing !== "photo" && p.page?.spot) || null;
   const soft = p.page?.checks.flatMap((c) => (c.code === "soft" ? [c] : []))[0];
-  const missing = (field: OpenPage["missing"]) => (p.missing === field ? t.missing[p.missing!] : null);
+  const toWrite = blank && p.missing === "text" && photo;
+  const missing = (field: OpenPage["missing"]) => (p.missing === field && !toWrite ? t.missing[p.missing!] : null);
   const photoError = refused ? t.photoInvalid : (missing("photo") ?? (p.trouble === "photo" ? t.trouble.photo : null));
-  const back = (p.corrected || p.undone) && (
+  const back = (p.corrected || p.undone) && !toWrite && (
     <div className="page-revert">
       <Button variant="ghost-action" onClick={undo}>
         {p.corrected ? t.revert : t.restore}
@@ -63,15 +72,24 @@ export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
       <FormField id="page-text" label={t.text} error={missing("text")}>
         <textarea
           id="page-text"
+          ref={words}
           className="field field-block page-text"
           value={d.text}
           maxLength={MAX.text}
           spellCheck={false}
-          aria-invalid={p.missing === "text" || undefined}
+          aria-invalid={missing("text") !== null || undefined}
           aria-describedby={p.missing === "text" ? "page-text-note" : undefined}
           onKeyDown={noNewLine}
-          onChange={(e) => change({ text: oneLine(e.target.value) })}
+          onChange={(e) => {
+            setBlank(false);
+            change({ text: oneLine(e.target.value) });
+          }}
         />
+        {toWrite && (
+          <span className="form-field-hint" id="page-text-note">
+            {t.write(text.look.kinds["whole-photo"])}
+          </span>
+        )}
       </FormField>
       {photo && (
         <FormField id="page-credit" label={t.credit}>

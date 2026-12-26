@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { fitOf, inLanguage, languagesOf, moveFile, networksIn, POST_FILE_TYPES, POST_TEXT_MAX, draftProblems, textOf, type DraftProblem, type PostDraft } from "../core/draft.ts";
 import type { ContentFile, Platform } from "../core/manifest.ts";
+import { canBePages } from "../core/page-make.ts";
 import { CARD_LIMITS, PLATFORM_RULES, textLength } from "../core/platform-rules.ts";
 import { accountOn, type Account, type BrandId, type Network } from "../core/shares.ts";
 import type { Snippet } from "../core/store.ts";
@@ -94,7 +95,7 @@ export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, 
     <>
       <h2 className="panel-heading">{edit ? edit.content.title : t.title}</h2>
       <fieldset ref={fields} className="post-form" disabled={form.step.kind === "saving"}>
-        <Files form={form} fixed={!sameFiles} openPages={openPages} change={change} add={(files) => desk.addFiles(key, files)} urlOf={(f) => form.added.get(f.id)?.url ?? urlOf(f)} />
+        <Files form={form} fixed={!sameFiles} openPages={openPages} toPages={() => void desk.toPages(brand)} change={change} add={(files) => desk.addFiles(key, files)} urlOf={(f) => form.added.get(f.id)?.url ?? urlOf(f)} />
         <TextField draft={d} networks={networks} snippets={snippets} error={problem("text")} change={change} />
         <DayField value={d.date} today={today} busy={busy} change={(date) => set({ date })} />
         <Accounts draft={d} networks={networks} accounts={accounts} brand={brand} error={problem("networks")} set={set} />
@@ -118,14 +119,16 @@ export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, 
   );
 }
 
-type FilesProps = { form: PostForm; fixed: boolean; openPages: (() => void) | null; change: (to: (d: PostDraft) => PostDraft) => void; add: (files: readonly File[]) => void; urlOf: (f: ContentFile) => string | null };
+type FilesProps = { form: PostForm; fixed: boolean; openPages: (() => void) | null; toPages: () => void; change: (to: (d: PostDraft) => PostDraft) => void; add: (files: readonly File[]) => void; urlOf: (f: ContentFile) => string | null };
 
-function Files({ form, fixed, openPages, change, add, urlOf }: FilesProps) {
+function Files({ form, fixed, openPages, toPages, change, add, urlOf }: FilesProps) {
   const t = text.post;
   const picker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const label = useId();
   const files = form.draft.files;
+  // Once a post is saved, its photos are out of the window's reach.
+  const pages = form.edit === null && canBePages(files);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
   const focusAt = (i: number) => requestAnimationFrame(() => (list.current?.querySelectorAll<HTMLElement>(".post-file-main")[i] ?? picker.current?.parentElement?.querySelector<HTMLElement>("button"))?.focus());
@@ -230,12 +233,23 @@ function Files({ form, fixed, openPages, change, add, urlOf }: FilesProps) {
           <Button variant="tertiary" onClick={() => picker.current?.click()}>
             {files.length > 0 ? t.addMore : t.pick}
           </Button>
+          {pages && (
+            <Button variant="tertiary" describedBy={`${label}-pages`} onClick={toPages}>
+              {t.toPages}
+            </Button>
+          )}
         </div>
+      )}
+      {pages && (
+        <span className="form-field-hint" id={`${label}-pages`}>
+          {t.toPagesHint}
+        </span>
       )}
       <div role="status" className="post-files-status">
         {form.reading > 0 && <span className="form-field-hint">{t.reading}</span>}
         {form.refused.length > 0 && <span className="form-field-error">{t.refused(form.refused)}</span>}
         {form.full && <span className="form-field-error">{t.full}</span>}
+        {form.unmade && <span className="form-field-error">{t.unmade(form.unmade)}</span>}
       </div>
     </div>
   );

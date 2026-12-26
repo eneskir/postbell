@@ -27,6 +27,7 @@ import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
 import { coded } from "./coded.ts";
 import { duration } from "./tr.ts";
+import type { Unmade } from "../page-make.ts";
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const DAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
@@ -1012,6 +1013,8 @@ function portuguese() {
         revert: "Desfazer alterações",
         restore: "Refazer alterações",
         corrected: "Alterada",
+        // Under the text of a page that has none yet; `whole` is the kind of page that needs none.
+        write: (whole: string) => `Escreva o texto da página. Para deixar a página sem texto, escolha o tipo "${whole}".`,
         missing: { text: "Esta página precisa de um texto.", number: "Esta página precisa de um número em destaque.", photo: "Este tipo de página precisa de uma foto." } satisfies Record<Missing, string>,
         trouble: {
           font: "A fonte destas páginas não está neste computador, por isso elas não podem ser alteradas aqui.",
@@ -1019,7 +1022,9 @@ function portuguese() {
           logo: "Não foi possível abrir o logo destas páginas, por isso elas não podem ser alteradas aqui.",
         } satisfies Record<Trouble, string>,
         // Why no decision can be taken yet.
-        unfinished: (n: number, why: Missing | Trouble) => ({ text: `A página ${n} não tem texto.`, number: `A página ${n} não tem número em destaque.`, photo: `A página ${n} não tem foto.`, font: `A página ${n} não pode ser desenhada neste computador.`, logo: `A página ${n} não pode ser desenhada neste computador.` })[why],
+        // The pages that wait for their text; a decision can be taken once they have it.
+        textless: (pages: readonly number[]) => `Falta o texto ${pages.length === 1 ? "da página" : "das páginas"} ${andList(pages.map(String))}.`,
+        unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `A página ${n} não tem número em destaque.`, photo: `A página ${n} não tem foto.`, font: `A página ${n} não pode ser desenhada neste computador.`, logo: `A página ${n} não pode ser desenhada neste computador.` })[why],
         lost: (pages: number) => `Esta publicação mudou fora desta janela, por isso ${pages === 1 ? "uma das suas alterações não foi mantida" : `${pages} das suas alterações não foram mantidas`}.`,
       },
       large: {
@@ -1364,6 +1369,23 @@ function portuguese() {
       filesFixed: "As contas desta publicação usam arquivos diferentes, por isso eles não podem ser alterados aqui.",
       pagesFixed: "O Postbell desenhou estas imagens, por isso você não pode adicionar arquivos aqui.",
       openPages: "Editar páginas",
+      toPages: "Criar páginas",
+      toPagesHint: "Cada foto vira uma\u00a0página no\u00a0estilo da\u00a0marca. Na\u00a0próxima etapa, você\u00a0escreve o\u00a0texto de\u00a0cada página.",
+      unmade: (why: Unmade) => {
+        switch (why.code) {
+          case "font":
+            return "Não\u00a0foi\u00a0possível criar as\u00a0páginas. A\u00a0fonte do\u00a0design de\u00a0páginas da\u00a0marca não\u00a0está neste computador. Escolha\u00a0outra nas\u00a0configurações da\u00a0marca.";
+          case "logo":
+            return "Não\u00a0foi\u00a0possível criar as\u00a0páginas. Não\u00a0dá\u00a0para abrir o\u00a0logo da\u00a0marca. Escolha\u00a0o\u00a0logo de\u00a0novo nas\u00a0configurações da\u00a0marca.";
+          case "photo":
+            return `Não\u00a0foi\u00a0possível criar as\u00a0páginas. O\u00a0arquivo ${why.name} não\u00a0abre ou\u00a0é\u00a0grande demais. Remova-o\u00a0ou\u00a0adicione uma\u00a0foto de\u00a0até\u00a040\u00a0MB.`;
+          case "failed":
+            return "Não\u00a0foi\u00a0possível criar as\u00a0páginas. Tente\u00a0de\u00a0novo.";
+        }
+      },
+      pagesMade: (n: number) => (n === 1 ? "1 página criada. Escreva o texto dela e depois aprove a publicação." : `${n} páginas criadas. Escreva os textos delas e depois aprove a publicação.`),
+      // Why Undo did nothing: another new post was started, or the post was decided.
+      notUndone: (why: "started" | "decided") => ({ started: "Nada foi desfeito. Você já começou outra publicação nova.", decided: "Nada foi desfeito. Você já tomou uma decisão sobre esta publicação." })[why],
       text: "Texto",
       // The choice of whose text the field holds: every account's, or one's own.
       whose: "Texto de",

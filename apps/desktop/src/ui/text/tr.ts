@@ -27,6 +27,7 @@ import type { BrandProblem } from "../../core/today.ts";
 import type { StickerName } from "../assets.gen.ts";
 import type { Text } from "../text.ts";
 import { coded, type Coded, type Message } from "./coded.ts";
+import type { Unmade } from "../page-make.ts";
 
 const MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 const DAYS = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
@@ -1061,6 +1062,8 @@ export const tr = {
       revert: "Değişiklikleri geri al",
       restore: "Değişiklikleri geri getir",
       corrected: "Değiştirildi",
+      // Under the text of a page that has none yet; `whole` is the kind of page that needs none.
+      write: (whole: string) => `Sayfanın metnini yaz. Metin istemiyorsan sayfa türünü "${whole}" yap.`,
       missing: { text: "Bu sayfaya bir metin gerekiyor.", number: "Bu sayfaya bir büyük sayı gerekiyor.", photo: "Bu sayfa türüne bir fotoğraf gerekiyor." } satisfies Record<Missing, string>,
       trouble: {
         font: "Bu sayfaların yazı tipi bu bilgisayarda yok, bu yüzden sayfalar burada değiştirilemez.",
@@ -1068,7 +1071,9 @@ export const tr = {
         logo: "Bu sayfalardaki logo açılamıyor, bu yüzden sayfalar burada değiştirilemez.",
       } satisfies Record<Trouble, string>,
       // Why no decision can be taken yet.
-      unfinished: (n: number, why: Missing | Trouble) => ({ text: `${n}. sayfanın metni yok.`, number: `${n}. sayfanın büyük sayısı yok.`, photo: `${n}. sayfanın fotoğrafı yok.`, font: `${n}. sayfa bu bilgisayarda çizilemiyor.`, logo: `${n}. sayfa bu bilgisayarda çizilemiyor.` })[why],
+      // The pages that wait for their text; a decision can be taken once they have it.
+      textless: (pages: readonly number[]) => `${andList(pages.map(String))}. sayfanın metni henüz\u00a0yok.`,
+      unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `${n}. sayfanın büyük sayısı yok.`, photo: `${n}. sayfanın fotoğrafı yok.`, font: `${n}. sayfa bu bilgisayarda çizilemiyor.`, logo: `${n}. sayfa bu bilgisayarda çizilemiyor.` })[why],
       lost: (pages: number) => `Bu gönderi bu pencerenin dışında değişti, bu yüzden ${pages === 1 ? "bir" : pages} sayfadaki değişikliğin saklanamadı.`,
     },
     large: {
@@ -1430,6 +1435,23 @@ export const tr = {
     filesFixed: "Bu gönderide hesaplar farklı dosyalar kullanıyor. Dosyalar buradan değiştirilemez.",
     pagesFixed: "Bu görselleri Postbell çizdi, bu yüzden buraya dosya eklenemez.",
     openPages: "Sayfaları düzelt",
+    toPages: "Sayfa yap",
+    toPagesHint: "Her fotoğraf, markanın tasarımıyla bir sayfaya dönüşür. Sayfa\u00a0metinlerini bir sonraki adımda yazarsın.",
+    unmade: (why: Unmade) => {
+      switch (why.code) {
+        case "font":
+          return "Sayfalar yapılamadı. Markanın\u00a0sayfa tasarımındaki yazı tipi bu bilgisayarda yok. Marka\u00a0ayarlarından başka bir yazı tipi seç.";
+        case "logo":
+          return "Sayfalar yapılamadı. Markanın\u00a0logosu açılamıyor. Marka\u00a0ayarlarından logoyu yeniden seç.";
+        case "photo":
+          return `Sayfalar yapılamadı. ${why.name} açılamıyor ya\u00a0da çok büyük. Onu\u00a0çıkar ya\u00a0da en çok 40\u00a0MB'lık bir fotoğraf ekle.`;
+        case "failed":
+          return "Sayfalar yapılamadı. Yeniden\u00a0dene.";
+      }
+    },
+    pagesMade: (n: number) => `${n} sayfa yapıldı. ${n === 1 ? "Metnini" : "Metinlerini"} yaz, sonra gönderiyi onayla.`,
+    // Why Undo did nothing: another new post was started, or the post was decided.
+    notUndone: (why: "started" | "decided") => ({ started: "Geri alınmadı. Başka bir yeni gönderiye başladın.", decided: "Geri alınmadı. Bu gönderi için karar verdin." })[why],
     text: "Metin",
     // The choice of whose text the field holds: every account's, or one's own.
     whose: "Kimin metni",
