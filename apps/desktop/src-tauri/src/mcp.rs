@@ -675,6 +675,7 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     // The brand's other AI posts; a link is no post, and nothing is looked up through one.
     let others = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).into_iter().flatten().flatten();
     let others: Vec<PathBuf> = others.filter(|e| e.file_name() != id && e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+    let started = state(&dir);
     if replace {
         owned(&dir, brand, id)?;
         mcp_pages::check_seen(&dir, args)?;
@@ -725,25 +726,10 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
     };
     let written = (|| {
-        if replace {
-            // Drawing took seconds, in which the designer may have changed a page.
-            mcp_pages::check_seen(&dir, args)?;
-        } else {
+        if !replace {
             put(&dir, MARKER, |to| to.write_all(marker(brand, id).as_bytes())).map_err(|e| format!("cannot write {MARKER}: {e}"))?;
         }
-        // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
-        let (pages_file, images): (Vec<_>, Vec<_>) = copies.iter().partition(|(_, name)| name == mcp_pages::FILE);
-        let copy = |(from, name): &(fs::File, String)| {
-            let mut from = from;
-            put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))
-        };
-        images.into_iter().try_for_each(copy)?;
-        if replace {
-            // The designer may also have saved a corrected page while the images were copied.
-            mcp_pages::check_seen(&dir, args)?;
-        }
-        pages_file.into_iter().try_for_each(copy)?;
-        put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))
+        write_files(&dir, &started, copies.iter().map(|(file, name)| (file, name.as_str())), &text)
     })();
     if let Err(e) = written {
         if !replace {
@@ -777,6 +763,29 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
     }
     Ok(done)
+}
+
+/// The two files that say what the post in `dir` is; `None` for one that is not there.
+type State = [Option<Vec<u8>>; 2];
+
+fn state(dir: &Path) -> State {
+    ["manifest.json", mcp_pages::FILE].map(|name| mcp_pages::bytes_of(dir, name, crate::packages::MAX_MANIFEST))
+}
+
+/// Writes a post's files into the pinned folder `dir`: the images, the pages file and the manifest last, so Postbell never
+/// reads a manifest whose files are not there yet. All are written beside the post's own files first, which can take minutes,
+/// and take their places only while the post is still as it was at `started`: the designer may have saved it meanwhile.
+fn write_files<'a, R: io::Read>(dir: &Path, started: &State, copies: impl Iterator<Item = (R, &'a str)>, manifest: &str) -> Result<(), String> {
+    let mut parts = vec![];
+    for (mut from, name) in copies {
+        parts.push(stage(dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?);
+    }
+    parts.sort_by_key(|p| p.name == mcp_pages::FILE);
+    parts.push(stage(dir, "manifest.json", |to| to.write_all(manifest.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))?);
+    if state(dir) != *started {
+        return Err("the post changed while it was being written, and nothing of it was replaced. Read it again with list_posts and its id, keep what the designer changed, and send it again".into());
+    }
+    parts.into_iter().try_for_each(|p| p.place(dir).map_err(|e| format!("cannot write the post: {e}")))
 }
 
 /// Removes the files the manifest just written in the pinned folder `dir` does not list, so the folder holds only this
@@ -843,16 +852,34 @@ fn forget_removed(data_dir: &Path, board: &str) -> Result<(), String> {
 /// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it
 /// again. Nothing is written when `dir`, which the caller pinned, now leads elsewhere.
 pub(crate) fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
+    stage(dir, name, fill)?.place(dir)
+}
+
+/// A new file written beside the one it will replace; removed when it never does.
+struct Staged {
+    tmp: PathBuf,
+    name: String,
+}
+
+fn stage(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<Staged> {
     let tmp = dir.join(format!(".{name}.{}.part", std::process::id()));
-    let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| {
-        crate::decision::made_in(&f, dir).map_err(|e| io::Error::other(e.detail))?;
-        fill(&mut f)
-    });
-    let done = done.and_then(|()| fs::rename(&tmp, dir.join(name)));
-    if done.is_err() {
-        let _ = fs::remove_file(&tmp);
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    let staged = Staged { tmp, name: name.into() };
+    let filled = crate::decision::made_in(&file, dir).map_err(|e| io::Error::other(e.detail)).and_then(|()| fill(&mut file));
+    drop(file);
+    filled.map(|()| staged)
+}
+
+impl Staged {
+    fn place(self, dir: &Path) -> io::Result<()> {
+        fs::rename(&self.tmp, dir.join(&self.name))
     }
-    done
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.tmp);
+    }
 }
 
 /// The value when it is text of at most `max` characters: the file may be written by anyone who can write to the folder.
@@ -2417,6 +2444,35 @@ mod tests {
         again["pictures"] = json!([{"id": "bridge"}]);
         let (err, text) = tool(&data, "update_post", again);
         assert!(err && text.contains("send its source again"), "{text}");
+    }
+
+    /// A long copy, in the middle of which the designer saves the post in the window.
+    struct Long<'a>(&'a [u8], &'a dyn Fn());
+    impl io::Read for Long<'_> {
+        fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+            (self.1)();
+            self.0.read(to)
+        }
+    }
+
+    #[test]
+    fn a_post_saved_in_the_window_while_its_files_are_copied_stays_as_it_was_saved() {
+        let (d, data, brand) = setup("mcp-saved-meanwhile");
+        assert!(!tool(&data, "create_post", post(&d)).0);
+        let dir = fs::canonicalize(brand.join("ai").join("first-post")).unwrap();
+        let (manifest, picture) = (dir.join("manifest.json"), dir.join("pic.png"));
+        let (before, theirs) = (fs::read(&picture).unwrap(), fs::read_to_string(&manifest).unwrap());
+        let mine = theirs.replace("Hello", "Mine");
+        let started = state(&dir);
+        let save = || fs::write(&manifest, &mine).unwrap();
+        let error = write_files(&dir, &started, [(Long(b"other bytes", &save), "pic.png")].into_iter(), &theirs).unwrap_err();
+        assert!(error.contains("changed while"), "{error}");
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), mine);
+        assert_eq!(fs::read(&picture).unwrap(), before, "its picture is the one the designer saw");
+        assert_eq!(names(&dir), ["manifest.json", "pic.png", MARKER], "no part of the change stays");
+
+        write_files(&dir, &state(&dir), [(Long(b"other bytes", &|| ()), "pic.png")].into_iter(), &theirs).unwrap();
+        assert_eq!((fs::read_to_string(&manifest).unwrap(), fs::read(&picture).unwrap()), (theirs, b"other bytes".to_vec()));
     }
 
     #[test]
