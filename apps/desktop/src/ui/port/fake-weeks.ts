@@ -1,6 +1,8 @@
 import { decide, DECISION_FILE, serializeDecision, undo, type ActionResult, type Decision, type Fingerprint, type Moment, type Note } from "../../core/decision.ts";
 import type { Rights } from "../../core/manifest.ts";
 import type { PackageDir } from "../../core/packages.ts";
+import { DEFAULT_LOOK, lookOf } from "../../core/page-look.ts";
+import { serializePages, type PageCheck, type PostPage } from "../../core/pages.ts";
 import { sha256Hex } from "../../core/sha256.ts";
 
 type State = "approved" | "pending" | "revision" | "held";
@@ -237,16 +239,59 @@ export function weekPackages(brand: string, scene: CardScene | null = null): Pac
     const files = [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...paths.map((path) => ({ path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))];
     if (asCard && (scene === "card-history" || scene === "card-changed" || scene === "card-changed-revision")) {
       const text = scene === "card-history" ? historyDecision(id, manifest, files) : changedDecision(id, base, files, scene === "card-changed" ? "approved" : "revision");
-      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
+      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text }, pages: null };
     }
     if (asCard && scene === "share-five") {
       const text = approvedDecision(id, manifest, files);
-      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
+      return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text }, pages: null };
     }
-    if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" } };
+    if (state === "pending") return { dir: id, manifest, files, decision: { kind: "none" }, pages: null };
     const fingerprint = { manifest: sha256Hex(manifest), files: [{ path: IMAGE, sha256: sha256Hex(id), size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }] };
     const decision: Decision = state === "held" ? { state, notes: [], fingerprint } : { state, notes: [], fingerprint, manifestText: manifest };
     const text = serializeDecision({ packageId: id, history: [{ ...decision, at: DECIDED_AT, undo: false }], skipped: [], day: null });
-    return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text } };
+    return { dir: id, manifest, files: [...files, { path: DECISION_FILE, size: text.length, modifiedMs: MODIFIED_MS }], decision: { kind: "text", text }, pages: null };
   });
+}
+
+const SHAPES = { tall: [[1080, 1350]], reel: [[1080, 1920]], wide: [[1080, 566]], mixed: [[1080, 1350], [1080, 566], [1080, 1080], [1080, 1920]] } as const;
+export type PageShape = keyof typeof SHAPES;
+export const isPageShape = (s: string | null): s is PageShape => s !== null && Object.hasOwn(SHAPES, s);
+const PAGE_TEXTS = ["Look under the bridge", "It has seven low arches. Boats have passed under them since the river was straightened.", "Trains run below the road, so close that the lamps shake.", "between the towers", "The bridge in its first winter.", "Next time, stop halfway and look down."];
+// The sentence the text check draws attention to on page 3, and one page each with the other checks.
+const PAGE_CHECKS: Readonly<Record<number, readonly PageCheck[]>> = { 3: [{ code: "soft", value: 1.6 }], 8: [{ code: "covered", value: 12 }, { code: "small-photo", value: 340 }], 9: [{ code: "cut", value: 12 }] };
+
+// `?packages=pages`: one post of `count` images beside the four weeks; `drawn`: made from a pages file, as an AI app's.
+export function pagesPackage(brand: string, count: number, shape: PageShape, drawn: boolean): PackageDir {
+  const id = `${brand}-2026-11-20-pages`;
+  const files = Array.from({ length: count }, (_, i) => {
+    const sizes = SHAPES[shape];
+    const [width, height] = sizes[i % sizes.length]!;
+    return { id: `page-${i + 1}`, kind: "image", role: "main", path: `page-${i + 1}.jpg`, width, height } as const;
+  });
+  const ids = files.map((f) => f.id);
+  const manifest = JSON.stringify({
+    schemaVersion: 2, id, brand, date: "2026-11-20", language: "en", title: "Under the bridge", rights: "own", files,
+    entries: [
+      { platform: "x", files: ids, text: "What stands under the bridge?", aiLabel: false },
+      { platform: "instagram-post", files: ids, text: "What stands under the bridge? Swipe to go down to the water.", aiLabel: false },
+    ],
+    sources: [{ title: "Sample museum, collection page", url: "https://example.com/collection/1", license: "CC0-1.0" }],
+    aiUsage: { voice: false, visuals: false, text: true },
+  });
+  const kinds = ["cover", "photo", "text-photo", "number", "whole-photo", "text"] as const;
+  const pages: PostPage[] = files.map((f, i) => {
+    const [kind, text] = [kinds[i % kinds.length]!, PAGE_TEXTS[i % PAGE_TEXTS.length]!];
+    const base = { file: f.path, checks: PAGE_CHECKS[i + 1] ?? [] };
+    if (kind === "number") return { ...base, kind, number: "235 m", text };
+    if (kind === "text") return { ...base, kind, text };
+    return { ...base, kind, text, picture: "bridge" };
+  });
+  const set = { look: lookOf(DEFAULT_LOOK), pictures: [{ id: "bridge", path: "postbell-picture-0000000000000000.jpg", keep: { left: 0.2, top: 0.2, right: 0.8, bottom: 0.8 }, credit: "Photo: Firstname Lastname, Sample Museum, CC0" }], pages };
+  return {
+    dir: `ai/${id}`,
+    manifest,
+    files: [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...files.map((f) => ({ path: f.path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))],
+    decision: { kind: "none" },
+    pages: drawn ? serializePages(set) : null,
+  };
 }

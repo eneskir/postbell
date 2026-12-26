@@ -2,7 +2,8 @@ import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
-import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
@@ -184,6 +185,7 @@ const ALT_ROLES = {
   card: "Karte",
   thumbnail: "Videocover",
   video: "Video",
+  page: "Seite",
 } satisfies Record<AltName["role"], string>;
 
 // «Cover», «Notizseite 2», «Video 2», a work's second picture «Bild 1b».
@@ -458,12 +460,12 @@ export const de = {
     guides: {
       "carousel-pages": {
         title: "Seiten für ein Karussell",
-        summary: "Deine KI-App schreibt die Seiten, und Postbell zeichnet sie im Design deiner Marke.",
+        summary: "Deine KI-App schreibt die Seiten, und Postbell macht daraus Bilder im Design deiner Marke.",
         steps: [
           { title: "Du wählst einmal ein Design", body: "In den Markeneinstellungen unter Seitendesign. Ohne Auswahl nimmt Postbell das Design Foto." },
-          { title: "Ihr klärt die Geschichte", body: "Das Thema, die Zahl der Seiten und die Fotos. Ein\u00a0Beitrag hat höchstens 20\u00a0Seiten." },
-          { title: "Die KI-App schreibt und prüft", body: "Sie schickt Texte und Fotos, sieht sich die gezeichneten Seiten an und behebt Fehler." },
-          { title: "Der Beitrag landet unter Freigabe", body: "Dort siehst du jede Seite. Du\u00a0entscheidest." },
+          { title: "Du planst den Beitrag mit der KI-App", body: "Das Thema, die Zahl der Seiten und die Fotos. Ein\u00a0Beitrag hat höchstens 20\u00a0Seiten." },
+          { title: "Die KI-App schreibt und prüft", body: "Sie schickt Texte und Fotos, sieht sich die fertigen Seiten an und behebt Fehler." },
+          { title: "Der Beitrag erscheint unter Freigabe", body: "Dort siehst du jede Seite. Du\u00a0entscheidest." },
         ],
       },
       "news-collector": {
@@ -865,6 +867,7 @@ export const de = {
       works: "Bilder",
       // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
       work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+      page: (n: number, title: string | null) => (title === null ? fileName({ role: "page", n, part: null }) : `${n}. ${title}`),
       credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
       // «Quelle fehlt», «Jahr und Quelle fehlen».
       missing: (fields: readonly CreditField[]) => `${andList(fields.map((f) => CREDIT_FIELDS[f]))} ${fields.length === 1 ? "fehlt" : "fehlen"}`,
@@ -898,8 +901,8 @@ export const de = {
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : carousel(p, files) ? plural(files.length, "Seite", "Seiten") : plural(files.length, "Datei", "Dateien")),
       odd: (pages: readonly number[]) =>
         pages.length === 1
-          ? `Seite ${pages[0]} hat eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du wählst, daher wird sie zugeschnitten.`
-          : `Seiten ${andList(pages.map(String))} haben eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du wählst, daher werden sie zugeschnitten.`,
+          ? `Seite ${pages[0]} hat eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du\u00a0wählst, daher wird sie zugeschnitten.`
+          : `Seiten ${andList(pages.map(String))} haben eine andere Form. Instagram gibt jeder Seite die Ausrichtung, die du\u00a0wählst, daher werden sie zugeschnitten.`,
       // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
       crop: {
         button: (n: number) => `Seite ${n} zuschneiden`,
@@ -964,6 +967,35 @@ export const de = {
       gone: "Ein Teil, der nicht mehr auf der Karte ist",
       note: (place: string, body: string) => `${place}: ${body}`,
     },
+    // A post's images shown large in place of the approval list.
+    large: {
+      pages: "Seiten",
+      open: (name: string) => `${name}, groß anzeigen`,
+      // Under the post's title while one image shows, with the name its notes carry.
+      of: ({ n, place: p }: CardPicture, name: string, total: number) => (p.kind === "file" && p.name.role === "page" ? `Seite ${p.name.n} von ${total}` : `${name} · ${n} von ${total}`),
+      // The mark of an image with notes, in its button's name and tooltip.
+      notes: (n: number) => plural(n, "Notiz", "Notizen"),
+      backToList: "Zurück zur Freigabeliste",
+      backToAll: (drawn: boolean) => (drawn ? "Zurück zu allen Seiten" : "Zurück zu allen Bildern"),
+      check: (c: PageCheck): string => {
+        switch (c.code) {
+          case "overflow":
+            return { text: "Der Text passt nicht auf die Seite.", number: "Die große Zahl passt nicht auf die Seite.", credit: "Der Bildnachweis passt nicht auf die Seite." }[c.part];
+          case "contrast":
+            return { text: "Der Text ist auf diesem Hintergrund schwer lesbar.", number: "Die große Zahl ist auf diesem Hintergrund schwer lesbar.", credit: "Der Bildnachweis ist auf diesem Hintergrund schwer lesbar." }[c.part];
+          case "credit":
+            return "Das Foto hat keinen Bildnachweis.";
+          case "cut":
+            return `Das Hauptmotiv ist zu ${c.value}\u00a0% abgeschnitten.`;
+          case "covered":
+            return `Der Text verdeckt ${c.value}\u00a0% des Hauptmotivs.`;
+          case "soft":
+            return `Das Foto ist zu klein für diese Seite. Es wurde ${count.format(c.value)}-fach vergrößert und kann unscharf wirken.`;
+          case "small-photo":
+            return "Das Foto nimmt auf dieser Seite wenig Platz ein.";
+        }
+      },
+    },
     // A note tied to a part of the card, written with the next decision.
     notes: {
       target: "Notiz zu",
@@ -974,6 +1006,8 @@ export const de = {
             return "Der ganze Inhalt";
           case "work":
             return `${ALT_ROLES.work} ${p.n}`;
+          case "file":
+            return fileName(p.name);
           case "title":
             return `${sectionName(p.platform)} · Titel`;
           case "text":

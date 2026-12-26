@@ -146,6 +146,23 @@ export function serializePages({ look, pictures, pages }: PageSet): string {
   return `${JSON.stringify(json, null, 2)}\n`;
 }
 
+const TITLE_MAX = 36;
+// A page's own first words, to name it in a list; null for a photo without words.
+export function pageTitle(p: Page): string | null {
+  const text = p.kind === "number" ? `${p.number} ${p.text}` : p.text;
+  if (text === undefined) return null;
+  const words = text.split(/\s+/);
+  const upTo = (n: number) => words.slice(0, n).join(" ");
+  let n = words.length;
+  while (n > 1 && upTo(n).length > TITLE_MAX) n--;
+  // A cut after a short word reads as if the next one were missing; half a line is kept all the same.
+  while (n > 1 && n < words.length && words[n - 1]!.length < 4 && upTo(n - 1).length >= TITLE_MAX / 2) n--;
+  const title = upTo(n);
+  const chars = [...title];
+  if (chars.length > TITLE_MAX) return `${chars.slice(0, TITLE_MAX).join("")}…`;
+  return n < words.length ? `${title.replace(/[.,:;]$/, "")}…` : title;
+}
+
 // Whether the post's files still are these pages, in their order. A post whose images were changed elsewhere counts as
 // plain images.
 export const drawnFrom = (set: PageSet, files: readonly { readonly path: string }[]): boolean =>

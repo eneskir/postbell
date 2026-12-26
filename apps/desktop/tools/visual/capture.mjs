@@ -164,6 +164,16 @@ const toMove = async () => {
   await ev(`document.querySelector('[data-move-day="2026-11-20"]').scrollIntoView({ block: "center" })`);
   await sleep(200);
 };
+// A post's images shown large, opened from the card's image named `from`.
+const PAGES_POST = "Under the bridge";
+const large = async (from) => {
+  await ungroup();
+  await open("Initech", t.page.approval);
+  await tap(".share-row-main", PAGES_POST);
+  await ev(`document.querySelector('[data-picture="${from}"]').scrollIntoView({ block: "center" })`);
+  await tap(`[data-picture="${from}"]`);
+};
+const pageName = (n) => t.approval.notes.place({ kind: "file", name: { role: "page", n, part: null } });
 const moveRows = () => Promise.all([at(".share-row-main", "The model who never sat"), at(".share-row-main", "The window bricked up later")]);
 // Picks a note target in the bar's menu, types the note and adds it.
 const addNote = async (target, note) => {
@@ -581,6 +591,90 @@ const scenes = [
   ["approval_v1--empty", "?packages=empty", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
   ["approval_v1--loading", "?packages=wait", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
   ["approval_v1--error", "?packages=missing", async () => { await ungroup(); await open("Initech", t.page.approval); await away(); }],
+  ["large_v1--all", "?packages=pages", async () => { await large("page-3"); await away(); }],
+  ["large_v1--page", "?packages=pages", async () => {
+    await large("page-3");
+    await tap('[data-file="page-3"]');
+    await tap(".note-field");
+    await send("Input.insertText", { text: "Is there a sharper photo of the arches?" });
+    await tap(".note-compose .button", t.approval.notes.add);
+    await away();
+  }],
+  ["large_v1--steps", "?packages=pages", async () => {
+    const focus = () => ev(`document.activeElement.dataset.file ?? document.activeElement.dataset.picture ?? document.activeElement.className`);
+    const target = () => ev(`document.querySelector(".note-target-value").innerText`);
+    const expect = async (what, is, should) => { if ((await is()) !== should) throw new Error(`${what}: ${await is()}, not ${should}`); };
+    const listAt = () => ev(`document.querySelector("main.page").scrollTop`);
+    await ungroup();
+    await open("Initech", t.page.approval);
+    await ev(`document.querySelector("main.page").scrollTo(0, 120)`);
+    await tap(".share-row-main", PAGES_POST);
+    await tap('[data-picture="page-3"]');
+    await expect("opened on", focus, "page-3");
+    await key("ArrowDown", "ArrowDown", 40);
+    await key("ArrowLeft", "ArrowLeft", 37);
+    const reached = await focus();
+    // A button needs the key's character too.
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+    await sleep(200);
+    await expect("shown alone", focus, reached);
+    await expect("the empty note's place", target, pageName(Number(reached.slice(5))));
+    await key("Home", "Home", 36);
+    await key("ArrowDown", "ArrowDown", 40);
+    await expect("the next page", focus, "page-2");
+    await tap(".note-field");
+    await send("Input.insertText", { text: "Wait" });
+    await tap('[data-file="page-4"]');
+    await expect("a typed note's place", target, pageName(2));
+    await tap(".note-compose .button", t.approval.notes.add);
+    await expect("the next note's place on page 4", target, pageName(4));
+    await tap('[data-file="page-2"]');
+    await tap(".card-note .button");
+    await expect("after deleting the only note", focus, "field note-field");
+    await tap(".note-field");
+    await send("Input.insertText", { text: "Wait" });
+    await tap(".note-compose .button", t.approval.notes.add);
+    await tap('[data-file="page-5"]');
+    await expect("the next note's place", target, pageName(5));
+    await esc();
+    await expect("back among all pages", focus, "page-5");
+    await expect("the place among all pages", target, t.approval.notes.place({ kind: "content" }));
+    if (!(await ev(`document.querySelector('[data-file="page-2"]').getAttribute("aria-label")`)).includes(t.approval.large.notes(1))) throw new Error("page 2 does not say it has a note");
+    await esc();
+    await expect("back at the list", focus, "page-5");
+    if (await ev(`document.querySelector("main.page").hidden`)) throw new Error("the list stayed hidden");
+    await expect("the list's place", listAt, 120);
+    await esc();
+    if (await ev(`!!document.querySelector("aside.panel")`)) throw new Error("the panel stayed open");
+    await away();
+  }],
+  // Closing the panel or deciding from the large view leads to the list's row, not to a list still hidden.
+  ["large_v1--leave", "?packages=pages", async () => {
+    const row = () => ev(`document.activeElement.querySelector(".share-title")?.textContent ?? document.activeElement.className`);
+    await large("page-3");
+    await tap(`[aria-label="${t.panel.close}"]`);
+    if ((await row()) !== PAGES_POST) throw new Error("after closing: " + (await row()));
+    await tap(".share-row-main", PAGES_POST);
+    await tap('[data-picture="page-2"]');
+    await tap('[data-file="page-2"]');
+    await key("h", "KeyH", 72);
+    await sleep(800);
+    if ((await row()) !== "The color that faded first") throw new Error("after H: " + (await row()));
+    if (await ev(`!!document.querySelector(".page-large")`)) throw new Error("the large view stayed open");
+    await away();
+  }],
+  ["large_v1--one", "?packages=pages&count=1&drawn=no", async () => { await large("page-1"); await away(); }],
+  ["large_v1--two", "?packages=pages&count=2&shape=wide", async () => { await large("page-1"); await away(); }],
+  ["large_v1--ten", "?packages=pages&count=10", async () => { await large("page-1"); await ev(`document.querySelector(".page-large").scrollTo(0, 9999)`); await sleep(300); await away(); }],
+  ["large_v1--twenty", "?packages=pages&count=20&shape=reel", async () => { 
+    await large("page-20");
+    const seen = await ev(`(() => { const r = document.activeElement.getBoundingClientRect(); return r.top < innerHeight - 100 && r.bottom > 100; })()`);
+    if (!seen) throw new Error("page 20 is out of sight");
+    await away();
+  }],
+  ["large_v1--mixed", "?packages=pages&count=10&shape=mixed&drawn=no", async () => { await large("page-2"); await away(); }],
+  ["large_v1--wide-page", "?packages=pages&count=20&shape=mixed", async () => { await large("page-2"); await tap('[data-file="page-2"]'); await away(); }],
   ["approval_v1--card", "?packages=card", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--card-risk", "?packages=card-risk", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city"); await away(); }],
   ["approval_v1--card-carousel", "?packages=card-carousel", async () => { await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Posters from two cities, 1949-1972"); await away(); }],

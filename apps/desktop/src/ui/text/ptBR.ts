@@ -2,7 +2,8 @@ import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
-import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
@@ -200,6 +201,7 @@ const ALT_ROLES = {
   card: "Cartão",
   thumbnail: "Capa do vídeo",
   video: "Vídeo",
+  page: "Página",
 } satisfies Record<AltName["role"], string>;
 
 // «Capa», «Página de notas 2», «Vídeo 2», a work's second picture «Imagem 1b».
@@ -482,11 +484,11 @@ function portuguese() {
       guides: {
         "carousel-pages": {
           title: "Páginas para um carrossel",
-          summary: "Seu app de IA escreve as páginas, e o Postbell as\u00a0desenha com o design da sua marca.",
+          summary: "Seu app de IA escreve as páginas, e o Postbell as\u00a0transforma em imagens com o design da\u00a0sua marca.",
           steps: [
             { title: "Você escolhe um design uma vez", body: "Em Configurações da marca, em Design das páginas. Sem escolha, o Postbell usa o design Foto." },
-            { title: "Vocês combinam a história", body: "O tema, o número de páginas e as fotos. Uma\u00a0publicação tem no máximo 20\u00a0páginas." },
-            { title: "O app de IA escreve e confere", body: "Ele envia os textos e as fotos, olha as páginas desenhadas e corrige os erros." },
+            { title: "Você planeja a publicação com o app de IA", body: "O tema, o número de páginas e as fotos. Uma\u00a0publicação tem no máximo 20\u00a0páginas." },
+            { title: "O app de IA escreve e confere", body: "Ele envia os textos e as fotos, olha as páginas prontas e corrige os erros." },
             { title: "A publicação chega em Aprovação", body: "Lá você vê todas as páginas. A\u00a0decisão é sua." },
           ],
         },
@@ -888,6 +890,7 @@ function portuguese() {
         works: "Imagens",
         // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
         work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+        page: (n: number, title: string | null) => (title === null ? fileName({ role: "page", n, part: null }) : `${n}. ${title}`),
         credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
         // «Fonte ausente», «Ano e fonte ausentes».
         missing: (fields: readonly CreditField[]) => capitalize(`${andList(fields.map((f) => CREDIT_FIELDS[f]))} ${fields.length === 1 ? "ausente" : "ausentes"}`),
@@ -987,6 +990,35 @@ function portuguese() {
         gone: "Uma parte que não está mais no cartão",
         note: (place: string, body: string) => `${place}: ${body}`,
       },
+      // A post's images shown large in place of the approval list.
+      large: {
+        pages: "Páginas",
+        open: (name: string) => `${name}, ver em tamanho grande`,
+        // Under the post's title while one image shows, with the name its notes carry.
+        of: ({ n, place: p }: CardPicture, name: string, total: number) => (p.kind === "file" && p.name.role === "page" ? `Página ${p.name.n} de ${total}` : `${name} · ${n} de ${total}`),
+        // The mark of an image with notes, in its button's name and tooltip.
+        notes: (n: number) => plural(n, "nota"),
+        backToList: "Voltar à lista de aprovação",
+        backToAll: (drawn: boolean) => (drawn ? "Voltar a todas as páginas" : "Voltar a todas as imagens"),
+        check: (c: PageCheck): string => {
+          switch (c.code) {
+            case "overflow":
+              return { text: "O texto não cabe na página.", number: "O número grande não cabe na página.", credit: "O crédito da foto não cabe na página." }[c.part];
+            case "contrast":
+              return { text: "O texto está difícil de ler sobre este fundo.", number: "O número grande está difícil de ler sobre este fundo.", credit: "O crédito da foto está difícil de ler sobre este fundo." }[c.part];
+            case "credit":
+              return "A foto não tem crédito.";
+            case "cut":
+              return `O corte tirou ${c.value}% do assunto principal.`;
+            case "covered":
+              return `O texto cobre ${c.value}% do assunto principal.`;
+            case "soft":
+              return `A foto é pequena demais para esta página. Foi\u00a0ampliada ${count.format(c.value)} vezes e pode ficar borrada.`;
+            case "small-photo":
+              return "A foto ocupa pouco espaço nesta página.";
+          }
+        },
+      },
       // A note tied to a part of the card, written with the next decision.
       notes: {
         target: "Nota sobre",
@@ -997,6 +1029,8 @@ function portuguese() {
               return "O item inteiro";
             case "work":
               return `${ALT_ROLES.work} ${p.n}`;
+            case "file":
+              return fileName(p.name);
             case "title":
               return `${sectionName(p.platform)} · Título`;
             case "text":

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DECISION_FILE, decide, moveDay, parseMoment, serializeDecision, skipPlatform, undo, type ActionResult, type DecisionFile, type Fingerprint } from "./decision.ts";
 import { fingerprintOf, listedPaths, type HashedFile } from "./fingerprint.ts";
 import { parseManifestText } from "./manifest.ts";
+import { DEFAULT_LOOK, lookOf } from "./page-look.ts";
 import {
   folderStateOf,
   loadPackages,
@@ -16,6 +17,7 @@ import {
   type PackageDir,
   type PackageFile,
 } from "./packages.ts";
+import { serializePages } from "./pages.ts";
 import { sha256Hex } from "./sha256.ts";
 import type { BrandId } from "./shares.ts";
 import { parseDate } from "./time.ts";
@@ -37,6 +39,7 @@ const pkg = (dir: string, text: string | null, files = ["main.mp4", "images/card
   manifest: text,
   files: files.map((path) => ({ path, size: fakeSize(path), modifiedMs: 0 })),
   decision: { kind: "none" },
+  pages: null,
 });
 const B = "initech" as BrandId;
 
@@ -162,7 +165,7 @@ const verdict = (id: string, state: "revision" | "held", manifestText: string) =
 
 const v2pkg = (dir: string, manifestText: string, decision: DecisionFile | string | null, disk = DISK): PackageDir => {
   const text = decision === null || typeof decision === "string" ? decision : serializeDecision(decision);
-  return { dir, manifest: manifestText, files: filesOn(disk, manifestText, text), decision: text === null ? { kind: "none" } : { kind: "text", text } };
+  return { dir, manifest: manifestText, files: filesOn(disk, manifestText, text), decision: text === null ? { kind: "none" } : { kind: "text", text }, pages: null };
 };
 
 // The shell's hash over a disk, recording what it was asked.
@@ -291,8 +294,19 @@ test("a decision file next to a version 1 manifest is ignored; a version 2 packa
   assert.deepEqual(r.rejected.map((x) => [x.dir, x.why.code]), [["2/v2", "duplicate-id"], ["4/b", "duplicate-id"]]);
 });
 
+test("a post is shown as drawn pages only while its images are the pages the file lists; a damaged file leaves plain images", async () => {
+  const files = ["page-1.jpg", "page-2.jpg"];
+  const text = v2("a").replace("images/cover.png", files[0]!).replace("images/page.png", files[1]!);
+  const set = (list: readonly string[]) => serializePages({ look: lookOf(DEFAULT_LOOK), pictures: [], pages: list.map((file) => ({ file, kind: "text", text: "Words.", checks: [] })) });
+  const pagesWith = async (pages: string | null) => (await loadPackages([scan([{ ...v2pkg("a", text, null), pages }])], noHash)).packages[0]?.pages;
+  assert.deepEqual((await pagesWith(set(files)))?.pages.map((p) => p.file), files);
+  assert.equal(await pagesWith(set([...files].reverse())), null);
+  assert.equal(await pagesWith("{"), null);
+  assert.equal(await pagesWith(null), null);
+});
+
 test("folder state: read, empty, missing and unreadable apart; an unregistered path counts as unreadable", () => {
-  const pkg: PackageDir = { dir: "2026-11-12/a", manifest: "{}", files: [], decision: { kind: "none" } };
+  const pkg: PackageDir = { dir: "2026-11-12/a", manifest: "{}", files: [], decision: { kind: "none" }, pages: null };
   assert.deepEqual(folderStateOf({ ok: true, value: [pkg] }), { kind: "read" });
   assert.deepEqual(folderStateOf({ ok: true, value: [] }), { kind: "empty" });
   assert.deepEqual(folderStateOf({ ok: false, error: { code: "folder-missing", detail: "folder missing: D:/x" } }), { kind: "missing" });
@@ -304,7 +318,7 @@ test("folder state: read, empty, missing and unreadable apart; an unregistered p
 const DECISIONS = [{ kind: "none" }, { kind: "text", text: "{}" }, { kind: "too-large" }, { kind: "not-utf8" }, { kind: "unreadable" }];
 
 test("the scan's answer is typed at the boundary; its decision is one of five kinds, never a bare string", () => {
-  const scan = (decision: unknown, files: unknown = [{ path: "postbell-decision.json", size: 3, modifiedMs: -1501 }]) => [{ dir: "2026-11-16/carousel", manifest: "{}", files, decision }];
+  const scan = (decision: unknown, files: unknown = [{ path: "postbell-decision.json", size: 3, modifiedMs: -1501 }]) => [{ dir: "2026-11-16/carousel", manifest: "{}", files, decision, pages: null }];
   for (const decision of DECISIONS) assert.deepEqual(parsePackageDirs(scan(decision)), scan(decision), JSON.stringify(decision));
   assert.deepEqual(parsePackageDirs([]), []);
   for (const wrong of [undefined, null, "{}", { kind: "text" }, { kind: "text", text: 5 }, { kind: "missing" }, {}]) {
@@ -315,6 +329,7 @@ test("the scan's answer is typed at the boundary; its decision is one of five ki
   }
   assert.equal(parsePackageDirs([{ dir: 1, manifest: null, files: [], decision: { kind: "none" } }]), null);
   assert.equal(parsePackageDirs([{ dir: "a", manifest: 1, files: [], decision: { kind: "none" } }]), null);
+  assert.equal(parsePackageDirs([{ dir: "a", manifest: null, files: [], decision: { kind: "none" }, pages: 1 }]), null);
   assert.equal(parsePackageDirs({}), null);
 });
 

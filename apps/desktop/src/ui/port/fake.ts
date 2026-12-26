@@ -14,7 +14,8 @@ import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile }
 import type { LookChoice } from "../../core/page-look.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
 import { localNow } from "../clock.ts";
-import { isCardScene, weekPackages } from "./fake-weeks.ts";
+import { PAGE_SAMPLES } from "../page-samples.ts";
+import { isCardScene, isPageShape, pagesPackage, weekPackages } from "./fake-weeks.ts";
 
 const ROOT = "../../../../../contracts/fixtures/";
 const manifests = import.meta.glob<string>("../../../../../contracts/fixtures/**/manifest.json", { query: "?raw", import: "default", eager: true });
@@ -38,7 +39,7 @@ function packagesOf(brandFolder: string): PackageDir[] {
       const dir = path.slice(prefix.length, -"/manifest.json".length);
       const own = `${prefix}${dir}/`;
       const listed = files.filter((f) => f.startsWith(own)).map((f) => ({ path: f.slice(own.length), size: fileTexts[f]?.length ?? 0, modifiedMs: FIXTURE_MODIFIED_MS }));
-      return { dir, manifest: text, files: listed, decision: { kind: "none" } };
+      return { dir, manifest: text, files: listed, decision: { kind: "none" }, pages: null };
     });
 }
 
@@ -187,11 +188,17 @@ async function scanFixtures(folder: string): Promise<PortResult<readonly Package
   if (!store.brands.some((b) => b.folder === folder)) return { ok: false, error: { code: "folder-not-registered", detail: folder } };
   // `?packages=`: missing (folder missing), unreadable, empty, future (future days only), no-files (manifests only), wait (never resolves), mixed (only Globex missing),
   // over (Reels texts carry 7 hashtags, over Instagram's 5), weeks (Initech: four weeks of decided and pending packages, `fake-weeks.ts`),
-  // a card scene of `fake-weeks.ts` (weeks with one full content for the card frames).
+  // a card scene of `fake-weeks.ts` (weeks with one full content for the card frames), pages (the weeks with a post of
+  // `count` images, `shape` tall, reel, wide or mixed; drawn from a pages file unless `drawn=no`).
   const scenario = new URLSearchParams(location.search).get("packages");
   if (scenario === "wait") return new Promise(() => undefined);
   if (scenario === "weeks" && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech") };
   if (isCardScene(scenario) && folder === "fixtures/initech") return { ok: true, value: weekPackages("initech", scenario) };
+  if (scenario === "pages" && folder === "fixtures/initech") {
+    const q = new URLSearchParams(location.search);
+    const shape = q.get("shape");
+    return { ok: true, value: [...weekPackages("initech"), pagesPackage("initech", Number(q.get("count") ?? 6), isPageShape(shape) ? shape : "tall", q.get("drawn") !== "no")] };
+  }
   if (scenario === "over") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withSevenTags(p.manifest) })) };
   if (new URLSearchParams(location.search).get("store") === "repeat") return { ok: true, value: packagesOf(folder).map((p) => ({ ...p, manifest: p.manifest && withRepeatedText(p.manifest) })) };
   if (scenario === "mixed" && folder === "fixtures/globex") return { ok: false, error: { code: "folder-missing", detail: `folder missing: ${folder}` } };
@@ -251,8 +258,16 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
       manifest: p.manifest,
       files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: p.stamp.modifiedMs }))],
       decision: { kind: "none" },
+      pages: null,
     }));
   return [...kept, ...added];
+}
+
+// A post's page of `?packages=pages` shows one of the look samples' photos.
+function samplePage(path: string): string | null {
+  const n = /-pages\/page-(\d+)\.jpg$/.exec(path)?.[1];
+  const photos = Object.values(PAGE_SAMPLES).flatMap((s) => Object.values(s.photos).map((p) => p.url));
+  return n === undefined ? null : (photos[Number(n) % photos.length] ?? null);
 }
 
 type FakeBoards = Record<string, { text: string; rev: string }>;
@@ -371,7 +386,7 @@ export const fakePort: Port = {
   },
   files: {
     // A file not in the fixtures fails to load, as a file the real shell cannot read does.
-    url: (folder, path) => (path.startsWith("postbell-logo.") ? writtenLogos.get(folder) : undefined) ?? writtenFile(folder, path) ?? fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
+    url: (folder, path) => (path.startsWith("postbell-logo.") ? writtenLogos.get(folder) : undefined) ?? writtenFile(folder, path) ?? fileUrls[`${fixturePath(folder)}${path}`] ?? samplePage(path) ?? "data:,",
     async reveal(folder, files) {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       if (openScenario() === "changed") return { ok: false, error: { code: "file-changed", detail: "fake shell: ?open=changed" } };

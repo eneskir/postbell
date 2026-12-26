@@ -136,7 +136,7 @@ export function cardChanges(content: Content, card: Card, review: Change): CardC
   const shownOn = (id: string, p: EntryPlatform) => files.has(id) || reposted.get(id)?.has(p) === true;
   const kinds = [...new Set([...files, ...reposted.keys()])].map((id) => (content.files.find((f) => f.id === id) ?? old?.files.find((f) => f.id === id))?.kind);
   const unknown = changes.some((c) => c.kind === "manifest") || (old === null && changes.some((c) => c.kind === "field"));
-  const nameOf = fileNamer(content);
+  const nameOf = fileNamer(content, card.pages.length > 0);
   return {
     since: review.since,
     summary: unknown ? null : { pictures: kinds.filter((k) => k !== "video").length, videos: kinds.filter((k) => k === "video").length, texts: texts.size + removed, other },

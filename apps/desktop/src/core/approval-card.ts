@@ -1,7 +1,8 @@
 import { NO_CROPS, pageShapes, type Crop, type PageCrops } from "./crop.ts";
-import type { NoteTarget } from "./decision.ts";
+import { targetKey, type NoteTarget } from "./decision.ts";
 import { filesOf, takesReplies, type Content, type ContentFile, type EntryPlatform, type FileRole, type PlatformEntry, type Rights, type Work } from "./manifest.ts";
 import { CARD_LIMITS, hashtagCount, overAt, PLATFORM_RULES, textLength } from "./platform-rules.ts";
+import { pageTitle, type PageCheck, type PageSet } from "./pages.ts";
 import { previewOf, type Preview } from "./preview.ts";
 import { networkOf, type Network } from "./shares.ts";
 
@@ -65,13 +66,22 @@ export type CardSection = {
 
 // A work's picture is named by the work's number, and by its order among that work's pictures when the work has
 // several (`part`); another picture by its order among the posted pictures of that role, and a video by its order
-// among the posted videos, when there are several.
-export type AltName = { readonly role: FileRole | "video"; readonly n: number | null; readonly part: number | null };
+// among the posted videos, when there are several. A drawn page is named by its number.
+export type AltName = { readonly role: FileRole | "video" | "page"; readonly n: number | null; readonly part: number | null };
+
+// An image the post carries, for the large view: `n` is its place among them, a drawn page's own number.
+export type CardPicture = { readonly n: number; readonly file: ContentFile; readonly target: NoteTarget; readonly place: TargetPlace; readonly checks: readonly PageCheck[] };
+
+// A drawn page in the card's list: its first words, and the credit its photo carries.
+export type CardPage = { readonly n: number; readonly file: ContentFile; readonly target: NoteTarget; readonly title: string | null; readonly credit: string | null };
 
 // `others`: the card's networks that do not post the file.
 export type CardAlt = { readonly name: AltName; readonly networks: readonly Network[]; readonly others: readonly Network[]; readonly field: CardText };
 
 export type Card = {
+  readonly pictures: readonly CardPicture[];
+  // Empty for a post of plain images.
+  readonly pages: readonly CardPage[];
   readonly works: readonly CardWork[];
   readonly sections: readonly CardSection[];
   readonly alts: readonly CardAlt[];
@@ -87,17 +97,22 @@ export const entryNetwork = (p: EntryPlatform): Network => (p === "youtube" ? "y
 export type TargetPlace =
   | { readonly kind: "content" }
   | { readonly kind: "work"; readonly n: number }
+  // Another picture.
+  | { readonly kind: "file"; readonly name: AltName }
   | { readonly kind: "title" | "text"; readonly platform: EntryPlatform }
   | { readonly kind: "reply"; readonly platform: EntryPlatform; readonly reply: number }
   | { readonly kind: "alt"; readonly name: AltName; readonly networks: readonly Network[]; readonly others: readonly Network[] };
 
 export type TargetOption = { readonly target: NoteTarget; readonly place: TargetPlace };
 
-// The note targets in the card's order: the whole content, each work, each shared platform's texts, each alt text.
+// The note targets in the card's order: the whole content, each picture, each work without one, each shared platform's
+// texts, each alt text.
 export function noteTargets(card: Card, skipped: readonly EntryPlatform[]): readonly TargetOption[] {
+  const pictures = new Set(card.pictures.map((p) => targetKey(p.target)));
   return [
     { target: { kind: "content" }, place: { kind: "content" } },
-    ...card.works.map((w): TargetOption => ({ target: w.target, place: { kind: "work", n: w.n } })),
+    ...card.pictures.map((p): TargetOption => ({ target: p.target, place: p.place })),
+    ...card.works.filter((w) => !pictures.has(targetKey(w.target))).map((w): TargetOption => ({ target: w.target, place: { kind: "work", n: w.n } })),
     ...sharedSections(card, skipped).flatMap((s): TargetOption[] => [
       ...(s.title ? [{ target: s.title.target, place: { kind: "title", platform: s.platform } } as const] : []),
       { target: s.text.target, place: { kind: "text", platform: s.platform } },
@@ -165,7 +180,7 @@ const plain = (target: NoteTarget, text: string, max: number | null): CardText =
   warning: null,
 });
 
-// `works`: the files the works show; `above`: those and the pages of the sections above.
+// `works`: the files the works or the list of pages show; `above`: those and the pages of the sections above.
 function section(e: PlatformEntry, works: ReadonlySet<ContentFile>, above: ReadonlySet<ContentFile>, crops: PageCrops): CardSection {
   const p = e.platform;
   const titled = e.title !== undefined && (p === "youtube" || p === "youtube-shorts");
@@ -194,8 +209,10 @@ function postedFiles(c: Content): readonly (readonly [ContentFile, readonly Netw
   return c.files.map((f) => [f, postedBy(f)] as const).filter(([, nets]) => nets.length > 0);
 }
 
-// The name the card gives a file; a file that is not posted is numbered by nothing but its work.
-export function fileNamer(c: Content): (f: ContentFile) => AltName {
+// The name the card gives a file; a file that is not posted is numbered by nothing but its work. `drawn`: the files are
+// drawn pages.
+export function fileNamer(c: Content, drawn: boolean): (f: ContentFile) => AltName {
+  if (drawn) return (f) => ({ role: "page", n: c.files.indexOf(f) + 1, part: null });
   const posted = postedFiles(c).map(([f]) => f);
   const order = (f: ContentFile, same: (g: ContentFile) => boolean) => {
     const list = posted.filter(same);
@@ -210,14 +227,38 @@ export function fileNamer(c: Content): (f: ContentFile) => AltName {
   };
 }
 
-// `crops`: the package's page crops by file path, as the shell found them.
-export function cardOf(c: Content, crops: PageCrops = NO_CROPS): Card {
+// The posted images: those of the post with the most, in its order, then the others in the manifest's.
+function postedImages(c: Content): readonly ContentFile[] {
+  const images = (list: readonly ContentFile[]) => list.filter((f) => f.kind === "image");
+  const longest = c.entries.map((e) => images(e.files)).reduce((a, b) => (b.length > a.length ? b : a), []);
+  return unique([...longest, ...images(postedFiles(c).map(([f]) => f))]);
+}
+
+// `crops`: the package's page crops by file path, as the shell found them. `set`: the pages its images were drawn from.
+export function cardOf(c: Content, crops: PageCrops = NO_CROPS, set: PageSet | null = null): Card {
+  const posted = new Set(postedFiles(c).map(([f]) => f));
   const works = c.works.map((work, i): CardWork => {
-    const file = c.files.find((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image") ?? null;
+    const files = c.files.filter((f) => f.work?.id === work.id && f.role === "work" && f.kind === "image");
+    const file = files.find((f) => posted.has(f)) ?? files[0] ?? null;
     return { n: i + 1, work, file, target: file ? { kind: "file", file: file.id } : { kind: "credit", work: work.id }, missing: missingOf(work, c.rights) };
   });
-  const shown = new Set(works.flatMap((w) => w.file ?? []));
-  const nameOf = fileNamer(c);
+  const pages = (set?.pages ?? []).flatMap((p, i): CardPage[] => {
+    const file = c.files[i];
+    const picture = "picture" in p ? set?.pictures.find((x) => x.id === p.picture) : undefined;
+    return file ? [{ n: i + 1, file, target: { kind: "file", file: file.id }, title: pageTitle(p), credit: picture?.credit ?? null }] : [];
+  });
+  const shown = new Set([...works.flatMap((w) => w.file ?? []), ...pages.map((p) => p.file)]);
+  const nameOf = fileNamer(c, set !== null);
+  const pictures = (set ? pages.map((p) => p.file) : postedImages(c)).map((file, i): CardPicture => {
+    const work = set ? undefined : works.find((w) => w.file === file);
+    return {
+      n: i + 1,
+      file,
+      target: { kind: "file", file: file.id },
+      place: work ? { kind: "work", n: work.n } : { kind: "file", name: nameOf(file) },
+      checks: set?.pages[c.files.indexOf(file)]?.checks ?? [],
+    };
+  });
   const all = unique(c.entries.map((e) => entryNetwork(e.platform)));
   const alts = postedFiles(c).flatMap(([f, networks]): CardAlt[] =>
     f.alt === undefined || f.kind !== "image"
@@ -230,5 +271,5 @@ export function cardOf(c: Content, crops: PageCrops = NO_CROPS): Card {
     for (const f of s.pages) above.add(f);
     return s;
   });
-  return { works, sections, alts, networks: all, credit: creditGap(c) };
+  return { pictures, pages, works, sections, alts, networks: all, credit: creditGap(c) };
 }

@@ -313,6 +313,11 @@
   background: var(--color-border);
 }
 
+/* A drawn page in the card's list, whole and with its own corners. */
+.card-page-drawn {
+  border-radius: 0;
+}
+
 .card-page-numbered {
   position: relative;
 }
@@ -532,6 +537,12 @@
   overflow: hidden;
   border-radius: var(--radius-s);
   background: var(--color-surface-raised);
+}
+
+.card-preview-cell[data-opens],
+.card-preview-page[data-opens],
+.card-preview-post[data-opens] {
+  cursor: zoom-in;
 }
 
 .card-preview-page {

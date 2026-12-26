@@ -52,6 +52,7 @@ function folder(decision: ScannedDecision = { kind: "none" }, decisionStamp: Fil
       ...(onDisk.stamp ? [{ path: DECISION_FILE, ...onDisk.stamp }] : []),
     ],
     decision: onDisk.decision,
+    pages: null,
   });
   const io: DecisionIo = {
     async hash(f, dir, paths) {

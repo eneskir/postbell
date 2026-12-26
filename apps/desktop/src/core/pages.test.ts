@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_LOOK, lookOf, START_LOOKS } from "./page-look.ts";
-import { drawnFrom, isWrong, PAGE_KINDS, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
+import { drawnFrom, isWrong, PAGE_KINDS, pageTitle, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
 
 const PICTURE = `postbell-picture-${"0".repeat(16)}.jpg`;
 const keep = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 };
@@ -101,4 +101,13 @@ test("a post's files are its pages only while they are the same, in the same ord
   assert.equal(drawnFrom(set, files.slice(1)), false);
   assert.equal(drawnFrom(set, [...files].reverse()), false);
   assert.equal(drawnFrom(set, [...files.slice(0, 5), { path: "other.jpg" }]), false);
+});
+
+test("a page is named by its first words, not cut after a short word, and never by a few letters", () => {
+  const title = (text: string) => pageTitle({ kind: "text", text });
+  assert.equal(title("Look under the bridge"), "Look under the bridge");
+  assert.equal(title("Look under the bridge and count its seven low arches"), "Look under the bridge and count…");
+  assert.equal(title("It is not the end of the war but the start of a long peace"), "It is not the end of…");
+  assert.equal(title("He had to go to the top of the old wall and look out"), "He had to go to the…");
+  assert.equal(title("Donaudampfschifffahrtsgesellschaftskapitän"), "Donaudampfschifffahrtsgesellschaftsk…");
 });

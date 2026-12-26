@@ -15,6 +15,7 @@ import "./accounts.css";
 import "./post.css";
 import "./help.css";
 import "./look.css";
+import "./large.css";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";

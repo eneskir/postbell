@@ -1,4 +1,5 @@
 use crate::decision;
+use crate::mcp_pages;
 use crate::store::PortErr;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -16,7 +17,7 @@ pub(crate) const MAX_MANIFEST: u64 = 1024 * 1024;
 /// Far above a real brand folder; more makes the folder an error instead of a long freeze.
 pub(crate) const MAX_PACKAGES: usize = 5_000;
 const MAX_FILES: usize = 10_000;
-/// Manifest and decision text and listed file paths of one folder together, as long as they are in the JSON reply: a
+/// Manifest, pages and decision text and listed file paths of one folder together, as long as they are in the JSON reply: a
 /// decision file may be 16 MiB, so without this a few thousand packages would make one reply of gigabytes. A manifest or
 /// decision file that is not text counts by its bytes, as it is read too. Far above a real brand folder; more makes the
 /// folder an error.
@@ -37,6 +38,8 @@ pub struct PackageDir {
     pub manifest: Option<String>,
     pub files: Vec<PackageFile>,
     pub decision: decision::Scanned,
+    /// The text of `postbell-pages.json`; `None` when there is none or it cannot be read.
+    pub pages: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -446,7 +449,16 @@ fn subdirs(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(v)
 }
 
-/// `text` counts the manifest and decision text read so far; `files_left` is how many more files the folder may list.
+/// A package's text file and its length in the JSON reply; one that is not text gives none and counts by its bytes.
+fn read_text(path: &Path) -> (Option<String>, u64) {
+    let Capped::Bytes(b) = read_capped(path, MAX_MANIFEST) else { return (None, 0) };
+    let read = b.len() as u64;
+    let text = String::from_utf8(b).ok();
+    let len = text.as_deref().map_or(read, json_len);
+    (text, len)
+}
+
+/// `text` counts the manifest, pages and decision text read so far; `files_left` is how many more files the folder may list.
 fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: &mut u64, files_left: &mut usize) -> std::io::Result<()> {
     let manifest = dir.join("manifest.json");
     if fs::symlink_metadata(&manifest).is_ok_and(|m| m.is_file()) {
@@ -457,23 +469,18 @@ fn find(root: &Path, dir: &Path, depth: usize, out: &mut Vec<PackageDir>, text: 
         if out.len() >= MAX_PACKAGES {
             return Err(std::io::Error::other(format!("more than {MAX_PACKAGES} packages")));
         }
-        let (manifest, manifest_read) = match read_capped(&manifest, MAX_MANIFEST) {
-            Capped::Bytes(b) => {
-                let read = b.len() as u64;
-                (String::from_utf8(b).ok(), read)
-            }
-            _ => (None, 0),
-        };
+        let (manifest, manifest_len) = read_text(&manifest);
+        let (pages, pages_len) = read_text(&dir.join(mcp_pages::FILE));
         // Read after `list`: a decision file replaced in between pairs the old size and time with the new text, which
         // the write's compare-and-swap refuses; the other order would let a write replace a history it never read.
         let (decision, decision_read) = decision::scan(&dir.join(decision::FILE));
         let decided = if let decision::Scanned::Text { text: t } = &decision { json_len(t) } else { decision_read };
         let paths: u64 = files.iter().map(|f| json_len(&f.path)).sum();
-        *text += manifest.as_deref().map_or(manifest_read, json_len) + decided + paths;
+        *text += manifest_len + pages_len + decided + paths;
         if *text > MAX_TEXT {
-            return Err(std::io::Error::other(format!("more than {} MiB of manifest, decision and path text", MAX_TEXT >> 20)));
+            return Err(std::io::Error::other(format!("more than {} MiB of manifest, pages, decision and path text", MAX_TEXT >> 20)));
         }
-        out.push(PackageDir { dir: rel(root, dir), manifest, files, decision });
+        out.push(PackageDir { dir: rel(root, dir), manifest, files, decision, pages });
         return Ok(());
     }
     if depth >= FIND_DEPTH {
@@ -941,8 +948,28 @@ mod tests {
                     PackageFile { path: "manifest.json".into(), size: 2, modified_ms: T },
                 ],
                 decision: decision::Scanned::None,
+                pages: None,
             }]
         );
+    }
+
+    #[test]
+    fn a_post_of_pages_comes_with_its_pages_file() {
+        let d = tree("pages");
+        let folder = d.join("brand").to_string_lossy().to_string();
+        let mut r = Registry::default();
+        r.set(vec![folder.clone()]);
+        let file = d.join("brand").join("2026-11-12").join("package").join(mcp_pages::FILE);
+        let pages = || read(&r, &folder).unwrap()[0].pages.clone();
+        fs::write(&file, "[1]").unwrap();
+        assert_eq!(pages().as_deref(), Some("[1]"));
+        fs::write(&file, "a".repeat(MAX_MANIFEST as usize + 1)).unwrap();
+        assert_eq!(pages(), None, "too large");
+        fs::write(&file, [0xff, 0xfe]).unwrap();
+        assert_eq!(pages(), None, "not text");
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert_eq!(pages(), None, "a folder at that name");
     }
 
     #[test]

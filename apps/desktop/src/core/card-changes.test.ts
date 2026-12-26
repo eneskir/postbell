@@ -184,6 +184,7 @@ const reading = (m: Manifest, sizes: Readonly<Record<string, number>> = {}, extr
   manifest: textOf(m),
   files: [...Object.keys(FILES), ...extra].map((path) => ({ path, size: sizes[path] ?? 1, modifiedMs: 1 })),
   decision: { kind: "none" },
+  pages: null,
   review: { kind: "pending" },
 });
 

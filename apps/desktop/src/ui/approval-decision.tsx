@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TargetOption } from "../core/approval-card.ts";
-import { DECISION_FILE, instantOf as epochMs, NOTE_LIMITS, targetKey, type Note } from "../core/decision.ts";
+import { DECISION_FILE, instantOf as epochMs, NOTE_LIMITS, targetKey, type Note, type NoteTarget } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform } from "../core/manifest.ts";
 import type { LocalDate } from "../core/time.ts";
@@ -14,6 +14,8 @@ type Props = {
   readonly today: LocalDate;
   // Where a note can be tied, in the card's order; the first is the whole content.
   readonly targets: readonly TargetOption[];
+  // The image shown large: an empty note is tied to it, and to the whole content once none is.
+  readonly looking: NoteTarget | null;
   // The platforms an approval shares on, once one is skipped; null while none is.
   readonly shared: readonly EntryPlatform[] | null;
   // Another write to the decision file runs.
@@ -42,9 +44,17 @@ const SETTLE_MS = 1000;
 // The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
 // are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
 // «Kararı geri al».
-export function DecisionBar({ pkg, today, targets, shared, locked, changed, blocked, notes, addNote, run }: Props) {
+export function DecisionBar({ pkg, today, targets, looking, shared, locked, changed, blocked, notes, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const [draft, setDraft] = useState<Draft>({ key: targetKey({ kind: "content" }), text: "" });
+  const lookingKey = targetKey(looking ?? { kind: "content" });
+  const [followed, setFollowed] = useState(lookingKey);
+  if (followed !== lookingKey) {
+    setFollowed(lookingKey);
+    if (draft.text.trim() === "") setDraft({ key: lookingKey, text: "" });
+  }
+  // The next note is about the image shown now, wherever the last one was tied.
+  const emptied = (d: Draft): Draft => ({ key: looking ? lookingKey : d.key, text: "" });
   const bar = useRef<HTMLDivElement>(null);
   const messageId = useId();
   const readingId = useId();
@@ -80,7 +90,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, changed, bloc
     try {
       const r = await run(action, (done, total) => setState({ kind: "busy", verb, done, total }));
       if (!r.ok) next = { kind: "failed", verb, code: r.code };
-      else if (typed) setDraft((d) => ({ ...d, text: "" }));
+      else if (typed) setDraft(emptied);
     } finally {
       setState(next);
       focusBar();
@@ -140,7 +150,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, changed, bloc
     );
   }
 
-  const compose = <NoteCompose targets={targets} notes={notes} addNote={addNote} draft={draft} setDraft={setDraft} disabled={busy !== null} />;
+  const compose = <NoteCompose targets={targets} notes={notes} addNote={addNote} draft={draft} setDraft={setDraft} emptied={emptied} disabled={busy !== null} />;
 
   if (state.kind === "failed") {
     const retry = canRetry(state.code);
@@ -211,7 +221,7 @@ export function DecisionBar({ pkg, today, targets, shared, locked, changed, bloc
 
 // The target and «Notu ekle» beside it, the note field under them. The menu opens upward: the bar is the window's
 // bottom. A note is added only with text, and only while the decision file takes more notes.
-function NoteCompose({ targets, notes, addNote, draft, setDraft, disabled }: { targets: readonly TargetOption[]; notes: readonly Note[]; addNote: (note: Note) => void; draft: Draft; setDraft: (change: (d: Draft) => Draft) => void; disabled: boolean }) {
+function NoteCompose({ targets, notes, addNote, draft, setDraft, emptied, disabled }: { targets: readonly TargetOption[]; notes: readonly Note[]; addNote: (note: Note) => void; draft: Draft; setDraft: (change: (d: Draft) => Draft) => void; emptied: (d: Draft) => Draft; disabled: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const fullId = useId();
   const n = text.approval.notes;
@@ -222,7 +232,7 @@ function NoteCompose({ targets, notes, addNote, draft, setDraft, disabled }: { t
     const note = typedNote(draft, targets, notes);
     if (!note) return;
     addNote(note);
-    setDraft((d) => ({ ...d, text: "" }));
+    setDraft(emptied);
     // «Notu ekle» turns off with the empty field, so the next note is typed where the last one was.
     field.current?.focus();
   };

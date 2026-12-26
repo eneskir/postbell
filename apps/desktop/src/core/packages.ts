@@ -1,6 +1,7 @@
 import { currentOf, DECISION_FILE, isNewerDecision, parseDecisionText, type DecisionError, type DecisionFile } from "./decision.ts";
 import { changedSince, filesToHash, fingerprintOf, listedPaths, matches, type HashedFile, type PackageChange } from "./fingerprint.ts";
 import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError, type ManifestResult } from "./manifest.ts";
+import { drawnFrom, parsePagesText, type PageSet } from "./pages.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -13,7 +14,14 @@ export type ScannedDecision =
   | { readonly kind: "none" }
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "too-large" | "not-utf8" | "unreadable" };
-export type PackageDir = { readonly dir: string; readonly manifest: string | null; readonly files: readonly PackageFile[]; readonly decision: ScannedDecision };
+export type PackageDir = {
+  readonly dir: string;
+  readonly manifest: string | null;
+  readonly files: readonly PackageFile[];
+  readonly decision: ScannedDecision;
+  // The text of `postbell-pages.json`; null when there is none or it cannot be read.
+  readonly pages: string | null;
+};
 
 export type PackageRejection =
   | { readonly code: "manifest-unreadable" }
@@ -53,6 +61,8 @@ export type ReviewedPackage = {
   readonly files: readonly PackageFile[];
   readonly decision: PackageDecision;
   readonly review: Review;
+  // The pages the post's images were drawn from; null for plain images.
+  readonly pages: PageSet | null;
 };
 
 export type LoadedPackages = {
@@ -97,8 +107,8 @@ export function parsePackageDirs(raw: unknown): readonly PackageDir[] | null {
   if (!Array.isArray(raw)) return null;
   const out: PackageDir[] = [];
   for (const p of raw) {
-    const { dir, manifest, files, decision } = fields(p);
-    if (typeof dir !== "string" || !(manifest === null || typeof manifest === "string") || !Array.isArray(files)) return null;
+    const { dir, manifest, files, decision, pages } = fields(p);
+    if (typeof dir !== "string" || !(manifest === null || typeof manifest === "string") || !(pages === null || typeof pages === "string") || !Array.isArray(files)) return null;
     const listed: PackageFile[] = [];
     for (const f of files) {
       const { path } = fields(f);
@@ -108,7 +118,7 @@ export function parsePackageDirs(raw: unknown): readonly PackageDir[] | null {
     }
     const scanned = parseScannedDecision(decision);
     if (scanned === null) return null;
-    out.push({ dir, manifest, files: listed, decision: scanned });
+    out.push({ dir, manifest, files: listed, decision: scanned, pages });
   }
   return out;
 }
@@ -151,6 +161,13 @@ async function reviewOf(approval: Approval, decision: PackageDecision, content: 
   if (matches(row.fingerprint, current)) return { kind: row.state };
   const before = row.manifestText;
   return { kind: "changed", since: row.state, changes: changedSince(row.fingerprint, before, current, manifest), before };
+}
+
+// A damaged pages file costs only what it says about the pages: the post still has its images.
+function pagesOf(text: string | null, content: Content): PageSet | null {
+  if (text === null) return null;
+  const r = parsePagesText(text);
+  return r.ok && drawnFrom(r.set, content.files) ? r.set : null;
 }
 
 function shared(content: Content, decision: PackageDecision): Content {
@@ -244,7 +261,7 @@ export async function loadPackages(scans: readonly BrandScan[], hash: HashFiles)
       }
       const decision = r.approval.by === "manifest" ? ({ kind: "manifest" } as const) : decisionOf(p, r.content.id);
       const review = await reviewOf(r.approval, decision, r.content, p, p.manifest, folder, hashIn);
-      reviewed.push({ brand, dir: p.dir, content: r.content, manifest: p.manifest, files: p.files, decision, review });
+      reviewed.push({ brand, dir: p.dir, content: r.content, manifest: p.manifest, files: p.files, decision, review, pages: pagesOf(p.pages, r.content) });
       if (review.kind === "approved") contents.push(shared(r.content, decision));
     }
   }

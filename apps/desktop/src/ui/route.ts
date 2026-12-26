@@ -3,6 +3,7 @@ import type { GuideId } from "../core/guides.ts";
 import type { BrandPage, Place } from "../core/settings.ts";
 import type { AccountId, BrandId, ContentKey, ShareId } from "../core/shares.ts";
 import type { IconName, StickerName } from "./assets.gen.ts";
+import type { Large } from "../core/large-grid.ts";
 import { text } from "./text.ts";
 
 export { BRAND_PAGES, HOME } from "../core/settings.ts";
@@ -15,8 +16,9 @@ export type PanelState =
   | { readonly kind: "share"; readonly share: ShareId }
   | { readonly kind: "content"; readonly content: ContentKey }
   | { readonly kind: "guide"; readonly guide: GuideId }
-  // A package on the Onay page, by its folder in the brand folder: a pending version 1 package holds no id.
-  | { readonly kind: "approval"; readonly brand: BrandId; readonly dir: string }
+  // A package on the Onay page, by its folder in the brand folder: a pending version 1 package holds no id. `large`: its
+  // images are shown large in place of the list.
+  | { readonly kind: "approval"; readonly brand: BrandId; readonly dir: string; readonly large?: Large | null }
   // The designer's own post in the form, by its folder; `dir` is null for a new one.
   | { readonly kind: "post"; readonly brand: BrandId; readonly dir: string | null }
   | { readonly kind: "account"; readonly account: AccountId; readonly editing?: boolean }

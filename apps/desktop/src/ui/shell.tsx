@@ -22,10 +22,12 @@ type Props = {
   readonly toast: ToastSlot | null;
   // The weekly session's small window: the panel alone, whose close button brings the whole window back.
   readonly small: boolean;
+  // Shown in place of the page, which keeps its state behind it; `back` returns to it.
+  readonly over: { readonly content: ReactNode; readonly back: string; readonly onBack: () => void } | null;
   readonly children: ReactNode;
 };
 
-export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, small, children }: Props) {
+export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, small, over, children }: Props) {
   const [live, setLive] = useState<Sidebar | null>(null);
   const side = live ?? sidebar;
   const width = side ? (side.collapsed ? SIDEBAR_STRIP : side.width) : undefined;
@@ -63,6 +65,11 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
       </nav>
       <div className="main">
         <header className={panel ? "bar bar-crumbs" : "bar bar-crumbs bar-last"} {...DRAG}>
+          {over && (
+            <button type="button" className="button button-tertiary bar-back" aria-label={over.back} title={over.back} onClick={over.onBack}>
+              <span aria-hidden="true">‹</span>
+            </button>
+          )}
           <ol className="crumbs" aria-label={text.crumbs}>
             {view.crumbs.map((c, i) => (
               <li key={i} aria-current={i === view.crumbs.length - 1 ? "page" : undefined}>
@@ -75,9 +82,10 @@ export function Shell({ port, nav, sidebar, onSidebar, view, now, panel, toast, 
           <span className="now">{now}</span>
           {!panel && <WindowControls port={port} small={null} />}
         </header>
-        <main className="page" tabIndex={-1} data-grid={view.grid || undefined}>
+        <main className="page" tabIndex={-1} data-grid={view.grid || undefined} hidden={over !== null}>
           {children}
         </main>
+        {over && <main className="page page-large">{over.content}</main>}
         {toasts}
       </div>
       {aside}

@@ -1,6 +1,6 @@
 import { Fragment, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ApprovalRow } from "../core/approval.ts";
-import { canSkip, noteTargets, type Card, type CardSection, type CardText } from "../core/approval-card.ts";
+import { canSkip, noteTargets, type Card, type CardPicture, type CardSection, type CardText } from "../core/approval-card.ts";
 import { cardChanges, type CardChanges, type Change, type Split, type TextChange } from "../core/card-changes.ts";
 import type { Crop, Rect } from "../core/crop.ts";
 import { historyOf } from "../core/decision-history.ts";
@@ -55,6 +55,8 @@ type Props = {
   readonly row: ApprovalRow;
   readonly card: Card;
   readonly urlOf: (f: ContentFile) => string | null;
+  // Shows the card's images large, from this one.
+  readonly openLarge: (f: ContentFile) => void;
   readonly crops: CardCrops;
   readonly copy: (text: string) => Promise<boolean>;
   readonly notes: CardNotes;
@@ -74,7 +76,7 @@ type Props = {
 };
 
 // The content as the designer reads it before deciding: risk note, works and credits, each platform's texts, alt texts.
-export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, decisions, today, repeats, foreign, opened, tools }: Props) {
+export function ApprovalCard({ row, card, urlOf, openLarge, crops, copy, notes, skips, decisions, today, repeats, foreign, opened, tools }: Props) {
   const { content, review } = row.pkg;
   const t = text.approval.card;
   const notesOn = (target: NoteTarget) => <TargetNotes notes={notes} target={target} />;
@@ -85,6 +87,10 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
   // Notes on a part the card no longer shows, as when the producer removed a picture: still written with the decision.
   const onCard = new Set(noteTargets(card, []).map((o) => targetKey(o.target)));
   const gone = notes.list.filter((n) => !onCard.has(targetKey(n.target)));
+  // A picture the card shows only among a platform's pages has no row for its notes; they stand at the top by its name.
+  const rows = new Set([...card.works, ...card.pages].map((r) => targetKey(r.target)));
+  const loose = card.pictures.filter((p) => !rows.has(targetKey(p.target)));
+  const picture = (f: ContentFile, thumb: ReactNode) => <PictureButton picture={card.pictures.find((p) => p.file === f)} open={openLarge}>{thumb}</PictureButton>;
   return (
     <>
       <div className="share-head">
@@ -106,6 +112,29 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
       {gone.map((n, i) => (
         <NoteBox key={i} note={n} notes={notes} label={text.approval.history.gone} />
       ))}
+      {loose.map((p) => (
+        <TargetNotes key={p.n} notes={notes} target={p.target} label={text.approval.notes.place(p.place)} />
+      ))}
+      {card.pages.length > 0 && (
+        <>
+          <hr className="share-divider" />
+          <section className="card-section">
+            <h3 className="card-section-title">{text.approval.large.pages}</h3>
+            {card.pages.map((p) => (
+              <Fragment key={p.file.id}>
+                <div className="card-credit">
+                  {picture(p.file, <Thumb file={p.file} url={urlOf(p.file)} className="card-page card-page-drawn" style={ratioOf(p.file)} />)}
+                  <div className="card-credit-text">
+                    <p className="card-work">{t.page(p.n, p.title)}</p>
+                    {p.credit !== null && <p className="card-credit-line">{p.credit}</p>}
+                  </div>
+                </div>
+                {notesOn(p.target)}
+              </Fragment>
+            ))}
+          </section>
+        </>
+      )}
       {card.works.length > 0 && (
         <>
           <hr className="share-divider" />
@@ -114,7 +143,7 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
             {card.works.map((w) => (
               <Fragment key={w.work.id}>
                 <div className="card-credit">
-                  {w.file ? <Thumb file={w.file} url={urlOf(w.file)} className="card-credit-thumb" /> : <span className="card-credit-thumb" />}
+                  {w.file ? picture(w.file, <Thumb file={w.file} url={urlOf(w.file)} className="card-credit-thumb" />) : <span className="card-credit-thumb" />}
                   <div className="card-credit-text">
                     <p className="card-work">{t.work(w.n, w.work)}</p>
                     <p className="card-credit-line">{t.credit(w.work, content.rights)}</p>
@@ -145,13 +174,20 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
                     // With a shape warning or a crop, the pages carry the numbers they name, the pages the warning names are
                     // outlined, and a cropped page shows its crop.
                     const crop = s.cropped.get(i + 1);
-                    return s.odd.length > 0 || s.cropped.size > 0 ? (
-                      <div key={f.id} className="card-page card-page-numbered" data-odd={(crops.known && s.odd.includes(i + 1)) || undefined} style={{ "--page-ratio": crop ? crop.w / crop.h : f.width / f.height } as CSSProperties}>
-                        <Thumb file={f} url={crop ? crops.url(crop) : urlOf(f)} className="card-preview-media" />
-                        <span className="card-preview-number">{i + 1}</span>
-                      </div>
-                    ) : (
-                      <Thumb key={f.id} file={f} url={urlOf(f)} className="card-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
+                    return (
+                      <Fragment key={f.id}>
+                        {picture(
+                          f,
+                          s.odd.length > 0 || s.cropped.size > 0 ? (
+                            <span className="card-page card-page-numbered" data-odd={(crops.known && s.odd.includes(i + 1)) || undefined} style={{ "--page-ratio": crop ? crop.w / crop.h : f.width / f.height } as CSSProperties}>
+                              <Thumb file={f} url={crop ? crops.url(crop) : urlOf(f)} className="card-preview-media" />
+                              <span className="card-preview-number">{i + 1}</span>
+                            </span>
+                          ) : (
+                            <Thumb file={f} url={urlOf(f)} className="card-page" style={ratioOf(f)} />
+                          ),
+                        )}
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -162,10 +198,10 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
               </div>
             )}
             {s.pages.length === 0 && changes?.pages.has(s.platform) && <p className="card-changed">{text.approval.changed.pages(changes.pages.get(s.platform) ?? [])}</p>}
-            {s.preview?.kind === "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} />}
+            {s.preview?.kind === "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} openLarge={openLarge} />}
             {s.title && field(t.title, s.title)}
             {field(t.post(s.platform), s.text)}
-            {s.preview && s.preview.kind !== "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} />}
+            {s.preview && s.preview.kind !== "profile" && <PreviewBox preview={s.preview} urlOf={urlOf} openLarge={openLarge} />}
             {s.replies.map((r, i) => (
               <Fragment key={i}>{field(t.reply(s.platform, i), r)}</Fragment>
             ))}
@@ -184,6 +220,31 @@ export function ApprovalCard({ row, card, urlOf, crops, copy, notes, skips, deci
         </>
       )}
       {decisions && decisions.history.length > 0 && <DecisionHistory card={card} file={decisions} today={today} />}
+    </>
+  );
+}
+
+const ratioOf = (f: ContentFile) => ({ "--page-ratio": f.width / f.height }) as CSSProperties;
+
+// A picture of the card opens large; a video, and a file that is not posted, does not.
+function PictureButton({ picture: p, open, children }: { picture: CardPicture | undefined; open: (f: ContentFile) => void; children: ReactNode }) {
+  if (!p) return children;
+  return (
+    <button type="button" className="card-picture" data-picture={p.file.id} aria-label={text.approval.large.open(text.approval.notes.place(p.place))} onClick={() => open(p.file)}>
+      {children}
+    </button>
+  );
+}
+
+// The panel while one image shows large: whose image it is and the notes on it. The decision under it is the post's.
+export function PicturePanel({ title, picture: p, total, notes }: { title: string; picture: CardPicture; total: number; notes: CardNotes }) {
+  return (
+    <>
+      <div className="share-head">
+        <h2 className="panel-heading">{title}</h2>
+        <p className="card-meta">{total === 1 ? text.approval.notes.place(p.place) : text.approval.large.of(p, text.approval.notes.place(p.place), total)}</p>
+      </div>
+      <TargetNotes notes={notes} target={p.target} />
     </>
   );
 }
@@ -279,16 +340,17 @@ function DecisionHistory({ card, file, today }: { card: Card; file: DecisionFile
 
 // A file in the preview shows itself with its number, so the order can be read; Facebook's last cell shows the count of
 // the files it hides instead.
-function PreviewFile({ file, label, url, more, className, style }: { file: ContentFile; label: string; url: string | null; more: number | null; className: string; style?: CSSProperties }) {
+function PreviewFile({ file, label, url, more, open, className, style }: { file: ContentFile; label: string; url: string | null; more: number | null; open: (f: ContentFile) => void; className: string; style?: CSSProperties }) {
   return (
-    <div className={className} style={style}>
+    <div className={className} style={style} data-opens={file.kind === "image" || undefined} onClick={file.kind === "image" ? () => open(file) : undefined}>
       <Thumb file={file} url={url} className="card-preview-media" />
       <span className="card-preview-number">{more !== null ? `+${more}` : label}</span>
     </div>
   );
 }
 
-function PreviewBox({ preview: p, urlOf }: { preview: Preview; urlOf: (f: ContentFile) => string | null }) {
+// Hidden from screen readers and the keyboard, which have the same pictures above; the mouse opens these too.
+function PreviewBox({ preview: p, urlOf, openLarge }: { preview: Preview; urlOf: (f: ContentFile) => string | null; openLarge: (f: ContentFile) => void }) {
   const t = text.approval.card;
   const body = (() => {
     switch (p.kind) {
@@ -305,6 +367,7 @@ function PreviewBox({ preview: p, urlOf }: { preview: Preview; urlOf: (f: Conten
                 label={String(c.n)}
                 url={urlOf(c.file)}
                 more={c.more}
+                open={openLarge}
                 className="card-preview-cell"
                 style={{ gridColumn: `${c.col} / span ${c.cols}`, gridRow: `${c.row} / span ${c.rowSpan}` }}
               />
@@ -315,14 +378,14 @@ function PreviewBox({ preview: p, urlOf }: { preview: Preview; urlOf: (f: Conten
         return (
           <div className="card-preview-row">
             {p.files.map((f, i) => (
-              <PreviewFile key={f.id} file={f} label={String(i + 1)} url={urlOf(f)} more={null} className="card-preview-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
+              <PreviewFile key={f.id} file={f} label={String(i + 1)} url={urlOf(f)} more={null} open={openLarge} className="card-preview-page" style={{ "--page-ratio": f.width / f.height } as CSSProperties} />
             ))}
           </div>
         );
       case "profile":
         return (
           <div className="card-preview-profile">
-            <PreviewFile file={p.first} label="1" url={urlOf(p.first)} more={null} className="card-preview-post" />
+            <PreviewFile file={p.first} label="1" url={urlOf(p.first)} more={null} open={openLarge} className="card-preview-post" />
             <span className="card-preview-post card-preview-earlier" />
             <span className="card-preview-post card-preview-earlier" />
           </div>
@@ -449,21 +512,22 @@ function CopyField({ name, field, copy, notes, change, since }: FieldProps) {
   );
 }
 
-// A target's notes in the order they were added.
-function TargetNotes({ notes, target }: { notes: CardNotes; target: NoteTarget }) {
+// A target's notes in the order they were added; `label` names the target where the note does not stand under it.
+function TargetNotes({ notes, target, label }: { notes: CardNotes; target: NoteTarget; label?: string }) {
   const key = targetKey(target);
-  return notes.list.filter((n) => targetKey(n.target) === key).map((n, i) => <NoteBox key={i} note={n} notes={notes} />);
+  return notes.list.filter((n) => targetKey(n.target) === key).map((n, i) => <NoteBox key={i} note={n} notes={notes} label={label} />);
 }
 
-// «Sil» moves focus to the next note's «Sil», or the previous one's, or else the note field in the bar. `label` names a
-// note whose part left the card.
+// «Sil» moves focus to the next note's «Sil», or the previous one's, or else the note field in the bar. `label` names
+// the part of a note that does not stand under it.
 function NoteBox({ note, notes, label }: { note: Note; notes: CardNotes; label?: string }) {
   const labelId = useId();
   const box = useRef<HTMLDivElement | null>(null);
   const shown = useRef(false);
   const t = text.approval.notes;
   const remove = () => {
-    const all = [...document.querySelectorAll<HTMLButtonElement>(".card-note .button")];
+    // The card behind a large image holds the same notes, out of sight.
+    const all = [...document.querySelectorAll<HTMLButtonElement>(".card-note .button")].filter((b) => !b.closest("[hidden]"));
     const at = all.findIndex((b) => box.current?.contains(b));
     const next = all[at + 1] ?? all[at - 1] ?? document.querySelector<HTMLElement>(".note-field");
     notes.remove(note);
