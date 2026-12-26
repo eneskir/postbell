@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::mcp::{image_size, is_key};
-use crate::packages::{read_capped, Capped};
+use crate::packages::{read_capped, Capped, MAX_MANIFEST};
 
 pub const FILE: &str = "postbell-pages.json";
 const PICTURE: &str = "postbell-picture-";
@@ -41,7 +41,7 @@ pub fn fields() -> Value {
         "pages": {"type": "array", "maxItems": MAX_PAGES, "description": "In place of files: the post's pages, in order. Postbell draws each as an image in the brand's look and calls them page-1, page-2 and so on; an entry without files gets them all. The answer shows the pages and says what to correct. Read the carousel-pages guide first.",
             "items": {"type": "object", "required": ["kind"], "properties": {
                 "kind": with(&page["kind"], "cover: the first page, a short title on a photo. photo: a sentence on a large photo. text-photo: a longer text beside a photo. number: one big number and what it counts. whole-photo: the photo uncropped, text optional. text: text alone."),
-                "text": with(&page["text"], "Every kind needs one but whole-photo."),
+                "text": with(&page["text"], "Every kind needs one but whole-photo. It is one paragraph: a line break becomes a space."),
                 "number": with(&page["number"], "Kind number only, such as 45 years."),
                 "picture": with(&page["picture"], "The id of one of pictures; for the kinds with a photo."),
                 "move": with(&page["move"], "The designer's own change to the photo's place. Send it back as list_posts gave it.")
@@ -53,7 +53,7 @@ pub fn fields() -> Value {
                 "keep": with(&picture["keep"], "The box around the main subject, as shares of the photo's width and height: it stays visible and free of text."),
                 "credit": with(&picture["credit"], "Who made the photo, and its license where it needs naming; printed small on the page. A photo without one is reported.")
             }}},
-        "seen": {"type": "string", "description": "update_post, when the post has pages: the mark that the last answer or list_posts gave for them. It is refused when the pages changed since, so a correction of the designer's is not lost."}
+        "seen": {"type": "string", "description": "update_post, when the post has pages: the mark that the last answer or list_posts gave for them. It is refused when the post changed since, so a correction of the designer's is not lost."}
     })
 }
 
@@ -83,23 +83,90 @@ pub fn expected(count: usize) -> Vec<Value> {
     (1..=count).map(|n| listed(n, "", (1, 1))).collect()
 }
 
-/// A post's pages file and the mark of its state.
-fn stored(dir: &Path) -> Option<(Value, String)> {
-    let Capped::Bytes(bytes) = read_capped(&dir.join(FILE), MAX_FILE) else { return None };
-    Some((serde_json::from_slice(&bytes).unwrap_or_default(), mark(&bytes)))
+fn bytes_of(dir: &Path, name: &str, max: u64) -> Option<Vec<u8>> {
+    match read_capped(&dir.join(name), max) {
+        Capped::Bytes(bytes) => Some(bytes),
+        _ => None,
+    }
+}
+
+/// A post's pages as its manifest lists them now: in the window the designer may have left some out, moved them or added
+/// images.
+struct Held {
+    set: Value,
+    /// Each page with the id the manifest gives it.
+    pages: Vec<(String, Value)>,
+    /// Images that are no pages Postbell drew.
+    added: Vec<String>,
+    /// A change stopped between the pages file and the manifest, which still lists the earlier pages.
+    halfway: bool,
+    seen: String,
+}
+
+/// Nothing for a post that lists none of the pages: it is one of plain images, whatever the pages file says.
+fn held(dir: &Path) -> Option<Held> {
+    let text = bytes_of(dir, FILE, MAX_FILE)?;
+    let manifest = bytes_of(dir, "manifest.json", MAX_MANIFEST)?;
+    let set: Value = serde_json::from_slice(&text).ok()?;
+    let m: Value = serde_json::from_slice(&manifest).ok()?;
+    let drawn = set["pages"].as_array()?;
+    let (mut pages, mut added, mut halfway) = (vec![], vec![], false);
+    for f in m["files"].as_array()? {
+        let path = f["path"].as_str().unwrap_or_default();
+        match drawn.iter().find(|p| p["file"] == path) {
+            Some(page) => pages.push((f["id"].as_str().unwrap_or_default().to_string(), page.clone())),
+            None if is_page(path) => halfway = true,
+            None => added.push(path.to_string()),
+        }
+    }
+    if halfway {
+        pages = drawn.iter().enumerate().map(|(i, p)| (format!("page-{}", i + 1), p.clone())).collect();
+    }
+    (!pages.is_empty()).then(|| Held { pages, added, halfway, seen: seen(&text, &manifest), set })
+}
+
+/// The mark of a post's state: any change to its pages or its manifest gives another.
+pub fn seen(pages: &[u8], manifest: &[u8]) -> String {
+    mark(&[pages, manifest].concat())
+}
+
+/// A page's file as `draw.rs` names it.
+fn is_page(name: &str) -> bool {
+    let Some((n, hash)) = name.strip_prefix("page-").and_then(|r| r.split_once('-')) else { return false };
+    n.parse::<usize>().is_ok() && hash.ends_with(".jpg") && crate::crop::is_file_name(hash)
 }
 
 fn mark(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// Refuses a change to pages the AI app has not read as they are now.
+/// Refuses a change to a post of pages that the AI app has not read as it is now, and one that would drop an image the
+/// designer added to it.
 pub fn check_seen(dir: &Path, args: &Value) -> Result<(), String> {
-    let Some((_, now)) = stored(dir) else { return Ok(()) };
-    match args.get("seen").and_then(Value::as_str) {
-        Some(seen) if seen == now => Ok(()),
-        Some(_) => Err("seen: the pages changed since you read them. Read them again with list_posts and this post's id, keep what the designer changed, and send the new mark".into()),
-        None => Err("seen: this post has pages. Read them with list_posts and this post's id, and send the mark it gives".into()),
+    let sent = args.get("seen").and_then(Value::as_str);
+    let changed = "seen: the post changed since you read it. Read it again with list_posts and its id, keep what the designer changed, and send the new mark";
+    match (held(dir), sent) {
+        (None, None) => Ok(()),
+        (None, Some(_)) => Err(changed.into()),
+        (Some(_), None) => Err("seen: this post has pages. Read them with list_posts and this post's id, and send the mark it gives".into()),
+        (Some(h), Some(sent)) if h.seen != sent => Err(changed.into()),
+        (Some(h), Some(_)) if !h.added.is_empty() && count(args)? > 0 => Err(format!(
+            "pages: the designer added images of their own to this post ({}), and drawing its pages again would drop them. Ask the designer how to go on; the post's folder has every image, so you can also send them all as files",
+            h.added.join(", ")
+        )),
+        _ => Ok(()),
+    }
+}
+
+const WORKPLACE: &str = "postbell-draw-";
+
+/// Removes what a tool server stopped in the middle of a drawing left behind. No drawing takes a day.
+fn clear_old(temp: &Path) {
+    let old = |m: fs::Metadata| m.is_dir() && m.modified().is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 24 * 60 * 60));
+    for f in fs::read_dir(temp).into_iter().flatten().flatten() {
+        if f.file_name().to_string_lossy().starts_with(WORKPLACE) && fs::symlink_metadata(f.path()).is_ok_and(old) {
+            let _ = fs::remove_dir_all(f.path());
+        }
     }
 }
 
@@ -109,7 +176,9 @@ struct Workplace(PathBuf);
 impl Workplace {
     fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!("postbell-draw-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let temp = std::env::temp_dir();
+        clear_old(&temp);
+        let dir = temp.join(format!("{WORKPLACE}{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         // One a stopped process with the same id left behind.
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir(&dir)?;
@@ -132,7 +201,8 @@ pub struct Drawn {
     pub sheet: String,
     /// Each page with what is wrong with it.
     pub report: Vec<Value>,
-    pub seen: String,
+    /// The pages file.
+    pub text: String,
     pub all_right: bool,
     // Last, so that the open files above are closed before their folder goes.
     _place: Workplace,
@@ -146,7 +216,7 @@ pub fn draw(args: &Value, look: Option<&Value>, root: &Path, dir: &Path, open: O
     let none = vec![];
     let pages = args.get("pages").and_then(Value::as_array).unwrap_or(&none);
     let used: HashSet<&str> = pages.iter().filter_map(|p| p.get("picture")?.as_str()).collect();
-    let before = stored(dir).map(|(v, _)| v).unwrap_or_default();
+    let before: Value = bytes_of(dir, FILE, MAX_FILE).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut names = vec![];
     let mut pictures = vec![];
     for (i, p) in args.get("pictures").and_then(Value::as_array).unwrap_or(&none).iter().enumerate() {
@@ -160,9 +230,11 @@ pub fn draw(args: &Value, look: Option<&Value>, root: &Path, dir: &Path, open: O
             (None, Some(k)) => copy_kept(dir, k["path"].as_str().unwrap_or_default(), &place.0).map_err(|e| format!("pictures[{i}]: {e}"))?,
             (None, None) => return Err(format!("pictures[{i}].source is required: the post has no picture {id} yet")),
         };
+        // Another photo under the same id has its own subject and its own maker.
+        let same = kept.filter(|k| k["path"] == path);
         let mut picture = json!({"id": id, "path": path});
         for key in ["keep", "credit"] {
-            if let Some(v) = p.get(key).or_else(|| kept.and_then(|k| k.get(key))) {
+            if let Some(v) = p.get(key).or_else(|| same.and_then(|k| k.get(key))) {
                 picture[key] = v.clone();
             }
         }
@@ -208,7 +280,7 @@ pub fn draw(args: &Value, look: Option<&Value>, root: &Path, dir: &Path, open: O
     names.push(FILE.into());
     let copies = names.into_iter().map(|n| fs::File::open(place.0.join(&n)).map(|f| (f, n))).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
     let sheet = answer["sheet"].as_str().unwrap_or_default().to_string();
-    Ok(Drawn { files, copies, sheet, report, seen: mark(text.as_bytes()), all_right, _place: place })
+    Ok(Drawn { files, copies, sheet, report, text: text.to_string(), all_right, _place: place })
 }
 
 fn copy(source: &Path, to: &Path, open: Open) -> Result<String, String> {
@@ -263,16 +335,26 @@ pub fn sweep(dir: &Path, keep: &[&str]) {
     }
 }
 
-/// The post's pages as `update_post` takes them, with the mark it needs; nothing for a post without pages.
-pub fn read(dir: &Path) -> Option<Value> {
-    let (set, seen) = stored(dir)?;
+/// Adds the post's pages as `update_post` takes them, with the mark it needs; a post without pages stays as it is.
+/// They are numbered as they stand now, and what the post says of a page by the manifest's id follows.
+pub fn read(dir: &Path, post: &mut Value) {
+    let Some(Held { set, pages, added, halfway, seen }) = held(dir) else { return };
     let none = vec![];
-    let pages: Vec<Value> = set["pages"]
-        .as_array()
-        .unwrap_or(&none)
+    let number = |id: &Value| pages.iter().position(|(known, _)| id == known).map(|i| json!(format!("page-{}", i + 1)));
+    for e in post["entries"].as_array_mut().into_iter().flatten() {
+        for id in e.get_mut("files").and_then(Value::as_array_mut).into_iter().flatten() {
+            *id = number(id).unwrap_or(id.take());
+        }
+    }
+    for note in post["notes"].as_array_mut().into_iter().flatten() {
+        if let Some(id) = note["target"].get_mut("file") {
+            *id = number(id).unwrap_or(id.take());
+        }
+    }
+    let pages: Vec<Value> = pages
         .iter()
         .enumerate()
-        .map(|(i, p)| {
+        .map(|(i, (_, p))| {
             let checks: Vec<(bool, String)> = p["checks"].as_array().unwrap_or(&none).iter().map(finding).collect();
             let mut page = json!({"id": format!("page-{}", i + 1), "correct": said(&checks, true), "review": said(&checks, false)});
             for key in ["kind", "text", "number", "picture", "move"] {
@@ -287,7 +369,14 @@ pub fn read(dir: &Path) -> Option<Value> {
     for p in pictures.iter_mut().filter_map(Value::as_object_mut) {
         p.remove("path");
     }
-    Some(json!({"pages": pages, "pictures": pictures, "seen": seen}))
+    post["pages"] = json!(pages);
+    post["pictures"] = json!(pictures);
+    post["seen"] = json!(seen);
+    if halfway {
+        post["warning"] = json!("The last change to these pages stopped halfway: the designer still sees the earlier images. Send update_post again.");
+    } else if !added.is_empty() {
+        post["warning"] = json!(format!("The designer added images that are no pages: {}. Drawing the pages again would drop them, so update_post refuses pages here; ask the designer how to go on.", added.join(", ")));
+    }
 }
 
 fn said(checks: &[(bool, String)], wrong: bool) -> Vec<&str> {
@@ -321,6 +410,7 @@ fn refusal(e: &Value) -> String {
                 "not-allowed" => "is not for this kind of page",
                 "reference" => "names no picture in pictures",
                 "unique" => "is used twice",
+                "pattern" if said("path").ends_with(".text") || said("path").ends_with(".number") => "is blank",
                 "enum" => "is not one of the values this field takes",
                 "order" => "must be greater than the side across from it",
                 rule => return format!("{}: breaks the rule {rule}; see the field's description", said("path")),

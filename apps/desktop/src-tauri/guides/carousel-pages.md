@@ -14,6 +14,7 @@ Use this when a post needs pages of text and photos, such as a carousel or a sin
 
 - Cover: up to about 8 words. `photo`: one or two sentences. `text-photo` and `text`: up to about 40 words. `number`: the figure with its unit in `number`, and one sentence in `text`.
 - Each page must make sense alone: name the person or thing instead of "it" or "they" from the page before.
+- A text is one paragraph: a line break becomes a space. For two thoughts, write two sentences or two pages.
 - Tie what must not be split over two lines with a no-break space (U+00A0): a number and its unit, a day and its month, a first and last name.
 - Check every fact against a source and put the sources in the post's `sources`. Do not fill a gap with a guess.
 
@@ -33,5 +34,5 @@ Use this when a post needs pages of text and photos, such as a carousel or a sin
 
 ## After the designer's notes
 
-- Read the post again with `list_posts` and its id: it gives the notes, the texts, the pages as they are now and a new `seen`. The designer may have changed a page.
+- Read the post again with `list_posts` and its id: it gives the notes, the texts, the pages as they are now and a new `seen`. The designer may have changed the post in Postbell: left a page out, moved one, changed a caption. Keep that. A `warning` says what to do first.
 - Change what the notes ask for and leave the other pages as they are.

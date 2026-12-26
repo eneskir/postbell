@@ -754,7 +754,7 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     let mut done = json!({"written": shown, "next": "The post is on the brand's Approval page in Postbell, waiting for the designer's decision."});
     if let Some(d) = drawn {
         done["pages"] = json!(d.report);
-        done["seen"] = json!(d.seen);
+        done["seen"] = json!(mcp_pages::seen(d.text.as_bytes(), text.as_bytes()));
         done[SHEET] = json!(d.sheet);
         done["next"] = json!(if d.all_right {
             "The post is on the brand's Approval page in Postbell, waiting for the designer's decision. Look at the picture of its pages: if one does not read well, correct it with update_post and this seen."
@@ -921,21 +921,20 @@ fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
             "shared": shared,
         });
         if only.is_some() {
-            let pages = mcp_pages::read(&d);
             for key in ["language", "entries", "aiUsage", "risk", "sources"] {
                 if let Some(v) = m.get(key).filter(|v| !v.is_null()) {
                     post[key] = v.clone();
                 }
             }
-            if let (Some(Value::Object(pages)), Some(all)) = (pages, post.as_object_mut()) {
+            mcp_pages::read(&d, &mut post);
+            if post.get("pages").is_some() {
                 // An entry with every page says nothing of files, as in `create_post`, so it holds when pages are added or left out.
-                let every: Vec<Value> = m["files"].as_array().map_or(vec![], |f| f.iter().map(|f| f["id"].clone()).collect());
-                for e in all.get_mut("entries").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
+                let every: Vec<Value> = (1..=m["files"].as_array().map_or(0, Vec::len)).map(|n| json!(format!("page-{n}"))).collect();
+                for e in post["entries"].as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
                     if e.get("files").and_then(Value::as_array) == Some(&every) {
                         e.remove("files");
                     }
                 }
-                all.extend(pages);
             }
         }
         posts.push(post);
@@ -2412,7 +2411,7 @@ mod tests {
         change["pages"] = now["pages"].clone();
         change["pages"][1]["text"] = json!("x".repeat(101));
         change["pictures"] = json!([{"id": "bridge"}]);
-        for (seen, why) in [(None, "seen: this post has pages"), (Some("0000000000000000"), "seen: the pages changed")] {
+        for (seen, why) in [(None, "seen: this post has pages"), (Some("0000000000000000"), "seen: the post changed")] {
             change["seen"] = json!(seen);
             let (err, text) = tool(&data, "update_post", change.clone());
             assert!(err && text.starts_with(why), "{text}");
@@ -2443,6 +2442,127 @@ mod tests {
         plain["seen"] = serde_json::from_str::<Value>(&text).unwrap()["seen"].clone();
         assert!(!tool(&data, "update_post", plain).0);
         assert_eq!(names(&dir), ["manifest.json", "pic.png", MARKER]);
+    }
+
+    /// Saves the post's manifest as the post form does.
+    fn edit(brand: &Path, change: &dyn Fn(&mut Value)) {
+        let mut registry = crate::packages::Registry::default();
+        let folder = brand.display().to_string();
+        registry.set(vec![folder.clone()]);
+        let at = brand.join("ai").join("bridge").join("manifest.json");
+        let mut m = read_json(&at);
+        change(&mut m);
+        let previous = crate::decision::stamp_of(&fs::symlink_metadata(&at).unwrap()).unwrap();
+        crate::posts::save(&registry, &folder, "ai/bridge", &serde_json::to_string_pretty(&m).unwrap(), Some(&previous)).unwrap();
+    }
+
+    fn three_pages(d: &Path) -> Value {
+        let mut p = story(d);
+        p["pages"].as_array_mut().unwrap().push(json!({"kind": "text", "text": "The end"}));
+        p["entries"] = json!([{"platform": "instagram-post", "text": "Hello"}, {"platform": "x", "files": ["page-3"], "text": "Hello"}]);
+        p
+    }
+
+    fn read_back(data: &Path) -> Value {
+        let mut post = serde_json::from_str::<Value>(&tool(data, "list_posts", json!({"brand": "acme", "id": "bridge"})).1).unwrap()[0].clone();
+        post["brand"] = json!("acme");
+        post
+    }
+
+    #[test]
+    fn a_page_the_designer_left_out_in_the_form_stays_out() {
+        let (d, data, brand) = setup("mcp-pages-left-out");
+        assert!(!tool(&data, "create_post", three_pages(&d)).0);
+        let stale = read_back(&data);
+        edit(&brand, &|m| {
+            m["files"].as_array_mut().unwrap().remove(1);
+            m["entries"][0]["files"] = json!(["page-1", "page-3"]);
+        });
+        let (err, text) = tool(&data, "update_post", stale);
+        assert!(err && text.starts_with("seen: the post changed"), "{text}");
+
+        let note = json!({"schemaVersion": 1, "history": [{"state": "revision", "notes": [{"text": "Shorter", "target": {"kind": "file", "file": "page-3"}}]}]});
+        fs::write(brand.join("ai").join("bridge").join(DECISION), note.to_string()).unwrap();
+
+        let mut now = read_back(&data);
+        assert_eq!(now["notes"][0]["target"]["file"], "page-2", "a note follows its page: {now}");
+        now.as_object_mut().unwrap().remove("notes");
+        assert_eq!(now["pages"].as_array().unwrap().iter().map(|p| p["kind"].as_str().unwrap()).collect::<Vec<_>>(), ["cover", "text"]);
+        assert_eq!([now["entries"][0].get("files"), now["entries"][1].get("files")], [None, Some(&json!(["page-2"]))], "the last page is the second now: {now}");
+        let (err, text) = tool(&data, "update_post", now);
+        assert!(!err, "{text}");
+        let m = read_json(&brand.join("ai").join("bridge").join("manifest.json"));
+        assert_eq!([&m["entries"][0]["files"], &m["entries"][1]["files"]], [&json!(["page-1", "page-2"]), &json!(["page-2"])]);
+        assert_eq!(names(&brand.join("ai").join("bridge")).iter().filter(|n| n.starts_with("page-")).count(), 2);
+    }
+
+    #[test]
+    fn a_caption_the_designer_changed_in_the_form_is_read_before_it_is_replaced() {
+        let (d, data, brand) = setup("mcp-pages-caption");
+        assert!(!tool(&data, "create_post", story(&d)).0);
+        let stale = read_back(&data);
+        edit(&brand, &|m| m["entries"][0]["text"] = json!("Mine"));
+        assert!(tool(&data, "update_post", stale).1.starts_with("seen: the post changed"));
+        assert_eq!(read_back(&data)["entries"][0]["text"], "Mine");
+    }
+
+    #[test]
+    fn an_image_the_designer_added_is_not_dropped_by_drawing_again() {
+        let (d, data, brand) = setup("mcp-pages-added");
+        assert!(!tool(&data, "create_post", story(&d)).0);
+        let dir = brand.join("ai").join("bridge");
+        png(&dir.join("mine.png"), 3, 2);
+        edit(&brand, &|m| m["files"].as_array_mut().unwrap().push(json!({"id": "mine", "kind": "image", "role": "main", "path": "mine.png", "width": 3, "height": 2})));
+        let now = read_back(&data);
+        assert!(now["warning"].as_str().unwrap().contains("mine.png"), "{now}");
+        let (err, text) = tool(&data, "update_post", now);
+        assert!(err && text.contains("mine.png"), "{text}");
+        assert!(dir.join("mine.png").is_file());
+
+        // With none of the pages left it is a post of plain images, and an older mark does not get through.
+        let stale = read_back(&data);
+        edit(&brand, &|m| {
+            m["files"] = json!([m["files"][2]]);
+            m["entries"][0]["files"] = json!(["mine"]);
+            m["entries"][1]["files"] = json!(["mine"]);
+        });
+        let now = read_back(&data);
+        assert!(now.get("pages").is_none() && now.get("seen").is_none(), "{now}");
+        assert!(tool(&data, "update_post", stale).1.starts_with("seen: the post changed"));
+        assert!(dir.join("mine.png").is_file());
+    }
+
+    #[test]
+    fn a_change_that_stopped_before_the_manifest_is_told_and_can_be_sent_again() {
+        let (d, data, brand) = setup("mcp-pages-halfway");
+        assert!(!tool(&data, "create_post", story(&d)).0);
+        let manifest = brand.join("ai").join("bridge").join("manifest.json");
+        let earlier = fs::read_to_string(&manifest).unwrap();
+        let mut change = read_back(&data);
+        change["pages"][1]["text"] = json!("from tower to tower");
+        assert!(!tool(&data, "update_post", change).0);
+        assert!(read_back(&data).get("warning").is_none());
+        fs::write(&manifest, earlier).unwrap();
+        let now = read_back(&data);
+        assert!(now["warning"].as_str().unwrap().contains("stopped halfway"), "{now}");
+        assert_eq!(now["pages"][1]["text"], "from tower to tower");
+        assert!(!tool(&data, "update_post", now).0);
+        assert!(read_back(&data).get("warning").is_none());
+    }
+
+    #[test]
+    fn another_photo_under_the_same_id_does_not_take_over_the_credit_and_the_box() {
+        let (d, data, _) = setup("mcp-pages-other-photo");
+        assert!(!tool(&data, "create_post", story(&d)).0);
+        let mut change = read_back(&data);
+        change["pictures"] = json!([{"id": "bridge", "source": d.join("pic.png")}]);
+        assert!(!tool(&data, "update_post", change.clone()).0);
+        assert_eq!(read_back(&data)["pictures"][0]["credit"], "Firstname Lastname", "the same photo again");
+        png(&d.join("other.png"), 30, 20);
+        change["pictures"] = json!([{"id": "bridge", "source": d.join("other.png")}]);
+        change["seen"] = read_back(&data)["seen"].clone();
+        assert!(!tool(&data, "update_post", change).0);
+        assert_eq!(read_back(&data)["pictures"], json!([{"id": "bridge"}]));
     }
 
     #[test]
