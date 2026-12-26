@@ -675,6 +675,7 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     // The brand's other AI posts; a link is no post, and nothing is looked up through one.
     let others = dir.parent().and_then(|ai| fs::read_dir(ai).ok()).into_iter().flatten().flatten();
     let others: Vec<PathBuf> = others.filter(|e| e.file_name() != id && e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
+    let started = state(&dir);
     if replace {
         owned(&dir, brand, id)?;
         mcp_pages::check_seen(&dir, args)?;
@@ -725,25 +726,10 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
         }
     };
     let written = (|| {
-        if replace {
-            // Drawing took seconds, in which the designer may have changed a page.
-            mcp_pages::check_seen(&dir, args)?;
-        } else {
+        if !replace {
             put(&dir, MARKER, |to| to.write_all(marker(brand, id).as_bytes())).map_err(|e| format!("cannot write {MARKER}: {e}"))?;
         }
-        // Files first and the manifest last, so Postbell never reads a manifest whose files are not there yet.
-        let (pages_file, images): (Vec<_>, Vec<_>) = copies.iter().partition(|(_, name)| name == mcp_pages::FILE);
-        let copy = |(from, name): &(fs::File, String)| {
-            let mut from = from;
-            put(&dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))
-        };
-        images.into_iter().try_for_each(copy)?;
-        if replace {
-            // The designer may also have saved a corrected page while the images were copied.
-            mcp_pages::check_seen(&dir, args)?;
-        }
-        pages_file.into_iter().try_for_each(copy)?;
-        put(&dir, "manifest.json", |to| to.write_all(text.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))
+        write_files(&dir, &started, copies.iter().map(|(file, name)| (file, name.as_str())), &text)
     })();
     if let Err(e) = written {
         if !replace {
@@ -779,6 +765,33 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     Ok(done)
 }
 
+/// The two files that say what the post in `dir` is; `None` for one that is not there.
+type State = [Option<Vec<u8>>; 2];
+
+fn state(dir: &Path) -> State {
+    ["manifest.json", mcp_pages::FILE].map(|name| mcp_pages::bytes_of(dir, name, crate::packages::MAX_MANIFEST))
+}
+
+/// Writes a post's files into the pinned folder `dir`: the images, the pages file and the manifest last, so Postbell never
+/// reads a manifest whose files are not there yet. All are written beside the post's own files first, which can take minutes,
+/// and take their places only while the post is still as it was at `started`: the designer may have saved it meanwhile.
+/// A file another program keeps to itself is found before the first one is replaced.
+fn write_files<'a, R: io::Read>(dir: &Path, started: &State, copies: impl Iterator<Item = (R, &'a str)>, manifest: &str) -> Result<(), String> {
+    let mut parts = vec![];
+    for (mut from, name) in copies {
+        parts.push(stage(dir, name, |to| io::copy(&mut from, to).map(drop)).map_err(|e| format!("cannot write {name}: {e}"))?);
+    }
+    parts.sort_by_key(|p| p.name == mcp_pages::FILE);
+    parts.push(stage(dir, "manifest.json", |to| to.write_all(manifest.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))?);
+    for p in &parts {
+        p.replaceable(dir).map_err(|e| format!("cannot replace {}, so nothing of the post was replaced: {e}", p.name))?;
+    }
+    if state(dir) != *started {
+        return Err("the post changed while it was being written, and nothing of it was replaced. Read it again with list_posts and its id, keep what the designer changed, and send it again".into());
+    }
+    parts.into_iter().try_for_each(|p| p.place(dir).map_err(|e| format!("cannot write the post, and some of its files may be the new ones: {e}. Send it again")))
+}
+
 /// Removes the files the manifest just written in the pinned folder `dir` does not list, so the folder holds only this
 /// version; a link is removed, never followed.
 pub(crate) fn sweep(dir: &Path, keep: &[&str]) {
@@ -788,7 +801,8 @@ pub(crate) fn sweep(dir: &Path, keep: &[&str]) {
             let name = f.file_name().to_string_lossy().to_string();
             let file = f.file_type().is_ok_and(|t| !t.is_dir());
             // `postbell-*` in any letter case is Postbell's own: the designer's decision and the post's marker.
-            if file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
+            let earlier = file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str());
+            if earlier || crate::board::left_behind(&f) {
                 let _ = fs::remove_file(f.path());
             }
         }
@@ -843,16 +857,53 @@ fn forget_removed(data_dir: &Path, board: &str) -> Result<(), String> {
 /// written, never copied with its times, so a replaced file always gets a new modification time and Postbell hashes it
 /// again. Nothing is written when `dir`, which the caller pinned, now leads elsewhere.
 pub(crate) fn put(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<()> {
+    stage(dir, name, fill)?.place(dir)
+}
+
+/// A new file written beside the one it will replace; removed when it never does.
+struct Staged {
+    tmp: PathBuf,
+    name: String,
+}
+
+fn stage(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<()>) -> io::Result<Staged> {
     let tmp = dir.join(format!(".{name}.{}.part", std::process::id()));
-    let done = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| {
-        crate::decision::made_in(&f, dir).map_err(|e| io::Error::other(e.detail))?;
-        fill(&mut f)
-    });
-    let done = done.and_then(|()| fs::rename(&tmp, dir.join(name)));
-    if done.is_err() {
-        let _ = fs::remove_file(&tmp);
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+    let staged = Staged { tmp, name: name.into() };
+    let filled = crate::decision::made_in(&file, dir).map_err(|e| io::Error::other(e.detail)).and_then(|()| fill(&mut file));
+    drop(file);
+    filled.map(|()| staged)
+}
+
+impl Staged {
+    /// Fails when the file it replaces is read-only or open in a program that lets nobody replace it.
+    #[cfg(windows)]
+    fn replaceable(&self, dir: &Path) -> io::Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
+        let to = dir.join(&self.name);
+        match crate::decision::retried(|| fs::OpenOptions::new().access_mode(DELETE.0).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0).open(&to)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+            Ok(_) if fs::symlink_metadata(&to)?.permissions().readonly() => Err(io::Error::new(io::ErrorKind::PermissionDenied, "it is read-only")),
+            Ok(_) => Ok(()),
+        }
     }
-    done
+
+    #[cfg(not(windows))]
+    fn replaceable(&self, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn place(self, dir: &Path) -> io::Result<()> {
+        fs::rename(&self.tmp, dir.join(&self.name))
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.tmp);
+    }
 }
 
 /// The value when it is text of at most `max` characters: the file may be written by anyone who can write to the folder.
@@ -2383,6 +2434,111 @@ mod tests {
         let all = names(&dir);
         assert_eq!(all.len(), 7, "{all:?}");
         assert!(all.contains(&"postbell-logo.png".to_string()) && all.contains(&set["pictures"][0]["path"].as_str().unwrap().to_string()), "{all:?}");
+    }
+
+    #[test]
+    fn a_link_or_a_file_too_large_in_the_brand_folder_is_never_drawn() {
+        let (d, data, brand) = setup("mcp-pages-taken");
+        let mut s = read_json(&crate::store::path(&data));
+        s["brands"][0]["pageLook"] = json!({"start": "poster", "logo": "postbell-logo.png"});
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let logo = brand.join("postbell-logo.png");
+        let refused = |what: &str| {
+            let (err, text) = tool(&data, "create_post", story(&d));
+            assert!(err && text.contains("logo"), "{what}: {text}");
+            assert!(!brand.join("ai").exists(), "{what}: nothing is written");
+        };
+        fs::File::create(&logo).unwrap().set_len(crate::logo::MAX as u64 + 1).unwrap();
+        refused("too large");
+        fs::remove_file(&logo).unwrap();
+        // Making a link needs an administrator or Developer Mode.
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(d.join("pic.png"), &logo).is_ok() {
+            refused("a link");
+            fs::remove_file(&logo).unwrap();
+        }
+        png(&logo, 100, 100);
+        assert!(!tool(&data, "create_post", story(&d)).0);
+
+        let dir = brand.join("ai").join("bridge");
+        let photo = names(&dir).into_iter().find(|n| n.starts_with("postbell-picture-")).unwrap();
+        fs::OpenOptions::new().write(true).open(dir.join(&photo)).unwrap().set_len(crate::board::MAX_IMAGE_BYTES + 1).unwrap();
+        let mut again = story(&d);
+        again["seen"] = read_back(&data)["seen"].clone();
+        again["pictures"] = json!([{"id": "bridge"}]);
+        let (err, text) = tool(&data, "update_post", again);
+        assert!(err && text.contains("send its source again"), "{text}");
+    }
+
+    /// A long copy, in the middle of which the designer saves the post in the window.
+    struct Long<'a>(&'a [u8], &'a dyn Fn());
+    impl io::Read for Long<'_> {
+        fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+            (self.1)();
+            self.0.read(to)
+        }
+    }
+
+    #[test]
+    fn a_post_saved_in_the_window_while_its_files_are_copied_stays_as_it_was_saved() {
+        let (d, data, brand) = setup("mcp-saved-meanwhile");
+        assert!(!tool(&data, "create_post", post(&d)).0);
+        let dir = fs::canonicalize(brand.join("ai").join("first-post")).unwrap();
+        let (manifest, picture) = (dir.join("manifest.json"), dir.join("pic.png"));
+        let (before, theirs) = (fs::read(&picture).unwrap(), fs::read_to_string(&manifest).unwrap());
+        let mine = theirs.replace("Hello", "Mine");
+        let started = state(&dir);
+        let save = || fs::write(&manifest, &mine).unwrap();
+        let error = write_files(&dir, &started, [(Long(b"other bytes", &save), "pic.png")].into_iter(), &theirs).unwrap_err();
+        assert!(error.contains("changed while"), "{error}");
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), mine);
+        assert_eq!(fs::read(&picture).unwrap(), before, "its picture is the one the designer saw");
+        assert_eq!(names(&dir), ["manifest.json", "pic.png", MARKER], "no part of the change stays");
+
+        write_files(&dir, &state(&dir), [(Long(b"other bytes", &|| ()), "pic.png")].into_iter(), &theirs).unwrap();
+        assert_eq!((fs::read_to_string(&manifest).unwrap(), fs::read(&picture).unwrap()), (theirs, b"other bytes".to_vec()));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_post_with_a_file_that_cannot_be_replaced_stays_whole() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (d, data, brand) = setup("mcp-held-file");
+        let mut sent = post(&d);
+        sent["files"] = json!([{"id": "pic", "source": d.join("pic.png"), "alt": "A bell"}, {"id": "two", "source": d.join("pic.png"), "alt": "A bell"}]);
+        assert!(!tool(&data, "create_post", sent).0);
+        let dir = fs::canonicalize(brand.join("ai").join("first-post")).unwrap();
+        let read = || names(&dir).into_iter().map(|n| (fs::read(dir.join(&n)).unwrap(), n)).collect::<Vec<_>>();
+        let before = read();
+        let write = || write_files(&dir, &state(&dir), [(&b"new"[..], "pic.png"), (&b"new"[..], "two.png")].into_iter(), "{}");
+
+        // Another program reads it and shares neither its deletion nor its replacement.
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("two.png")).unwrap();
+        let error = write().unwrap_err();
+        assert!(error.contains("two.png") && error.contains("nothing of the post was replaced"), "{error}");
+        drop(held);
+        assert_eq!(read(), before);
+
+        let lock = |on: bool| {
+            let mut p = fs::metadata(dir.join("two.png")).unwrap().permissions();
+            p.set_readonly(on);
+            fs::set_permissions(dir.join("two.png"), p).unwrap();
+        };
+        lock(true);
+        assert!(write().unwrap_err().contains("read-only"));
+        lock(false);
+        assert_eq!(read(), before);
+        write().unwrap();
+        assert_eq!(fs::read(dir.join("two.png")).unwrap(), b"new");
+
+        // What an app that was closed in the middle left there goes with a later change, once no app can still be at it.
+        let (left, fresh) = (dir.join(".two.png.1.part"), dir.join(".two.png.2.part"));
+        fs::write(&fresh, "x").unwrap();
+        fs::write(&left, "x").unwrap();
+        fs::OpenOptions::new().write(true).open(&left).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600)).unwrap();
+        fs::write(dir.join("manifest.json"), "{}").unwrap();
+        sweep(&dir, &["pic.png", "two.png"]);
+        assert!(!left.exists() && fresh.exists());
     }
 
     #[test]

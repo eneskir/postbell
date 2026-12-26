@@ -15,7 +15,7 @@ use crate::packages::{read_capped, Capped, MAX_MANIFEST};
 pub const FILE: &str = "postbell-pages.json";
 const PICTURE: &str = "postbell-picture-";
 /// Twenty pages of the longest texts are far below it.
-const MAX_FILE: u64 = 1 << 20;
+pub(crate) const MAX_FILE: u64 = 1 << 20;
 pub const MAX_PAGES: usize = crate::draw::MAX_PAGES as usize;
 /// What an answer says of a page besides its own fields.
 const TOLD: [&str; 3] = ["id", "correct", "review"];
@@ -81,7 +81,7 @@ pub fn expected(count: usize) -> Vec<Value> {
     (1..=count).map(|n| listed(n, "", (1, 1))).collect()
 }
 
-fn bytes_of(dir: &Path, name: &str, max: u64) -> Option<Vec<u8>> {
+pub(crate) fn bytes_of(dir: &Path, name: &str, max: u64) -> Option<Vec<u8>> {
     match read_capped(&dir.join(name), max) {
         Capped::Bytes(bytes) => Some(bytes),
         _ => None,
@@ -246,7 +246,8 @@ pub fn draw(args: &Value, look: Option<&Value>, root: &Path, dir: &Path, open: O
         pictures.push(picture);
     }
     if let Some(logo) = look.and_then(|l| l.get("logo")).and_then(Value::as_str).filter(|l| crate::logo::is_file_name(l)) {
-        fs::copy(root.join(logo), place.0.join(logo)).map_err(|_| "the brand's logo file is no longer in its folder: ask the designer to choose the logo again in the brand's settings in Postbell")?;
+        let bytes = bytes_of(root, logo, crate::logo::MAX as u64).ok_or("the brand's logo file is no longer in its folder: ask the designer to choose the logo again in the brand's settings in Postbell")?;
+        fs::write(place.0.join(logo), bytes).map_err(|e| e.to_string())?;
         names.push(logo.to_string());
     }
 
@@ -315,10 +316,11 @@ fn copy(source: &Path, to: &Path, open: Open) -> Result<String, String> {
 /// Postbell gives is followed.
 fn copy_kept(dir: &Path, name: &str, to: &Path) -> Result<String, String> {
     let gone = || "the photo is no longer in the post's folder: send its source again".to_string();
-    if !is_picture(name) || !fs::symlink_metadata(dir.join(name)).is_ok_and(|m| m.is_file()) {
+    if !is_picture(name) {
         return Err(gone());
     }
-    fs::copy(dir.join(name), to.join(name)).map_err(|_| gone())?;
+    let bytes = bytes_of(dir, name, crate::board::MAX_IMAGE_BYTES).ok_or_else(gone)?;
+    fs::write(to.join(name), bytes).map_err(|e| e.to_string())?;
     Ok(name.to_string())
 }
 

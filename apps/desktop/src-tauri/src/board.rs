@@ -189,15 +189,19 @@ fn keep(path: &Path) {
     let _ = fs::OpenOptions::new().write(true).open(path).and_then(|f| f.set_modified(std::time::SystemTime::now()));
 }
 
+/// A temp file a crash or a failed rename left behind; a day old, so no writer still uses it.
+pub(crate) fn left_behind(f: &fs::DirEntry) -> bool {
+    let name = f.file_name().to_string_lossy().to_string();
+    let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNUSED_FOR);
+    name.starts_with('.') && name.ends_with(".part") && old && f.file_type().is_ok_and(|t| t.is_file())
+}
+
 /// Removes image files no board names any more, once they are older than `UNUSED_FOR`.
 fn sweep(dir: &Path) {
     let boards = dir.join(DIR);
-    // A temp file a crash or a failed rename left behind; a day old, so no writer still uses it.
     for folder in [boards.clone(), boards.join(FILES)] {
         for f in fs::read_dir(&folder).into_iter().flatten().flatten() {
-            let name = f.file_name().to_string_lossy().to_string();
-            let old = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNUSED_FOR);
-            if name.starts_with('.') && name.ends_with(".part") && old && f.file_type().is_ok_and(|t| t.is_file()) {
+            if left_behind(&f) {
                 let _ = fs::remove_file(f.path());
             }
         }
