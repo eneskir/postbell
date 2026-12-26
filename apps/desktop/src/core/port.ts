@@ -39,8 +39,9 @@ export interface Port extends ReadyPort {
   readonly posts: {
     // Makes the empty folder of a new post; one that is there gives `post-exists`.
     begin(folder: string, brand: string, id: string): Promise<PortResult<void>>;
-    // Adds a part to a file of the post, in order from offset 0; a finished file is never written over.
-    put(part: PostPart, bytes: Uint8Array): Promise<PortResult<void>>;
+    // Adds a part to a file of the post, in order from offset 0; a finished file is never written over. The last part
+    // answers with the file's stamp, the others with null.
+    put(part: PostPart, bytes: Uint8Array): Promise<PortResult<FileStamp | null>>;
     // Writes the manifest, after which the scan finds the post. `previous`: the manifest's stamp as last scanned, null for a
     // new post; a file on disk that differs gives `post-changed`. `pages`: the pages file of a post whose pages were
     // corrected, null to leave it as it is.
