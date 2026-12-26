@@ -1,6 +1,6 @@
 # Content package contract
 
-Three schemas are the contract between the content pipeline and Postbell: `manifest.schema.json` (package version 1), `manifest-v2.schema.json` (package version 2) and `decision.schema.json` (Postbell's decision file). Both sides read these files in this repository and keep no version of their own. Postbell generates its types and validators from them: run `npm run contract` in `apps/desktop` to write `apps/desktop/src/core/*.gen.ts`; `npm run check` fails when one is stale.
+Three schemas are the contract between the content pipeline and Postbell: `manifest.schema.json` (package version 1), `manifest-v2.schema.json` (package version 2) and `decision.schema.json` (Postbell's decision file). A fourth, `pages.schema.json`, describes a file of Postbell's own, which a pipeline can ignore. Both sides read these files in this repository and keep no version of their own. Postbell generates its types and validators from them: run `npm run contract` in `apps/desktop` to write `apps/desktop/src/core/*.gen.ts`; `npm run check` fails when one is stale.
 
 ## Package
 - Each brand has an archive folder, set in Postbell, that Postbell reads in place. Postbell finds `manifest.json` files up to three folders below it; folders inside a package folder belong to that package. The pipeline lays it out as `<YYYY-MM-DD>/<content>/manifest.json`; Postbell uses the manifest's `brand`, `date` and `id`, not the folder names.
@@ -15,6 +15,7 @@ Three schemas are the contract between the content pipeline and Postbell: `manif
 - The posts the designer writes in Postbell are version 2 packages too, under `posts/<id>/` with a `postbell-post.json` in each. Postbell edits and removes only posts written in it, these and the ones under `ai/`; a removed post goes to the Recycle Bin.
 - The pipeline writes `manifest.json` and the package's files; Postbell never changes them. It writes the files first and the manifest last, through a temporary file and a rename, so Postbell never reads a manifest that lists a file not yet written; it may delete files no manifest lists, except `postbell-*` files. When it replaces a file, the file gets a new modification time (a copy never keeps the old one).
 - Postbell writes `postbell-decision.json` next to a version 2 manifest, through a temporary file and a rename, and ignores one next to a version 1 manifest. Its temporary and set-aside files are also named `postbell-*`. The pipeline may read `postbell-*` files and never writes, renames or deletes one, except by withdrawing the whole package.
+- When Postbell draws a post's pages, the pages are listed files like any other image. What they were made of stays beside the manifest, not listed in it: `postbell-pages.json` and the photos, `postbell-picture-<first 16 hex digits of the photo's sha256>.<ext>`. Only Postbell writes, reads and removes these.
 - To change a package, the pipeline writes a new `manifest.json` with the same `id` in the same folder. A change is a different byte in the manifest or in a file it lists, so the pipeline writes the same bytes for the same content (key order, spacing, image encoding) and keeps file and work ids and the order of replies for the same content, so that notes keep their target. Postbell keeps the last decision and shows the designer that the package changed since.
 - To move a package to another day, the pipeline changes `date` and keeps the folder; a `day` the designer set still wins.
 - To withdraw a package, the pipeline deletes its whole folder, decision file included.
@@ -79,9 +80,23 @@ Parser rules, rule name in brackets: every string is well-formed Unicode (`unico
 
 A decision file that fails gives `invalid-decision` with a path and a rule (`json` for text that is not JSON or starts with a BOM, `size`, `newer-version`, a schema rule or a rule above), and Postbell reads the package as undecided. A file whose `schemaVersion` is a whole number above 1 is from a later Postbell: it is left as it is, and Postbell does not decide on that package. Before Postbell writes over any other failing file, it renames it to `postbell-decision-broken-<YYYYMMDDTHHMMSSZ>.json` (UTC); those stay until the designer removes them.
 
+## Pages file (`postbell-pages.json`, version 1)
+- `look`: the values the pages were drawn with. `size`: width and height in pixels. `photo`: where a cover's or large photo page's photo stands: over the whole page (`full`), to the page edges beside the text (`edge`), inside the margins (`framed`). `margin` and `gap` in pixels. `font`: all texts but the credit, with `lead` as the line height in text sizes; `small`: the credit. `sizes`: the largest text size of each kind of text; a long text is drawn smaller. `colors`: background and text of ordinary pages (`paper`, `ink`), the credit (`soft`), background and text of big number pages, and of covers when `photo` is `edge` (`strong`, `onStrong`). `logo`: a file in the brand's folder, drawn on covers.
+- `pictures`: `id`, `path` beside the manifest, `keep`: the box around the main subject, as shares of the picture's width and height from its top left corner, and `credit` as drawn on the page.
+- `pages`, in posting order: `file` (the drawn page's `path` in the manifest), `kind` and what that kind needs:
+  - `cover`, `photo` and `text-photo`: `text` and `picture`, and `move` when the designer placed the photo by hand: `x` and `y` as shares of the photo's area on the page, `zoom` on top of the automatic size.
+  - `number`: `number` and `text`.
+  - `whole-photo`: `picture`, optional `text`; the photo is never cut.
+  - `text`: `text`.
+- `checks` on a page: what the drawing found. The page is wrong with `overflow` (a `part` does not fit), `contrast` (a `part` is under 4.5:1; `value` is its ratio) or `credit` (its photo has none). The others are for a person to judge: `cut` and `covered` (`value`: percent of the main subject outside the photo's area or under the text), `soft` (how many times the photo is enlarged), `small-photo` (the photo's height in pixels).
+- The pages belong to the post only while the manifest's `files` are exactly these files in this order; otherwise the post is one with plain images and the pages file says nothing about it.
+
+Parser rules on top of the schema: every string is well-formed Unicode (`unicode`); picture ids and page files do not repeat (`unique`); `left` is smaller than `right` and `top` than `bottom` (`order`); a page has its kind's fields (`required`) and no others (`not-allowed`); its `picture` is in `pictures` (`reference`); a check has its code's `part` and `value` (`required`) and no others (`not-allowed`). A file that fails gives `invalid-pages` with a path and a rule, `newer-version` for one from a later Postbell; the post is then shown as one with plain images.
+
 ## Error codes
 - Manifest: `invalid-json` (not JSON, also a file starting with a BOM), `unknown-version` (a version Postbell does not read), `invalid-shape` (field path such as `entries[0].replies[1].files`, and rule, e.g. `title` `required`), `not-approved` (version 1 only: pending or in revision). Order: version first, then the schema and the parser rules, approval last; Postbell reports only the first failure it finds.
 - Decision file: `invalid-decision` (path and rule).
+- Pages file: `invalid-pages` (path and rule).
 - Loader: `manifest-unreadable` (over 1 MiB or not UTF-8 text), `newer-version` (what the loader shows for `unknown-version` when the version is a whole number above the newest Postbell reads), `duplicate-id`, `brand-mismatch`.
 
 ## Sample packages (`fixtures/`)
