@@ -2,7 +2,8 @@ import type { Browser, NamedProfile } from "../../core/browsers.ts";
 import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
-import type { AltName, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
 import type { CardChanges, Since } from "../../core/card-changes.ts";
@@ -236,10 +237,11 @@ const ALT_ROLES = {
   card: "Kart",
   thumbnail: "Video kapağı",
   video: "Video",
+  page: "Sayfa",
 } satisfies Record<AltName["role"], string>;
 
 // «Kapak», «Not sayfası 2», «Video 2», a work's second picture «Görsel 1b».
-const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
+const fileName = (name: AltName) => name.role === "page" ? `${name.n}. sayfa` : `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
 
 // What Hesaplar calls an account on the network: on Facebook it is a Page.
 const accountName = (n: Network) => (n === "facebook" ? "Facebook Sayfası" : NETWORK_NAMES[n][0]);
@@ -535,12 +537,12 @@ export const tr = {
     guides: {
       "carousel-pages": {
         title: "Kaydırmalı gönderi sayfaları",
-        summary: "Yapay zekâ uygulaman sayfaları yazar, Postbell markanın tasarımıyla çizer.",
+        summary: "Yapay zekâ uygulaman sayfaları yazar, Postbell onları markanın tasarımıyla görsele dönüştürür.",
         steps: [
-          { title: "Tasarımı bir kez seçersin", body: "Marka ayarlarında, Sayfa tasarımı bölümünde. Seçmezsen Postbell Fotoğraf tasarımını kullanır." },
-          { title: "Konuyu birlikte belirlersiniz", body: "Konu, sayfa sayısı ve fotoğraflar. Bir gönderide en\u00a0çok 20\u00a0sayfa olur." },
-          { title: "Yapay zekâ yazar ve denetler", body: "Metinleri ve fotoğrafları gönderir, çizilen sayfalara bakar, hataları düzeltir." },
-          { title: "Gönderi Onay'a düşer", body: "Bütün sayfaları orada görürsün. Son\u00a0karar senin." },
+          { title: "Tasarımı bir kez seçersin", body: "Marka ayarlarında, Sayfa tasarımı bölümünde. Seçmezsen Fotoğraf tasarımı kullanılır." },
+          { title: "Gönderiyi yapay zekâyla planlarsın", body: "Konu, sayfa sayısı ve fotoğraflar. Bir gönderide en\u00a0çok 20\u00a0sayfa olur." },
+          { title: "Yapay zekâ yazar ve denetler", body: "Metinleri ve fotoğrafları gönderir, biten sayfalara bakar, hataları düzeltir." },
+          { title: "Gönderi Onay sayfasına gelir", body: "Bütün sayfaları orada görürsün. Son\u00a0karar senin." },
         ],
       },
       "news-collector": {
@@ -940,6 +942,7 @@ export const tr = {
       works: "Görseller",
       // «1. Entrance Ticket (Mz 456), 1922»; a missing title or year is left out.
       work: (n: number, w: Work) => `${n}. ${[w.title, w.year].filter(Boolean).join(", ")}`,
+      page: (n: number, title: string | null) => (title === null ? fileName({ role: "page", n, part: null }) : `${n}. ${title}`),
       credit: (w: Work, rights: Rights | null) => [w.maker, w.source, rights && RIGHTS_NAMES[rights]].filter(Boolean).join(" · "),
       // «Kaynak eksik», «Yıl ve kaynak eksik».
       missing: (fields: readonly CreditField[]) => capitalize(`${andList(fields.map((f) => CREDIT_FIELDS[f][0]))} eksik`),
@@ -972,7 +975,7 @@ export const tr = {
       },
       pageCount: (p: EntryPlatform, files: readonly ContentFile[]) => (files.length === 1 ? "" : `${files.length} ${carousel(p, files) ? "sayfa" : "dosya"}`),
       odd: (pages: readonly number[]) =>
-        `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu sayfa" : "bu sayfalar"} kırpılır.`,
+        `${andList(pages.map((n) => `${n}.`))} sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, ${pages.length === 1 ? "bu\u00a0sayfa" : "bu\u00a0sayfalar"} kırpılır.`,
       // A page of another shape, cropped in Postbell: the card's buttons and line, and the crop window.
       crop: {
         button: (n: number) => `${n}. sayfayı kırp`,
@@ -1036,6 +1039,35 @@ export const tr = {
       gone: "Kartta olmayan bir yer",
       note: (place: string, body: string) => `${place}: ${body}`,
     },
+    // A post's images shown large in place of the approval list.
+    large: {
+      pages: "Sayfalar",
+      open: (name: string) => `${name}, büyük göster`,
+      // Under the post's title while one image shows, with the name its notes carry.
+      of: ({ n, place: p }: CardPicture, name: string, total: number) => (p.kind === "file" && p.name.role === "page" ? `Sayfa ${p.name.n} / ${total}` : `${name} · ${n} / ${total}`),
+      // The mark of an image with notes, in its button's name and tooltip.
+      notes: (n: number) => `${n} not`,
+      backToList: "Onay listesine dön",
+      backToAll: (drawn: boolean) => (drawn ? "Bütün sayfalara dön" : "Bütün görsellere dön"),
+      check: (c: PageCheck): string => {
+        switch (c.code) {
+          case "overflow":
+            return { text: "Metin sayfaya sığmıyor.", number: "Büyük sayı sayfaya sığmıyor.", credit: "Fotoğrafın künyesi sayfaya sığmıyor." }[c.part];
+          case "contrast":
+            return { text: "Metin arka planın üzerinde zor okunuyor.", number: "Büyük sayı arka planın üzerinde zor okunuyor.", credit: "Fotoğrafın künyesi arka planın üzerinde zor okunuyor." }[c.part];
+          case "credit":
+            return "Fotoğrafın künyesi yok.";
+          case "cut":
+            return `Fotoğraftaki ana konunun %${c.value}'${possessive(c.value)} kesilmiş.`;
+          case "covered":
+            return `Fotoğraftaki ana konunun %${c.value}'${possessive(c.value)} metnin altında kalıyor.`;
+          case "soft":
+            return `Fotoğraf bu sayfa için küçük. ${count.format(c.value)} kat büyütüldü, bulanık görünebilir.`;
+          case "small-photo":
+            return "Fotoğraf bu sayfada az yer kaplıyor.";
+        }
+      },
+    },
     // A note tied to a part of the card, written with the next decision.
     notes: {
       target: "Notun yeri",
@@ -1046,6 +1078,8 @@ export const tr = {
             return "Bütün içerik";
           case "work":
             return `${ALT_ROLES.work} ${p.n}`;
+          case "file":
+            return fileName(p.name);
           case "title":
             return `${sectionName(p.platform)} · Başlık`;
           case "text":

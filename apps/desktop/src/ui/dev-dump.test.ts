@@ -80,7 +80,7 @@ test("corrupt store: a copy is taken and the file is not overwritten", async () 
 
 test("contents are counted from registered brand folders", async () => {
   const store = { ...emptyStore(), brands: [{ id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "D:/p" }] };
-  const s = stubPort(serializeStore(store), { "D:/p": [{ dir: "a", manifest: "{", files: [], decision: { kind: "none" } }] });
+  const s = stubPort(serializeStore(store), { "D:/p": [{ dir: "a", manifest: "{", files: [], decision: { kind: "none" }, pages: null }] });
   const d = await loadDump(s.port, NOW, false);
   assert.deepEqual([d.contents, d.rejected, d.errors.length], [0, 1, 0]);
   assert.equal(d.outsideRead, "folder-not-registered", "the store folder (C:/data) is not a brand folder");
@@ -100,11 +100,11 @@ test("preview probe: the first image in the folder loads, the store file's must 
   });
   const store = { ...emptyStore(), brands: [{ id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "D:/p" }] };
   const files = [{ path: "main.mp4", size: 4, modifiedMs: 0 }, { path: "images/card.png", size: 216, modifiedMs: 0 }, { path: "manifest.json", size: 2, modifiedMs: 0 }];
-  const s = stubPort(serializeStore(store), { "D:/p": [{ dir: "2026-11-12/a", manifest, files, decision: { kind: "none" } }] });
+  const s = stubPort(serializeStore(store), { "D:/p": [{ dir: "2026-11-12/a", manifest, files, decision: { kind: "none" }, pages: null }] });
   const asked: string[] = [];
   const d = await loadDump(s.port, NOW, false, async (url) => (asked.push(url), url.startsWith("D:/p/") ? "160 x 90" : null));
   assert.deepEqual(asked, ["D:/p/2026-11-12/a/images/card.png", "C:/data/store.json"]);
   assert.deepEqual([d.preview, d.previewOutside], ["160 x 90", "not loaded"]);
-  const none = await loadDump(stubPort(serializeStore(store), { "D:/p": [{ dir: "2026-11-12/a", manifest, files: files.slice(0, 1), decision: { kind: "none" } }] }).port, NOW, false, async () => "1 x 1");
+  const none = await loadDump(stubPort(serializeStore(store), { "D:/p": [{ dir: "2026-11-12/a", manifest, files: files.slice(0, 1), decision: { kind: "none" }, pages: null }] }).port, NOW, false, async () => "1 x 1");
   assert.deepEqual([none.preview, none.previewOutside], ["no image", "loaded"]);
 });

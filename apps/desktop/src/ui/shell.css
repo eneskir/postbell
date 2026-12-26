@@ -510,6 +510,10 @@
   padding: var(--space-l) var(--space-2xl) var(--space-xl);
 }
 
+.page[hidden] {
+  display: none;
+}
+
 .page-body {
   width: 100%;
   max-width: var(--layout-content-max);

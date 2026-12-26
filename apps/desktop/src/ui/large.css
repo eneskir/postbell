@@ -1,0 +1,185 @@
+/* The large view of a post's images, in place of the approval list. */
+/* The scrollbar's room is always kept: images sized for the room without it could make it come and go. */
+.page-large {
+  container-type: size;
+  scrollbar-gutter: stable;
+}
+
+.large-all:focus,
+.large-one:focus {
+  outline: none;
+}
+
+.large-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--large-columns), calc(var(--space-l) + var(--large-width)));
+  gap: var(--space-l);
+  align-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.large-page {
+  display: grid;
+  grid-template-columns: var(--space-m) minmax(0, 1fr);
+  column-gap: var(--space-xs);
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.large-page:hover {
+  color: var(--color-text);
+}
+
+.large-page:focus-visible {
+  outline: none;
+}
+
+.large-page:focus-visible .large-image {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.large-number {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Light for the designer's own note, yellow for a check. */
+.large-dot {
+  width: 6px; /* off-token: late dot, 6 px */
+  height: 6px; /* off-token: late dot, 6 px */
+  border-radius: 50%;
+  background: var(--color-text);
+}
+
+.large-dot-check {
+  background: var(--color-warning);
+}
+
+.large-image {
+  display: block;
+  aspect-ratio: var(--page-ratio);
+  overflow: hidden;
+  background: var(--color-border);
+}
+
+.large-check {
+  display: block;
+  margin: var(--space-xs) 0 0;
+  color: var(--color-warning);
+  font: var(--text-label);
+}
+
+.large-page .large-check {
+  grid-column: 2;
+}
+
+.large-one {
+  display: flex;
+  flex: none;
+  gap: var(--space-l);
+  height: 100cqh;
+}
+
+/* The first number and image stand where they stand among all images; the selected one's fill goes past them. */
+.large-strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: calc(-1 * var(--space-xs)) 0 0 calc(-1 * var(--space-xs));
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.large-strip li {
+  flex: none;
+}
+
+.large-small {
+  display: flex;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  color: var(--color-text-muted);
+  font: var(--text-label);
+  text-align: left;
+}
+
+.large-small:hover {
+  background: var(--color-surface-raised);
+}
+
+.large-small[aria-current] {
+  background: var(--color-selected);
+  color: var(--color-text);
+}
+
+/* The strip scrolls, so a ring outside the button would be cut. */
+.large-small:focus-visible {
+  outline-offset: -2px;
+}
+
+.large-small .large-number {
+  width: var(--space-m);
+}
+
+.large-small .large-image {
+  width: var(--size-page-thumb);
+}
+
+.large-stage {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* As tall as the window lets it be, with room for one line under it. */
+.large-figure {
+  width: min(100%, calc((100cqh - var(--space-xs) - var(--size-label-line)) * var(--page-ratio)));
+  margin: 0;
+}
+
+.bar-back {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+/* Its sections stay the panel's own rows. */
+.card-behind {
+  display: contents;
+}
+
+.card-behind[hidden] {
+  display: none;
+}
+
+.card-behind > * {
+  flex-shrink: 0;
+}
+
+/* An image in the card that opens the view. */
+.card-picture {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+  cursor: zoom-in;
+}

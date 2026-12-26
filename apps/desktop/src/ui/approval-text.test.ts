@@ -114,7 +114,7 @@ test("credit and shape lines: the field named as in the frame, its possessive af
   );
   assert.deepEqual(
     [odd([4]), odd([4, 7])],
-    ["4. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu sayfa kırpılır.", "4. ve 7. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu sayfalar kırpılır."],
+    ["4. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu\u00a0sayfa kırpılır.", "4. ve 7. sayfanın biçimi farklı. Instagram seçtiğin biçimi bütün sayfalara uygular, bu\u00a0sayfalar kırpılır."],
   );
 });
 

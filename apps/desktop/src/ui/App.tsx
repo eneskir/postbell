@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { accountRows, addAccount, draftFor, draftOf, removeAccount, setupStepOf, updateAccount, type AccountDraft } from "../core/accounts.ts";
 import { alarmsOf, digestsOf } from "../core/alarms.ts";
 import type { AppInfo, ParseResult } from "../core/app-info.ts";
@@ -10,6 +11,8 @@ import { markScheduled, markShare } from "../core/panel-steps.ts";
 import { putOff, sessionView, type Session } from "../core/session.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, dayOf, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
+import { backLarge, openLarge, type Large } from "../core/large-grid.ts";
+import { LargeView } from "./large-view.tsx";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
 import type { Note } from "../core/decision.ts";
@@ -28,7 +31,7 @@ import { AI_SETTINGS, RecoverySettings, SettingsPage } from "./settings-page.tsx
 import { AccountDetail, AccountForm, AccountsPage, type AccountSelection, type VaultView } from "./accounts-page.tsx";
 import { CalendarPage } from "./calendar-page.tsx";
 import { HistoryPage } from "./history-page.tsx";
-import { ApprovalCard } from "./approval-card.tsx";
+import { ApprovalCard, PicturePanel, type CardNotes } from "./approval-card.tsx";
 import { DecisionBar } from "./approval-decision.tsx";
 import { ApprovalPage } from "./approval-page.tsx";
 import { ContentPanel, ContentsPage, type ContentActions } from "./contents-page.tsx";
@@ -234,6 +237,7 @@ export function App({ port }: { port: Port }) {
       if (next !== null && action.kind === "decide") {
         say(text.approval.decision.decided(action.state, localNow(), dateOf(localNow())));
         requestAnimationFrame(() => {
+          flushSync(() => showLarge(null));
           document.querySelector<HTMLElement>(`[data-move-dir="${CSS.escape(next)}"] .share-row-main`)?.focus();
           showPanel({ kind: "approval", brand: pkg.brand, dir: next });
         });
@@ -482,7 +486,8 @@ export function App({ port }: { port: Port }) {
 
   const closePanel = useCallback(() => {
     setPanel({ kind: "closed" });
-    focusBack(opener.current);
+    // Once it has closed: a page hidden behind the large view takes no focus.
+    requestAnimationFrame(() => focusBack(opener.current));
   }, []);
 
   const pickRow = useCallback(
@@ -659,14 +664,32 @@ export function App({ port }: { port: Port }) {
     [port, go, openPanel],
   );
 
+  const shownCard = useMemo(() => approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops, approvalRow.pkg.pages), [approvalRow, pageCrops.crops]);
+  // The post's images shown large; none once the image looked at has left the post.
+  const large = panel.kind === "approval" && panel.large && shownCard?.pictures.some((p) => p.file.id === panel.large?.at) ? panel.large : null;
+  const picture = large?.alone ? shownCard?.pictures.find((p) => p.file.id === large.at) : undefined;
+  const showLarge = useCallback((next: Large | null) => setPanel((p) => (p.kind === "approval" ? { ...p, large: next } : p)), []);
+  const leaveLarge = useCallback(() => {
+    if (!large || !shownCard) return;
+    const next = backLarge(large, shownCard.pictures.length);
+    showLarge(next);
+    requestAnimationFrame(() => {
+      const inCard = document.querySelector<HTMLElement>(`[data-picture="${CSS.escape(large.at)}"]`);
+      if (next) inCard?.scrollIntoView({ block: "nearest" });
+      else focusBack(inCard);
+    });
+  }, [large, shownCard, showLarge]);
+
   useEffect(() => {
     if (panel.kind === "closed") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) closePanel();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (large) leaveLarge();
+      else closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [panel.kind, closePanel]);
+  }, [panel.kind, closePanel, large, leaveLarge]);
 
   const createBrand = useCallback(
     (draft: BrandDraft, group?: string) => {
@@ -1187,7 +1210,6 @@ export function App({ port }: { port: Port }) {
       });
     },
   });
-  const shownCard = approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops);
   const decidablePkg = approvalRow && decidable(approvalRow.pkg);
   // Notes are added and platforms skipped only before a decision; a decided package shows no notes until it is undone.
   const open = undecided(approvalRow?.pkg ?? null);
@@ -1239,11 +1261,18 @@ export function App({ port }: { port: Port }) {
       onClose: endSession,
     };
   };
+  const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
+  const largeView = large && approvalRow && shownCard && {
+    content: <LargeView large={large} pictures={shownCard.pictures} drawn={shownCard.pages.length > 0} notes={shownNotes} urlOf={pictureUrl(approvalRow)} show={showLarge} />,
+    back: large.alone && shownCard.pictures.length > 1 ? text.approval.large.backToAll(shownCard.pages.length > 0) : text.approval.large.backToList,
+    onBack: leaveLarge,
+  };
   const saveNotice = saveError && (
     <Notice tone="danger">
       <MessageText m={text.nav.saveError(saveError)} />
     </Notice>
   );
+  const cardNotes: CardNotes = { list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) };
   const panelView: PanelView | null = session
     ? sessionPanel(session)
     : selectedShare
@@ -1251,23 +1280,30 @@ export function App({ port }: { port: Port }) {
       : approvalRow && shownCard
         ? {
             eyebrow: text.approval.card.eyebrow(approvalRow.day, shownCard.networks),
+            // The card stays behind an image shown alone, so what is open in it is kept.
             content: (
-              <ApprovalCard
-                key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
-                row={approvalRow}
-                card={shownCard}
-                urlOf={(f) => urlOf(placeOfFile(approvalRow.pkg.brand, approvalRow.pkg.content.id as ContentId, f.path))}
-                crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => saveCrop(f.path, rect, bytes), remove: pageCrops.remove }}
-                copy={copyText}
-                notes={{ list: shownNotes, added: addedNote, busy: writing, remove: (note) => noteKey && changeDrafts(noteKey, (notes) => notes.filter((n) => n !== note)) }}
-                skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
-                decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
-                today={dateOf(now)}
-                repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
-                foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
-                opened={openedChange}
-                tools={<PostTools tools={posts.toolsFor(approvalRow.pkg)} />}
-              />
+              <>
+                {picture && <PicturePanel title={approvalRow.pkg.content.title} picture={picture} total={shownCard.pictures.length} notes={cardNotes} />}
+                <div className="card-behind" hidden={picture !== undefined}>
+                  <ApprovalCard
+                    key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
+                    row={approvalRow}
+                    card={shownCard}
+                    urlOf={pictureUrl(approvalRow)}
+                    openLarge={(f) => showLarge(openLarge(f.id, shownCard.pictures.length))}
+                    crops={{ known: pageCrops.known, url: (c) => port.crops.url(c.file), save: (f, rect, bytes) => saveCrop(f.path, rect, bytes), remove: pageCrops.remove }}
+                    copy={copyText}
+                    notes={cardNotes}
+                    skips={decidablePkg && { skipped, busy: writing, open, read: decisionRead(decidablePkg), run: (platform, skipIt) => skip(decidablePkg, platform, skipIt) }}
+                    decisions={approvalRow.pkg.decision.kind === "read" ? approvalRow.pkg.decision.file : null}
+                    today={dateOf(now)}
+                    repeats={open ? repeatsOf(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+                    foreign={open ? foreignIn(approvalRow.pkg.brand, approvalRow.pkg.content, sharedSections(shownCard, skipped).map((s) => s.platform)) : []}
+                    opened={openedChange}
+                    tools={<PostTools tools={posts.toolsFor(approvalRow.pkg)} />}
+                  />
+                </div>
+              </>
             ),
             bar: decidablePkg ? (
               <DecisionBar
@@ -1275,6 +1311,7 @@ export function App({ port }: { port: Port }) {
                 pkg={decidablePkg}
                 today={dateOf(now)}
                 targets={noteTargets(shownCard, skipped)}
+                looking={picture?.target ?? null}
                 shared={sharingOnly(shownCard, skipped)}
                 locked={writing}
                 changed={openedChange !== null}
@@ -1390,7 +1427,7 @@ export function App({ port }: { port: Port }) {
   const nav = <Sidebar store={store} collapsed={sidebar?.collapsed ?? false} route={route} go={go} late={late} pending={pending} update={update} onToggleCollapsed={toggleMenu} onRemoveBrand={askRemove} />;
 
   return (
-    <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }} small={session !== null}>
+    <Shell key={language} port={port} nav={nav} sidebar={sidebar} onSidebar={changeSidebar} view={view} now={text.nowLine(now)} panel={panelView} toast={toast && { view: toast, onDismiss: dismissToast }} small={session !== null} over={largeView}>
       {saveNotice && <div className="page-body">{saveNotice}</div>}
       <PageContent route={route} view={view} screen={screen} go={go} retry={() => setAttempt((a) => a + 1)} reading={brandReading} reread={() => void reloadPackages()}>
         {page}

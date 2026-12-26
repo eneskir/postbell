@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canSkip, cardOf, noteTargets, sharedSections, sharingOnly, type CardText, type TargetPlace } from "./approval-card.ts";
 import { parseManifest, type Content } from "./manifest.ts";
+import { DEFAULT_LOOK, lookOf } from "./page-look.ts";
+import type { PageSet } from "./pages.ts";
 import type { Sha256 } from "./sha256.ts";
 import { testContent } from "./test-content.ts";
 
@@ -174,6 +176,9 @@ test("a work with two pictures shows its first image and names their alt texts a
   });
   const card = cardOf(c);
   assert.equal(card.works[0]?.file?.id, "whole");
+  const second = cardOf({ ...c, entries: c.entries.map((e) => ({ ...e, files: e.files.slice(1) })) });
+  assert.equal(second.works[0]?.file?.id, "close", "the picture that is posted, not one kept beside it");
+  assert.equal(noteTargets(second, []).filter((o) => o.place.kind === "work").length, 1);
   assert.deepEqual(
     card.alts.map((a) => a.name),
     [
@@ -332,14 +337,16 @@ test("an alt text knows the card's networks that do not post its picture", () =>
   assert.deepEqual(alt?.place.kind === "alt" && alt.place.others, ["x", "bluesky"]);
 });
 
-test("note targets follow the card: the whole content, each work's picture, each platform's texts, each posted alt text", () => {
-  const place = (p: TargetPlace) => (p.kind === "alt" ? `alt ${p.name.role} ${p.name.n ?? ""}` : p.kind === "content" ? p.kind : p.kind === "work" ? `work ${p.n}` : p.kind === "reply" ? `reply ${p.platform} ${p.reply}` : `${p.kind} ${p.platform}`);
+test("note targets follow the card: the whole content, each posted picture, each platform's texts, each posted alt text", () => {
+  const place = (p: TargetPlace) => (p.kind === "alt" ? `alt ${p.name.role} ${p.name.n ?? ""}` : p.kind === "content" ? p.kind : p.kind === "work" ? `work ${p.n}` : p.kind === "file" ? `file ${p.name.role} ${p.name.n ?? ""}` : p.kind === "reply" ? `reply ${p.platform} ${p.reply}` : `${p.kind} ${p.platform}`);
   assert.deepEqual(
     noteTargets(cardOf(v2()), []).map((o) => [place(o.place), o.target]),
     [
       ["content", { kind: "content" }],
+      ["file cover ", { kind: "file", file: "cover" }],
       ["work 1", { kind: "file", file: "work-1" }],
       ["work 2", { kind: "file", file: "work-2" }],
+      ["file note ", { kind: "file", file: "note-1" }],
       ["text x", { kind: "text", platform: "x" }],
       ["reply x 0", { kind: "reply", platform: "x", reply: 0 }],
       ["reply x 1", { kind: "reply", platform: "x", reply: 1 }],
@@ -350,6 +357,44 @@ test("note targets follow the card: the whole content, each work's picture, each
       ["alt work 2", { kind: "alt", file: "work-2" }],
     ],
   );
+});
+
+test("the large view shows each posted image once: the longest post's order, then the others; no video and nothing unposted", () => {
+  const pictures = (c: Content) => cardOf(c).pictures.map((p) => [p.n, p.file.id]);
+  assert.deepEqual(pictures(v2()), [[1, "cover"], [2, "work-1"], [3, "work-2"], [4, "note-1"]]);
+  const film = { id: "film", kind: "video", role: "main", path: "film.mp4", width: 1080, height: 1920, durationSec: 20 };
+  assert.deepEqual(pictures(v2({ works: [], rights: "own", files: [film], entries: [{ platform: "tiktok", files: ["film"], text: "Watch.", aiLabel: false }] })), []);
+});
+
+test("a drawn post lists its pages by their own words and credit, names them by number and does not show them again on X", () => {
+  const files = ["a", "b", "c"].map((id) => image(id, "main"));
+  const ids = files.map((f) => f.id);
+  const content = v2({ rights: "own", works: [], files, entries: ["x", "instagram-post"].map((platform) => ({ platform, files: ids, text: "Text.", aiLabel: false, replies: [] })).map(({ replies, ...e }) => (e.platform === "x" ? { ...e, replies } : e)) });
+  const keep = { left: 0, top: 0, right: 1, bottom: 1 };
+  const set: PageSet = {
+    look: lookOf(DEFAULT_LOOK),
+    pictures: [{ id: "bridge", path: "postbell-picture-0000000000000000.jpg", keep, credit: "Photo: Firstname Lastname, CC0" }],
+    pages: [
+      { file: "images/a.png", kind: "cover", text: "Look under the bridge and count its seven low arches", picture: "bridge", checks: [{ code: "soft", value: 1.6 }] },
+      { file: "images/b.png", kind: "whole-photo", picture: "bridge", checks: [] },
+      { file: "images/c.png", kind: "number", number: "235 m", text: "between the towers", checks: [] },
+    ],
+  };
+  const card = cardOf(content, undefined, set);
+  assert.deepEqual(
+    card.pages.map((p) => [p.n, p.file.id, p.title, p.credit]),
+    [
+      [1, "a", "Look under the bridge and count…", "Photo: Firstname Lastname, CC0"],
+      [2, "b", null, "Photo: Firstname Lastname, CC0"],
+      [3, "c", "235 m between the towers", null],
+    ],
+  );
+  assert.deepEqual(card.sections.map((s) => [s.platform, s.pages.length]), [["x", 0], ["instagram-post", 3]]);
+  assert.deepEqual(noteTargets(card, []).slice(1, 4).map((o) => o.place), [1, 2, 3].map((n) => ({ kind: "file", name: { role: "page", n, part: null } })));
+  assert.deepEqual(card.pictures.map((p) => p.checks), [[{ code: "soft", value: 1.6 }], [], []]);
+  assert.deepEqual([cardOf(content).pages, cardOf(content).credit], [[], null]);
+  const some = cardOf({ ...content, entries: content.entries.map((e) => ({ ...e, files: [e.files[2]!, e.files[0]!] })) }, undefined, set);
+  assert.deepEqual(some.pictures.map((p) => [p.n, p.file.id]), [[1, "a"], [2, "b"], [3, "c"]], "a page keeps its number when a platform leaves pages out or posts them in another order");
 });
 
 test("a work with no picture of its own takes notes on its credit; a YouTube title is a target of its own", () => {
@@ -376,7 +421,7 @@ test("a skipped platform's texts take no new notes, and the last shared platform
   assert.deepEqual(platforms(["instagram-post"]), [["x"], [false, false]]);
   assert.deepEqual(
     noteTargets(card, ["x"]).map((o) => o.target.kind + ("platform" in o.target ? ` ${o.target.platform}` : "")),
-    ["content", "file", "file", "text instagram-post", "alt", "alt", "alt", "alt"],
+    ["content", "file", "file", "file", "file", "text instagram-post", "alt", "alt", "alt", "alt"],
   );
   const one = cardOf(v2({ entries: [{ platform: "instagram-post", files: ["work-1"], text: "One.", aiLabel: false }] }));
   assert.equal(canSkip(one, [], "instagram-post"), false);

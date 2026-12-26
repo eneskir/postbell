@@ -18,7 +18,7 @@ const pkg = ({ id, date, review = "pending", rights = "public-domain", brand = P
     day === undefined ? { kind: "none" } : { kind: "read", file: { packageId: id, history: [], skipped: [], day: day === null ? null : D(day) }, stamp: null };
   const r: Review =
     review === "unchecked" ? { kind: "unchecked", code: "folder-read" } : review === "changed" ? { kind: "changed", since: "approved", changes: [{ kind: "manifest" }], before: "{}" } : { kind: review };
-  return { brand, dir, content: { ...testContent({ id, date, platforms: ["x"], brand }), rights, risk: null }, manifest: "", files: [], decision, review: r };
+  return { brand, dir, content: { ...testContent({ id, date, platforms: ["x"], brand }), rights, risk: null }, manifest: "", files: [], decision, review: r, pages: null };
 };
 
 const weeksOf = (v: ApprovalView) => v.weeks.map((w) => [w.start, w.offset, w.rows.map((r) => r.pkg.dir)]);
