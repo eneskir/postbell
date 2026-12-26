@@ -1225,6 +1225,27 @@ const scenes = [
     if (await ev(`document.querySelector(".decision-decided") !== null`)) throw new Error("a press right after the change approved the post");
     await away();
   }],
+  // An AI app draws pages 3 and 5 anew while the designer writes on page 3: the pages are named and marked, and the words stay.
+  ["warnings_v1--pages-changed", "?packages=pages", async () => {
+    await large("page-3"); await correctPage("page-3");
+    await ev(`window.fakeRewrite = true; window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".toast")?.textContent.includes(${JSON.stringify(t.approval.page.lost([3]))})`, "the page to be named");
+    const said = await ev(`document.querySelector(".decision-bar .card-changed").textContent`);
+    if (said !== t.approval.changed.whileOpen([3, 5].map((n) => ({ kind: "file", name: { role: "page", n, part: null } })), false)) throw new Error("the bar says: " + said);
+    const marked = await ev(`[...document.querySelectorAll(".large-small")].filter((b) => b.title.includes(${JSON.stringify(t.approval.changed.title("opened"))})).map((b) => b.dataset.file).join()`);
+    if (marked !== "page-3,page-5") throw new Error("marked: " + marked);
+    if ((await ev(`document.querySelector("aside.panel .card-field .share-caption").textContent`)) !== PAGE_TEXT) throw new Error("the words are gone");
+    // Out of the field, the next letter typed could be a decision's key.
+    if ((await ev(`document.activeElement.id`)) !== "page-text") throw new Error("the cursor left the text");
+    await away();
+  }],
+  // The same on the card, where the page's picture is small.
+  ["warnings_v1--pages-changed-all", "?packages=pages", async () => {
+    await large("page-3"); await correctPage("page-3"); await esc();
+    await ev(`window.fakeRewrite = true; window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".decision-bar .card-changed") !== null`, "the change to show");
+    await sleep(5500); await away();
+  }],
   // Skipping a platform writes Postbell's own file, which is no change of the post: the approval pressed right after it counts.
   ["warnings_v1--skip-approve", "?packages=card", async () => {
     await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", "Paper collages from one city");
@@ -1483,7 +1504,7 @@ const scenes = [
     await ev(`document.querySelectorAll(".post-file-remove")[1].click()`); await sleep(300);
     await postSave(t.post.toApproval);
     await tap(".share-row-main", "The lighthouse nobody lit"); await tap("[data-picture]"); await tap('[data-file="page-3"]'); await sleep(700); await away();
-    const seen = await ev(`[document.getElementById("page-text")?.value, document.querySelectorAll(".large-small").length, document.querySelector(".toast")?.textContent.includes(${JSON.stringify(t.approval.page.lost(1))}) ?? false].join("|")`);
+    const seen = await ev(`[document.getElementById("page-text")?.value, document.querySelectorAll(".large-small").length, document.querySelector(".toast")?.textContent.includes(${JSON.stringify(t.approval.page.lost([1]))}) ?? false].join("|")`);
     if (seen !== PAGE_TEXTS[2] + "|2|false") throw new Error("the pages left: " + seen);
   }],
   // The photos made pages again keep the text; saved as they are, they are an ordinary post that can be approved.

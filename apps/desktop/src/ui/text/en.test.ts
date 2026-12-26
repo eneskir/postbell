@@ -248,7 +248,14 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.page.write": [["Whole photo"]],
   "approval.page.textless": [[[1]], [[1, 2, 3]]],
   "approval.page.unfinished": (["number", "photo", "font", "logo"] as const).map((why) => [3, why]),
-  "approval.page.lost": [[1], [3]],
+  "approval.page.lost": [[[1]], [[1, 2, 3]]],
+  "approval.page.lostText": [[2]],
+  "approval.changed.whileOpen": [
+    [[], true],
+    [[{ kind: "file", name: { role: "page", n: 2, part: null } }], false],
+    [[{ kind: "file", name: { role: "page", n: 2, part: null } }, { kind: "file", name: { role: "page", n: 4, part: null } }], true],
+    [[{ kind: "file", name: { role: "cover", n: null, part: null } }, { kind: "work", n: 2 }], false],
+  ],
   "approval.large.open": [["Page 3"]],
   "approval.large.of": [
     [{ n: 3, place: { kind: "file", name: { role: "page", n: 3, part: null } } }, "Page 3", 6],
@@ -550,7 +557,7 @@ test("approval reads in English order: weeks, days, decisions", () => {
   assert.equal(en.approval.skip.only(["x", "instagram-post", "youtube"]), "If you approve, it'll only be shared on X, Instagram and YouTube.");
   assert.deepEqual([en.approval.changed.before("approved"), en.approval.changed.before("revision")], ["The version you approved", "The version you asked to change"]);
   assert.equal(
-    en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, works: new Set(), pages: new Map(), texts: new Map() }),
+    en.approval.changed.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 2, other: true }, pictures: new Set<string>(), more: false, works: new Set(), pages: new Map(), texts: new Map() }),
     "The producer changed 1 image, 2 pieces of text and other details. It\u00a0won't be shared until you approve it again.",
   );
   assert.equal(en.approval.card.count({ target: { kind: "content" }, text: "", length: { n: 590, max: 2200 }, photos: null, hashtags: { n: 5, max: 5 } } as never), "5 / 5 hashtags · 590 / 2,200");

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { kindShowsPhoto, takes, type PageDraft } from "../core/page-edit.ts";
 import { ZOOM_MAX, zoomed, zoomOf } from "../core/page-place.ts";
 import { PAGE_KINDS } from "../core/pages.ts";
-import { Button } from "./components.tsx";
+import { Button, CopyButton } from "./components.tsx";
 import { FormField, Select, TextInput } from "./form.tsx";
-import type { OpenPage } from "./page-corrections.ts";
+import type { LostWords, OpenPage } from "./page-corrections.ts";
 import { PHOTO_ACCEPT } from "./page-photo.ts";
 import { text } from "./text.ts";
 
@@ -155,6 +155,23 @@ export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
       )}
       {back}
     </fieldset>
+  );
+}
+
+// The words a page had when the post was changed elsewhere, to copy into the page as it is now.
+export function LostText({ lost: { n, words }, copy }: { lost: LostWords; copy: (value: string) => Promise<boolean> }) {
+  const id = useId();
+  const all = words.join("\n");
+  return (
+    <div className="card-field">
+      <p className="page-soft" id={id}>
+        {text.approval.page.lostText(n)}
+      </p>
+      <p className="share-caption">{all}</p>
+      <div className="page-photo-actions">
+        <CopyButton label={text.approval.card.copy} copy={() => copy(all)} describedBy={id} />
+      </div>
+    </div>
   );
 }
 

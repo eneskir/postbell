@@ -162,7 +162,8 @@ function withRepeatedText(manifest: string): string {
 }
 
 // `?store=foreign`: the X texts name Globex's account and hold characters that do not show.
-// `window.fakeRewrite`: an AI app writes the X texts anew; the next reading finds them.
+// `window.fakeRewrite`: an AI app writes the X texts anew, and draws pages 3 and 5 of `?packages=pages` anew; the next
+// reading finds them.
 const FOREIGN = "Drawn with @globex.studio\u200b\u200b in one \u202eafternoon\u202c.";
 function withText(manifest: string, platform: string, change: (text: string) => string): string {
   let m: { entries?: { platform: string; text: string }[] };
@@ -180,7 +181,15 @@ async function scanBrand(folder: string): Promise<PortResult<readonly PackageDir
   const rewritten = (window as { fakeRewrite?: boolean }).fakeRewrite === true;
   if (!r.ok || folder !== "fixtures/initech" || !(foreign || rewritten)) return r;
   const text = (t: string) => `${rewritten ? t.replace("kept", "never threw away") : t}${foreign ? `\n${FOREIGN}` : ""}`;
-  return { ok: true, value: r.value.map((p) => ({ ...p, manifest: p.manifest && withText(p.manifest, "x", text) })) };
+  // A page drawn anew is another file.
+  const anew = (t: string) => (rewritten ? t.replace(/page-([35])[.]jpg/g, "page-0$1.jpg") : t);
+  return {
+    ok: true,
+    value: r.value.map((p) => {
+      const manifest = p.manifest && withText(p.manifest, "x", text);
+      return p.pages ? { ...p, manifest: manifest && anew(manifest), pages: anew(p.pages), files: p.files.map((f) => ({ ...f, path: anew(f.path) })) } : { ...p, manifest };
+    }),
+  };
 }
 
 // The package folders of a registered brand folder as the fixtures give them.

@@ -20,6 +20,10 @@ export type CardChanges = {
   readonly since: Since;
   // What the producer changed, counted; null when the manifest changed and the one before cannot be read.
   readonly summary: { readonly pictures: number; readonly videos: number; readonly texts: number; readonly other: boolean } | null;
+  // The card's changed pictures, by their file's id.
+  readonly pictures: ReadonlySet<string>;
+  // Whether something else changed too.
+  readonly more: boolean;
   // Works with a changed picture.
   readonly works: ReadonlySet<string>;
   // The changed files a platform's files field shows, other than works' pictures, which their work marks.
@@ -137,9 +141,12 @@ export function cardChanges(content: Content, card: Card, review: Change): CardC
   const kinds = [...new Set([...files, ...reposted.keys()])].map((id) => (content.files.find((f) => f.id === id) ?? old?.files.find((f) => f.id === id))?.kind);
   const unknown = changes.some((c) => c.kind === "manifest") || (old === null && changes.some((c) => c.kind === "field"));
   const nameOf = fileNamer(content, card.pages.length > 0);
+  const pictures = new Set(card.pictures.map((p) => p.file.id).filter((id) => files.has(id) || reposted.has(id)));
   return {
     since: review.since,
     summary: unknown ? null : { pictures: kinds.filter((k) => k !== "video").length, videos: kinds.filter((k) => k === "video").length, texts: texts.size + removed, other },
+    pictures,
+    more: unknown || other || texts.size + removed > 0 || kinds.length > pictures.size,
     works: new Set(content.files.flatMap((f) => (f.role === "work" && f.work && (files.has(f.id) || reposted.has(f.id)) ? [f.work.id] : []))),
     // A section that newly posts a page a section above shows names it too.
     pages: new Map(

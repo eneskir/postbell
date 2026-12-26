@@ -74,6 +74,7 @@ test("the Figma frame: one work's picture and one text changed after approval", 
   const after = { ...BASE, entries: [{ ...BASE.entries[0]!, text: "Small collages he called Merz drawings, or Mz.\n#collage" }, BASE.entries[1]!] };
   const c = changed(BASE, after, { ...FILES, "images/work-2.png": "new picture" });
   assert.deepEqual(c.summary, { pictures: 1, videos: 0, texts: 1, other: false });
+  assert.deepEqual([[...c.pictures], c.more], [["work-2"], true]);
   assert.deepEqual([...c.works], ["w2"]);
   assert.deepEqual([...c.pages], []);
   assert.deepEqual([...c.texts], [["text:x", { before: ["Small collages he called Merz drawings, ", "Mz for short", ".\n#collage"], after: ["Small collages he called Merz drawings, ", "or Mz", ".\n#collage"] }]]);
@@ -82,6 +83,7 @@ test("the Figma frame: one work's picture and one text changed after approval", 
 test("a changed cover or note page is named in each platform's files field that shows it; a work's picture is not", () => {
   const c = changed(BASE, BASE, { ...FILES, "images/cover.png": "new", "images/note-2.png": "new", "images/work-1.png": "new" });
   assert.deepEqual(c.summary, { pictures: 3, videos: 0, texts: 0, other: false });
+  assert.deepEqual([[...c.pictures].sort(), c.more], [["cover", "note-2", "work-1"], false]);
   assert.deepEqual([...c.works], ["w1"]);
   assert.deepEqual([...c.pages], [["instagram-post", [{ role: "cover", n: null, part: null }, { role: "note", n: 2, part: null }]]]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { undecided, type WriteFailure, type Written } from "../core/decision-write.ts";
 import { byDesigner, writtenHere } from "../core/draft.ts";
-import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, withoutCredit, type DrawnFile, type PageDraft, type Missing, type PageDrafts, type Trouble } from "../core/page-edit.ts";
+import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, withoutCredit, writtenOn, type DrawnFile, type PageDraft, type Missing, type PageDrafts, type Trouble } from "../core/page-edit.ts";
 import { showsPhoto } from "../core/page-layout.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import { serializePages, type PageSet, type PostPage } from "../core/pages.ts";
@@ -61,9 +61,16 @@ type Deps = {
   readonly folder: string | null;
   // The file of the page shown alone.
   readonly shown: string | null;
-  // Corrections of pages that left the post, because it was changed elsewhere.
-  readonly onLost: (pages: number) => void;
+  // Pages, by their number, whose corrections could not be kept, because the post was changed elsewhere.
+  readonly onLost: (pages: readonly number[]) => void;
 };
+
+// The number a page was drawn with, in its file's name.
+const numberOf = (file: string) => Number(/^page-([0-9]+)[-.]/.exec(file)?.[1] ?? 1);
+
+// What the designer had written on page `n` when it was changed elsewhere.
+export type LostWords = { readonly n: number; readonly words: readonly string[] };
+const NO_LOST: readonly LostWords[] = [];
 
 export type Saved = ({ readonly ok: true } & Written) | { readonly ok: false; readonly code: WriteFailure };
 
@@ -132,13 +139,23 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     lost.current = onLost;
   });
   // A page an AI app has drawn anew has another file: what was corrected on the earlier one is about a page that is gone.
+  // The words stay on screen until the post is decided, for the designer to use again.
+  const [allLost, setAllLost] = useState<ReadonlyMap<string, readonly LostWords[]>>(new Map());
+  const read = useRef(new Map<string, PageSet>());
   useEffect(() => {
     if (!post) return;
-    const kept = [...drafts].filter(([file]) => post.set.pages.some((p) => p.file === file));
-    if (kept.length === drafts.size) return;
-    setAll((m) => new Map(m).set(post.key, new Map(kept)));
-    lost.current(drafts.size - kept.length);
+    const before = read.current.get(post.key) ?? post.set;
+    read.current.set(post.key, post.set);
+    const gone = [...drafts].filter(([file]) => !post.set.pages.some((p) => p.file === file));
+    if (gone.length === 0) return;
+    setAll((m) => new Map(m).set(post.key, new Map([...drafts].filter(([file]) => !gone.some(([g]) => g === file)))));
+    const pages = gone.map(([file, draft]) => ({ n: before.pages.findIndex((p) => p.file === file) + 1 || numberOf(file), words: writtenOn(before, file, draft) })).sort((a, b) => a.n - b.n);
+    const written = pages.filter((p) => p.words.length > 0);
+    if (written.length > 0) setAllLost((m) => new Map(m).set(post.key, [...(m.get(post.key) ?? NO_LOST), ...written]));
+    lost.current(pages.map((p) => p.n));
   }, [post, drafts]);
+  const decided = pkg && !undecided(pkg) ? `${pkg.brand}/${pkg.dir}` : null;
+  if (decided !== null && allLost.has(decided)) setAllLost((m) => new Map([...m].filter(([key]) => key !== decided)));
 
   // Files no page shows any more are let go: a photo can be 40 MB.
   useEffect(() => {
@@ -299,7 +316,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
       const blob = view.jpeg?.blob ?? (await jpegOf(view.page.canvas));
       const { canvas, checks } = view.page;
       // The number stays the one of the earlier file, which no other page of the post has.
-      const path = `page-${/^page-([0-9]+)[-.]/.exec(file)?.[1] ?? n}-${await markOf(blob)}.jpg`;
+      const path = `page-${numberOf(file)}-${await markOf(blob)}.jpg`;
       made.set(file, { path, width: canvas.width, height: canvas.height, checks });
       if (path !== file) files.push({ path, file: blob });
     }
@@ -321,6 +338,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     // None for a post that has no pages to correct here.
     pages,
     changed,
+    lost: (post && allLost.get(post.key)) ?? NO_LOST,
     // A photo chosen for this post is still being read.
     picking: post !== null && picking.includes(post.key),
     set,

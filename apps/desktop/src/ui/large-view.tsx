@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { CardPicture } from "../core/approval-card.ts";
+import type { CardChanges } from "../core/card-changes.ts";
 import { targetKey, type Note } from "../core/decision.ts";
 import { largeGrid, step, type Grid, type Large } from "../core/large-grid.ts";
 import type { ContentFile } from "../core/manifest.ts";
@@ -24,6 +25,8 @@ type Props = {
   readonly drawn: boolean;
   // Notes waiting for the next decision.
   readonly notes: readonly Note[];
+  // The pictures that changed elsewhere, and since when; null when none did.
+  readonly changes: Pick<CardChanges, "since" | "pictures"> | null;
   // The pages the designer corrected, by file; null until one is drawn.
   readonly corrected: ReadonlyMap<string, HTMLCanvasElement | null>;
   readonly hold: PhotoHold | null;
@@ -38,7 +41,7 @@ const shape = (f: ContentFile) => ({ "--page-ratio": ratioOf(f) }) as CSSPropert
 
 // A post's images at a size they can be judged at, in place of the approval list: all of them side by side, or one as
 // tall as the window lets it be, with the others in a strip.
-export function LargeView({ large, pictures, drawn, notes, corrected, hold, waits, urlOf, show }: Props) {
+export function LargeView({ large, pictures, drawn, notes, changes, corrected, hold, waits, urlOf, show }: Props) {
   const root = useRef<HTMLElement>(null);
   const grid = useGrid(root, pictures);
   const t = text.approval.large;
@@ -72,11 +75,15 @@ export function LargeView({ large, pictures, drawn, notes, corrected, hold, wait
     return page ? <PagePicture page={page} className="large-image" style={shape(f)} /> : <Thumb file={f} url={urlOf(f)} className="large-image" style={shape(f)} />;
   };
 
+  // What the designer should look at on an image: a change made elsewhere, and what is wrong with a page.
+  const marksOf = (p: CardPicture) => [...(changes?.pictures.has(p.file.id) ? [text.approval.changed.title(changes.since)] : []), ...p.checks.map(t.check)];
+
   // What an image carries, in words, for its button's name and tooltip: its dots say it with colour alone.
   const button = (p: CardPicture, className: string, checks: boolean) => {
     const noted = notes.filter((n) => targetKey(n.target) === targetKey(p.target)).length;
     const mine = corrected.has(p.file.path);
-    const words = [...(mine ? [text.approval.page.corrected] : []), ...(noted > 0 ? [t.notes(noted)] : []), ...p.checks.map(t.check)];
+    const marks = marksOf(p);
+    const words = [...(mine ? [text.approval.page.corrected] : []), ...(noted > 0 ? [t.notes(noted)] : []), ...marks];
     return (
       <button
         type="button"
@@ -90,10 +97,10 @@ export function LargeView({ large, pictures, drawn, notes, corrected, hold, wait
         <span className="large-number">
           {p.n}
           {(noted > 0 || mine) && <span className="large-dot" />}
-          {p.checks.length > 0 && <span className="large-dot large-dot-check" />}
+          {marks.length > 0 && <span className="large-dot large-dot-check" />}
         </span>
         {image(p.file)}
-        {checks && <Checks picture={p} />}
+        {checks && <Marks marks={marks} />}
       </button>
     );
   };
@@ -116,7 +123,7 @@ export function LargeView({ large, pictures, drawn, notes, corrected, hold, wait
               </span>
               {hold && <PhotoArea hold={hold} />}
             </div>
-            <Checks picture={shown} />
+            <Marks marks={marksOf(shown)} />
           </figure>
         </div>
       </section>
@@ -203,7 +210,7 @@ function PhotoArea({ hold }: { hold: PhotoHold }) {
   );
 }
 
-const Checks = ({ picture }: { picture: CardPicture }) => picture.checks.map((c, i) => <span key={i} className="large-check">{text.approval.large.check(c)}</span>);
+const Marks = ({ marks }: { marks: readonly string[] }) => marks.map((m) => <span key={m} className="large-check">{m}</span>);
 
 // The grid for the room the main column has, measured before the first paint and after every change of it.
 function useGrid(root: { readonly current: HTMLElement | null }, pictures: readonly CardPicture[]): Grid {

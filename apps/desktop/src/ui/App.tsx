@@ -16,6 +16,7 @@ import { LargeView, type PhotoHold } from "./large-view.tsx";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
+import { cardChanges, type Change } from "../core/card-changes.ts";
 import { pulled, zoomed, zoomOf } from "../core/page-place.ts";
 import type { Move } from "../core/pages.ts";
 import type { Note } from "../core/decision.ts";
@@ -51,7 +52,7 @@ import { HomePage } from "./home-page.tsx";
 import { alarmPlan } from "./notify.ts";
 import { usePageCorrections, type OpenPage } from "./page-corrections.ts";
 import { usePageCrops } from "./page-crops.ts";
-import { PageFields } from "./page-fields.tsx";
+import { LostText, PageFields } from "./page-fields.tsx";
 import { PageContent } from "./pages.tsx";
 import { DropNote, useFileDrop } from "./post-drop.tsx";
 import { PostBar, PostFields, PostTools } from "./post-panel.tsx";
@@ -706,6 +707,11 @@ export function App({ port }: { port: Port }) {
 
   const shownCard = useMemo(() => approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops, corrections.set), [approvalRow, pageCrops.crops, corrections.set]);
   // The post's images shown large; none once the image looked at has left the post.
+  // What changed since the card opened, and the change its pictures are marked with: the one since a decision holds it.
+  const review = approvalRow?.pkg.review;
+  const changesOf = (change: Change | null) => (approvalRow && shownCard && change ? cardChanges(approvalRow.pkg.content, shownCard, change) : null);
+  const openedNow = useMemo(() => changesOf(openedChange), [approvalRow, shownCard, openedChange]);
+  const pictureChanges = useMemo(() => (review?.kind === "changed" ? changesOf(review) : openedNow), [approvalRow, shownCard, review, openedNow]);
   const large = panel.kind === "approval" && panel.large && shownCard?.pictures.some((p) => p.file.id === panel.large?.at) ? panel.large : null;
   const picture = large?.alone ? shownCard?.pictures.find((p) => p.file.id === large.at) : undefined;
   const showLarge = useCallback((next: Large | null) => setPanel((p) => (p.kind === "approval" ? { ...p, large: next } : p)), []);
@@ -1308,6 +1314,8 @@ export function App({ port }: { port: Port }) {
   };
   const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => corrections.url(f.path) ?? urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
   const openPage = corrections.pages.find((p) => p.file === picture?.file.path);
+  // On the page that has the number now, or on the last one.
+  const lostHere = corrections.lost.filter((l) => openPage?.n === Math.min(l.n, corrections.pages.length));
   const unfinished = corrections.changed.flatMap((p) => {
     const why = p.missing === "text" ? null : (p.missing ?? p.trouble);
     return why ? [{ why: text.approval.page.unfinished(p.n, why), wrong: p.missing === null }] : [];
@@ -1320,6 +1328,7 @@ export function App({ port }: { port: Port }) {
         pictures={shownCard.pictures}
         drawn={shownCard.pages.length > 0}
         notes={shownNotes}
+        changes={pictureChanges}
         corrected={new Map(corrections.changed.map((p) => [p.file, p.page?.canvas ?? null]))}
         hold={openPage && !writing ? photoHold(openPage, (move) => corrections.change(openPage.file, { move })) : null}
         waits={openPage?.missing === "text"}
@@ -1348,9 +1357,12 @@ export function App({ port }: { port: Port }) {
               <>
                 {picture && (
                   <PicturePanel title={approvalRow.pkg.content.title} picture={picture} total={shownCard.pictures.length} notes={cardNotes}>
+                    {lostHere.map((l, i) => (
+                      <LostText key={i} lost={l} copy={copyText} />
+                    ))}
                     {openPage && (
                       <PageFields
-                        key={openPage.file}
+                        key={openPage.n}
                         page={openPage}
                         disabled={writing}
                         change={(to) => corrections.change(openPage.file, to)}
@@ -1390,7 +1402,7 @@ export function App({ port }: { port: Port }) {
                 looking={picture?.target ?? null}
                 shared={sharingOnly(shownCard, skipped)}
                 locked={writing || corrections.picking}
-                changed={openedChange !== null}
+                changed={openedNow && { names: shownCard.pictures.flatMap((p) => (openedNow.pictures.has(p.file.id) ? [p.place] : [])), more: openedNow.more }}
                 blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
                 notes={shownNotes}
                 corrected={corrections.changed.map((p) => p.n)}

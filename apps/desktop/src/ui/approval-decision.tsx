@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
-import type { TargetOption } from "../core/approval-card.ts";
+import type { TargetOption, TargetPlace } from "../core/approval-card.ts";
 import { DECISION_FILE, instantOf as epochMs, NOTE_LIMITS, targetKey, type Note, type NoteTarget } from "../core/decision.ts";
 import { canRetry, standingDecision, type DecidablePackage, type DecisionAction, type Progress, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
 import type { EntryPlatform } from "../core/manifest.ts";
@@ -20,8 +20,8 @@ type Props = {
   readonly shared: readonly EntryPlatform[] | null;
   // Another write to the decision file runs.
   readonly locked: boolean;
-  // The content changed since its card opened.
-  readonly changed: boolean;
+  // The pictures that changed since the card opened, and whether something else did; null when nothing changed.
+  readonly changed: { readonly names: readonly TargetPlace[]; readonly more: boolean } | null;
   // Why «Onayla» is closed; null when it is open.
   readonly blocked: string | null;
   // Notes added since the last decision; they are written with the next one.
@@ -51,8 +51,8 @@ const SETTLE_MS = 1000;
 // «Kararı geri al».
 export function DecisionBar({ pkg, today, targets, looking, shared, locked, changed, blocked, notes, corrected, unfinished, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
-  const [draft, setDraft] = useState<Draft>({ key: targetKey({ kind: "content" }), text: "" });
   const lookingKey = targetKey(looking ?? { kind: "content" });
+  const [draft, setDraft] = useState<Draft>({ key: lookingKey, text: "" });
   const [followed, setFollowed] = useState(lookingKey);
   if (followed !== lookingKey) {
     setFollowed(lookingKey);
@@ -186,7 +186,7 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
   const toFill = unfinished?.wrong === false;
   const saves = toFill ? [] : corrected;
   const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length + saves.length > 0 ? [text.approval.notes.pending(notes.length, saves)] : [])];
-  const counted = lines.length > 0 || changed ? messageId : undefined;
+  const counted = lines.length > 0 || changed !== null ? messageId : undefined;
   // A closed button stays focusable so that a screen reader reads why.
   const why = unfinished?.why ?? blocked;
   const others = [...(unfinished !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
@@ -204,7 +204,7 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
             )}
             {counted && (
               <div className="decision-message" id={counted}>
-                {changed && <p className="card-changed">{text.approval.changed.title("opened")}</p>}
+                {changed && <p className="card-changed">{text.approval.changed.whileOpen(changed.names, changed.more)}</p>}
                 {lines.map((l) => (
                   <p key={l} className="decision-info">
                     {l}

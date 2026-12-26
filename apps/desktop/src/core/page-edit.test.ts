@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, type PageDraft } from "./page-edit.ts";
+import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, type PageDraft, writtenOn } from "./page-edit.ts";
 import { lookOf } from "./page-look.ts";
 import { PAGE_KINDS, parsePagesText, serializePages, type PageSet } from "./pages.ts";
 
@@ -64,6 +64,16 @@ test("another kind of page takes what it shows and forgets nothing until it is s
   const words = change(1, { kind: "text" });
   assert.deepEqual(words.pages[0], { kind: "text", text: "A walk", file: file(1), checks: [] });
   assert.ok(isCorrected(set, set.pages[0]!, { ...draftOfPage(set, set.pages[0]!), kind: "text" }));
+});
+
+test("the words of a page that is gone are the ones the designer wrote, not the page's own", () => {
+  const d = draftOfPage(set, set.pages[0]!);
+  assert.deepEqual(writtenOn(set, file(1), d), []);
+  assert.deepEqual(writtenOn(set, file(1), { ...d, move: { zoom: 2, x: 0, y: 0 } }), []);
+  assert.deepEqual(writtenOn(set, file(1), { ...d, text: "Mine" }), ["Mine"]);
+  assert.deepEqual(writtenOn(set, file(1), { ...d, text: " ", credit: "Firstname Lastname" }), ["Firstname Lastname"]);
+  assert.deepEqual(writtenOn(set, file(1), { ...d, kind: "number", number: "7" }), ["7"]);
+  assert.deepEqual(writtenOn(set, file(1), { ...d, number: "7" }), [], "another kind of page does not show it");
 });
 
 test("a page cannot be saved without what its kind needs", () => {
