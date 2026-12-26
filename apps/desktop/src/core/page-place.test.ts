@@ -58,4 +58,6 @@ test("each check has its limit", () => {
   assert.deepEqual(codes(at({ scale: 1.3 }), all), []);
   const low = { x: 0, y: 0, width: 1080, height: 400 };
   assert.deepEqual(photoChecks(at({ subject: { x: 100, y: 0, width: 200, height: 300 } }), low, [], page), [{ code: "small-photo", value: 400 }]);
+  const none = photoChecks(at({}), { ...low, height: -114 }, [], page).find((c) => c.code === "small-photo");
+  assert.deepEqual(none, { code: "small-photo", value: 0 }, "a text that leaves no room for the photo still gives a file that can be read");
 });
