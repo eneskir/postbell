@@ -988,7 +988,7 @@ export const de = {
       larger: (px: number) => `Wähle ein Foto, das mindestens ${count.format(px)}\u00a0px breit ist.`,
       photoInvalid: "Postbell kann diese Datei nicht verwenden. Wähle ein PNG-, JPG- oder WebP-Foto mit höchstens 40\u00a0MB.",
       revert: "Änderungen verwerfen",
-      reverted: "Änderungen verworfen.",
+      restore: "Änderungen wiederherstellen",
       corrected: "Geändert",
       missing: { text: "Diese Seite braucht einen Text.", number: "Diese Seite braucht eine große Zahl.", photo: "Diese Seitenart braucht ein Foto." } satisfies Record<Missing, string>,
       trouble: {

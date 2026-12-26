@@ -148,7 +148,8 @@ const TITLE_MAX = 36;
 // A page's own first words, to name it in a list; null for a photo without words.
 export function pageTitle(p: Page): string | null {
   const text = p.kind === "number" ? `${p.number} ${p.text}` : p.text;
-  if (text === undefined) return null;
+  // A page being corrected may have no text yet.
+  if (!text?.trim()) return null;
   const words = text.split(/\s+/);
   const upTo = (n: number) => words.slice(0, n).join(" ");
   let n = words.length;

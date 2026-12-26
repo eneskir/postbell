@@ -107,6 +107,7 @@ test("a post's files are its pages only while they are the same, in the same ord
 test("a page is named by its first words, not cut after a short word, and never by a few letters", () => {
   const title = (text: string) => pageTitle({ kind: "text", text });
   assert.equal(title("Look under the bridge"), "Look under the bridge");
+  assert.equal(title(" "), null);
   assert.equal(title("Look under the bridge and count its seven low arches"), "Look under the bridge and count…");
   assert.equal(title("It is not the end of the war but the start of a long peace"), "It is not the end of…");
   assert.equal(title("He had to go to the top of the old wall and look out"), "He had to go to the…");

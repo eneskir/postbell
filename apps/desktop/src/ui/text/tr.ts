@@ -1059,7 +1059,7 @@ export const tr = {
       larger: (px: number) => `En az ${count.format(px)}\u00a0px genişliğinde bir fotoğraf seç.`,
       photoInvalid: "Postbell bu dosyayı kullanamıyor. En çok 40\u00a0MB'lık bir PNG, JPG ya da WebP fotoğraf seç.",
       revert: "Değişiklikleri geri al",
-      reverted: "Değişiklikler geri alındı.",
+      restore: "Değişiklikleri geri getir",
       corrected: "Değiştirildi",
       missing: { text: "Bu sayfaya bir metin gerekiyor.", number: "Bu sayfaya bir büyük sayı gerekiyor.", photo: "Bu sayfa türüne bir fotoğraf gerekiyor." } satisfies Record<Missing, string>,
       trouble: {
