@@ -218,6 +218,16 @@ export function draftOf(c: Content, day: LocalDate): EditedDraft {
 export const editedTitle = (c: Content, before: EditedDraft, d: PostDraft, fallback: string): string =>
   c.title === titleOf(before.draft, null, "") ? titleOf(d, null, fallback) : c.title;
 
+// The draft of an unfinished form over the post as it is now, when only its images were drawn anew since the form opened;
+// null when more changed. Both manifests are texts `parseManifest` accepted, `files` the files of the later one.
+export function onNewFiles(d: PostDraft, was: string, now: string, files: readonly ContentFile[]): PostDraft | null {
+  const rest = (manifest: string) => {
+    const m = JSON.parse(manifest) as { readonly files: readonly Readonly<Record<string, unknown>>[] };
+    return JSON.stringify({ ...m, files: m.files.map(({ path: _p, width: _w, height: _h, ...f }) => f) });
+  };
+  return rest(was) === rest(now) ? { ...d, files: d.files.map((f) => files.find((x) => x.id === f.id) ?? f) } : null;
+}
+
 type RawManifest = Readonly<Record<string, unknown>> & { readonly entries: readonly (Readonly<Record<string, unknown>> & { readonly platform: EntryPlatform; readonly text: string })[] };
 
 // The manifest of an edited post. What the form does not show, such as a thread's replies, a file's work or the sources,

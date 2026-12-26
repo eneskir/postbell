@@ -38,8 +38,21 @@ export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
   const soft = p.page?.checks.flatMap((c) => (c.code === "soft" ? [c] : []))[0];
   const missing = (field: OpenPage["missing"]) => (p.missing === field ? t.missing[p.missing!] : null);
   const photoError = refused ? t.photoInvalid : (missing("photo") ?? (p.trouble === "photo" ? t.trouble.photo : null));
-  // The fields would change a page that cannot be drawn.
-  if (p.trouble === "font" || p.trouble === "logo") return <p className="page-trouble">{t.trouble[p.trouble]}</p>;
+  const back = (p.corrected || p.undone) && (
+    <div className="page-revert">
+      <Button variant="ghost-action" onClick={undo}>
+        {p.corrected ? t.revert : t.restore}
+      </Button>
+    </div>
+  );
+  // The fields would change a page that cannot be drawn; one corrected before can still be put back.
+  if (p.trouble === "font" || p.trouble === "logo")
+    return (
+      <fieldset className="page-fields" disabled={disabled}>
+        <p className="page-trouble">{t.trouble[p.trouble]}</p>
+        {back}
+      </fieldset>
+    );
   return (
     <fieldset className="page-fields" disabled={disabled}>
       {d.kind === "number" && (
@@ -122,13 +135,7 @@ export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
           />
         </div>
       )}
-      {(p.corrected || p.undone) && (
-        <div className="page-revert">
-          <Button variant="ghost-action" onClick={undo}>
-            {p.corrected ? t.revert : t.restore}
-          </Button>
-        </div>
-      )}
+      {back}
     </fieldset>
   );
 }

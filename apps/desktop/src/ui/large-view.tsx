@@ -187,7 +187,8 @@ function PhotoArea({ hold }: { hold: PhotoHold }) {
       className="large-photo"
       style={{ left: share(area.x, page.width), top: share(area.y, page.height), width: share(area.width, page.width), height: share(area.height, page.height) }}
       tabIndex={0}
-      role="group"
+      // A group would leave the arrow keys to the screen reader.
+      role="application"
       aria-label={text.approval.page.photoArea}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}

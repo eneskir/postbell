@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blank, draftOf, draftProblems, editedManifest, editedTitle, fileNameOf, fitOf, inLanguage, languagesOf, manifestOf, moveFile, newDraft, postIdOf, postingOn, titleOf, writtenHere, type PostDraft } from "./draft.ts";
+import { blank, draftOf, draftProblems, editedManifest, editedTitle, fileNameOf, fitOf, inLanguage, languagesOf, manifestOf, moveFile, newDraft, onNewFiles, postIdOf, postingOn, titleOf, writtenHere, type PostDraft } from "./draft.ts";
 import { parseManifest, type Content, type ContentFile } from "./manifest.ts";
 import { NETWORKS, type Account, type AccountId, type BrandId, type Network, type Times } from "./shares.ts";
 import { parseLocal, type LocalDate, type TimeOfDay } from "./time.ts";
@@ -84,6 +84,18 @@ test("an edit changes what the form shows and keeps the rest", () => {
   ]);
   assert.equal(after.risk, "none");
   assert.equal(after.sources.length, 1);
+});
+
+test("an unfinished form keeps what was written in it when only the post's images were drawn anew", () => {
+  const raw = JSON.parse(JSON.stringify(manifestOf(draft({ files: [image("a"), image("b")] }), { id: "a", brand: "initech", title: "Hello" })));
+  const files = raw.files.map((f: object, i: number) => (i === 0 ? { ...f, path: "a-new.jpg", width: 800 } : f));
+  const later = { ...raw, files };
+  const d: PostDraft = { ...draft({ files: [image("b"), image("a"), image("c")] }), text: "Unsaved" };
+  const next = onNewFiles(d, JSON.stringify(raw), JSON.stringify(later), parsed(later).files);
+  assert.equal(next?.text, "Unsaved");
+  assert.deepEqual(next?.files.map((f) => f.path), ["b.png", "a-new.jpg", "c.png"]);
+  assert.equal(onNewFiles(d, JSON.stringify(raw), JSON.stringify({ ...later, title: "Other" }), parsed(later).files), null);
+  assert.equal(onNewFiles(d, JSON.stringify(raw), JSON.stringify({ ...raw, files: files.slice(1) }), parsed(later).files), null);
 });
 
 test("a post whose platforms use different files keeps them; only its texts and accounts change", () => {

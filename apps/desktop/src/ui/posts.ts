@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { dayOf } from "../core/approval.ts";
 import { decidable, standingDecision, writeDay, writeDecision, type DecidablePackage, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
-import { blank, draftOf, draftProblems, editedManifest, editedTitle, manifestOf, newDraft, POST_FILES_MAX, postIdOf, titleOf, writtenHere, type PostDraft } from "../core/draft.ts";
+import { blank, draftOf, draftProblems, editedManifest, editedTitle, manifestOf, newDraft, onNewFiles, POST_FILES_MAX, postIdOf, titleOf, writtenHere, type PostDraft } from "../core/draft.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import type { Port } from "../core/port.ts";
 import type { BrandId } from "../core/shares.ts";
@@ -62,8 +62,9 @@ export function usePosts(d: Deps) {
     if (keyOfPanel(deps.current.panel) !== key) deps.current.showPanel({ kind: "post", brand, dir: null });
   };
 
+  const stampOf = (p: ReviewedPackage) => p.files.find((f) => f.path === "manifest.json");
   const load = (p: ReviewedPackage) => {
-    const manifest = p.files.find((f) => f.path === "manifest.json");
+    const manifest = stampOf(p);
     if (!manifest) return;
     const day = dayOf(p);
     const before = draftOf(p.content, day);
@@ -73,10 +74,20 @@ export function usePosts(d: Deps) {
     forms.set(postKey(p.brand, p.dir), fresh(before.draft, edit, [...p.content.files.map((f) => f.id), ...p.files.map((f) => f.path.replace(/\.[^.]*$/, ""))]));
   };
   const openEdit = (brand: BrandId, dir: string) => {
-    if (!forms.get(postKey(brand, dir))) {
-      const p = find(brand, dir);
+    const key = postKey(brand, dir);
+    const p = find(brand, dir);
+    const left = forms.get(key);
+    if (!left) {
       if (!p) return;
       load(p);
+    } else if (p && left.edit && left.step.kind !== "saving" && stampOf(p)?.modifiedMs !== left.edit.stamp.modifiedMs) {
+      // The post's pages may have been corrected since the form was left: what was written in it is kept.
+      const { draft, edit } = left;
+      const kept = draft === edit.before.draft ? null : onNewFiles(draft, edit.manifest, p.manifest, p.content.files);
+      if (kept) {
+        load(p);
+        forms.change(key, (f) => ({ ...f, draft: { ...kept, date: draft.date === edit.day ? f.draft.date : draft.date } }));
+      } else if (draft === edit.before.draft) load(p);
     }
     deps.current.showPanel({ kind: "post", brand, dir });
   };
