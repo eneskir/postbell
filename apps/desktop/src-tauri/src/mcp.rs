@@ -2386,6 +2386,40 @@ mod tests {
     }
 
     #[test]
+    fn a_link_or_a_file_too_large_in_the_brand_folder_is_never_drawn() {
+        let (d, data, brand) = setup("mcp-pages-taken");
+        let mut s = read_json(&crate::store::path(&data));
+        s["brands"][0]["pageLook"] = json!({"start": "poster", "logo": "postbell-logo.png"});
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let logo = brand.join("postbell-logo.png");
+        let refused = |what: &str| {
+            let (err, text) = tool(&data, "create_post", story(&d));
+            assert!(err && text.contains("logo"), "{what}: {text}");
+            assert!(!brand.join("ai").exists(), "{what}: nothing is written");
+        };
+        fs::File::create(&logo).unwrap().set_len(crate::logo::MAX as u64 + 1).unwrap();
+        refused("too large");
+        fs::remove_file(&logo).unwrap();
+        // Making a link needs an administrator or Developer Mode.
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(d.join("pic.png"), &logo).is_ok() {
+            refused("a link");
+            fs::remove_file(&logo).unwrap();
+        }
+        png(&logo, 100, 100);
+        assert!(!tool(&data, "create_post", story(&d)).0);
+
+        let dir = brand.join("ai").join("bridge");
+        let photo = names(&dir).into_iter().find(|n| n.starts_with("postbell-picture-")).unwrap();
+        fs::OpenOptions::new().write(true).open(dir.join(&photo)).unwrap().set_len(crate::board::MAX_IMAGE_BYTES + 1).unwrap();
+        let mut again = story(&d);
+        again["seen"] = read_back(&data)["seen"].clone();
+        again["pictures"] = json!([{"id": "bridge"}]);
+        let (err, text) = tool(&data, "update_post", again);
+        assert!(err && text.contains("send its source again"), "{text}");
+    }
+
+    #[test]
     fn a_post_of_pages_goes_back_as_it_was_read() {
         let (d, data, brand) = setup("mcp-pages-again");
         let mut sent = story(&d);
