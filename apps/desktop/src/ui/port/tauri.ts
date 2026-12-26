@@ -20,6 +20,15 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<Por
   }
 }
 
+// Sends a file: its bytes go as the raw request body, what it is as percent-encoded JSON in a header (`sent_file` in lib.rs).
+async function send<T>(cmd: string, header: string, what: object, bytes: Uint8Array): Promise<PortResult<T>> {
+  try {
+    return { ok: true, value: await invoke<T>(cmd, bytes, { headers: { [header]: encodeURIComponent(JSON.stringify(what)) } }) };
+  } catch (e) {
+    return { ok: false, error: parsePortError(e) };
+  }
+}
+
 export const tauriPort: Port = {
   async appInfo() {
     try {
@@ -59,18 +68,20 @@ export const tauriPort: Port = {
   },
   posts: {
     begin: (folder, brand, id) => call<void>("post_begin", { folder, brand, id }),
-    // The bytes go as the raw request body, the rest as percent-encoded JSON in a header (`post_put` in lib.rs).
-    async put({ folder, dir, name, offset, last }, bytes) {
-      try {
-        await invoke<void>("post_put", bytes, { headers: { "postbell-post": encodeURIComponent(JSON.stringify({ folder, dir, name, offset, last })) } });
-        return { ok: true, value: undefined };
-      } catch (e) {
-        return { ok: false, error: parsePortError(e) };
-      }
-    },
+    put: ({ folder, dir, name, offset, last }, bytes) => send<void>("post_put", "postbell-post", { folder, dir, name, offset, last }, bytes),
     save: (folder, dir, manifest, previous) => call<void>("post_save", { folder, dir, manifest, previous }),
     discard: (folder, dir) => call<void>("post_discard", { folder, dir }),
     remove: (folder, dir) => call<void>("post_remove", { folder, dir }),
+  },
+  logos: {
+    save: (folder, extension, bytes) => send<string>("logo_save", "postbell-logo", { folder, extension }, bytes),
+  },
+  fonts: {
+    async list() {
+      const r = await call<unknown>("fonts_list");
+      if (!r.ok) return r;
+      return Array.isArray(r.value) && r.value.every((n) => typeof n === "string") ? { ok: true, value: r.value } : { ok: false, error: { code: "shell-unavailable", detail: "FONTS_SHAPE" } };
+    },
   },
   files: {
     // The shell reads only the path; the query makes a changed file another address (`files.url` in `port.ts`).

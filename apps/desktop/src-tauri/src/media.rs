@@ -113,6 +113,7 @@ fn mime(path: &Path) -> &'static str {
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
+        Some("svg") => "image/svg+xml",
         _ => "application/octet-stream",
     }
 }

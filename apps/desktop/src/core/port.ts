@@ -49,6 +49,13 @@ export interface Port extends ReadyPort {
     // Moves the post to the Recycle Bin.
     remove(folder: string, dir: string): Promise<PortResult<void>>;
   };
+  // The logo on a brand's pages, one file in the brand's folder (`src-tauri/src/logo.rs`).
+  readonly logos: {
+    // Replaces the brand's logo and answers with the file's name; no picture or more than 5 MB gives `logo-invalid`.
+    save(folder: string, extension: LogoExtension, bytes: Uint8Array): Promise<PortResult<string>>;
+  };
+  // The names of the fonts on this computer, in order; the window tries each before it offers it.
+  readonly fonts: { list(): Promise<PortResult<readonly string[]>> };
   // `path` is relative to the brand folder, with "/"; the shell serves only registered brand folders.
   readonly files: {
     // `stamp`: the file as last scanned. It is part of the address, so a file replaced under the same name is loaded again and
@@ -277,13 +284,16 @@ export type PortErrorCode =
   | "post-disk-full"
   | "post-invalid"
   | "post-write"
+  | "logo-invalid"
   | "shell-unavailable";
+
+export type LogoExtension = "png" | "jpg" | "webp" | "svg";
 
 export type PortError = { readonly code: PortErrorCode; readonly detail: string };
 
 export type PortResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PortError };
 
-const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "profile-missing", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "post-exists", "post-changed", "post-read-only", "post-disk-full", "post-invalid", "post-write", "shell-unavailable"];
+const CODES: readonly PortErrorCode[] = ["store-read", "store-write", "store-newer-version", "store-changed", "store-backup", "folder-not-registered", "folder-missing", "folder-read", "decision-read-only", "decision-disk-full", "decision-changed", "decision-write", "dialog-failed", "file-missing", "file-changed", "file-type", "file-write", "open-failed", "profile-missing", "vault-unavailable", "vault-too-large", "vault-not-found", "clipboard-failed", "backup-passphrase-short", "backup-empty", "backup-unreadable", "backup-not-picked", "backup-write", "backup-failed", "backup-partial", "autostart-failed", "autostart-blocked", "data-write", "data-read", "data-too-large", "board-changed", "board-read", "board-write", "board-invalid", "board-image", "crop-image", "crop-write", "post-exists", "post-changed", "post-read-only", "post-disk-full", "post-invalid", "post-write", "logo-invalid", "shell-unavailable"];
 
 export function parsePortError(raw: unknown): PortError {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as { code?: unknown; detail?: unknown };

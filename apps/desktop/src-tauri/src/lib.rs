@@ -8,11 +8,13 @@ mod crop;
 mod data;
 mod decision;
 mod dialog;
+mod fonts;
 mod guides;
 mod hand;
 #[cfg(windows)]
 mod language;
 mod log;
+mod logo;
 mod mcp;
 mod media;
 mod open;
@@ -299,16 +301,27 @@ async fn post_begin(app: AppHandle, folder: String, brand: String, id: String) -
 /// `postbell-post` header.
 #[tauri::command]
 async fn post_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), PortErr> {
-    let part: posts::Part = request
+    let (part, bytes) = sent_file::<posts::Part>(&request, "postbell-post")?;
+    on_posts(app, move |r| posts::put(r, &part, &bytes)).await
+}
+
+/// A file the window sends: its bytes are the request's body, and what it is stands as percent-encoded JSON in `header`.
+fn sent_file<T: serde::de::DeserializeOwned>(request: &tauri::ipc::Request<'_>, header: &str) -> Result<(T, Vec<u8>), PortErr> {
+    let what = request
         .headers()
-        .get("postbell-post")
+        .get(header)
         .and_then(|v| v.to_str().ok())
         .and_then(media::decode)
         .and_then(|t| serde_json::from_str(&t).ok())
         .ok_or_else(|| PortErr::new("POST_WRITE", "the file is not named"))?;
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(PortErr::new("POST_WRITE", "the file must come as raw bytes")) };
-    let bytes = bytes.clone();
-    on_posts(app, move |r| posts::put(r, &part, &bytes)).await
+    Ok((what, bytes.clone()))
+}
+
+#[tauri::command]
+async fn logo_save(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, PortErr> {
+    let (logo, bytes) = sent_file::<logo::Logo>(&request, "postbell-logo")?;
+    on_posts(app, move |r| logo::save(r, &logo, &bytes)).await
 }
 
 #[tauri::command]
@@ -326,7 +339,12 @@ async fn post_remove(app: AppHandle, folder: String, dir: String) -> Result<(), 
     on_posts(app, move |r| posts::remove(r, &folder, &dir)).await
 }
 
-async fn on_posts(app: AppHandle, run: impl FnOnce(&packages::Registry) -> Result<(), PortErr> + Send + 'static) -> Result<(), PortErr> {
+#[tauri::command]
+async fn fonts_list() -> Result<Vec<String>, PortErr> {
+    tauri::async_runtime::spawn_blocking(fonts::list).await.map_err(|e| PortErr::new("FOLDER_READ", e))
+}
+
+async fn on_posts<T: Send + 'static>(app: AppHandle, run: impl FnOnce(&packages::Registry) -> Result<T, PortErr> + Send + 'static) -> Result<T, PortErr> {
     let registry = app.state::<Registry>().allow_list()?.clone();
     tauri::async_runtime::spawn_blocking(move || run(&registry)).await.map_err(|e| PortErr::new("POST_WRITE", e))?
 }
@@ -932,7 +950,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
                 responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
             });
         })
-        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, session::session_window, files_drag, files_copy, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
+        .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, session::session_window, files_drag, files_copy, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, logo_save, fonts_list, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
         // A password copied less than 30 seconds ago leaves with the app.

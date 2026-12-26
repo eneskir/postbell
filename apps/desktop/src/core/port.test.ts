@@ -22,6 +22,8 @@ test("a shell error is typed at the boundary; an unknown code becomes shell-unav
     ["POST_DISK_FULL", "post-disk-full"],
     ["POST_INVALID", "post-invalid"],
     ["POST_WRITE", "post-write"],
+    // `src-tauri/src/logo.rs`.
+    ["LOGO_INVALID", "logo-invalid"],
   ]) {
     assert.deepEqual(parsePortError({ code: shell, detail: "d" }), { code, detail: "d" });
   }
