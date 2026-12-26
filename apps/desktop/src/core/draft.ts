@@ -22,6 +22,9 @@ export function writtenHere(dir: string, files: readonly { readonly path: string
   return marker !== undefined && id !== undefined && rest.length === 0 && files.some((f) => f.path === marker);
 }
 
+// Written by the designer in the post form, not by an AI app.
+export const byDesigner = (dir: string): boolean => dir.startsWith(`${POSTS_DIR}/`);
+
 const EXTENSIONS: Readonly<Record<string, ContentFile["kind"]>> = { png: "image", jpg: "image", jpeg: "image", webp: "image", gif: "image", mp4: "video", m4v: "video", mov: "video", webm: "video" };
 export const POST_FILE_TYPES = Object.keys(EXTENSIONS).map((e) => `.${e}`).join(",");
 

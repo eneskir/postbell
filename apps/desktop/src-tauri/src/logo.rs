@@ -10,7 +10,7 @@ use crate::packages::{package_root, Registry};
 use crate::store::PortErr;
 
 const EXTENSIONS: [&str; 3] = ["png", "jpg", "webp"];
-const MAX: usize = 5 * 1024 * 1024;
+pub const MAX: usize = 5 * 1024 * 1024;
 
 fn file_name(extension: &str) -> String {
     format!("postbell-logo.{extension}")

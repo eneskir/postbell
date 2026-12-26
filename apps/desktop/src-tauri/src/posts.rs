@@ -8,6 +8,7 @@ use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use crate::decision::{hold, made_in, pin, stamp_of, Stamp};
+use crate::logo;
 use crate::mcp::{self, is_key};
 use crate::mcp_pages;
 use crate::packages::{self, package_root, Capped, Registry};
@@ -138,7 +139,8 @@ pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<(), PortErr
 
 /// Writes the post's manifest, after its files, and removes the files it no longer lists. `previous` is the manifest as the
 /// scan listed it, `None` for a new post: an AI app may have rewritten the post while the form was open. `pages` is the pages
-/// file of a post whose pages were corrected, `None` to leave it as it is.
+/// file of a post whose pages were made or corrected here, `None` to leave it as it is. A new post gets the brand's logo
+/// that its pages carry.
 pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previous: Option<&Stamp>, pages: Option<&str>) -> Result<(), PortErr> {
     let (root, id, marker) = written_here(registry, folder, dir)?;
     let invalid = |what: &str| PortErr::new("POST_INVALID", what);
@@ -168,6 +170,15 @@ pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previo
     let write = |name: &str, bytes: &[u8]| mcp::put(&root, name, |to| to.write_all(bytes)).map_err(failed);
     if let Some(text) = pages {
         let mut made_of = mcp_pages::made_of(text, &keep).map_err(|e| invalid(&e))?;
+        if previous.is_none() {
+            let brand = package_root(registry, folder, "")?;
+            for name in made_of.iter().filter(|n| logo::is_file_name(n)) {
+                match packages::read_capped(&brand.join(name), logo::MAX as u64) {
+                    Capped::Bytes(bytes) => write(name, &bytes)?,
+                    _ => return Err(PortErr::new("FILE_MISSING", name)),
+                }
+            }
+        }
         // The two files belong together: without the new manifest the earlier pages file still describes the post.
         let before = fs::read(root.join(mcp_pages::FILE)).ok();
         write(mcp_pages::FILE, text.as_bytes())?;
@@ -362,6 +373,25 @@ mod tests {
         b.save_pages("posts/a", &next, &pages).unwrap();
         assert_eq!(b.names("posts/a"), ["manifest.json", &page(2), "postbell-logo.png", mcp_pages::FILE, &picture("b"), MARKER]);
         assert_eq!(fs::read_to_string(b.root.join("posts/a").join(mcp_pages::FILE)).unwrap(), pages.to_string());
+    }
+
+    #[test]
+    fn a_new_post_of_pages_gets_the_logo_they_carry() {
+        let b = brand("post-pages-new");
+        let page = "page-1-0123456789abcdef.jpg";
+        let picture = format!("postbell-picture-{}.jpg", "a".repeat(16));
+        let pages = json!({"look": {"logo": "postbell-logo.png"}, "pictures": [{"path": picture}], "pages": [{"file": page}]}).to_string();
+        begin(&b.registry, &b.folder, "initech", "a").unwrap();
+        for name in [page, &picture] {
+            b.put("posts/a", name, 0, true, b"image").unwrap();
+        }
+        let save = || save(&b.registry, &b.folder, "posts/a", &manifest("a", &[page]).to_string(), None, Some(&pages));
+        assert_eq!(code(save()), "FILE_MISSING");
+        assert_eq!(b.names("posts/a"), [page, &picture, MARKER]);
+        fs::write(b.root.join("postbell-logo.png"), "logo").unwrap();
+        save().unwrap();
+        assert_eq!(b.names("posts/a"), ["manifest.json", page, "postbell-logo.png", mcp_pages::FILE, &picture, MARKER]);
+        assert_eq!(fs::read(b.root.join("posts/a/postbell-logo.png")).unwrap(), b"logo");
     }
 
     #[test]
