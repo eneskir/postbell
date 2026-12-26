@@ -11,6 +11,7 @@ import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import type { PostPrint } from "../../core/post-print.ts";
 import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile } from "../../core/store.ts";
+import type { LookChoice } from "../../core/page-look.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
 import { localNow } from "../clock.ts";
 import { isCardScene, weekPackages } from "./fake-weeks.ts";
@@ -85,10 +86,13 @@ const FAKE_SNIPPETS = [
   { id: "signature", name: "Signature", text: "Drawn by hand in the studio. Prints at example.com", always: true },
   { id: "tags", name: "Hashtags", text: "#illustration #poster #printmaking", always: false },
 ];
+// `?look=gone-font|gone-logo`: Initech's look names a font or a logo file that is not there.
+const FAKE_LOOKS: Readonly<Record<string, LookChoice>> = { "gone-font": { start: "poster", font: "No Such Font" }, "gone-logo": { start: "poster", logo: "postbell-logo.png" } };
+const fakeLook = FAKE_LOOKS[new URLSearchParams(globalThis.location?.search).get("look") ?? ""];
 let store: StoreFile = {
   ...emptyStore(),
   brands: [
-    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech", ...(new URLSearchParams(globalThis.location?.search).has("snippets") ? { snippets: FAKE_SNIPPETS } : {}) },
+    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech", ...(new URLSearchParams(globalThis.location?.search).has("snippets") ? { snippets: FAKE_SNIPPETS } : {}), ...(fakeLook ? { pageLook: fakeLook } : {}) },
     { id: "globex" as BrandId, name: "Globex", sticker: "night", folder: "fixtures/globex" },
   ],
   groups: [{ id: "musteri-a", name: "Müşteri A", open: true, brands: ["globex" as BrandId] }],
@@ -222,6 +226,7 @@ function cropStore(): FakeCrops {
 // changed (the post changed on disk), slow (each part takes a while).
 type FakePost = { folder: string; dir: string; manifest: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean }> };
 const writtenPosts = new Map<string, FakePost>();
+const writtenLogos = new Map<string, string>();
 const removedPosts = new Set<string>();
 const postScenario = () => new URLSearchParams(location.search).get("post");
 const postRefused = (code: PortErrorCode) => ({ ok: false, error: { code, detail: `fake shell: ?post=${postScenario() ?? ""}` } }) as const;
@@ -353,9 +358,20 @@ export const fakePort: Port = {
       return { ok: true, value: undefined };
     },
   },
+  logos: {
+    async save(folder, extension, bytes) {
+      if (postScenario() === "fail") return postRefused("post-read-only");
+      writtenLogos.set(folder, URL.createObjectURL(new Blob([bytes.slice()], { type: extension === "svg" ? "image/svg+xml" : FILE_TYPES[extension] ?? "" })));
+      return { ok: true, value: `postbell-logo.${extension}` };
+    },
+  },
+  fonts: {
+    // The last one is not a font of any computer: the window leaves it out.
+    list: async () => ({ ok: true, value: ["Arial", "Bahnschrift", "Consolas", "Franklin Gothic Medium", "Georgia", "Palatino Linotype", "Segoe UI", "Times New Roman", "No Such Font"] }),
+  },
   files: {
     // A file not in the fixtures fails to load, as a file the real shell cannot read does.
-    url: (folder, path) => writtenFile(folder, path) ?? fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
+    url: (folder, path) => (path.startsWith("postbell-logo.") ? writtenLogos.get(folder) : undefined) ?? writtenFile(folder, path) ?? fileUrls[`${fixturePath(folder)}${path}`] ?? "data:,",
     async reveal(folder, files) {
       if (openScenario() === "error") return { ok: false, error: { code: "open-failed", detail: "fake shell: ?open=error" } };
       if (openScenario() === "changed") return { ok: false, error: { code: "file-changed", detail: "fake shell: ?open=changed" } };

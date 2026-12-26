@@ -17,7 +17,7 @@ pub const DIR: &str = "posts";
 const MARKER: &str = "postbell-post.json";
 const EXTENSIONS: [&str; 9] = ["png", "jpg", "jpeg", "webp", "gif", "mp4", "m4v", "mov", "webm"];
 
-fn failed(e: io::Error) -> PortErr {
+pub(crate) fn failed(e: io::Error) -> PortErr {
     let code = match e.kind() {
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => "POST_READ_ONLY",
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "POST_DISK_FULL",
