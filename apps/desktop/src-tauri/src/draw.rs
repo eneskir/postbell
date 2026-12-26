@@ -18,7 +18,7 @@ use crate::{log, media, packages, Registry};
 pub const FLAG: &str = "--draw";
 const MAX_JOB: u64 = 4 << 20;
 const MAX_PAGE: usize = 20 << 20;
-const MAX_PAGES: u32 = 20;
+pub const MAX_PAGES: u32 = 20;
 /// Ten pages take a few seconds, the first time on a computer included; a window that hangs must not stay behind.
 pub const LIMIT: Duration = Duration::from_secs(60);
 
@@ -149,12 +149,23 @@ mod tests {
         assert!(read_job(std::io::repeat(b' ')).is_err_and(|e| e.contains("larger")));
     }
 
+    /// The window draws what an AI app sent, so it may call nothing but the commands registered for it above.
+    #[test]
+    fn no_permission_is_given_to_the_drawing_window() {
+        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities")).unwrap().flatten() {
+            let given: Value = serde_json::from_str(&std::fs::read_to_string(f.path()).unwrap()).unwrap();
+            let windows: Vec<&str> = given["windows"].as_array().unwrap().iter().map(|w| w.as_str().unwrap()).collect();
+            assert!(!windows.is_empty() && windows.iter().all(|w| ["main", "setup"].contains(w)), "{}: {windows:?}", f.path().display());
+            assert!(given.get("webviews").is_none(), "{}", f.path().display());
+        }
+    }
+
     #[test]
     fn a_page_is_named_after_its_content_and_stays_in_the_folder() {
         let dir = TestDir::new("draw-page");
         let page = |n: u32, body: &[u8]| write_page(&dir, n, &[&[0xff, 0xd8], body].concat());
         let first = page(1, b"a").unwrap();
-        assert!(first.starts_with("page-1-") && first.ends_with(".jpg") && dir.join(&first).is_file());
+        assert!(first.starts_with("page-1-") && crate::mcp_pages::is_page(&first) && dir.join(&first).is_file());
         assert_eq!(page(1, b"a").unwrap(), first);
         assert_ne!(page(1, b"b").unwrap(), first);
         assert!(page(0, b"a").is_err() && page(21, b"a").is_err());

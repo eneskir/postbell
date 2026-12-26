@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { lookOf, PAGE_SIZES, START_LOOKS, type PageLook, type PageSize, type PhotoPlace } from "./page-look.ts";
 import { layoutPage, showsPhoto, type MeasureText, type PagePhoto } from "./page-layout.ts";
 import { shareIn } from "./page-place.ts";
-import { isWrong, type Page } from "./pages.ts";
+import type { Page } from "./pages.ts";
 
 // Every letter half as wide as the text is high.
 const measure: MeasureText = (text, size) => text.length * size * 0.5;
@@ -29,7 +29,7 @@ test("every kind of page keeps its texts on the page and apart, in every look, s
     for (const page of PAGES) {
       const l = layout(look, page);
       const where = `${page.kind}, ${look.photo}, ${look.size}`;
-      assert.deepEqual(l.checks.filter(isWrong), [], where);
+      assert.deepEqual(l.checks.filter((c) => c.code === "overflow" || c.code === "contrast" || c.code === "credit"), [], where);
       for (const [i, t] of l.texts.entries()) {
         assert.ok(t.box.x >= look.margin && t.box.y >= 0 && t.box.y + t.box.height <= l.page.height, where);
         for (const other of l.texts.slice(i + 1)) assert.equal(shareIn(t.box, other.box), 0, where);

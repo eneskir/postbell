@@ -36,9 +36,6 @@ const CHECK_FIELDS: Readonly<Record<PageCheck["code"], readonly ("part" | "value
   soft: ["value"],
   "small-photo": ["value"],
 };
-// A page with one of these is wrong; the others are for a person to judge.
-const WRONG: ReadonlySet<PageCheck["code"]> = new Set(["overflow", "contrast", "credit"]);
-export const isWrong = (c: PageCheck): boolean => WRONG.has(c.code);
 
 // `file` is the drawn page among the post's files.
 export type PostPage = Page & { readonly file: string; readonly checks: readonly PageCheck[] };

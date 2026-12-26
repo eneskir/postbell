@@ -1028,10 +1028,11 @@ const scenes = [
     await pickFrom("look-placement", t.look.placements.edge);
     await tap(".look-choice", t.look.looks.book);
     await sleep(600);
-    say("  after another look:", await ev(`document.querySelector("#look-placement").innerText + " | " + document.querySelector("#look-size").innerText`));
+    const shows = async (what, ...parts) => { const now = await ev(`document.querySelector("#look-placement").innerText + " | " + document.querySelector("#look-size").innerText + " | " + document.querySelector(".look-choice[aria-checked=true]").innerText`); for (const p of parts) if (!now.includes(p)) throw new Error(`${what}: «${p}» is not in «${now}»`); };
+    await shows("after another look", "3:4", t.look.looks.book);
     await tap("button", t.toast.undo);
     await sleep(600);
-    say("  after undo:", await ev(`document.querySelector("#look-placement").innerText + " | " + document.querySelector(".look-choice[aria-checked=true]").innerText`));
+    await shows("after undo", "3:4", t.look.placements.edge, t.look.looks.photo);
     await away();
   }],
   ["look_v1--font-missing", "?look=gone-font", async () => { await look(); await ev(`document.querySelector("#look-font").scrollIntoView({ block: "center" })`); await away(); }],
