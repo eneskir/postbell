@@ -3,6 +3,7 @@ import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { Missing, Trouble } from "../../core/page-edit.ts";
 import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -162,6 +163,7 @@ function missingLabels(labels: readonly FileLabel[]): string {
 const TWO_STEP_NAMES: Record<TwoStep, string> = { none: "Keine", app: "Authenticator-App", sms: "SMS", email: "E-Mail", key: "Sicherheitsschlüssel" };
 
 // «X», «X und Instagram», «X, Instagram und TikTok».
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const andList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} und ${parts.at(-1)}`);
 const orList = (parts: readonly string[]) => (parts.length < 2 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} oder ${parts.at(-1)}`);
 
@@ -248,6 +250,9 @@ function decisionWhy(code: WriteFailure): string {
       return "Die Entscheidung zu diesem Inhalt wurde außerhalb dieses Fensters geändert, während du ihn geöffnet hattest. Die Karte ist jetzt aktuell, prüfe sie also noch einmal.";
     case "package-changed":
       return "Der Inhalt hat sich geändert, während du ihn geöffnet hattest. Die Karte ist jetzt aktuell, prüfe sie also noch einmal.";
+    case "post-read-only":
+    case "post-disk-full":
+      return postWhy(code);
     case "package-files":
       return "Die Dateien sind zusammen größer als 8 GB, das kann Postbell nicht prüfen. Ersetze sie durch kleinere.";
     case "credit-missing":
@@ -465,7 +470,7 @@ export const de = {
           { title: "Du wählst einmal ein Design", body: "In den Markeneinstellungen unter Seitendesign. Ohne Auswahl nimmt Postbell das Design Foto." },
           { title: "Du planst den Beitrag mit der KI-App", body: "Das Thema, die Zahl der Seiten und die Fotos. Ein\u00a0Beitrag hat höchstens 20\u00a0Seiten." },
           { title: "Die KI-App schreibt und prüft", body: "Sie schickt Texte und Fotos, sieht sich die fertigen Seiten an und behebt Fehler." },
-          { title: "Der Beitrag erscheint unter Freigabe", body: "Dort siehst du jede Seite. Du\u00a0entscheidest." },
+          { title: "Der Beitrag erscheint unter Freigabe", body: "Dort siehst du jede Seite und kannst Text und Foto selbst ändern. Du\u00a0entscheidest." },
         ],
       },
       "news-collector": {
@@ -968,6 +973,33 @@ export const de = {
       note: (place: string, body: string) => `${place}: ${body}`,
     },
     // A post's images shown large in place of the approval list.
+    // What a page of the post shows, for the designer to change.
+    page: {
+      text: "Text",
+      number: "Große Zahl",
+      credit: "Bildnachweis",
+      kind: "Seitenart",
+      photo: "Foto",
+      zoom: "Größe des Fotos",
+      dragHint: "Zieh das Foto auf der Seite, um es zu verschieben.",
+      photoArea: "Position des Fotos. Pfeiltasten verschieben das Foto, Plus und Minus ändern seine Größe.",
+      pick: "Foto wählen…",
+      pickOther: "Anderes Foto wählen…",
+      larger: (px: number) => `Wähle ein Foto, das mindestens ${count.format(px)}\u00a0px breit ist.`,
+      photoInvalid: "Postbell kann diese Datei nicht verwenden. Wähle ein PNG-, JPG- oder WebP-Foto mit höchstens 40\u00a0MB.",
+      revert: "Änderungen verwerfen",
+      reverted: "Änderungen verworfen.",
+      corrected: "Geändert",
+      missing: { text: "Diese Seite braucht einen Text.", number: "Diese Seite braucht eine große Zahl.", photo: "Diese Seitenart braucht ein Foto." } satisfies Record<Missing, string>,
+      trouble: {
+        font: "Die Schriftart dieser Seiten ist auf diesem Computer nicht vorhanden, deshalb lassen sie sich hier nicht ändern.",
+        photo: "Das Foto lässt sich nicht öffnen. Wähle ein anderes.",
+        logo: "Das Logo auf diesen Seiten lässt sich nicht öffnen, deshalb lassen sie sich hier nicht ändern.",
+      } satisfies Record<Trouble, string>,
+      // Why no decision can be taken yet.
+      unfinished: (n: number, why: Missing | Trouble) => ({ text: `Seite ${n} hat keinen Text.`, number: `Seite ${n} hat keine große Zahl.`, photo: `Seite ${n} hat kein Foto.`, font: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.`, logo: `Seite ${n} lässt sich auf diesem Computer nicht zeichnen.` })[why],
+      lost: (pages: number) => `Dieser Beitrag wurde außerhalb dieses Fensters geändert, deshalb ${pages === 1 ? "ging eine deiner Änderungen" : `gingen ${pages} deiner Änderungen`} verloren.`,
+    },
     large: {
       pages: "Seiten",
       open: (name: string) => `${name}, groß anzeigen`,
@@ -1021,7 +1053,10 @@ export const de = {
       field: "Notiz",
       placeholder: "Notiz (optional)",
       add: "Notiz hinzufügen",
-      pending: (n: number) => `${plural(n, "Notiz", "Notizen")} ${n === 1 ? "wird" : "werden"} mit deiner Entscheidung gespeichert.`,
+      pending: (n: number, pages: readonly number[]) => {
+        const parts = [...(n > 0 ? [plural(n, "Notiz", "Notizen")] : []), ...(pages.length > 0 ? [`deine ${pages.length === 1 ? "Änderung an Seite" : "Änderungen an den Seiten"} ${andList(pages.map(String))}`] : [])];
+        return `${capital(parts.join(" und "))} ${n + pages.length === 1 ? "wird" : "werden"} mit deiner Entscheidung gespeichert.`;
+      },
       // The way out: a decision takes no more notes once it is given.
       full: `Du hast das Limit von ${NOTE_LIMITS.count} Notizen erreicht. Lösche eine, um eine neue hinzuzufügen.`,
       label: "Deine Notiz",
@@ -1302,6 +1337,8 @@ export const de = {
     file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} von ${of}. Mit den Pfeiltasten links und rechts verschieben.`),
     removeFile: (name: string) => `${name} entfernen`,
     filesFixed: "Die Konten in diesem Beitrag verwenden verschiedene Dateien. Hier lassen sie sich nicht ändern.",
+    pagesFixed: "Postbell hat diese Bilder gezeichnet, deshalb kannst du hier keine Dateien hinzufügen.",
+    openPages: "Seiten bearbeiten",
     text: "Text",
     // The choice of whose text the field holds: every account's, or one's own.
     whose: "Wessen Text",

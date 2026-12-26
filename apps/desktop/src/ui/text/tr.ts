@@ -3,6 +3,7 @@ import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { Missing, Trouble } from "../../core/page-edit.ts";
 import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -391,6 +392,9 @@ function decisionWhy(code: WriteFailure): string {
       return "Karar dosyası sen bakarken başka yerde değişti. Kart yeniden okundu.";
     case "package-changed":
       return "İçerik sen bakarken değişti. Kart yeniden okundu, yeniden bak.";
+    case "post-read-only":
+    case "post-disk-full":
+      return postWhy(code);
     case "package-files":
       return "Dosyaların toplamı 8 GB'ı aşıyor, Postbell bu kadarını denetleyemiyor. Dosyaları küçült.";
     case "credit-missing":
@@ -542,7 +546,7 @@ export const tr = {
           { title: "Tasarımı bir kez seçersin", body: "Marka ayarlarında, Sayfa tasarımı bölümünde. Seçmezsen Fotoğraf tasarımı kullanılır." },
           { title: "Gönderiyi yapay zekâyla planlarsın", body: "Konu, sayfa sayısı ve fotoğraflar. Bir gönderide en\u00a0çok 20\u00a0sayfa olur." },
           { title: "Yapay zekâ yazar ve denetler", body: "Metinleri ve fotoğrafları gönderir, biten sayfalara bakar, hataları düzeltir." },
-          { title: "Gönderi Onay sayfasına gelir", body: "Bütün sayfaları orada görürsün. Son\u00a0karar senin." },
+          { title: "Gönderi Onay sayfasına gelir", body: "Bütün sayfaları orada görür, istersen metinlerini ve fotoğraflarını kendin değiştirirsin. Son\u00a0karar senin." },
         ],
       },
       "news-collector": {
@@ -1040,6 +1044,33 @@ export const tr = {
       note: (place: string, body: string) => `${place}: ${body}`,
     },
     // A post's images shown large in place of the approval list.
+    // What a page of the post shows, for the designer to change.
+    page: {
+      text: "Metin",
+      number: "Büyük sayı",
+      credit: "Künye",
+      kind: "Sayfa türü",
+      photo: "Fotoğraf",
+      zoom: "Fotoğrafın boyutu",
+      dragHint: "Yerini değiştirmek için fotoğrafı sayfanın üzerinde sürükle.",
+      photoArea: "Fotoğrafın yeri. Ok tuşları fotoğrafı kaydırır, artı ve eksi boyutunu değiştirir.",
+      pick: "Fotoğraf seç…",
+      pickOther: "Başka fotoğraf seç…",
+      larger: (px: number) => `En az ${count.format(px)}\u00a0px genişliğinde bir fotoğraf seç.`,
+      photoInvalid: "Postbell bu dosyayı kullanamıyor. En çok 40\u00a0MB'lık bir PNG, JPG ya da WebP fotoğraf seç.",
+      revert: "Değişiklikleri geri al",
+      reverted: "Değişiklikler geri alındı.",
+      corrected: "Değiştirildi",
+      missing: { text: "Bu sayfaya bir metin gerekiyor.", number: "Bu sayfaya bir büyük sayı gerekiyor.", photo: "Bu sayfa türüne bir fotoğraf gerekiyor." } satisfies Record<Missing, string>,
+      trouble: {
+        font: "Bu sayfaların yazı tipi bu bilgisayarda yok, bu yüzden sayfalar burada değiştirilemez.",
+        photo: "Fotoğraf açılamıyor. Başka bir fotoğraf seç.",
+        logo: "Bu sayfalardaki logo açılamıyor, bu yüzden sayfalar burada değiştirilemez.",
+      } satisfies Record<Trouble, string>,
+      // Why no decision can be taken yet.
+      unfinished: (n: number, why: Missing | Trouble) => ({ text: `${n}. sayfanın metni yok.`, number: `${n}. sayfanın büyük sayısı yok.`, photo: `${n}. sayfanın fotoğrafı yok.`, font: `${n}. sayfa bu bilgisayarda çizilemiyor.`, logo: `${n}. sayfa bu bilgisayarda çizilemiyor.` })[why],
+      lost: (pages: number) => `Bu gönderi bu pencerenin dışında değişti, bu yüzden ${pages === 1 ? "bir" : pages} sayfadaki değişikliğin saklanamadı.`,
+    },
     large: {
       pages: "Sayfalar",
       open: (name: string) => `${name}, büyük göster`,
@@ -1093,7 +1124,11 @@ export const tr = {
       field: "Not",
       placeholder: "Not (isteğe bağlı)",
       add: "Notu ekle",
-      pending: (n: number) => `${n} not kararla birlikte kaydedilir.`,
+      pending: (n: number, pages: readonly number[]) => {
+        const parts = [...(n > 0 ? [`${n} not`] : []), ...(pages.length > 0 ? [`${andList(pages.map(String))}. ${pages.length === 1 ? "sayfadaki değişiklik" : "sayfalardaki değişiklikler"}`] : [])];
+        // «2 not ve 1 ve 3. sayfalar» would read as three things.
+        return `${parts.join(pages.length > 1 ? " ile " : " ve ")} kararla birlikte kaydedilir.`;
+      },
       // The way out: a decision takes no more notes once it is given.
       full: `${NOTE_LIMITS.count} not sınırına geldin. Yeni not için birini sil.`,
       label: "Notun",
@@ -1393,6 +1428,8 @@ export const tr = {
     file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} / ${of}. Yerini sol ve sağ ok tuşlarıyla değiştir.`),
     removeFile: (name: string) => `Çıkar: ${name}`,
     filesFixed: "Bu gönderide hesaplar farklı dosyalar kullanıyor. Dosyalar buradan değiştirilemez.",
+    pagesFixed: "Bu görselleri Postbell çizdi, bu yüzden buraya dosya eklenemez.",
+    openPages: "Sayfaları düzelt",
     text: "Metin",
     // The choice of whose text the field holds: every account's, or one's own.
     whose: "Kimin metni",

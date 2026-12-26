@@ -3,6 +3,7 @@ import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { Missing, Trouble } from "../../core/page-edit.ts";
 import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -262,6 +263,9 @@ function decisionWhy(code: WriteFailure): string {
       return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
     case "package-changed":
       return "The content changed while you had it open. The card is up to date now, so check it again.";
+    case "post-read-only":
+    case "post-disk-full":
+      return postWhy(code);
     case "package-files":
       return "The files add up to more than 8 GB, too much for Postbell to check. Replace them with smaller ones.";
     case "credit-missing":
@@ -485,7 +489,7 @@ function english(locale: "en-US" | "en-GB") {
             { title: "You choose a look once", body: "In Brand settings, under Page design. Without\u00a0a\u00a0choice, Postbell uses its Photo look." },
             { title: "You plan the post with the AI app", body: "The topic, the number of pages and the photos. A\u00a0post has at most 20\u00a0pages." },
             { title: "The AI app writes and checks", body: "It sends the texts and photos, looks at the finished pages and corrects mistakes." },
-            { title: "The post comes to the Approval page", body: "You see every page there. You\u00a0make the final call." },
+            { title: "The post comes to the Approval page", body: "You see every page there, and can change its text and photo yourself. You\u00a0make the final call." },
           ],
         },
         "news-collector": {
@@ -986,6 +990,33 @@ function english(locale: "en-US" | "en-GB") {
         note: (place: string, body: string) => `${place}: ${body}`,
       },
       // A post's images shown large in place of the approval list.
+      // What a page of the post shows, for the designer to change.
+      page: {
+        text: "Text",
+        number: "Large number",
+        credit: "Photo credit",
+        kind: "Page type",
+        photo: "Photo",
+        zoom: "Photo size",
+        dragHint: "Drag the photo on the page to move it.",
+        photoArea: "Photo position. Arrow keys move the photo, plus and minus change its size.",
+        pick: "Choose photo…",
+        pickOther: "Choose another photo…",
+        larger: (px: number) => `Choose a photo at least ${count.format(px)}\u00a0px wide.`,
+        photoInvalid: "Postbell can't use this file. Choose a PNG, JPG or WebP photo of 40\u00a0MB or less.",
+        revert: "Undo changes",
+        reverted: "Changes undone.",
+        corrected: "Changed",
+        missing: { text: "This page needs text.", number: "This page needs a large number.", photo: "This page type needs a photo." } satisfies Record<Missing, string>,
+        trouble: {
+          font: "The font of these pages isn't on this computer, so they can't be changed here.",
+          photo: "The photo can't be opened. Choose another one.",
+          logo: "The logo on these pages can't be opened, so they can't be changed here.",
+        } satisfies Record<Trouble, string>,
+        // Why no decision can be taken yet.
+        unfinished: (n: number, why: Missing | Trouble) => ({ text: `Page ${n} has no text.`, number: `Page ${n} has no large number.`, photo: `Page ${n} has no photo.`, font: `Page ${n} can't be drawn on this computer.`, logo: `Page ${n} can't be drawn on this computer.` })[why],
+        lost: (pages: number) => `This post was changed outside this window, so ${pages === 1 ? "one of your changes was" : `${pages} of your changes were`} not kept.`,
+      },
       large: {
         pages: "Pages",
         open: (name: string) => `${name}, show large`,
@@ -1008,7 +1039,7 @@ function english(locale: "en-US" | "en-GB") {
             case "covered":
               return `The text covers ${c.value}% of the main subject.`;
             case "soft":
-              return `The photo is too small for this page. It was enlarged ${count.format(c.value)} times and may look blurry.`;
+              return `The photo is too small for this page. It was enlarged ${count.format(c.value)}\u00a0times and may look blurry.`;
             case "small-photo":
               return "The photo takes up little of this page.";
           }
@@ -1039,7 +1070,10 @@ function english(locale: "en-US" | "en-GB") {
         field: "Note",
         placeholder: "Note (optional)",
         add: "Add note",
-        pending: (n: number) => `${plural(n, "note")} will be saved with your decision.`,
+        pending: (n: number, pages: readonly number[]) => {
+          const parts = [...(n > 0 ? [plural(n, "note")] : []), ...(pages.length > 0 ? [`your ${pages.length === 1 ? "change to page" : "changes to pages"} ${andList(pages.map(String))}`] : [])];
+          return `${capital(parts.join(" and "))} will be saved with your decision.`;
+        },
         // The way out: a decision takes no more notes once it is given.
         full: `You've reached the limit of ${NOTE_LIMITS.count} notes. Delete one to add another.`,
         label: "Your note",
@@ -1320,6 +1354,8 @@ function english(locale: "en-US" | "en-GB") {
       file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} of ${of}. Move it with the left and right arrow keys.`),
       removeFile: (name: string) => `Remove ${name}`,
       filesFixed: "The accounts in this post use different files, so the files can't be changed here.",
+      pagesFixed: "Postbell drew these images, so you can't add files here.",
+      openPages: "Edit pages",
       text: "Text",
       // The choice of whose text the field holds: every account's, or one's own.
       whose: "Whose text",

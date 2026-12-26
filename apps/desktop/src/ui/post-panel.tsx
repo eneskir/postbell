@@ -30,10 +30,12 @@ type FieldsProps = Props & {
   // A saved file's address.
   readonly urlOf: (f: ContentFile) => string | null;
   readonly addAccount: () => void;
+  // Shows the post's pages, where they can be corrected; null while they cannot.
+  readonly openPages: (() => void) | null;
 };
 
 // The designer's own post: files, text, accounts and day. `PostBar` saves it.
-export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, urlOf, addAccount }: FieldsProps) {
+export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, urlOf, addAccount, openPages }: FieldsProps) {
   const key = postKey(brand, dir);
   const form = useForm(desk.forms, key);
   // Ctrl+V adds a copied picture; in the text field a copy that also holds text pastes its text.
@@ -92,7 +94,7 @@ export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, 
     <>
       <h2 className="panel-heading">{edit ? edit.content.title : t.title}</h2>
       <fieldset ref={fields} className="post-form" disabled={form.step.kind === "saving"}>
-        <Files form={form} fixed={!sameFiles} change={change} add={(files) => desk.addFiles(key, files)} urlOf={(f) => form.added.get(f.id)?.url ?? urlOf(f)} />
+        <Files form={form} fixed={!sameFiles} openPages={openPages} change={change} add={(files) => desk.addFiles(key, files)} urlOf={(f) => form.added.get(f.id)?.url ?? urlOf(f)} />
         <TextField draft={d} networks={networks} snippets={snippets} error={problem("text")} change={change} />
         <DayField value={d.date} today={today} busy={busy} change={(date) => set({ date })} />
         <Accounts draft={d} networks={networks} accounts={accounts} brand={brand} error={problem("networks")} set={set} />
@@ -116,9 +118,9 @@ export function PostFields({ desk, brand, dir, accounts, snippets, today, busy, 
   );
 }
 
-type FilesProps = { form: PostForm; fixed: boolean; change: (to: (d: PostDraft) => PostDraft) => void; add: (files: readonly File[]) => void; urlOf: (f: ContentFile) => string | null };
+type FilesProps = { form: PostForm; fixed: boolean; openPages: (() => void) | null; change: (to: (d: PostDraft) => PostDraft) => void; add: (files: readonly File[]) => void; urlOf: (f: ContentFile) => string | null };
 
-function Files({ form, fixed, change, add, urlOf }: FilesProps) {
+function Files({ form, fixed, openPages, change, add, urlOf }: FilesProps) {
   const t = text.post;
   const picker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -201,6 +203,15 @@ function Files({ form, fixed, change, add, urlOf }: FilesProps) {
       )}
       {fixed ? (
         <span className="form-field-hint">{t.filesFixed}</span>
+      ) : form.edit?.drawn ? (
+        <div className="post-pages">
+          <span className="form-field-hint">{t.pagesFixed}</span>
+          {openPages && (
+            <Button variant="tertiary" onClick={openPages}>
+              {t.openPages}
+            </Button>
+          )}
+        </div>
       ) : (
         <div className={files.length > 0 ? "post-add" : "post-drop"}>
           <input

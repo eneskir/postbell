@@ -1,10 +1,22 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import type { CardPicture } from "../core/approval-card.ts";
 import { targetKey, type Note } from "../core/decision.ts";
 import { largeGrid, step, type Grid, type Large } from "../core/large-grid.ts";
 import type { ContentFile } from "../core/manifest.ts";
+import type { Spot } from "../core/page-place.ts";
 import { Thumb } from "./components.tsx";
+import { PagePicture } from "./page-picture.tsx";
 import { text } from "./text.ts";
+
+// The photo of the page shown alone, for the designer to move and enlarge.
+export type PhotoHold = {
+  readonly spot: Spot;
+  readonly page: { readonly width: number; readonly height: number };
+  // Takes hold of the photo where it is; the answer pulls it from there by pixels of the page.
+  readonly take: () => (dx: number, dy: number) => void;
+  // Enlarges it by a factor.
+  readonly zoom: (by: number) => void;
+};
 
 type Props = {
   readonly large: Large;
@@ -12,6 +24,9 @@ type Props = {
   readonly drawn: boolean;
   // Notes waiting for the next decision.
   readonly notes: readonly Note[];
+  // The pages the designer corrected, by file; null until one is drawn.
+  readonly corrected: ReadonlyMap<string, HTMLCanvasElement | null>;
+  readonly hold: PhotoHold | null;
   readonly urlOf: (f: ContentFile) => string | null;
   readonly show: (next: Large) => void;
 };
@@ -21,7 +36,7 @@ const shape = (f: ContentFile) => ({ "--page-ratio": ratioOf(f) }) as CSSPropert
 
 // A post's images at a size they can be judged at, in place of the approval list: all of them side by side, or one as
 // tall as the window lets it be, with the others in a strip.
-export function LargeView({ large, pictures, drawn, notes, urlOf, show }: Props) {
+export function LargeView({ large, pictures, drawn, notes, corrected, hold, urlOf, show }: Props) {
   const root = useRef<HTMLElement>(null);
   const grid = useGrid(root, pictures);
   const t = text.approval.large;
@@ -48,10 +63,16 @@ export function LargeView({ large, pictures, drawn, notes, urlOf, show }: Props)
     else buttons[to]?.focus();
   };
 
+  const image = (f: ContentFile) => {
+    const page = corrected.get(f.path);
+    return page ? <PagePicture page={page} className="large-image" style={shape(f)} /> : <Thumb file={f} url={urlOf(f)} className="large-image" style={shape(f)} />;
+  };
+
   // What an image carries, in words, for its button's name and tooltip: its dots say it with colour alone.
   const button = (p: CardPicture, className: string, checks: boolean) => {
     const noted = notes.filter((n) => targetKey(n.target) === targetKey(p.target)).length;
-    const words = [...(noted > 0 ? [t.notes(noted)] : []), ...p.checks.map(t.check)];
+    const mine = corrected.has(p.file.path);
+    const words = [...(mine ? [text.approval.page.corrected] : []), ...(noted > 0 ? [t.notes(noted)] : []), ...p.checks.map(t.check)];
     return (
       <button
         type="button"
@@ -64,10 +85,10 @@ export function LargeView({ large, pictures, drawn, notes, urlOf, show }: Props)
       >
         <span className="large-number">
           {p.n}
-          {noted > 0 && <span className="large-dot" />}
+          {(noted > 0 || mine) && <span className="large-dot" />}
           {p.checks.length > 0 && <span className="large-dot large-dot-check" />}
         </span>
-        <Thumb file={p.file} url={urlOf(p.file)} className="large-image" style={shape(p.file)} />
+        {image(p.file)}
         {checks && <Checks picture={p} />}
       </button>
     );
@@ -85,9 +106,12 @@ export function LargeView({ large, pictures, drawn, notes, urlOf, show }: Props)
         )}
         <div className="large-stage">
           <figure className="large-figure" style={shape(shown.file)}>
-            <span role="img" aria-label={shown.file.alt ?? text.approval.notes.place(shown.place)}>
-              <Thumb file={shown.file} url={urlOf(shown.file)} className="large-image" style={shape(shown.file)} />
-            </span>
+            <div className="large-paper">
+              <span role="img" aria-label={shown.file.alt ?? text.approval.notes.place(shown.place)}>
+                {image(shown.file)}
+              </span>
+              {hold && <PhotoArea hold={hold} />}
+            </div>
             <Checks picture={shown} />
           </figure>
         </div>
@@ -101,6 +125,76 @@ export function LargeView({ large, pictures, drawn, notes, urlOf, show }: Props)
         ))}
       </ul>
     </section>
+  );
+}
+
+const share = (part: number, whole: number) => `${(part / whole) * 100}%`;
+
+// The photo's area on the page: dragged, moved with the arrow keys, enlarged with + and − or Ctrl and the wheel.
+function PhotoArea({ hold }: { hold: PhotoHold }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pull = useRef<{ readonly x: number; readonly y: number; readonly to: (dx: number, dy: number) => void } | null>(null);
+  const now = useRef(hold);
+  useEffect(() => {
+    now.current = hold;
+  });
+  // React listens to the wheel without a way to stop the window from enlarging itself.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      now.current.zoom(Math.exp(-e.deltaY / 500));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  const { spot, page } = hold;
+  const { area } = spot;
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const by = (area.width / 100) * (e.shiftKey ? 10 : 1);
+    const pulls: Readonly<Record<string, readonly [number, number]>> = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
+    const to = pulls[e.key];
+    if (to) hold.take()(...to);
+    else if (e.key === "+" || e.key === "=") hold.zoom(1.1);
+    else if (e.key === "-" || e.key === "_") hold.zoom(1 / 1.1);
+    else return;
+    e.preventDefault();
+    // The strip's arrow keys lead to another page.
+    e.stopPropagation();
+  };
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    // The focus stays in the strip, where the arrow keys turn the pages.
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pull.current = { x: e.clientX, y: e.clientY, to: hold.take() };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const from = pull.current;
+    if (!from) return;
+    const scale = area.width / e.currentTarget.getBoundingClientRect().width;
+    from.to((e.clientX - from.x) * scale, (e.clientY - from.y) * scale);
+  };
+  const end = () => {
+    pull.current = null;
+  };
+  return (
+    <div
+      ref={ref}
+      className="large-photo"
+      style={{ left: share(area.x, page.width), top: share(area.y, page.height), width: share(area.width, page.width), height: share(area.height, page.height) }}
+      tabIndex={0}
+      role="group"
+      aria-label={text.approval.page.photoArea}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={end}
+      onPointerCancel={end}
+    />
   );
 }
 

@@ -174,7 +174,15 @@ test("a note target is named as the card names it, the platform first; the count
     ],
     ["Bütün içerik", "Görsel 2", "YouTube · Başlık", "X · Gönderi", "Instagram · Açıklama", "X · Yanıt 1", "Alt metin · Görsel 1b · X ve Instagram"],
   );
-  assert.equal(n.pending(1), "1 not kararla birlikte kaydedilir.");
+  assert.deepEqual(
+    [n.pending(1, []), n.pending(0, [3]), n.pending(1, [3]), n.pending(2, [1, 3, 5])],
+    [
+      "1 not kararla birlikte kaydedilir.",
+      "3. sayfadaki değişiklik kararla birlikte kaydedilir.",
+      "1 not ve 3. sayfadaki değişiklik kararla birlikte kaydedilir.",
+      "2 not ile 1, 3 ve 5. sayfalardaki değişiklikler kararla birlikte kaydedilir.",
+    ],
+  );
   assert.match(n.full, /50 not/);
 });
 

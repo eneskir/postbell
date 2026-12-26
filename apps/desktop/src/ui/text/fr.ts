@@ -3,6 +3,7 @@ import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { Missing, Trouble } from "../../core/page-edit.ts";
 import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -264,6 +265,9 @@ function decisionWhy(code: WriteFailure): string {
       return "La décision de ce contenu a été modifiée hors de cette fenêtre pendant que vous l'aviez ouverte. La fiche est à jour, vérifiez-la de nouveau.";
     case "package-changed":
       return "Le contenu a changé pendant que vous l'aviez ouvert. La fiche est à jour, vérifiez-la de nouveau.";
+    case "post-read-only":
+    case "post-disk-full":
+      return postWhy(code);
     case "package-files":
       return "Les fichiers dépassent 8 Go au total, Postbell ne peut pas les vérifier. Remplacez-les par des fichiers plus petits.";
     case "credit-missing":
@@ -486,7 +490,7 @@ function french() {
             { title: "Vous choisissez un design une fois", body: "Dans Paramètres de la marque, sous Design des pages. Sans choix, Postbell utilise le design Photo." },
             { title: "Vous préparez la publication avec l'app d'IA", body: "Le sujet, le nombre de pages et les photos. Une\u00a0publication compte 20\u00a0pages au maximum." },
             { title: "L'app d'IA rédige et vérifie", body: "Elle envoie les textes et les photos, regarde les pages terminées et corrige les erreurs." },
-            { title: "La publication arrive dans Validation", body: "Vous y voyez toutes les pages. La\u00a0décision vous revient." },
+            { title: "La publication arrive dans Validation", body: "Vous y voyez toutes les pages et pouvez modifier leur texte et leur photo. La\u00a0décision vous revient." },
           ],
         },
         "news-collector": {
@@ -997,6 +1001,33 @@ function french() {
         note: (place: string, body: string) => `${place} : ${body}`,
       },
       // A post's images shown large in place of the approval list.
+      // What a page of the post shows, for the designer to change.
+      page: {
+        text: "Texte",
+        number: "Chiffre clé",
+        credit: "Crédit photo",
+        kind: "Type de page",
+        photo: "Photo",
+        zoom: "Taille de la photo",
+        dragHint: "Faites glisser la photo sur la page pour la déplacer.",
+        photoArea: "Position de la photo. Les flèches déplacent la photo, plus et moins changent sa taille.",
+        pick: "Choisir une photo…",
+        pickOther: "Choisir une autre photo…",
+        larger: (px: number) => `Choisissez une photo d'au moins ${count.format(px)}\u00a0px de large.`,
+        photoInvalid: "Postbell ne peut pas utiliser ce fichier. Choisissez une photo PNG, JPG ou WebP de 40\u00a0Mo maximum.",
+        revert: "Annuler les modifications",
+        reverted: "Modifications annulées.",
+        corrected: "Modifiée",
+        missing: { text: "Cette page a besoin d'un texte.", number: "Cette page a besoin d'un chiffre clé.", photo: "Ce type de page a besoin d'une photo." } satisfies Record<Missing, string>,
+        trouble: {
+          font: "La police de ces pages n'est pas sur cet ordinateur, elles ne peuvent donc pas être modifiées ici.",
+          photo: "La photo ne s'ouvre pas. Choisissez-en une autre.",
+          logo: "Le logo de ces pages ne s'ouvre pas, elles ne peuvent donc pas être modifiées ici.",
+        } satisfies Record<Trouble, string>,
+        // Why no decision can be taken yet.
+        unfinished: (n: number, why: Missing | Trouble) => ({ text: `La page ${n} n'a pas de texte.`, number: `La page ${n} n'a pas de chiffre clé.`, photo: `La page ${n} n'a pas de photo.`, font: `La page ${n} ne peut pas être dessinée sur cet ordinateur.`, logo: `La page ${n} ne peut pas être dessinée sur cet ordinateur.` })[why],
+        lost: (pages: number) => `Cette publication a changé hors de cette fenêtre, ${pages === 1 ? "une de vos modifications n'a donc pas été gardée" : `${pages} de vos modifications n'ont donc pas été gardées`}.`,
+      },
       large: {
         pages: "Pages",
         open: (name: string) => `${name}, afficher en grand`,
@@ -1019,7 +1050,7 @@ function french() {
             case "covered":
               return `Le texte cache ${c.value}\u00a0% du sujet principal.`;
             case "soft":
-              return `La photo est trop petite pour cette page. Agrandie\u00a0${count.format(c.value)} fois, elle peut paraître floue.`;
+              return `La photo est trop petite pour cette page. Agrandie\u00a0${count.format(c.value)}\u00a0fois, elle peut paraître floue.`;
             case "small-photo":
               return "La photo occupe peu de place sur cette page.";
           }
@@ -1050,7 +1081,10 @@ function french() {
         field: "Note",
         placeholder: "Note (facultatif)",
         add: "Ajouter une note",
-        pending: (n: number) => `${plural(n, "note")} ${n < 2 ? "sera enregistrée" : "seront enregistrées"} avec votre décision.`,
+        pending: (n: number, pages: readonly number[]) => {
+          const parts = [...(n > 0 ? [plural(n, "note")] : []), ...(pages.length > 0 ? [`${pages.length === 1 ? "votre modification de la page" : "vos modifications des pages"} ${andList(pages.map(String))}`] : [])];
+          return `${capital(parts.join(" et "))} ${n + pages.length === 1 ? "sera enregistrée" : "seront enregistrées"} avec votre décision.`;
+        },
         // The way out: a decision takes no more notes once it is given.
         full: `Vous avez atteint la limite de ${NOTE_LIMITS.count} notes. Supprimez-en une pour en ajouter une autre.`,
         label: "Votre note",
@@ -1340,6 +1374,8 @@ function french() {
       file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} sur ${of}. Déplacez-le avec les flèches gauche et droite.`),
       removeFile: (name: string) => `Retirer ${name}`,
       filesFixed: "Les comptes de cette publication utilisent des fichiers différents\u00a0: ils ne peuvent pas être modifiés ici.",
+      pagesFixed: "Postbell a dessiné ces images, vous ne pouvez donc pas ajouter de fichiers ici.",
+      openPages: "Modifier les pages",
       text: "Texte",
       // The choice of whose text the field holds: every account's, or one's own.
       whose: "Texte de",

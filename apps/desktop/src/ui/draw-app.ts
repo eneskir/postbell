@@ -1,7 +1,7 @@
 import { readDrawJob, withDrawn, type DrawAnswer, type DrawError } from "../core/draw-job.ts";
 import { showsPhoto } from "../core/page-layout.ts";
 import { serializePages } from "../core/pages.ts";
-import { drawPage, drawSheet, FontMissing, loadFonts, loadImage, type LoadedPhoto } from "./page-draw.ts";
+import { drawPage, drawSheet, FontMissing, JPEG_QUALITY, jpegOf, loadFonts, loadImage, type LoadedPhoto } from "./page-draw.ts";
 
 // What the window of `postbell --draw` may ask of the shell (`draw.rs`), and nothing else.
 export type DrawPort = {
@@ -12,14 +12,6 @@ export type DrawPort = {
   // Hands over the answer; the program then ends.
   done(answer: DrawAnswer): Promise<void>;
 };
-
-const QUALITY = 0.95;
-
-async function jpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", QUALITY));
-  if (!blob) throw new Error("CANVAS_BLOB");
-  return new Uint8Array(await blob.arrayBuffer());
-}
 
 class Refused extends Error {
   readonly error: DrawError;
@@ -47,8 +39,8 @@ async function draw(port: DrawPort): Promise<DrawAnswer> {
     photos.set(id, { ...about, image, width: image.naturalWidth, height: image.naturalHeight });
   }
   const drawn = set.pages.map((p) => drawPage(set.look, p, showsPhoto(p) ? photos.get(p.picture)! : null, logo));
-  const files = await Promise.all(drawn.map(async ({ canvas, checks }, i) => ({ file: await port.page(i + 1, await jpeg(canvas)), checks })));
-  const sheet = drawSheet(drawn.map((d) => d.canvas)).toDataURL("image/jpeg", QUALITY);
+  const files = await Promise.all(drawn.map(async ({ canvas, checks }, i) => ({ file: await port.page(i + 1, new Uint8Array(await (await jpegOf(canvas)).arrayBuffer())), checks })));
+  const sheet = drawSheet(drawn.map((d) => d.canvas)).toDataURL("image/jpeg", JPEG_QUALITY);
   return { pages: serializePages(withDrawn(set, files)), sheet: sheet.slice(sheet.indexOf(",") + 1) };
 }
 

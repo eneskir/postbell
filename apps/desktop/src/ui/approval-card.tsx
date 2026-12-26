@@ -237,13 +237,14 @@ function PictureButton({ picture: p, open, children }: { picture: CardPicture | 
 }
 
 // The panel while one image shows large: whose image it is and the notes on it. The decision under it is the post's.
-export function PicturePanel({ title, picture: p, total, notes }: { title: string; picture: CardPicture; total: number; notes: CardNotes }) {
+export function PicturePanel({ title, picture: p, total, notes, children }: { title: string; picture: CardPicture; total: number; notes: CardNotes; children?: ReactNode }) {
   return (
     <>
       <div className="share-head">
         <h2 className="panel-heading">{title}</h2>
         <p className="card-meta">{total === 1 ? text.approval.notes.place(p.place) : text.approval.large.of(p, text.approval.notes.place(p.place), total)}</p>
       </div>
+      {children}
       <TargetNotes notes={notes} target={p.target} />
     </>
   );

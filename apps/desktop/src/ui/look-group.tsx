@@ -7,6 +7,7 @@ import type { LogoExtension, PortErrorCode, PortResult } from "../core/port.ts";
 import type { Brand, StoreFile } from "../core/store.ts";
 import { Button } from "./components.tsx";
 import { drawPage, FontMissing, hasFont, loadFonts, loadImage, type LoadedPhoto } from "./page-draw.ts";
+import { PagePicture } from "./page-picture.tsx";
 import { PAGE_SAMPLES } from "./page-samples.ts";
 import { SettingRow, SettingSelect, SettingsGroup } from "./settings.tsx";
 import { text, type Message } from "./text.ts";
@@ -284,29 +285,6 @@ async function pngOf(svg: HTMLImageElement): Promise<Blob | null> {
 }
 
 const logoError = (code: PortErrorCode): Message => (code === "logo-invalid" ? text.look.logoInvalid : text.look.logoFailed(code));
-
-// A drawn page at the size it is shown, so that small letters stay clear.
-function PagePicture({ page, className, label }: { page: HTMLCanvasElement | null; className: string; label?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !page) return;
-    const show = () => {
-      const width = Math.round(el.clientWidth * devicePixelRatio);
-      if (width === 0) return;
-      el.width = width;
-      el.height = Math.round((width * page.height) / page.width);
-      const ctx = el.getContext("2d")!;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(page, 0, 0, el.width, el.height);
-    };
-    show();
-    const sized = new ResizeObserver(show);
-    sized.observe(el);
-    return () => sized.disconnect();
-  }, [page]);
-  return <canvas ref={ref} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
-}
 
 const photos = new Map<string, Promise<LoadedPhoto>>();
 function samplePhoto(start: StartLook, id: string): Promise<LoadedPhoto> {

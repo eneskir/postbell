@@ -241,6 +241,9 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "approval.history.line": [["approved"], ["revision"], ["held"], ["undo"]],
   "approval.history.meta": [[atToday, today, 2], [mid, today, null], [lastYear, today, 1]],
   "approval.history.note": [["Image 2", "Too dark"]],
+  "approval.page.larger": [[900], [1250]],
+  "approval.page.unfinished": (["text", "number", "photo", "font", "logo"] as const).map((why) => [3, why]),
+  "approval.page.lost": [[1], [3]],
   "approval.large.open": [["Page 3"]],
   "approval.large.of": [
     [{ n: 3, place: { kind: "file", name: { role: "page", n: 3, part: null } } }, "Page 3", 6],
@@ -270,7 +273,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
     [{ kind: "reply", platform: "threads", reply: 0 }],
     [{ kind: "reply", platform: "bluesky", reply: 0 }],
   ],
-  "approval.notes.pending": [[1], [3]],
+  "approval.notes.pending": [[1, []], [3, []], [0, [3]], [0, [1, 3]], [2, [1, 3, 5]]],
   "approval.decision.reading": [[2, 1204]],
   "approval.decision.blocked": [
     [{ kind: "works", works: [{ n: 3, fields: ["source"] }] }],

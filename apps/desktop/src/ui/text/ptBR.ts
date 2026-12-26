@@ -3,6 +3,7 @@ import type { GuideId } from "../../core/guides.ts";
 import type { FileLabel } from "../../core/panel-steps.ts";
 import type { Preview } from "../../core/preview.ts";
 import type { AltName, CardPicture, CardText, CreditField, CreditGap, Limited, TargetPlace } from "../../core/approval-card.ts";
+import type { Missing, Trouble } from "../../core/page-edit.ts";
 import type { PageCheck } from "../../core/pages.ts";
 import { NOTE_LIMITS } from "../../core/decision.ts";
 import type { HistoryLine } from "../../core/decision-history.ts";
@@ -267,6 +268,9 @@ function decisionWhy(code: WriteFailure): string {
       return "A decisão deste item foi alterada fora desta janela enquanto você a mantinha aberta. O cartão já está atualizado, então confira de novo.";
     case "package-changed":
       return "O conteúdo mudou enquanto você o mantinha aberto. O cartão já está atualizado, então confira de novo.";
+    case "post-read-only":
+    case "post-disk-full":
+      return postWhy(code);
     case "package-files":
       return "Os arquivos somam mais de 8 GB, e o Postbell não consegue verificá-los. Troque-os por arquivos menores.";
     case "credit-missing":
@@ -489,7 +493,7 @@ function portuguese() {
             { title: "Você escolhe um design uma vez", body: "Em Configurações da marca, em Design das páginas. Sem escolha, o Postbell usa o design Foto." },
             { title: "Você planeja a publicação com o app de IA", body: "O tema, o número de páginas e as fotos. Uma\u00a0publicação tem no máximo 20\u00a0páginas." },
             { title: "O app de IA escreve e confere", body: "Ele envia os textos e as fotos, olha as páginas prontas e corrige os erros." },
-            { title: "A publicação chega em Aprovação", body: "Lá você vê todas as páginas. A\u00a0decisão é sua." },
+            { title: "A publicação chega em Aprovação", body: "Lá você vê todas as páginas e pode alterar o texto e a foto. A\u00a0decisão é sua." },
           ],
         },
         "news-collector": {
@@ -991,6 +995,33 @@ function portuguese() {
         note: (place: string, body: string) => `${place}: ${body}`,
       },
       // A post's images shown large in place of the approval list.
+      // What a page of the post shows, for the designer to change.
+      page: {
+        text: "Texto",
+        number: "Número em destaque",
+        credit: "Crédito da foto",
+        kind: "Tipo de página",
+        photo: "Foto",
+        zoom: "Tamanho da foto",
+        dragHint: "Arraste a foto na página para movê-la.",
+        photoArea: "Posição da foto. As setas movem a foto; mais e menos mudam o tamanho.",
+        pick: "Escolher foto…",
+        pickOther: "Escolher outra foto…",
+        larger: (px: number) => `Escolha uma foto com pelo menos ${count.format(px)}\u00a0px de largura.`,
+        photoInvalid: "O Postbell não consegue usar este arquivo. Escolha uma foto PNG, JPG ou WebP de até 40\u00a0MB.",
+        revert: "Desfazer alterações",
+        reverted: "Alterações desfeitas.",
+        corrected: "Alterada",
+        missing: { text: "Esta página precisa de um texto.", number: "Esta página precisa de um número em destaque.", photo: "Este tipo de página precisa de uma foto." } satisfies Record<Missing, string>,
+        trouble: {
+          font: "A fonte destas páginas não está neste computador, por isso elas não podem ser alteradas aqui.",
+          photo: "Não foi possível abrir a foto. Escolha outra.",
+          logo: "Não foi possível abrir o logo destas páginas, por isso elas não podem ser alteradas aqui.",
+        } satisfies Record<Trouble, string>,
+        // Why no decision can be taken yet.
+        unfinished: (n: number, why: Missing | Trouble) => ({ text: `A página ${n} não tem texto.`, number: `A página ${n} não tem número em destaque.`, photo: `A página ${n} não tem foto.`, font: `A página ${n} não pode ser desenhada neste computador.`, logo: `A página ${n} não pode ser desenhada neste computador.` })[why],
+        lost: (pages: number) => `Esta publicação mudou fora desta janela, por isso ${pages === 1 ? "uma das suas alterações não foi mantida" : `${pages} das suas alterações não foram mantidas`}.`,
+      },
       large: {
         pages: "Páginas",
         open: (name: string) => `${name}, ver em tamanho grande`,
@@ -1013,7 +1044,7 @@ function portuguese() {
             case "covered":
               return `O texto cobre ${c.value}% do assunto principal.`;
             case "soft":
-              return `A foto é pequena demais para esta página. Foi\u00a0ampliada ${count.format(c.value)} vezes e pode ficar borrada.`;
+              return `A foto é pequena demais para esta página. Foi\u00a0ampliada ${count.format(c.value)}\u00a0vezes e pode ficar borrada.`;
             case "small-photo":
               return "A foto ocupa pouco espaço nesta página.";
           }
@@ -1044,7 +1075,10 @@ function portuguese() {
         field: "Nota",
         placeholder: "Nota (opcional)",
         add: "Adicionar nota",
-        pending: (n: number) => `${plural(n, "nota")} ${n === 1 ? "será salva" : "serão salvas"} com sua decisão.`,
+        pending: (n: number, pages: readonly number[]) => {
+          const parts = [...(n > 0 ? [plural(n, "nota")] : []), ...(pages.length > 0 ? [`${pages.length === 1 ? "sua alteração na página" : "suas alterações nas páginas"} ${andList(pages.map(String))}`] : [])];
+          return `${capitalize(parts.join(" e "))} ${n + pages.length === 1 ? "será salva" : "serão salvas"} com sua decisão.`;
+        },
         // The way out: a decision takes no more notes once it is given.
         full: `Você chegou ao limite de ${NOTE_LIMITS.count} notas. Exclua uma para adicionar outra.`,
         label: "Sua nota",
@@ -1328,6 +1362,8 @@ function portuguese() {
       file: (n: number, of: number, name: string) => (of === 1 ? name : `${name}, ${n} de ${of}. Mova com as setas para a esquerda e para a direita.`),
       removeFile: (name: string) => `Remover ${name}`,
       filesFixed: "As contas desta publicação usam arquivos diferentes, por isso eles não podem ser alterados aqui.",
+      pagesFixed: "O Postbell desenhou estas imagens, por isso você não pode adicionar arquivos aqui.",
+      openPages: "Editar páginas",
       text: "Texto",
       // The choice of whose text the field holds: every account's, or one's own.
       whose: "Texto de",

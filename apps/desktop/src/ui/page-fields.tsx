@@ -1,0 +1,134 @@
+import { useRef, useState, type KeyboardEvent } from "react";
+import { kindShowsPhoto, takes, type PageDraft } from "../core/page-edit.ts";
+import { ZOOM_MAX, zoomed, zoomOf } from "../core/page-place.ts";
+import { PAGE_KINDS } from "../core/pages.ts";
+import { Button } from "./components.tsx";
+import { FormField, Select, TextInput } from "./form.tsx";
+import { PHOTO_ACCEPT, type OpenPage } from "./page-corrections.ts";
+import { text } from "./text.ts";
+
+type Props = {
+  readonly page: OpenPage;
+  // A decision is being written.
+  readonly disabled: boolean;
+  readonly change: (to: Partial<PageDraft>) => void;
+  readonly revert: () => void;
+  // Answers whether the file can be used.
+  readonly pick: (file: File) => Promise<boolean>;
+};
+
+// As the pages file allows them.
+const MAX = { text: 600, number: 20, credit: 200 };
+
+// A text of a page is one paragraph.
+const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ");
+const noNewLine = (e: KeyboardEvent) => {
+  if (e.key === "Enter") e.preventDefault();
+};
+
+// What a page shows, each part in its own field; the page is drawn again as they change.
+export function PageFields({ page: p, disabled, change, revert, pick }: Props) {
+  const t = text.approval.page;
+  const input = useRef<HTMLInputElement>(null);
+  const [refused, setRefused] = useState(false);
+  const { draft: d } = p;
+  const photo = kindShowsPhoto(d.kind);
+  const spot = (!p.missing && p.page?.spot) || null;
+  const soft = p.page?.checks.flatMap((c) => (c.code === "soft" ? [c] : []))[0];
+  const missing = (field: OpenPage["missing"]) => (p.missing === field ? t.missing[p.missing!] : null);
+  const photoError = refused ? t.photoInvalid : (missing("photo") ?? (p.trouble === "photo" ? t.trouble.photo : null));
+  // The fields would change a page that cannot be drawn.
+  if (p.trouble === "font" || p.trouble === "logo") return <p className="page-trouble">{t.trouble[p.trouble]}</p>;
+  return (
+    <fieldset className="page-fields" disabled={disabled}>
+      {d.kind === "number" && (
+        <FormField id="page-number" label={t.number} error={missing("number")}>
+          <TextInput id="page-number" value={d.number} max={MAX.number} invalid={p.missing === "number"} onChange={(number) => change({ number })} />
+        </FormField>
+      )}
+      <FormField id="page-text" label={t.text} error={missing("text")}>
+        <textarea
+          id="page-text"
+          className="field field-block page-text"
+          value={d.text}
+          maxLength={MAX.text}
+          spellCheck={false}
+          aria-invalid={p.missing === "text" || undefined}
+          aria-describedby={p.missing === "text" ? "page-text-note" : undefined}
+          onKeyDown={noNewLine}
+          onChange={(e) => change({ text: oneLine(e.target.value) })}
+        />
+      </FormField>
+      {photo && (
+        <FormField id="page-credit" label={t.credit}>
+          <textarea id="page-credit" className="field field-block page-text" value={d.credit} maxLength={MAX.credit} spellCheck={false} onKeyDown={noNewLine} onChange={(e) => change({ credit: oneLine(e.target.value) })} />
+        </FormField>
+      )}
+      <FormField id="page-kind" label={t.kind}>
+        <Select id="page-kind" value={d.kind} options={PAGE_KINDS.map((k) => [k, text.look.kinds[k]] as const)} onChange={(kind) => change({ kind })} />
+      </FormField>
+      {photo && (
+        <div className="form-field">
+          <span className="form-field-label" id="page-photo">
+            {t.photo}
+          </span>
+          {soft && (
+            <p className="page-soft">
+              {text.approval.large.check(soft)}
+              {spot && ` ${t.larger(neededWidth(spot.photo.width * soft.value))}`}
+            </p>
+          )}
+          {d.photo && takes(d.kind, "move") && (
+            <>
+              <input
+                type="range"
+                className="page-zoom"
+                min={1}
+                max={ZOOM_MAX}
+                step={0.01}
+                value={spot ? zoomOf(spot, d.move ?? undefined) : (d.move?.zoom ?? 1)}
+                disabled={!spot}
+                aria-label={t.zoom}
+                title={t.zoom}
+                onChange={(e) => spot && change({ move: zoomed(spot, d.move ?? undefined, Number(e.target.value)) })}
+              />
+              <span className="form-field-hint">{t.dragHint}</span>
+            </>
+          )}
+          {photoError && (
+            <span className="form-field-error" role="alert">
+              {photoError}
+            </span>
+          )}
+          <div className="page-photo-actions">
+            <Button variant="tertiary" onClick={() => input.current?.click()}>
+              {d.photo ? t.pickOther : t.pick}
+            </Button>
+          </div>
+          <input
+            ref={input}
+            type="file"
+            accept={PHOTO_ACCEPT}
+            hidden
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              // The same file can be picked again after a mistake.
+              e.target.value = "";
+              if (picked) void pick(picked).then((ok) => setRefused(!ok));
+            }}
+          />
+        </div>
+      )}
+      {p.corrected && (
+        <div className="page-revert">
+          <Button variant="ghost-action" onClick={revert}>
+            {t.revert}
+          </Button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+// Said in round numbers, never less than the page needs.
+const neededWidth = (px: number) => Math.ceil(px / 50) * 50;

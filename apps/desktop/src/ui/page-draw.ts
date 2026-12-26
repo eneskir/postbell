@@ -1,11 +1,12 @@
 import { luminance, ratioOf, READABLE, rgbOf } from "../core/contrast.ts";
 import { layoutPage, type PagePhoto, type PlacedText, type TextFont } from "../core/page-layout.ts";
 import { SHEET_COLORS, type PageLook } from "../core/page-look.ts";
-import type { Box } from "../core/page-place.ts";
+import type { Box, Spot } from "../core/page-place.ts";
 import type { Page, PageCheck } from "../core/pages.ts";
 
 export type LoadedPhoto = PagePhoto & { readonly image: HTMLImageElement };
-export type DrawnPage = { readonly canvas: HTMLCanvasElement; readonly checks: readonly PageCheck[] };
+// `spot`: where the page's photo can be moved and enlarged.
+export type DrawnPage = { readonly canvas: HTMLCanvasElement; readonly checks: readonly PageCheck[]; readonly spot: Spot | null };
 
 type Context = CanvasRenderingContext2D;
 
@@ -157,7 +158,16 @@ export function drawPage(look: PageLook, page: Page, photo: LoadedPhoto | null, 
       ctx.fillStyle = look.colors[color];
       ctx.fillText(line, box.x - start, box.y + i * text.size * lead + text.size * BASELINE);
     }
-  return { canvas, checks };
+  return { canvas, checks, spot: layout.photo?.spot ?? null };
+}
+
+export const JPEG_QUALITY = 0.95;
+
+// The page as the file that is posted.
+export async function jpegOf(canvas: HTMLCanvasElement): Promise<Blob> {
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", JPEG_QUALITY));
+  if (!blob) throw new Error("CANVAS_BLOB");
+  return blob;
 }
 
 const SHEET_SIDE = 1560;

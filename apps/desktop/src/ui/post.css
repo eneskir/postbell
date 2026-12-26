@@ -128,6 +128,13 @@
   width: var(--size-post-whose);
 }
 
+.post-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  align-items: flex-start;
+}
+
 .post-text {
   height: auto;
   min-height: var(--size-post-text);

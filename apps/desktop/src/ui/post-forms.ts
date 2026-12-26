@@ -15,6 +15,8 @@ export type PostEdit = {
   readonly manifest: string;
   readonly stamp: FileStamp;
   readonly approved: boolean;
+  // Its images are pages Postbell drew: they can be left out and moved, not added.
+  readonly drawn: boolean;
 };
 
 export type SaveStep = { readonly kind: "idle" } | { readonly kind: "saving"; readonly part: number } | { readonly kind: "failed"; readonly code: WriteFailure };

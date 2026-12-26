@@ -12,9 +12,11 @@ import { putOff, sessionView, type Session } from "../core/session.ts";
 import { homeView, lateBefore, nextWaiting, rowAt, todayView } from "../core/today.ts";
 import { approvalView, dayOf, nextPending, standingOf, type ApprovalRow } from "../core/approval.ts";
 import { backLarge, openLarge, type Large } from "../core/large-grid.ts";
-import { LargeView } from "./large-view.tsx";
+import { LargeView, type PhotoHold } from "./large-view.tsx";
 import { sharedSections, cardOf, noteTargets, sharingOnly } from "../core/approval-card.ts";
 import { pageShapes } from "../core/crop.ts";
+import { pulled, zoomed, zoomOf } from "../core/page-place.ts";
+import type { Move } from "../core/pages.ts";
 import type { Note } from "../core/decision.ts";
 import { decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
@@ -46,7 +48,9 @@ import { loadDump, type Dump, type ImageProbe } from "./dev-dump.ts";
 import { inTurn } from "./in-turn.ts";
 import { HomePage } from "./home-page.tsx";
 import { alarmPlan } from "./notify.ts";
+import { usePageCorrections, type OpenPage } from "./page-corrections.ts";
 import { usePageCrops } from "./page-crops.ts";
+import { PageFields } from "./page-fields.tsx";
 import { PageContent } from "./pages.tsx";
 import { DropNote, useFileDrop } from "./post-drop.tsx";
 import { PostBar, PostFields, PostTools } from "./post-panel.tsx";
@@ -124,6 +128,7 @@ export function App({ port }: { port: Port }) {
   // Notes added on each package's card since its last decision, by brand and folder; kept only while Postbell runs.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Note[]>>(new Map());
   const [addedNote, setAddedNote] = useState<Note | null>(null);
+  const [ownManifest, setOwnManifest] = useState<string | null>(null);
   const changeDrafts = (key: string, change: (notes: readonly Note[]) => readonly Note[]) =>
     setDrafts((m) => {
       const next = new Map(m);
@@ -227,7 +232,9 @@ export function App({ port }: { port: Port }) {
   );
   const decide = (pkg: DecidablePackage, action: DecisionAction, progress: Progress) =>
     writeFile(pkg, async (folder) => {
-      const r = await writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, pkg, action, momentNow(), progress);
+      const saved = action.kind === "decide" ? await withCorrections(pkg, folder) : pkg;
+      if ("ok" in saved) return saved;
+      const r = await writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, saved, action, momentNow(), progress);
       // The written notes leave the drafts as the decision that carries them shows.
       if (r.ok && action.kind === "decide") changeDrafts(packageKey(pkg), (notes) => notes.filter((n) => !action.notes.includes(n)));
       return r;
@@ -407,7 +414,26 @@ export function App({ port }: { port: Port }) {
     };
   }, [store, shares]);
   const foreignIn = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]) => (store ? foreignAccounts(content, platforms, brand, store.brands, store.accounts) : []);
-  const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null));
+  const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null), ownManifest);
+  const shownPicture = panel.kind === "approval" && panel.large?.alone ? panel.large.at : null;
+  const corrections = usePageCorrections({
+    port,
+    pkg: approvalRow?.pkg ?? null,
+    folder: store?.brands.find((b) => b.id === approvalRow?.pkg.brand)?.folder ?? null,
+    shown: approvalRow?.pkg.content.files.find((f) => f.id === shownPicture)?.path ?? null,
+    onLost: (pages) => say(text.approval.page.lost(pages)),
+  });
+  // Writes the corrected pages of a post and reads it again: the decision is about the pages as they are now.
+  const withCorrections = async (pkg: DecidablePackage, folder: string): Promise<DecidablePackage | Extract<WriteOutcome, { ok: false }>> => {
+    const saved = await corrections.save(pkg, folder);
+    if (!saved.ok) return saved;
+    if (saved.manifest === pkg.manifest) return pkg;
+    setOwnManifest(saved.manifest);
+    await reloadPackages();
+    const now = packagesNow.current?.packages.packages.find((p) => p.brand === pkg.brand && p.dir === pkg.dir);
+    const read = now?.manifest === saved.manifest ? decidable(now) : null;
+    return read ?? { ok: false, code: "package-changed" };
+  };
   // The rows whose card warns of a repeat, by package folder: like the card, only before a decision.
   const repeated = useMemo(
     () =>
@@ -506,6 +532,7 @@ export function App({ port }: { port: Port }) {
     settled,
     reload: reloadPackages,
     writeFile,
+    withCorrections,
     say,
     panel,
     showPanel,
@@ -516,7 +543,8 @@ export function App({ port }: { port: Port }) {
   // Files dragged out of the window and let go over it are no new post.
   const [draggingOut, setDraggingOut] = useState(false);
   const dropBrand = session === null && !draggingOut && route.kind === "brand" && route.page !== "accounts" && packages && ["read", "empty"].includes(readingOf(packages, route.brand)?.folder.kind ?? "") ? route.brand : null;
-  const fileDrag = useFileDrop(dropBrand !== null, dateOf(now), (files, day) => {
+  const postOfPages = panel.kind === "post" && posts.forms.get(postKey(panel.brand, panel.dir))?.edit?.drawn === true;
+  const fileDrag = useFileDrop(dropBrand !== null && !postOfPages, dateOf(now), (files, day) => {
     if (panel.kind === "post") posts.addFiles(postKey(panel.brand, panel.dir), files);
     else if (dropBrand) posts.openNew(dropBrand, day, files);
   });
@@ -664,7 +692,7 @@ export function App({ port }: { port: Port }) {
     [port, go, openPanel],
   );
 
-  const shownCard = useMemo(() => approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops, approvalRow.pkg.pages), [approvalRow, pageCrops.crops]);
+  const shownCard = useMemo(() => approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops, corrections.set), [approvalRow, pageCrops.crops, corrections.set]);
   // The post's images shown large; none once the image looked at has left the post.
   const large = panel.kind === "approval" && panel.large && shownCard?.pictures.some((p) => p.file.id === panel.large?.at) ? panel.large : null;
   const picture = large?.alone ? shownCard?.pictures.find((p) => p.file.id === large.at) : undefined;
@@ -921,6 +949,16 @@ export function App({ port }: { port: Port }) {
     go({ kind: "brand", brand, page: "approval" });
     if (dir === undefined) void reloadPackages();
     else showPanel({ kind: "approval", brand, dir });
+  };
+  // The way from the post's form to its pages, while they can still be corrected.
+  const openPagesOf = (brand: BrandId, dir: string | null) => {
+    const pkg = packages?.packages.packages.find((p) => p.brand === brand && p.dir === dir);
+    const first = pkg?.content.files[0];
+    if (!pkg || !first || !undecided(pkg)) return null;
+    return () => {
+      if (route.kind !== "brand" || route.brand !== brand || route.page !== "approval") go({ kind: "brand", brand, page: "approval" });
+      showPanel({ kind: "approval", brand, dir: pkg.dir, large: openLarge(first.id, pkg.content.files.length) });
+    };
   };
   const view = viewOf(route, brandOf);
   const brandReading = (b: BrandId) => (packages ? readingOf(packages, b) : null);
@@ -1261,9 +1299,22 @@ export function App({ port }: { port: Port }) {
       onClose: endSession,
     };
   };
-  const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
+  const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => corrections.url(f.path) ?? urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
+  const openPage = corrections.pages.find((p) => p.file === picture?.file.path);
+  const unfinished = corrections.changed.find((p) => p.missing || p.trouble);
   const largeView = large && approvalRow && shownCard && {
-    content: <LargeView large={large} pictures={shownCard.pictures} drawn={shownCard.pages.length > 0} notes={shownNotes} urlOf={pictureUrl(approvalRow)} show={showLarge} />,
+    content: (
+      <LargeView
+        large={large}
+        pictures={shownCard.pictures}
+        drawn={shownCard.pages.length > 0}
+        notes={shownNotes}
+        corrected={new Map(corrections.changed.map((p) => [p.file, p.page?.canvas ?? null]))}
+        hold={openPage && !writing ? photoHold(openPage, (move) => corrections.change(openPage.file, { move })) : null}
+        urlOf={pictureUrl(approvalRow)}
+        show={showLarge}
+      />
+    ),
     back: large.alone && shownCard.pictures.length > 1 ? text.approval.large.backToAll(shownCard.pages.length > 0) : text.approval.large.backToList,
     onBack: leaveLarge,
   };
@@ -1283,7 +1334,23 @@ export function App({ port }: { port: Port }) {
             // The card stays behind an image shown alone, so what is open in it is kept.
             content: (
               <>
-                {picture && <PicturePanel title={approvalRow.pkg.content.title} picture={picture} total={shownCard.pictures.length} notes={cardNotes} />}
+                {picture && (
+                  <PicturePanel title={approvalRow.pkg.content.title} picture={picture} total={shownCard.pictures.length} notes={cardNotes}>
+                    {openPage && (
+                      <PageFields
+                        key={openPage.file}
+                        page={openPage}
+                        disabled={writing}
+                        change={(to) => corrections.change(openPage.file, to)}
+                        revert={() => {
+                          corrections.change(openPage.file, null);
+                          say(text.approval.page.reverted, { label: text.toast.undo, onClick: () => corrections.change(openPage.file, openPage.draft) });
+                        }}
+                        pick={(file) => corrections.pick(openPage.file, file)}
+                      />
+                    )}
+                  </PicturePanel>
+                )}
                 <div className="card-behind" hidden={picture !== undefined}>
                   <ApprovalCard
                     key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
@@ -1317,6 +1384,8 @@ export function App({ port }: { port: Port }) {
                 changed={openedChange !== null}
                 blocked={shownCard.credit && text.approval.decision.blocked(shownCard.credit)}
                 notes={shownNotes}
+                corrected={corrections.changed.map((p) => p.n)}
+                unfinished={unfinished ? text.approval.page.unfinished(unfinished.n, unfinished.missing ?? unfinished.trouble ?? "photo") : null}
                 addNote={(note) => {
                   changeDrafts(packageKey(decidablePkg), (notes) => [...notes, note]);
                   setAddedNote(note);
@@ -1408,6 +1477,7 @@ export function App({ port }: { port: Port }) {
                       go({ kind: "brand", brand: panel.brand, page: "accounts" });
                       openAccountNew(draftFor(store.accounts, panel.brand, shares), null);
                     }}
+                    openPages={openPagesOf(panel.brand, panel.dir)}
                   />
                 ),
                 bar: store.accounts.some((a) => a.brand === panel.brand) || panel.dir !== null ? <PostBar key={postKey(panel.brand, panel.dir)} desk={posts} brand={panel.brand} dir={panel.dir} /> : undefined,
@@ -1517,6 +1587,19 @@ function DevDump({ dev: { info, dump }, language }: { dev: Dev; language: UiLang
       </dl>
     </div>
   );
+}
+
+function photoHold({ page, draft, missing }: OpenPage, move: (to: Move) => void): PhotoHold | null {
+  // While a field is empty the page stays as it was, so a pull would not show.
+  if (!page?.spot || missing) return null;
+  const { spot, canvas } = page;
+  const from = draft.move ?? undefined;
+  return {
+    spot,
+    page: { width: canvas.width, height: canvas.height },
+    take: () => (dx, dy) => move(pulled(spot, from, dx, dy)),
+    zoom: (by) => move(zoomed(spot, from, zoomOf(spot, from) * by)),
+  };
 }
 
 const packageKey = (p: { readonly brand: string; readonly dir: string }) => `${p.brand}/${p.dir}`;
