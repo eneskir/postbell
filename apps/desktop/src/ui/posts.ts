@@ -155,20 +155,20 @@ export function usePosts(d: Deps) {
       });
   };
 
-  // The day and the approval go into the decision file, once the saved post is read back as it was written. A failure
-  // leaves the post on Approval, waiting.
+  // The day and the approval go into the decision file. A day covers no content; an approval only the post read back as it
+  // was written and shown. A failure leaves the post on Approval, waiting.
   const settle = async (brand: BrandId, dir: string, written: Written, day: LocalDate | null, approve: boolean): Promise<WriteFailure | null> => {
     const { port, writeFile, settled } = deps.current;
-    const write = async (run: (folder: string, pkg: DecidablePackage) => Promise<WriteOutcome>) => {
+    const write = async (read: (now: ReviewedPackage | undefined) => DecidablePackage | null, run: (folder: string, pkg: DecidablePackage) => Promise<WriteOutcome>) => {
       await settled();
-      const pkg = asWritten(find(brand, dir), written);
+      const pkg = read(find(brand, dir));
       if (!pkg) return "package-changed";
       const r = await writeFile(pkg, (folder) => run(folder, pkg));
       return r.ok ? null : r.code;
     };
-    const moved = day === null ? null : await write((folder, pkg) => writeDay({ write: port.decisions.write }, folder, pkg, day));
+    const moved = day === null ? null : await write((now) => (now ? decidable(now) : null), (folder, pkg) => writeDay({ write: port.decisions.write }, folder, pkg, day));
     if (moved !== null || !approve) return moved;
-    return write(async (folder, pkg) => {
+    return write((now) => asWritten(now, written), async (folder, pkg) => {
       const saved = await deps.current.withCorrections(pkg, folder);
       if ("ok" in saved) return saved;
       return writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, saved, { kind: "decide", state: "approved", notes: [] }, momentNow(), () => undefined);
@@ -199,6 +199,8 @@ export function usePosts(d: Deps) {
     step({ kind: "saving", part: 0 });
     const files = draft.files.flatMap((f) => {
       const a = form.added.get(f.id);
+    // The form shows a file saved anew in another program as it is now.
+    const seen = edit ? (find(brand, edit.dir)?.files ?? edit.files) : [];
       return a ? [{ path: f.path, file: a.file }] : [];
     });
     const title = edit ? editedTitle(edit.content, edit.before, draft, text.post.untitled) : titleOf(draft, files[0]?.file.name ?? null, text.post.untitled);
@@ -216,7 +218,7 @@ export function usePosts(d: Deps) {
     }
     await reload();
     const { dir: at, manifest: sent, files: wrote } = written.value;
-    const failure = await settle(brand, at, { manifest: sent, files: [...(edit?.files ?? []), ...wrote] }, edit && draft.date !== edit.day ? draft.date : null, approve);
+    const failure = await settle(brand, at, { manifest: sent, files: [...seen, ...wrote] }, edit && draft.date !== edit.day ? draft.date : null, approve);
     form.added.forEach((a) => URL.revokeObjectURL(a.url));
     if (shown()) deps.current.closePanel();
     forms.drop(key);

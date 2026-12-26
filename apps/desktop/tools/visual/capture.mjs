@@ -1423,6 +1423,17 @@ const scenes = [
   }],
   // The form shows a page as it is corrected, before it is saved.
   ["post_v1--edit-pages-corrected", "?packages=pages", async () => {
+  // Images saved anew in another program while the form is open are shown in it: the new day and the approval count.
+  ["post_v1--edit-exported", "", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await postSave(t.post.toCalendar);
+    await tap(".share-row-main", "The lighthouse nobody lit");
+    await tap("aside.panel .post-tools button", t.post.edit); await postText(" Printed in two colours.");
+    await ev(`window.fakeExport = true; window.dispatchEvent(new Event("focus"))`); await sleep(700);
+    await tap(".post-day"); await tap('[data-day="2026-11-21"]');
+    await tap("aside.panel .decision-bar button", t.post.save);
+    await until(`[...document.querySelectorAll(".toast")].some((e) => e.textContent.includes(${JSON.stringify(t.post.saved)}))`, "the post to be saved and approved");
+    await away();
+  }],
     await large("page-3"); await tap('[data-file="page-3"]'); await correctPage("page-3");
     await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(500);
     await tap("aside.panel .post-tools button", t.post.edit); await sleep(700); await away();
