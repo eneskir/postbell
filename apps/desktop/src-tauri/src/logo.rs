@@ -9,7 +9,7 @@ use crate::decision::pin;
 use crate::packages::{package_root, Registry};
 use crate::store::PortErr;
 
-const EXTENSIONS: [&str; 4] = ["png", "jpg", "webp", "svg"];
+const EXTENSIONS: [&str; 3] = ["png", "jpg", "webp"];
 const MAX: usize = 5 * 1024 * 1024;
 
 fn file_name(extension: &str) -> String {
@@ -57,10 +57,10 @@ mod tests {
         assert_eq!(put("png", b"one").unwrap(), "postbell-logo.png");
         assert_eq!(put("png", b"two").unwrap(), "postbell-logo.png");
         assert_eq!(fs::read(root.join("postbell-logo.png")).unwrap(), b"two");
-        assert_eq!(put("svg", b"<svg/>").unwrap(), "postbell-logo.svg");
+        assert_eq!(put("webp", b"three").unwrap(), "postbell-logo.webp");
         assert!(!root.join("postbell-logo.png").exists());
         assert_eq!(fs::read(root.join("logo.png")).unwrap(), b"mine");
-        for (extension, bytes) in [("exe", &b"x"[..]), ("../a.png", b"x"), ("png", b""), ("png", &vec![0; MAX + 1])] {
+        for (extension, bytes) in [("exe", &b"x"[..]), ("svg", b"<svg/>"), ("../a.png", b"x"), ("png", b""), ("png", &vec![0; MAX + 1])] {
             assert_eq!(put(extension, bytes).unwrap_err().code, "LOGO_INVALID");
         }
         let elsewhere = Logo { folder: std::env::temp_dir().display().to_string(), extension: "png".into() };

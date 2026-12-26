@@ -30,7 +30,10 @@ const SIZE_NAMES: Readonly<Record<PageSize, string>> = { "1080x1350": "4:5 · 10
 const SIZES = Object.keys(PAGE_SIZES) as PageSize[];
 // The background each text color stands on.
 const STANDS_ON: Readonly<Partial<Record<ColorName, ColorName>>> = { ink: "paper", soft: "paper", onStrong: "strong" };
-const LOGO_TYPES: Readonly<Record<string, LogoExtension>> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" };
+const LOGO_TYPES: Readonly<Record<string, LogoExtension>> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const SVG = "image/svg+xml";
+// The longer side of an SVG logo's picture: more than a page is wide.
+const SVG_SIDE = 2000;
 const LOGO_MAX = 5 * 1024 * 1024;
 const APP_FONT = "Inter";
 
@@ -227,12 +230,13 @@ function LogoRow({ file, missing, save, onSaved, onRemove }: LogoRowProps) {
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<Message | null>(null);
   const choose = async (picked: File) => {
-    const extension = LOGO_TYPES[picked.type];
+    const extension = picked.type === SVG ? "png" : LOGO_TYPES[picked.type];
     const url = URL.createObjectURL(picked);
-    const drawable = extension !== undefined && picked.size <= LOGO_MAX && (await loadImage(url).then(() => true, () => false));
+    const image = picked.size <= LOGO_MAX ? await loadImage(url).catch(() => null) : null;
+    const file = image && picked.type === SVG ? await pngOf(image).catch(() => null) : picked;
     URL.revokeObjectURL(url);
-    if (!drawable) return setError(t.logoInvalid);
-    const r = await save(extension, new Uint8Array(await picked.arrayBuffer()));
+    if (!extension || !image || !file || file.size > LOGO_MAX) return setError(t.logoInvalid);
+    const r = await save(extension, new Uint8Array(await file.arrayBuffer()));
     if (!r.ok) return setError(logoError(r.error.code));
     setError(null);
     onSaved(r.value);
@@ -255,7 +259,7 @@ function LogoRow({ file, missing, save, onSaved, onRemove }: LogoRowProps) {
       <input
         ref={input}
         type="file"
-        accept={Object.keys(LOGO_TYPES).join(",")}
+        accept={[...Object.keys(LOGO_TYPES), SVG].join(",")}
         hidden
         onChange={(e) => {
           const picked = e.target.files?.[0];
@@ -266,6 +270,16 @@ function LogoRow({ file, missing, save, onSaved, onRemove }: LogoRowProps) {
       />
     </SettingRow>
   );
+}
+
+// The shell serves only files whose picture size it can read, and an SVG has none it could trust.
+async function pngOf(svg: HTMLImageElement): Promise<Blob | null> {
+  const scale = SVG_SIDE / Math.max(svg.naturalWidth, svg.naturalHeight);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(svg.naturalWidth * scale);
+  canvas.height = Math.round(svg.naturalHeight * scale);
+  canvas.getContext("2d")!.drawImage(svg, 0, 0, canvas.width, canvas.height);
+  return new Promise((done) => canvas.toBlob(done, "image/png"));
 }
 
 const logoError = (code: PortErrorCode): Message => (code === "logo-invalid" ? text.look.logoInvalid : text.look.logoFailed(code));

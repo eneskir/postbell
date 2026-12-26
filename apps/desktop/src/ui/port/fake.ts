@@ -376,7 +376,7 @@ export const fakePort: Port = {
   logos: {
     async save(folder, extension, bytes) {
       if (postScenario() === "fail") return postRefused("post-read-only");
-      writtenLogos.set(folder, URL.createObjectURL(new Blob([bytes.slice()], { type: extension === "svg" ? "image/svg+xml" : FILE_TYPES[extension] ?? "" })));
+      writtenLogos.set(folder, URL.createObjectURL(new Blob([bytes.slice()], { type: FILE_TYPES[extension] ?? "" })));
       return { ok: true, value: `postbell-logo.${extension}` };
     },
   },

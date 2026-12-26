@@ -287,7 +287,7 @@ export type PortErrorCode =
   | "logo-invalid"
   | "shell-unavailable";
 
-export type LogoExtension = "png" | "jpg" | "webp" | "svg";
+export type LogoExtension = "png" | "jpg" | "webp";
 
 export type PortError = { readonly code: PortErrorCode; readonly detail: string };
 

@@ -1050,6 +1050,18 @@ const scenes = [
     })()`);
     await sleep(800); await away();
   }],
+  ["look_v1--logo-svg", "", async () => {
+    await look();
+    await ev(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><rect width="300" height="100" fill="tomato"/></svg>'], "logo.svg", { type: "image/svg+xml" }));
+      const input = document.querySelector('.look input[type="file"]');
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await until(`!!document.querySelector(".look input[type=file]")?.closest(".setting-row")?.innerText.includes(${JSON.stringify(t.look.logoRemove)})`, "the logo to be kept");
+    await away();
+  }],
   ["look_v1--logo-refused", "", async () => {
     await look();
     await ev(`(() => {

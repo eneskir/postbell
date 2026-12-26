@@ -389,12 +389,12 @@ test("version 12: a brand's snippets are stored and read back the same, within t
 });
 
 test("version 13: a brand's page look is stored and read back the same; a damaged one costs only the look", () => {
-  const pageLook = { start: "poster", photo: "framed", font: "Georgia", colors: { paper: "#101010" }, logo: "postbell-logo.svg" } as const;
+  const pageLook = { start: "poster", photo: "framed", font: "Georgia", colors: { paper: "#101010" }, logo: "postbell-logo.webp" } as const;
   const s: StoreFile = { ...full, brands: [{ ...full.brands[0]!, pageLook }] };
   const text = serializeStore(s);
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: s });
   assert.deepEqual(importedStore(full, s).brands, s.brands);
-  for (const [from, to] of [['"poster"', '"neon"'], ['"#101010"', '"red"'], ['"postbell-logo.svg"', '"../logo.svg"'], ['"framed"', "3"], ['"font"', '"typeface"']] as const)
+  for (const [from, to] of [['"poster"', '"neon"'], ['"#101010"', '"red"'], ['"postbell-logo.webp"', '"../logo.svg"'], ['"framed"', "3"], ['"font"', '"typeface"']] as const)
     assert.deepEqual(parseStoreText(text.replace(from, to)), { kind: "ready", store: { ...full, brands: [full.brands[0]!] } }, to);
   const old = text.replace('"version": 13', '"version": 12');
   assert.deepEqual(parseStoreText(old), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].pageLook", rule: "additionalProperties" });

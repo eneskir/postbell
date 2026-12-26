@@ -53,6 +53,6 @@ export function photoChecks(photo: Placed, area: Box, texts: readonly Box[], pag
     ...(seen < SUBJECT_SEEN ? [{ code: "cut", value: percent(1 - seen) } as const] : []),
     ...(covered > SUBJECT_COVERED ? [{ code: "covered", value: percent(covered) } as const] : []),
     ...softCheck(photo.scale),
-    ...(area.height < page.height * SMALL_PHOTO ? [{ code: "small-photo", value: Math.round(area.height) } as const] : []),
+    ...(area.height < page.height * SMALL_PHOTO ? [{ code: "small-photo", value: Math.max(0, Math.round(area.height)) } as const] : []),
   ];
 }

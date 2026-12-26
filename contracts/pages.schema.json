@@ -61,7 +61,7 @@
             "onStrong": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
           }
         },
-        "logo": { "type": "string", "pattern": "^postbell-logo\\.(?:png|jpg|webp|svg)$" }
+        "logo": { "type": "string", "pattern": "^postbell-logo\\.(?:png|jpg|webp)$" }
       }
     },
     "pictures": {
@@ -100,8 +100,8 @@
         "properties": {
           "file": { "type": "string", "pattern": "^[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$", "maxLength": 200 },
           "kind": { "enum": ["cover", "photo", "text-photo", "number", "whole-photo", "text"] },
-          "text": { "type": "string", "minLength": 1, "maxLength": 600 },
-          "number": { "type": "string", "minLength": 1, "maxLength": 20 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 600, "pattern": "\\S" },
+          "number": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "\\S" },
           "picture": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 40 },
           "move": {
             "type": "object",

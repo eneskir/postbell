@@ -180,7 +180,7 @@ export const pagesSchemaV1: Schema = {
         },
         "logo": {
           "type": "string",
-          "pattern": "^postbell-logo\\.(?:png|jpg|webp|svg)$"
+          "pattern": "^postbell-logo\\.(?:png|jpg|webp)$"
         }
       }
     },
@@ -276,12 +276,14 @@ export const pagesSchemaV1: Schema = {
           "text": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 600
+            "maxLength": 600,
+            "pattern": "\\S"
           },
           "number": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 20
+            "maxLength": 20,
+            "pattern": "\\S"
           },
           "picture": {
             "type": "string",
