@@ -268,9 +268,9 @@ function decisionWhy(code: WriteFailure): string {
     case "decision-disk-full":
       return "The disk is full. Free up some space and try again.";
     case "decision-changed":
-      return "This item's decision was changed from outside this window while you had it open. The card is up to date now, so check it again.";
+      return "This item's decision was changed from outside this window while you had it open. The card is\u00a0up to date now, so check it again.";
     case "package-changed":
-      return "The content changed while you had it open. The card is up to date now, so check it again.";
+      return "The content changed while you had it open. The card is\u00a0up to date now, so check it again.";
     case "post-read-only":
     case "post-disk-full":
       return postWhy(code);
