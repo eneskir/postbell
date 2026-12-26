@@ -1044,7 +1044,7 @@ function french() {
         textless: (pages: readonly number[]) => `Il manque le texte ${pages.length === 1 ? "de la page" : "des pages"} ${andList(pages.map(String))}.`,
         unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `La page ${n} n'a pas de chiffre clé.`, photo: `La page ${n} n'a pas de photo.`, font: `La page ${n} ne peut pas être dessinée sur cet ordinateur.`, logo: `La page ${n} ne peut pas être dessinée sur cet ordinateur.` })[why],
         lost: (pages: readonly number[]) => `${pageNames(pages)} ${pages.length === 1 ? "a" : "ont"} changé hors de cette fenêtre, vos modifications sur ${pages.length === 1 ? "cette page" : "ces pages"} n'ont donc pas été gardées.`,
-        lostText: (n: number) => `Ce que vous aviez écrit sur la page ${n} avant qu'elle ne change hors de cette fenêtre`,
+        lostText: (n: number) => `Ce que vous aviez écrit sur la page ${n} avant qu'elle ne\u00a0change hors de cette fenêtre`,
       },
       large: {
         pages: "Pages",
