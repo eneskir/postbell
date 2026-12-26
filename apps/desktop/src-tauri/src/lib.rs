@@ -303,7 +303,7 @@ async fn post_begin(app: AppHandle, folder: String, brand: String, id: String) -
 /// The part's bytes come as the raw request body like `board_image_put`, where they go as percent-encoded JSON in the
 /// `postbell-post` header.
 #[tauri::command]
-async fn post_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), PortErr> {
+async fn post_put(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<decision::Stamp>, PortErr> {
     let (part, bytes) = sent_file::<posts::Part>(&request, "postbell-post")?;
     on_posts(app, move |r| posts::put(r, &part, &bytes)).await
 }

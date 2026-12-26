@@ -231,7 +231,7 @@ function cropStore(): FakeCrops {
 
 // Posts written in this session, by `fixtures/<brand>/<dir>/`. `?post=`: fail (every write), full (no room for the files),
 // changed (the post changed on disk), slow (each part takes a while).
-type FakePost = { folder: string; dir: string; manifest: string | null; pages: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean }> };
+type FakePost = { folder: string; dir: string; manifest: string | null; pages: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean; modifiedMs: number }> };
 const writtenPosts = new Map<string, FakePost>();
 const writtenLogos = new Map<string, string>();
 const removedPosts = new Set<string>();
@@ -248,7 +248,7 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
     .map((p) => {
       const edited = posts.find((x) => x.dir === p.dir);
       if (!edited) return p;
-      const added = [...edited.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: edited.stamp.modifiedMs }));
+      const added = [...edited.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: f.modifiedMs }));
       return { ...p, manifest: edited.manifest, pages: edited.pages ?? p.pages, files: [...p.files.filter((f) => f.path !== "manifest.json" && !edited.files.has(f.path)), { path: "manifest.json", ...edited.stamp }, ...added] };
     });
   const added = posts
@@ -256,7 +256,7 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
     .map((p): PackageDir => ({
       dir: p.dir,
       manifest: p.manifest,
-      files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: p.stamp.modifiedMs }))],
+      files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: f.modifiedMs }))],
       decision: { kind: "none" },
       pages: p.pages,
     }));
@@ -346,16 +346,17 @@ export const fakePort: Port = {
       if (postScenario() === "slow") await new Promise((r) => setTimeout(r, 1500));
       if (postScenario() === "full") return postRefused("post-disk-full");
       const post = openPost(folder, dir);
-      const file = offset === 0 ? { parts: [], size: 0, url: null, done: false } : post.files.get(name);
+      const file = offset === 0 ? { parts: [], size: 0, url: null, done: false, modifiedMs: 0 } : post.files.get(name);
       if (!file || file.size !== offset || file.done) return { ok: false, error: { code: "post-write", detail: name } };
       file.parts.push(bytes.slice());
       file.size += bytes.byteLength;
       if (last) {
         file.done = true;
+        file.modifiedMs = Date.now();
         file.url = URL.createObjectURL(new Blob(file.parts as BlobPart[], { type: FILE_TYPES[name.slice(name.lastIndexOf(".") + 1)] ?? "" }));
       }
       post.files.set(name, file);
-      return { ok: true, value: undefined };
+      return { ok: true, value: last ? { size: file.size, modifiedMs: file.modifiedMs } : null };
     },
     async save(folder, dir, manifest, previous, pages) {
       if (postScenario() === "changed" && previous) return postRefused("post-changed");
@@ -365,7 +366,7 @@ export const fakePort: Port = {
       // The shell gives a new post the brand's logo its pages carry.
       const logo = writtenLogos.get(folder);
       const name = pages === null || previous ? undefined : (JSON.parse(pages) as { look: { logo?: string } }).look.logo;
-      if (name && logo) post.files.set(name, { parts: [], size: 1, url: logo, done: true });
+      if (name && logo) post.files.set(name, { parts: [], size: 1, url: logo, done: true, modifiedMs: Date.now() });
       post.stamp = { size: new TextEncoder().encode(manifest).byteLength, modifiedMs: Date.now() };
       return { ok: true, value: undefined };
     },

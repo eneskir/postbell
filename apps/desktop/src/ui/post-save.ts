@@ -1,5 +1,6 @@
 import type { Port, PortErrorCode, PortResult } from "../core/port.ts";
-import type { FileStamp } from "../core/packages.ts";
+import type { Written } from "../core/decision-write.ts";
+import type { FileStamp, PackageFile } from "../core/packages.ts";
 
 // A part of a file per call to the shell: large enough to be fast, small enough that a long video is never held whole.
 const PART = 8 * 1024 * 1024;
@@ -17,8 +18,9 @@ export type PostWrite = {
 };
 
 // Writes a post: its files first and the manifest last, so a scan never reads half of one. A new post that stops halfway
-// leaves nothing in the brand's folder.
-export async function writePost(port: Port["posts"], w: PostWrite, progress: (part: number) => void): Promise<PortResult<string>> {
+// leaves nothing in the brand's folder. Answers with its folder, the manifest and the files it wrote.
+export type PostWritten = Written & { readonly dir: string };
+export async function writePost(port: Port["posts"], w: PostWrite, progress: (part: number) => void): Promise<PortResult<PostWritten>> {
   let dir: string;
   let id: string;
   if ("dir" in w.to) {
@@ -30,12 +32,13 @@ export async function writePost(port: Port["posts"], w: PostWrite, progress: (pa
     id = begun.value;
     dir = `posts/${id}`;
   }
-  const failed = async (error: { readonly code: PortErrorCode; readonly detail: string }): Promise<PortResult<string>> => {
+  const failed = async (error: { readonly code: PortErrorCode; readonly detail: string }): Promise<PortResult<PostWritten>> => {
     if (!("dir" in w.to)) await port.discard(w.folder, dir);
     return { ok: false, error };
   };
   const total = w.files.reduce((n, f) => n + f.file.size, 0);
   let sent = 0;
+  const written: PackageFile[] = [];
   progress(0);
   for (const { path, file } of w.files) {
     for (let offset = 0; offset === 0 || offset < file.size; offset += PART) {
@@ -49,12 +52,14 @@ export async function writePost(port: Port["posts"], w: PostWrite, progress: (pa
       }
       const r = await port.put({ folder: w.folder, dir, name: path, offset, last: end === file.size }, bytes);
       if (!r.ok) return failed(r.error);
+      if (r.value) written.push({ path, ...r.value });
       sent += end - offset;
       progress(total === 0 ? 1 : sent / total);
     }
   }
-  const saved = await port.save(w.folder, dir, w.manifest(id), "dir" in w.to ? w.to.previous : null, w.pages ?? null);
-  return saved.ok ? { ok: true, value: dir } : failed(saved.error);
+  const manifest = w.manifest(id);
+  const saved = await port.save(w.folder, dir, manifest, "dir" in w.to ? w.to.previous : null, w.pages ?? null);
+  return saved.ok ? { ok: true, value: { dir, manifest, files: written } } : failed(saved.error);
 }
 
 async function begin(port: Port["posts"], folder: string, brand: string, ids: (n: number) => string): Promise<PortResult<string>> {

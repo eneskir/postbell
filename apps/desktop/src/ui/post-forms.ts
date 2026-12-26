@@ -1,20 +1,21 @@
 import type { Content } from "../core/manifest.ts";
 import type { EditedDraft, PostDraft } from "../core/draft.ts";
 import type { WriteFailure } from "../core/decision-write.ts";
-import type { FileStamp } from "../core/packages.ts";
+import type { FileStamp, PackageFile } from "../core/packages.ts";
 import type { LocalDate } from "../core/time.ts";
 import type { Words } from "../core/page-make.ts";
 import type { Unmade } from "./page-make.ts";
 import type { AddedFile } from "./post-files.ts";
 
-// The post under edit as it was when the form opened: `stamp` is its manifest's, `day` the day it stood on, and
-// `approved` whether the designer had approved it.
+// The post under edit as it was when the form opened: `files` are its folder's, `stamp` its manifest's, `day` the day it
+// stood on, and `approved` whether the designer had approved it.
 export type PostEdit = {
   readonly dir: string;
   readonly content: Content;
   readonly day: LocalDate;
   readonly before: EditedDraft;
   readonly manifest: string;
+  readonly files: readonly PackageFile[];
   readonly stamp: FileStamp;
   readonly approved: boolean;
   // Its images are pages Postbell drew: they can be left out and moved, not added.

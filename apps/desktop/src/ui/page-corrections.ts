@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { undecided, type WriteFailure } from "../core/decision-write.ts";
+import { undecided, type WriteFailure, type Written } from "../core/decision-write.ts";
 import { byDesigner, writtenHere } from "../core/draft.ts";
 import { corrected, draftOfPage, isCorrected, missingIn, withNewFiles, withoutCredit, type DrawnFile, type PageDraft, type Missing, type PageDrafts, type Trouble } from "../core/page-edit.ts";
 import { showsPhoto } from "../core/page-layout.ts";
@@ -65,7 +65,7 @@ type Deps = {
   readonly onLost: (pages: number) => void;
 };
 
-export type Saved = { readonly ok: true; readonly manifest: string } | { readonly ok: false; readonly code: WriteFailure };
+export type Saved = ({ readonly ok: true } & Written) | { readonly ok: false; readonly code: WriteFailure };
 
 // The designer's corrections of the pages of the post on the card. Like notes, they are kept while Postbell runs and
 // written with the next decision.
@@ -285,7 +285,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     if (picking.includes(key)) return { ok: false, code: "page-unfinished" };
     const known = post && drawn.of === readingOf(post) ? drawn.views : NO_VIEWS;
     const changed = post ? pagesOf(post, all.get(post.key) ?? NO_DRAFTS, known).filter((p) => p.corrected) : [];
-    if (!post || changed.length === 0) return { ok: true, manifest: pkg.manifest };
+    if (!post || changed.length === 0) return { ok: true, manifest: pkg.manifest, files: pkg.files };
     if (changed.some((p) => p.missing)) return { ok: false, code: "page-unfinished" };
     const { set } = post;
     const manifest = pkg.files.find((f) => f.path === "manifest.json");
@@ -314,7 +314,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     if (!r.ok) return { ok: false, code: r.error.code === "post-changed" ? "package-changed" : r.error.code };
     const saved = new Map(changed.map((p) => [p.file, JSON.stringify(p.draft)]));
     setAll((m) => new Map(m).set(key, new Map([...(m.get(key) ?? NO_DRAFTS)].filter(([file, d]) => saved.get(file) !== JSON.stringify(d)))));
-    return { ok: true, manifest: written.manifest };
+    return { ok: true, manifest: r.value.manifest, files: [...pkg.files, ...r.value.files] };
   };
 
   return {
