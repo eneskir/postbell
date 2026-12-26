@@ -37,8 +37,9 @@ export const skippedOf = (pkg: DecidablePackage): readonly EntryPlatform[] => (p
 // `package-changed`: a listed file differs from the scan the card shows, so the decision would cover what the designer
 // did not see. `credit-missing`: an approval of a content whose credits lack a field its rights need (`contracts/README.md`).
 // `package-files`: more to hash than `MAX_PACKAGE_HASHED`.
+// `page-unfinished`: a page the designer corrected lacks something it needs, or cannot be drawn.
 // The others are the decision file's limits (500 rows, 16 MiB) and actions the core refuses.
-const REFUSALS = ["package-changed", "package-files", "credit-missing", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
+const REFUSALS = ["package-changed", "package-files", "credit-missing", "page-unfinished", "decision-rows", "decision-size", "decision-invalid", "decision-nothing-to-undo"] as const;
 export type WriteFailure = PortErrorCode | (typeof REFUSALS)[number];
 export type WriteOutcome = { readonly ok: true } | { readonly ok: false; readonly code: WriteFailure };
 
