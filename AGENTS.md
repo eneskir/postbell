@@ -18,6 +18,7 @@ Postbell is a Windows desktop app (Tauri 2, TypeScript, React) that gets content
 
 - Before every PR → `npm run check` in `apps/desktop` (types, layer rule, text reads, generated files, style rule, tests, license notices, known advisories, old name, Rust tests; the advisory step needs the network) and `python3 tools/secret_scan.py` (secrets, credential files, personal data, local paths); also run the secret scan's tests and the title check's tests with `python3 -m unittest discover -s tools`.
 - PR title → `TITLE="fix: ..." python3 tools/check_pr_title.py`: Conventional Commits, 100 characters at most. The Check workflow runs the other checks on every PR; the PR title workflow runs the title check when a PR opens, gets new commits or has its title edited.
+- Page drawing change (`src/core/page-*.ts`, `src/ui/page-draw.ts`) → `node tools/visual/pages.mjs <folder>` (needs `npm run dev` and Edge): the only check of contrast and missing fonts on real pages; look at the sheets it draws.
 - Interface without the Rust shell → `npm run dev`; it runs on a fake shell with the sample packages in `contracts/fixtures`.
 - Site text or style change → `node tools/site/line-breaks.mjs` (needs Edge): 0 findings at every width, both languages.
 - Interface text or style change → `node tools/visual/capture.mjs <folder> --only <scene> --lang <tr | en-US | en-GB>` for the screens it touches (needs `npm run dev` and Edge): 0 layout findings in each language. A word that must not end a line is tied to the next one with `\u00a0` in the text.

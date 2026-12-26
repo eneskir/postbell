@@ -1,6 +1,5 @@
 //! Pages an AI app sends as texts and photos, for `create_post` and `update_post` in `mcp.rs`. A hidden window draws them
-//! in the brand's look (`draw.rs`) and holds them to the rules of the pages file (`core/pages.ts`), so no rule stands here
-//! a second time. The post then has the drawn pages as its files, and beside them what they were made of.
+//! in the brand's look (`draw.rs`) and holds them to the rules of the pages file (`core/pages.ts`). The post then has the drawn pages as its files, and beside them what they were made of.
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -15,10 +14,9 @@ use crate::packages::{read_capped, Capped, MAX_MANIFEST};
 
 pub const FILE: &str = "postbell-pages.json";
 const PICTURE: &str = "postbell-picture-";
-const LOGO: &str = "postbell-logo.";
 /// Twenty pages of the longest texts are far below it.
 const MAX_FILE: u64 = 1 << 20;
-pub const MAX_PAGES: usize = 20;
+pub const MAX_PAGES: usize = crate::draw::MAX_PAGES as usize;
 /// What an answer says of a page besides its own fields.
 const TOLD: [&str; 3] = ["id", "correct", "review"];
 
@@ -131,7 +129,7 @@ pub fn seen(pages: &[u8], manifest: &[u8]) -> String {
 }
 
 /// A page's file as `draw.rs` names it.
-fn is_page(name: &str) -> bool {
+pub(crate) fn is_page(name: &str) -> bool {
     let Some((n, hash)) = name.strip_prefix("page-").and_then(|r| r.split_once('-')) else { return false };
     n.parse::<usize>().is_ok() && hash.ends_with(".jpg") && crate::crop::is_file_name(hash)
 }
@@ -321,14 +319,15 @@ fn copy_kept(dir: &Path, name: &str, to: &Path) -> Result<String, String> {
 }
 
 fn is_picture(name: &str) -> bool {
-    name.strip_prefix(PICTURE).is_some_and(crate::crop::is_file_name) || name.strip_prefix(PICTURE).and_then(|n| n.strip_suffix(".webp")).is_some_and(|h| crate::crop::is_file_name(&format!("{h}.png")))
+    let Some((hash, ext)) = name.strip_prefix(PICTURE).and_then(|n| n.split_once('.')) else { return false };
+    hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) && ["png", "jpg", "webp"].contains(&ext)
 }
 
 /// Removes what earlier pages of the post were made of and `keep` does not name.
 pub fn sweep(dir: &Path, keep: &[&str]) {
     for f in fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = f.file_name().to_string_lossy().to_string();
-        let ours = name == FILE || is_picture(&name) || name.strip_prefix(LOGO).is_some() && crate::logo::is_file_name(&name);
+        let ours = name == FILE || is_picture(&name) || crate::logo::is_file_name(&name);
         if ours && !keep.contains(&name.as_str()) && f.file_type().is_ok_and(|t| t.is_file()) {
             let _ = fs::remove_file(f.path());
         }
@@ -356,11 +355,12 @@ pub fn read(dir: &Path, post: &mut Value) {
         .enumerate()
         .map(|(i, (_, p))| {
             let checks: Vec<(bool, String)> = p["checks"].as_array().unwrap_or(&none).iter().map(finding).collect();
-            let mut page = json!({"id": format!("page-{}", i + 1), "correct": said(&checks, true), "review": said(&checks, false)});
-            for key in ["kind", "text", "number", "picture", "move"] {
-                if let Some(v) = p.get(key) {
-                    page[key] = v.clone();
-                }
+            let mut page = p.clone();
+            if let Some(page) = page.as_object_mut() {
+                page.retain(|key, _| !["file", "checks"].contains(&key.as_str()));
+                page.insert("id".into(), json!(format!("page-{}", i + 1)));
+                page.insert("correct".into(), json!(said(&checks, true)));
+                page.insert("review".into(), json!(said(&checks, false)));
             }
             page
         })
@@ -383,8 +383,7 @@ fn said(checks: &[(bool, String)], wrong: bool) -> Vec<&str> {
     checks.iter().filter(|(w, _)| *w == wrong).map(|(_, s)| s.as_str()).collect()
 }
 
-/// A check in words, and whether the page is wrong with it; the others are for an eye to judge (`isWrong` in
-/// `core/pages.ts`).
+/// A check in words, and whether the page is wrong with it; the others are for an eye to judge (`contracts/README.md`).
 fn finding(check: &Value) -> (bool, String) {
     let part = check["part"].as_str().unwrap_or("text");
     let value = &check["value"];
@@ -444,4 +443,25 @@ pub fn in_a_window(job: &Value) -> Result<Value, String> {
     }
     child.wait().map_err(failed)?;
     serde_json::from_str(&line).map_err(|_| "Postbell could not draw the pages: its window ended without an answer".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_check_has_words_and_only_three_make_a_page_wrong() {
+        let contract = contract();
+        let codes = contract["properties"]["pages"]["items"]["properties"]["checks"]["items"]["properties"]["code"]["enum"].as_array().unwrap();
+        let mut wrong = vec![];
+        for code in codes {
+            let (is_wrong, words) = finding(&json!({"code": code, "part": "text", "value": 2}));
+            assert_ne!(words, code.as_str().unwrap(), "{code} has no words");
+            if is_wrong {
+                wrong.push(code.as_str().unwrap());
+            }
+        }
+        wrong.sort_unstable();
+        assert_eq!(wrong, ["contrast", "credit", "overflow"]);
+    }
 }

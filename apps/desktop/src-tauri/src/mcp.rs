@@ -29,7 +29,7 @@ const DECISION: &str = "postbell-decision.json";
 /// Posts this server keeps in one brand's `ai` folder: a year of daily posts, far below the scan's package and file caps,
 /// which would otherwise make the whole brand unreadable once AI posts piled up.
 const MAX_AI_POSTS: usize = 500;
-/// The bytes of these posts' manifests together: their quotes at most double them in the window's reply, so half of what one
+/// The bytes of these posts' manifests and pages files together: their quotes at most double them in the window's reply, so half of what one
 /// brand folder may hold (`MAX_TEXT`) stays for everything else. A post's own text is a few KB.
 const MAX_AI_TEXT: u64 = crate::packages::MAX_TEXT / 4;
 /// The pixels of a post's images together: the content card shows them on one page, and each may have `MAX_PIXELS`. Sixty
@@ -700,10 +700,11 @@ fn write_post(data_dir: &Path, user: &UserFolders, args: &Value, replace: bool) 
     if text.len() > 1 << 20 {
         return Err("the post is larger than 1 MiB of text".into());
     }
-    // A manifest too large to be read is not counted by the window either; a post that gets no longer is always let through.
-    let text_in = |post: &Path| fs::symlink_metadata(post.join("manifest.json")).map_or(0, |m| m.len());
-    let held: u64 = others.iter().map(|p| text_in(p)).filter(|n| *n <= crate::packages::MAX_MANIFEST).sum();
-    if held + text.len() as u64 > MAX_AI_TEXT && (!replace || text.len() as u64 > text_in(&dir)) {
+    // A file too large to be read is not counted by the window either; a post that gets no longer is always let through.
+    let text_in = |post: &Path| -> u64 { ["manifest.json", mcp_pages::FILE].iter().filter_map(|f| fs::symlink_metadata(post.join(f)).ok()).map(|m| m.len()).filter(|n| *n <= crate::packages::MAX_MANIFEST).sum() };
+    let held: u64 = others.iter().map(|p| text_in(p)).sum();
+    let new = (text.len() + drawn.as_ref().map_or(0, |d| d.text.len())) as u64;
+    if held + new > MAX_AI_TEXT && (!replace || new > text_in(&dir)) {
         return Err(format!("this brand's AI posts would hold more than {} MiB of text, the most Postbell keeps: withdraw posts that were shared or dropped first", MAX_AI_TEXT >> 20));
     }
     if !replace {

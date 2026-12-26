@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_LOOK, lookOf, START_LOOKS } from "./page-look.ts";
-import { drawnFrom, isWrong, PAGE_KINDS, pageTitle, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
+import { drawnFrom, PAGE_KINDS, pageTitle, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
 
 const PICTURE = `postbell-picture-${"0".repeat(16)}.jpg`;
 const keep = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 };
@@ -85,7 +85,6 @@ test("a check has what its code needs and nothing else", () => {
   assert.equal(withCheck({ code: "overflow" }), "pages[0].checks[0].part required");
   assert.equal(withCheck({ code: "cut" }), "pages[0].checks[0].value required");
   assert.equal(withCheck({ code: "credit", value: 1 }), "pages[0].checks[0].value not-allowed");
-  assert.deepEqual([isWrong({ code: "credit" }), isWrong({ code: "cut", value: 12 })], [true, false]);
 });
 
 test("a font name cannot leave its place in a style", () => {
