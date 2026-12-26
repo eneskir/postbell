@@ -230,7 +230,8 @@ function cropStore(): FakeCrops {
 }
 
 // Posts written in this session, by `fixtures/<brand>/<dir>/`. `?post=`: fail (every write), full (no room for the files),
-// changed (the post changed on disk), slow (each part takes a while).
+// changed (the post changed on disk), slow (each part takes a while). `window.fakeExport`: their images are saved anew in
+// another program.
 type FakePost = { folder: string; dir: string; manifest: string | null; pages: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean; modifiedMs: number }> };
 const writtenPosts = new Map<string, FakePost>();
 const writtenLogos = new Map<string, string>();
@@ -256,7 +257,7 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
     .map((p): PackageDir => ({
       dir: p.dir,
       manifest: p.manifest,
-      files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: f.modifiedMs }))],
+      files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: f.modifiedMs + ((window as { fakeExport?: true }).fakeExport ? 1000 : 0) }))],
       decision: { kind: "none" },
       pages: p.pages,
     }));

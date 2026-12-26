@@ -1412,6 +1412,17 @@ const scenes = [
     await tap(".share-row-main", "The lighthouse nobody lit");
     await tap("aside.panel .post-tools button", t.post.edit); await postText(" Printed in two colours."); await away();
   }],
+  // Images saved anew in another program while the form is open are shown in it: the new day and the approval count.
+  ["post_v1--edit-exported", "", async () => {
+    await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await postSave(t.post.toCalendar);
+    await tap(".share-row-main", "The lighthouse nobody lit");
+    await tap("aside.panel .post-tools button", t.post.edit); await postText(" Printed in two colours.");
+    await ev(`window.fakeExport = true; window.dispatchEvent(new Event("focus"))`); await sleep(700);
+    await tap(".post-day"); await tap('[data-day="2026-11-21"]');
+    await tap("aside.panel .decision-bar button", t.post.save);
+    await until(`[...document.querySelectorAll(".toast")].some((e) => e.textContent.includes(${JSON.stringify(t.post.saved)}))`, "the post to be saved and approved");
+    await away();
+  }],
   ["post_v1--edit-pages", "?packages=pages", async () => {
     await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", PAGES_POST);
     await tap("aside.panel .post-tools button", t.post.edit); await away();
