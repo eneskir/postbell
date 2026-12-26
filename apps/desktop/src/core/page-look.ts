@@ -11,6 +11,9 @@ export const PAGE_SIZES: Readonly<Record<PageSize, { readonly width: number; rea
   "1080x1440": { width: 1080, height: 1440 },
 };
 
+// The numbered sheet of all pages an AI app looks at. Grey, so that a white page and a black one both show their edges.
+export const SHEET_COLORS = { ground: "#808080", number: "#ffffff" } as const;
+
 export const START_LOOKS = ["photo", "poster", "book"] as const;
 export type StartLook = (typeof START_LOOKS)[number];
 
