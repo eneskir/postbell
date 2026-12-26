@@ -775,6 +775,7 @@ fn state(dir: &Path) -> State {
 /// Writes a post's files into the pinned folder `dir`: the images, the pages file and the manifest last, so Postbell never
 /// reads a manifest whose files are not there yet. All are written beside the post's own files first, which can take minutes,
 /// and take their places only while the post is still as it was at `started`: the designer may have saved it meanwhile.
+/// A file another program keeps to itself is found before the first one is replaced.
 fn write_files<'a, R: io::Read>(dir: &Path, started: &State, copies: impl Iterator<Item = (R, &'a str)>, manifest: &str) -> Result<(), String> {
     let mut parts = vec![];
     for (mut from, name) in copies {
@@ -782,10 +783,13 @@ fn write_files<'a, R: io::Read>(dir: &Path, started: &State, copies: impl Iterat
     }
     parts.sort_by_key(|p| p.name == mcp_pages::FILE);
     parts.push(stage(dir, "manifest.json", |to| to.write_all(manifest.as_bytes())).map_err(|e| format!("cannot write the manifest: {e}"))?);
+    for p in &parts {
+        p.replaceable(dir).map_err(|e| format!("cannot replace {}, so nothing of the post was replaced: {e}", p.name))?;
+    }
     if state(dir) != *started {
         return Err("the post changed while it was being written, and nothing of it was replaced. Read it again with list_posts and its id, keep what the designer changed, and send it again".into());
     }
-    parts.into_iter().try_for_each(|p| p.place(dir).map_err(|e| format!("cannot write the post: {e}")))
+    parts.into_iter().try_for_each(|p| p.place(dir).map_err(|e| format!("cannot write the post, and some of its files may be the new ones: {e}. Send it again")))
 }
 
 /// Removes the files the manifest just written in the pinned folder `dir` does not list, so the folder holds only this
@@ -797,7 +801,8 @@ pub(crate) fn sweep(dir: &Path, keep: &[&str]) {
             let name = f.file_name().to_string_lossy().to_string();
             let file = f.file_type().is_ok_and(|t| !t.is_dir());
             // `postbell-*` in any letter case is Postbell's own: the designer's decision and the post's marker.
-            if file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str()) {
+            let earlier = file && name != "manifest.json" && !name.to_lowercase().starts_with("postbell-") && !name.starts_with('.') && !keep.contains(&name.as_str());
+            if earlier || crate::board::left_behind(&f) {
                 let _ = fs::remove_file(f.path());
             }
         }
@@ -871,6 +876,25 @@ fn stage(dir: &Path, name: &str, fill: impl FnOnce(&mut fs::File) -> io::Result<
 }
 
 impl Staged {
+    /// Fails when the file it replaces is read-only or open in a program that lets nobody replace it.
+    #[cfg(windows)]
+    fn replaceable(&self, dir: &Path) -> io::Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_OPEN_REPARSE_POINT};
+        let to = dir.join(&self.name);
+        match crate::decision::retried(|| fs::OpenOptions::new().access_mode(DELETE.0).custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0).open(&to)) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e),
+            Ok(_) if fs::symlink_metadata(&to)?.permissions().readonly() => Err(io::Error::new(io::ErrorKind::PermissionDenied, "it is read-only")),
+            Ok(_) => Ok(()),
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn replaceable(&self, _: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
     fn place(self, dir: &Path) -> io::Result<()> {
         fs::rename(&self.tmp, dir.join(&self.name))
     }
@@ -2473,6 +2497,48 @@ mod tests {
 
         write_files(&dir, &state(&dir), [(Long(b"other bytes", &|| ()), "pic.png")].into_iter(), &theirs).unwrap();
         assert_eq!((fs::read_to_string(&manifest).unwrap(), fs::read(&picture).unwrap()), (theirs, b"other bytes".to_vec()));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_post_with_a_file_that_cannot_be_replaced_stays_whole() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (d, data, brand) = setup("mcp-held-file");
+        let mut sent = post(&d);
+        sent["files"] = json!([{"id": "pic", "source": d.join("pic.png"), "alt": "A bell"}, {"id": "two", "source": d.join("pic.png"), "alt": "A bell"}]);
+        assert!(!tool(&data, "create_post", sent).0);
+        let dir = fs::canonicalize(brand.join("ai").join("first-post")).unwrap();
+        let read = || names(&dir).into_iter().map(|n| (fs::read(dir.join(&n)).unwrap(), n)).collect::<Vec<_>>();
+        let before = read();
+        let write = || write_files(&dir, &state(&dir), [(&b"new"[..], "pic.png"), (&b"new"[..], "two.png")].into_iter(), "{}");
+
+        // Another program reads it and shares neither its deletion nor its replacement.
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("two.png")).unwrap();
+        let error = write().unwrap_err();
+        assert!(error.contains("two.png") && error.contains("nothing of the post was replaced"), "{error}");
+        drop(held);
+        assert_eq!(read(), before);
+
+        let lock = |on: bool| {
+            let mut p = fs::metadata(dir.join("two.png")).unwrap().permissions();
+            p.set_readonly(on);
+            fs::set_permissions(dir.join("two.png"), p).unwrap();
+        };
+        lock(true);
+        assert!(write().unwrap_err().contains("read-only"));
+        lock(false);
+        assert_eq!(read(), before);
+        write().unwrap();
+        assert_eq!(fs::read(dir.join("two.png")).unwrap(), b"new");
+
+        // What an app that was closed in the middle left there goes with a later change, once no app can still be at it.
+        let (left, fresh) = (dir.join(".two.png.1.part"), dir.join(".two.png.2.part"));
+        fs::write(&fresh, "x").unwrap();
+        fs::write(&left, "x").unwrap();
+        fs::OpenOptions::new().write(true).open(&left).unwrap().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600)).unwrap();
+        fs::write(dir.join("manifest.json"), "{}").unwrap();
+        sweep(&dir, &["pic.png", "two.png"]);
+        assert!(!left.exists() && fresh.exists());
     }
 
     #[test]
