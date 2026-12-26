@@ -180,7 +180,7 @@ pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previo
             }
         }
         // The two files belong together: without the new manifest the earlier pages file still describes the post.
-        let before = fs::read(root.join(mcp_pages::FILE)).ok();
+        let before = mcp_pages::bytes_of(&root, mcp_pages::FILE, mcp_pages::MAX_FILE);
         write(mcp_pages::FILE, text.as_bytes())?;
         if let Err(e) = write("manifest.json", manifest.as_bytes()) {
             if let Some(before) = before {
