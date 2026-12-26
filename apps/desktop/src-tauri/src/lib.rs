@@ -8,6 +8,7 @@ mod crop;
 mod data;
 mod decision;
 mod dialog;
+mod draw;
 mod fonts;
 mod guides;
 mod hand;
@@ -58,6 +59,7 @@ pub struct AppInfo {
 /// - `--self-test-add-record`: the UI adds a trial record during self-test.
 /// - `--self-test-stay`: keeps running, hidden, after the report.
 /// - `--data-dir <folder>`: keeps the store here instead of the app data folder.
+/// - `--draw`: draws the pages of the job on stdin without showing a window, then exits (`draw.rs`).
 /// - `--background`: starts without showing the window; the Run value of «Bilgisayar açılınca başlat» passes it.
 #[derive(Debug, Default, PartialEq)]
 pub struct Options {
@@ -747,37 +749,72 @@ fn own_page(url: &tauri::Url, dev: Option<&tauri::Url>) -> bool {
     origin == media::APP_ORIGIN || dev.is_some_and(|d| d.origin().ascii_serialization() == origin)
 }
 
+/// The dev server's address while `tauri dev` runs.
+fn dev_url(app: &AppHandle) -> Option<tauri::Url> {
+    tauri::is_dev().then(|| app.config().build.dev_url.clone()).flatten()
+}
+
+/// Opens a window, and tries again while WebView2 is busy (`WEBVIEW_BUSY`). Also says how long that took, if it was.
+fn when_free<T>(open: impl Fn() -> tauri::Result<T>) -> tauri::Result<(T, Option<std::time::Duration>)> {
+    let start = std::time::Instant::now();
+    let mut busy = false;
+    loop {
+        match open() {
+            Ok(w) => return Ok((w, busy.then(|| start.elapsed()))),
+            Err(e) if e.to_string().contains(WEBVIEW_BUSY) && start.elapsed() < WEBVIEW_BUSY_WAIT => busy = true,
+            Err(e) => return Err(e),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+}
+
 /// The main window has `create: false` in `tauri.conf.json` so that setup mode never builds it.
 fn open_main(app: &tauri::App, log: &log::Log) -> Result<(), Box<dyn std::error::Error>> {
     let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("WINDOW_CONFIG_MISSING")?;
-    let start = std::time::Instant::now();
-    let mut busy = false;
-    let dev = tauri::is_dev().then(|| app.config().build.dev_url.clone()).flatten();
-    loop {
+    let dev = dev_url(app.handle());
+    let opened = when_free(|| {
         let dev = dev.clone();
-        let e = match tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.on_navigation(move |u| own_page(u, dev.as_ref())).build()) {
-            Ok(_) => {
-                if busy {
-                    log.line(&format!("window: WebView2 was busy, opened after {} ms", start.elapsed().as_millis()));
-                }
-                return Ok(());
+        tauri::WebviewWindowBuilder::from_config(app.handle(), &config).and_then(|b| b.on_navigation(move |u| own_page(u, dev.as_ref())).build())
+    });
+    match opened {
+        Ok((_, waited)) => {
+            if let Some(t) = waited {
+                log.line(&format!("window: WebView2 was busy, opened after {} ms", t.as_millis()));
             }
-            Err(e) => e,
-        };
-        busy = e.to_string().contains(WEBVIEW_BUSY);
-        if busy && start.elapsed() < WEBVIEW_BUSY_WAIT {
-            std::thread::sleep(std::time::Duration::from_millis(250));
-            continue;
+            Ok(())
         }
-        log.line(&format!("WINDOW_CREATE_FAILED: {e}"));
-        // A self-test runs unattended, so it ends without a dialog.
-        #[cfg(windows)]
-        if app.state::<Options>().self_test.is_none() {
-            let store = store::path(&app.state::<DataDir>().0);
-            setup::webview_missing(&e.to_string(), language::current(Some(&store)));
+        Err(e) => {
+            log.line(&format!("WINDOW_CREATE_FAILED: {e}"));
+            // A self-test runs unattended, so it ends without a dialog.
+            #[cfg(windows)]
+            if app.state::<Options>().self_test.is_none() {
+                let store = store::path(&app.state::<DataDir>().0);
+                setup::webview_missing(&e.to_string(), language::current(Some(&store)));
+            }
+            Err(e.into())
         }
-        return Err(e.into());
     }
+}
+
+/// Answers a window's request for a file: one the app stores itself, or one in a registered folder.
+fn serve_file(app: &AppHandle, request: tauri::http::Request<Vec<u8>>, responder: tauri::UriSchemeResponder) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let stored = app.try_state::<DataDir>().and_then(|d| media::stored(&d.0, request.uri().path()));
+        // Cloned first, so a slow drive holds up only the file on it and never the other commands.
+        let folders = app.state::<Registry>().0.lock().map(|r| r.clone()).map_err(drop);
+        let path = match (stored, folders) {
+            (Some(p), _) => p,
+            (None, Ok(r)) => media::resolve(&r, request.uri().path()),
+            (None, Err(_)) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
+        };
+        let header = |h| request.headers().get(h).and_then(|v: &tauri::http::HeaderValue| v.to_str().ok());
+        // `tauri dev` serves the page from the dev server instead.
+        let dev = dev_url(&app).map(|u| u.origin().ascii_serialization());
+        let own: Vec<&str> = std::iter::once(media::APP_ORIGIN).chain(dev.as_deref()).collect();
+        let cors = media::allowed_origin(header(tauri::http::header::ORIGIN), &own);
+        responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
+    });
 }
 
 pub fn run() {
@@ -809,6 +846,9 @@ pub fn run() {
             None => std::process::exit(2),
         }
         return;
+    }
+    if args.iter().any(|a| a == draw::FLAG) {
+        return draw::run(context);
     }
     #[cfg(windows)]
     {
@@ -931,25 +971,7 @@ fn run_app(options: Options, context: tauri::Context<tauri::Wry>, quit: bool) {
         .manage(options)
         .manage(session::Session::default())
         .manage(Registry(Mutex::new(packages::Registry::default())))
-        .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| {
-            let app = ctx.app_handle().clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                let stored = app.try_state::<DataDir>().and_then(|d| media::stored(&d.0, request.uri().path()));
-                // Cloned first, so a slow drive holds up only the file on it and never the other commands.
-                let folders = app.state::<Registry>().0.lock().map(|r| r.clone()).map_err(drop);
-                let path = match (stored, folders) {
-                    (Some(p), _) => p,
-                    (None, Ok(r)) => media::resolve(&r, request.uri().path()),
-                    (None, Err(_)) => Err(tauri::http::StatusCode::INTERNAL_SERVER_ERROR),
-                };
-                let header = |h| request.headers().get(h).and_then(|v: &tauri::http::HeaderValue| v.to_str().ok());
-                // `tauri dev` serves the page from the dev server instead.
-                let dev = tauri::is_dev().then(|| app.config().build.dev_url.as_ref().map(|u| u.origin().ascii_serialization())).flatten();
-                let own: Vec<&str> = std::iter::once(media::APP_ORIGIN).chain(dev.as_deref()).collect();
-                let cors = media::allowed_origin(header(tauri::http::header::ORIGIN), &own);
-                responder.respond(media::respond(path, request.method(), header(tauri::http::header::RANGE), cors, &app.state::<Arc<log::Log>>()));
-            });
-        })
+        .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, request, responder| serve_file(ctx.app_handle(), request, responder))
         .invoke_handler(tauri::generate_handler![app_info, ready, self_test_options, session::session_window, files_drag, files_copy, store_load, store_stamp, store_save, store_backup, board_read, board_write, board_remove, board_image_put, crops_find, crop_put, crop_remove, crop_reveal, packages_read, packages_hash, decision_write, post_begin, post_put, post_save, post_discard, post_remove, logo_save, fonts_list, dialog_pick_folder, file_reveal, file_restore, share_page_open, browser_profiles, post_open, alarms_set, tray_set, autostart_set, vault_status, vault_write, vault_password, vault_copy, vault_delete, vault_backup, backup_pick, vault_restore, data_save, data_open, data_keep, data_remove_all])
         .build(context)
         .expect("failed to start Postbell")
