@@ -4,13 +4,10 @@
 // Under each scene's log line come the layout findings of `layout-check.mjs`: cut, wrapped or badly broken text. A finding
 // that is not in its ALLOWED list fails the run.
 // File names follow the Figma frame (`today/V2 · nav-min` → `today_v2--nav-min.png`); app-only screens start with `app--`.
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, at as localTime, parseDate } from "../../src/core/time.ts";
-import { connect, findPage } from "../cdp.mjs";
+import { openEdge } from "../edge.mjs";
 import { ALLOWED, layoutCheck } from "./layout-check.mjs";
 
 const args = process.argv.slice(2);
@@ -25,20 +22,8 @@ const ui = await import("../../src/ui/text.ts");
 ui.setLanguage(lang);
 const t = ui.text;
 mkdirSync(out, { recursive: true });
-const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
-if (!EDGE) throw new Error("Edge not found");
 const BASE = "http://localhost:5173/";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Edge's helper processes outlive `proc.kill()` for seconds and keep the port and the profile: a run that reused them
-// got the previous run's browser, in that run's language. Each run takes a free port and a profile of its own.
-const PORT = await new Promise((resolve) => {
-  const s = createServer().listen(0, "127.0.0.1", () => {
-    const { port } = s.address();
-    s.close(() => resolve(port));
-  });
-});
-const profile = mkdtempSync(join(tmpdir(), "postbell-visual-edge-"));
-const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`, "about:blank"], { stdio: "ignore" });
 const log = [];
 const say = (...a) => {
   const l = a.join(" ");
@@ -46,7 +31,7 @@ const say = (...a) => {
   console.log(l);
 };
 
-const { ws, send, ev } = await connect(await findPage(PORT, 60));
+const { send, ev, close } = await openEdge(["--hide-scrollbars", "--window-size=1440,900", `--lang=${lang}`, `--accept-lang=${lang}`]);
 
 await send("Page.enable");
 await send("Runtime.enable");
@@ -1421,21 +1406,6 @@ if (!only) for (const finding of unseen) say("  layout: allowed, but no scene sh
 if (!only) findings += unseen.size;
 say(`layout: ${findings} findings at ${WIDTH} px in ${lang}`);
 writeFileSync(join(out, "capture.txt"), log.join("\n") + "\n");
-// The run's own profile, about 60 MB. Edge asked to close takes its helper processes with it; killed, it leaves them behind
-// for seconds with the profile's files open.
-const closed = new Promise((r) => (proc.exitCode === null ? proc.once("exit", r) : r()));
-send("Browser.close").catch(() => {});
-await Promise.race([closed, sleep(10000)]);
-proc.kill();
-for (let i = 0; existsSync(profile); i++) {
-  try {
-    rmSync(profile, { recursive: true, force: true });
-  } catch (e) {
-    if (i === 40) {
-      say("profile left in temp:", profile, e.code);
-      break;
-    }
-    await sleep(250);
-  }
-}
+const left = await close();
+if (left) say("profile left in temp:", left);
 process.exit(failed || findings ? 1 : 0);
