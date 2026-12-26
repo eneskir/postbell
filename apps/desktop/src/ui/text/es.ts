@@ -483,6 +483,16 @@ function spanish() {
       connect: "Conectar una app de IA",
       request: (id: GuideId) => `Ayúdame con la guía "${id}" de Postbell. Léela con get_guide {"id": "${id}"} y acuerda las decisiones conmigo antes de crear nada.`,
       guides: {
+        "carousel-pages": {
+          title: "Páginas para un carrusel",
+          summary: "Tu app de IA escribe las páginas y Postbell las dibuja con el diseño de tu marca.",
+          steps: [
+            { title: "Eliges un diseño una vez", body: "En Ajustes de la marca, en Diseño de páginas. Si\u00a0no\u00a0eliges ninguno, Postbell usa el diseño Foto." },
+            { title: "Acordáis la historia", body: "El tema, el número de páginas y las fotos. Una\u00a0publicación tiene 20\u00a0páginas como máximo." },
+            { title: "La app de IA escribe y revisa", body: "Envía los textos y las fotos, mira las páginas dibujadas y corrige los errores." },
+            { title: "La publicación llega a Aprobación", body: "Allí ves todas las páginas. Tú\u00a0decides." },
+          ],
+        },
         "news-collector": {
           title: "Reunir noticias para una marca",
           summary: "Tu app de IA revisa fuentes y escribe borradores con lo que elige.",

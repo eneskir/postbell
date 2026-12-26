@@ -1088,7 +1088,7 @@ const scenes = [
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await sleep(300);
     const heading = await ev(`document.querySelector("aside.panel .panel-heading")?.innerText`);
-    if (heading !== t.help.guides["phone-alerts"].title) throw new Error("opened: " + heading);
+    if (heading !== t.help.guides["news-collector"].title) throw new Error("opened: " + heading);
     await esc();
     const back = await ev(`!document.querySelector("aside.panel") && document.activeElement === document.querySelectorAll(".guide-row")[1]`);
     if (!back) throw new Error("focus did not go back to the row");

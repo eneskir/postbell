@@ -533,6 +533,16 @@ export const tr = {
     connect: "Yapay zekâ uygulaması bağla",
     request: (id: GuideId) => `Postbell'in "${id}" rehberini benimle uygula. Önce get_guide {"id": "${id}"} ile oku, sonra bir şey yapmadan önce seçimleri benimle kararlaştır.`,
     guides: {
+      "carousel-pages": {
+        title: "Kaydırmalı gönderi sayfaları",
+        summary: "Yapay zekâ uygulaman sayfaları yazar, Postbell markanın tasarımıyla çizer.",
+        steps: [
+          { title: "Tasarımı bir kez seçersin", body: "Marka ayarlarında, Sayfa tasarımı bölümünde. Seçmezsen Postbell Fotoğraf tasarımını kullanır." },
+          { title: "Konuyu birlikte belirlersiniz", body: "Konu, sayfa sayısı ve fotoğraflar. Bir gönderide en\u00a0çok 20\u00a0sayfa olur." },
+          { title: "Yapay zekâ yazar ve denetler", body: "Metinleri ve fotoğrafları gönderir, çizilen sayfalara bakar, hataları düzeltir." },
+          { title: "Gönderi Onay'a düşer", body: "Bütün sayfaları orada görürsün. Son\u00a0karar senin." },
+        ],
+      },
       "news-collector": {
         title: "Bir marka için haber topla",
         summary: "Yapay zekâ uygulaman kaynakları tarar, seçtiği haberlerden taslak yazar.",

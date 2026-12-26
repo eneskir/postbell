@@ -105,7 +105,7 @@ const SAMPLES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
   "hidden.label": [["hidden", 1], ["direction", 1], ["hidden", 3]],
   "hidden.note": [[1], [3]],
   "repeat.line": [["The dog that should not be there", "x", mid]],
-  "help.request": [["news-collector"], ["phone-alerts"]],
+  "help.request": [["carousel-pages"], ["news-collector"], ["phone-alerts"]],
   "snippets.removed": [["Signature"]],
   "removeAccount.title": [["@initech", "x"]],
   "removeAccount.body": [["x", false, null], ["instagram", true, null], ["x", false, "codes"], ["pinterest", true, "password"]],
