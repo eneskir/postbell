@@ -49,7 +49,8 @@ export function LookGroup({ brand, tools, update, say }: Props) {
   const fonts = useFonts(tools.fonts, look.font.name);
 
   const save = (next: LookChoice) => update((s) => saveLook(s, brand.id, next));
-  const change = (part: Partial<LookChoice>) => save({ ...choice, ...part });
+  // On top of the look as it is by then: a logo takes a moment to save, and another choice may be made meanwhile.
+  const change = (part: Partial<LookChoice>) => update((s) => saveLook(s, brand.id, { ...(s.brands.find((b) => b.id === brand.id)?.pageLook ?? DEFAULT_LOOK), ...part }));
   const undo = { label: text.toast.undo, onClick: () => save(choice) };
   // The page size and the logo are the brand's own: another starting look keeps them.
   const { size: _, ...lost } = choice;

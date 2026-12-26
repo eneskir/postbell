@@ -1059,8 +1059,11 @@ const scenes = [
       const input = document.querySelector('.look input[type="file"]');
       input.files = dt.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
+      // Another look, chosen while the logo is still being saved, has to stay.
+      document.querySelectorAll(".look-choice")[1].click();
     })()`);
     await until(`!!document.querySelector(".look input[type=file]")?.closest(".setting-row")?.innerText.includes(${JSON.stringify(t.look.logoRemove)})`, "the logo to be kept");
+    await until(`document.querySelector(".look-choice[aria-checked=true]").innerText.includes(${JSON.stringify(t.look.looks.poster)})`, "the look chosen meanwhile");
     await away();
   }],
   ["look_v1--logo-refused", "", async () => {
