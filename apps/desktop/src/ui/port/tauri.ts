@@ -69,7 +69,7 @@ export const tauriPort: Port = {
   posts: {
     begin: (folder, brand, id) => call<void>("post_begin", { folder, brand, id }),
     put: ({ folder, dir, name, offset, last }, bytes) => send<void>("post_put", "postbell-post", { folder, dir, name, offset, last }, bytes),
-    save: (folder, dir, manifest, previous) => call<void>("post_save", { folder, dir, manifest, previous }),
+    save: (folder, dir, manifest, previous, pages) => call<void>("post_save", { folder, dir, manifest, previous, pages }),
     discard: (folder, dir) => call<void>("post_discard", { folder, dir }),
     remove: (folder, dir) => call<void>("post_remove", { folder, dir }),
   },

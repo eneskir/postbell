@@ -5,13 +5,15 @@ import type { FileStamp } from "../core/packages.ts";
 const PART = 8 * 1024 * 1024;
 const ID_TRIES = 20;
 
-export type PostFile = { readonly path: string; readonly file: File };
+export type PostFile = { readonly path: string; readonly file: File | Blob };
 export type PostWrite = {
   readonly folder: string;
   readonly files: readonly PostFile[];
   // The post under edit and its manifest as last scanned, or the ids a new one may take, best first.
   readonly to: { readonly dir: string; readonly previous: FileStamp } | { readonly brand: string; readonly ids: (n: number) => string };
   readonly manifest: (id: string) => string;
+  // The pages file, when its pages were corrected.
+  readonly pages?: string;
 };
 
 // Writes a post: its files first and the manifest last, so a scan never reads half of one. A new post that stops halfway
@@ -43,7 +45,7 @@ export async function writePost(port: Port["posts"], w: PostWrite, progress: (pa
         bytes = new Uint8Array(await file.slice(offset, end).arrayBuffer());
       } catch (e) {
         // The file was moved, changed or removed since it was added.
-        return failed({ code: "file-missing", detail: `${file.name}: ${String(e)}` });
+        return failed({ code: "file-missing", detail: `${path}: ${String(e)}` });
       }
       const r = await port.put({ folder: w.folder, dir, name: path, offset, last: end === file.size }, bytes);
       if (!r.ok) return failed(r.error);
@@ -51,7 +53,7 @@ export async function writePost(port: Port["posts"], w: PostWrite, progress: (pa
       progress(total === 0 ? 1 : sent / total);
     }
   }
-  const saved = await port.save(w.folder, dir, w.manifest(id), "dir" in w.to ? w.to.previous : null);
+  const saved = await port.save(w.folder, dir, w.manifest(id), "dir" in w.to ? w.to.previous : null, w.pages ?? null);
   return saved.ok ? { ok: true, value: dir } : failed(saved.error);
 }
 

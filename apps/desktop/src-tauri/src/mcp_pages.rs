@@ -42,7 +42,7 @@ pub fn fields() -> Value {
                 "text": with(&page["text"], "Every kind needs one but whole-photo. It is one paragraph: a line break becomes a space."),
                 "number": with(&page["number"], "Kind number only, such as 45 years."),
                 "picture": with(&page["picture"], "The id of one of pictures; for the kinds with a photo."),
-                "move": with(&page["move"], "The designer's own change to the photo's place. Send it back as list_posts gave it.")
+                "move": with(&page["move"], "The designer's own change to the photo's place and size. Send it back as list_posts gave it.")
             }}},
         "pictures": {"type": "array", "maxItems": MAX_PAGES, "description": "The photos the pages use. On update_post, one the post already has needs only its id.",
             "items": {"type": "object", "required": ["id"], "properties": {
@@ -236,6 +236,10 @@ pub fn draw(args: &Value, look: Option<&Value>, root: &Path, dir: &Path, open: O
                 picture[key] = v.clone();
             }
         }
+        // Only the designer may leave the box out, for a photo chosen in the window.
+        if same.is_none() && picture.get("keep").is_none() {
+            return Err(format!("pictures[{i}].keep is required: the box around what must stay visible"));
+        }
         if !names.contains(&path) {
             names.push(path);
         }
@@ -318,9 +322,29 @@ fn copy_kept(dir: &Path, name: &str, to: &Path) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-fn is_picture(name: &str) -> bool {
+pub(crate) fn is_picture(name: &str) -> bool {
     let Some((hash, ext)) = name.strip_prefix(PICTURE).and_then(|n| n.split_once('.')) else { return false };
     hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)) && ["png", "jpg", "webp"].contains(&ext)
+}
+
+/// What the pages file `text` names beside itself, for a post whose manifest lists `listed`: the photos and the logo of its
+/// pages. Refuses a file whose pages are not all among them.
+pub fn made_of(text: &str, listed: &[&str]) -> Result<Vec<String>, String> {
+    if text.len() as u64 > MAX_FILE {
+        return Err("the pages file is too long".into());
+    }
+    let set: Value = serde_json::from_str(text).map_err(|e| format!("the pages file: {e}"))?;
+    let names = |key: &str, field: &str| -> Vec<String> { set[key].as_array().into_iter().flatten().map(|v| v[field].as_str().unwrap_or_default().to_string()).collect() };
+    let pages = names("pages", "file");
+    if pages.is_empty() || !pages.iter().all(|p| listed.contains(&p.as_str())) {
+        return Err("the pages file names other pages than the post".into());
+    }
+    let mut made_of = names("pictures", "path");
+    made_of.extend(set["look"]["logo"].as_str().map(String::from));
+    match made_of.iter().find(|n| !is_picture(n) && !crate::logo::is_file_name(n)) {
+        Some(n) => Err(format!("the pages file names {n}")),
+        None => Ok(made_of),
+    }
 }
 
 /// Removes what earlier pages of the post were made of and `keep` does not name.

@@ -328,8 +328,8 @@ async fn logo_save(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<S
 }
 
 #[tauri::command]
-async fn post_save(app: AppHandle, folder: String, dir: String, manifest: String, previous: Option<decision::Stamp>) -> Result<(), PortErr> {
-    on_posts(app, move |r| posts::save(r, &folder, &dir, &manifest, previous.as_ref())).await
+async fn post_save(app: AppHandle, folder: String, dir: String, manifest: String, previous: Option<decision::Stamp>, pages: Option<String>) -> Result<(), PortErr> {
+    on_posts(app, move |r| posts::save(r, &folder, &dir, &manifest, previous.as_ref(), pages.as_deref())).await
 }
 
 #[tauri::command]

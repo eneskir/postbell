@@ -34,5 +34,5 @@ Use this when a post needs pages of text and photos, such as a carousel or a sin
 
 ## After the designer's notes
 
-- Read the post again with `list_posts` and its id: it gives the notes, the texts, the pages as they are now and a new `seen`. The designer may have changed the post in Postbell: left a page out, moved one, changed a caption. Keep that. A `warning` says what to do first.
+- Read the post again with `list_posts` and its id: it gives the notes, the texts, the pages as they are now and a new `seen`. The designer may have changed the post in Postbell: left a page out, moved one, changed a caption, or corrected a page: its text, its credit, its kind, its photo, or where the photo stands (`move`). A photo without `keep` is one the designer chose. Keep all of that. A `warning` says what to do first.
 - Change what the notes ask for and leave the other pages as they are.

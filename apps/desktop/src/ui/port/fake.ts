@@ -231,7 +231,7 @@ function cropStore(): FakeCrops {
 
 // Posts written in this session, by `fixtures/<brand>/<dir>/`. `?post=`: fail (every write), full (no room for the files),
 // changed (the post changed on disk), slow (each part takes a while).
-type FakePost = { folder: string; dir: string; manifest: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean }> };
+type FakePost = { folder: string; dir: string; manifest: string | null; pages: string | null; stamp: FileStamp; marker: string; files: Map<string, { parts: Uint8Array[]; size: number; url: string | null; done: boolean }> };
 const writtenPosts = new Map<string, FakePost>();
 const writtenLogos = new Map<string, string>();
 const removedPosts = new Set<string>();
@@ -249,7 +249,7 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
       const edited = posts.find((x) => x.dir === p.dir);
       if (!edited) return p;
       const added = [...edited.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: edited.stamp.modifiedMs }));
-      return { ...p, manifest: edited.manifest, files: [...p.files.filter((f) => f.path !== "manifest.json" && !edited.files.has(f.path)), { path: "manifest.json", ...edited.stamp }, ...added] };
+      return { ...p, manifest: edited.manifest, pages: edited.pages ?? p.pages, files: [...p.files.filter((f) => f.path !== "manifest.json" && !edited.files.has(f.path)), { path: "manifest.json", ...edited.stamp }, ...added] };
     });
   const added = posts
     .filter((p) => !list.some((x) => x.dir === p.dir) && !removedPosts.has(own(p.dir)))
@@ -258,14 +258,14 @@ function withPosts(folder: string, list: readonly PackageDir[]): readonly Packag
       manifest: p.manifest,
       files: [{ path: "manifest.json", ...p.stamp }, { path: p.marker, size: 2, modifiedMs: p.stamp.modifiedMs }, ...[...p.files].filter(([, f]) => f.done).map(([path, f]) => ({ path, size: f.size, modifiedMs: p.stamp.modifiedMs }))],
       decision: { kind: "none" },
-      pages: null,
+      pages: p.pages,
     }));
   return [...kept, ...added];
 }
 
 // A post's page of `?packages=pages` shows one of the look samples' photos.
 function samplePage(path: string): string | null {
-  const n = /-pages\/page-(\d+)\.jpg$/.exec(path)?.[1];
+  const n = /-pages\/(?:page|postbell-picture)-0*(\d+)\.jpg$/.exec(path)?.[1];
   const photos = Object.values(PAGE_SAMPLES).flatMap((s) => Object.values(s.photos).map((p) => p.url));
   return n === undefined ? null : (photos[Number(n) % photos.length] ?? null);
 }
@@ -280,7 +280,7 @@ function boards(): FakeBoards {
 // The post at `dir` in this session, made from the fixture's when it is first edited.
 function openPost(folder: string, dir: string): FakePost {
   const key = `${fixturePath(folder)}${dir}/`;
-  const post = writtenPosts.get(key) ?? { folder, dir, manifest: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() };
+  const post = writtenPosts.get(key) ?? { folder, dir, manifest: null, pages: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() };
   writtenPosts.set(key, post);
   return post;
 }
@@ -338,7 +338,7 @@ export const fakePort: Port = {
       if (postScenario() === "fail") return postRefused("post-read-only");
       const key = `${fixturePath(folder)}posts/${id}/`;
       if (writtenPosts.has(key)) return { ok: false, error: { code: "post-exists", detail: id } };
-      writtenPosts.set(key, { folder, dir: `posts/${id}`, manifest: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() });
+      writtenPosts.set(key, { folder, dir: `posts/${id}`, manifest: null, pages: null, stamp: { size: 0, modifiedMs: 0 }, marker: "postbell-post.json", files: new Map() });
       return { ok: true, value: undefined };
     },
     async put({ folder, dir, name, offset, last }, bytes) {
@@ -356,10 +356,11 @@ export const fakePort: Port = {
       post.files.set(name, file);
       return { ok: true, value: undefined };
     },
-    async save(folder, dir, manifest, previous) {
+    async save(folder, dir, manifest, previous, pages) {
       if (postScenario() === "changed" && previous) return postRefused("post-changed");
       const post = openPost(folder, dir);
       post.manifest = manifest;
+      post.pages = pages ?? post.pages;
       post.stamp = { size: new TextEncoder().encode(manifest).byteLength, modifiedMs: Date.now() };
       return { ok: true, value: undefined };
     },
