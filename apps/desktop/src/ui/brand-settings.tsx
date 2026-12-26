@@ -5,6 +5,7 @@ import type { PortResult } from "../core/port.ts";
 import { readTimeInput, scheduleRows, setTime, type ScheduleRow } from "../core/schedule.ts";
 import type { Brand, StoreFile } from "../core/store.ts";
 import { Button } from "./components.tsx";
+import { LookGroup, type LookTools } from "./look-group.tsx";
 import { SettingRow, SettingsGroup, TextField } from "./settings.tsx";
 import { SnippetsGroup } from "./snippets-group.tsx";
 import { StickerPicker } from "./sticker-picker.tsx";
@@ -17,12 +18,13 @@ type Props = {
   readonly store: StoreFile;
   readonly brand: Brand;
   readonly pickFolder: () => Promise<PortResult<string | null>>;
+  readonly look: LookTools;
   readonly update: Update;
   readonly say: (message: Message, action?: { readonly label: string; readonly onClick: () => void }) => void;
   readonly onRemove: (back: HTMLElement | null) => void;
 };
 
-export function BrandSettingsPage({ store, brand, pickFolder, update, say, onRemove }: Props) {
+export function BrandSettingsPage({ store, brand, pickFolder, look, update, say, onRemove }: Props) {
   const patch = (p: BrandPatch) =>
     update((s) => {
       const r = updateBrand(s, brand.id, p);
@@ -48,6 +50,7 @@ export function BrandSettingsPage({ store, brand, pickFolder, update, say, onRem
           )}
         </SettingsGroup>
         <SnippetsGroup brand={brand} update={update} say={say} />
+        <LookGroup brand={brand} tools={look} update={update} say={say} />
         <SettingsGroup label={text.brandForm.groupRemove}>
           <SettingRow title={text.brandForm.remove} description={text.brandForm.removeHelp}>
             <Button variant="danger" onClick={() => onRemove(document.activeElement instanceof HTMLElement ? document.activeElement : null)}>

@@ -85,6 +85,12 @@ export function readChoice(raw: unknown): LookChoice | undefined {
   return validate(choiceSchema, raw) ? undefined : trimChoice(raw as LookChoice);
 }
 
+// Whether the designer changed anything a starting look decides; the logo is none of it.
+export function isChanged(c: LookChoice): boolean {
+  const { start: _, logo: __, ...own } = trimChoice(c);
+  return Object.keys(own).length > 0;
+}
+
 // The same look with nothing in it that its starting look already says, and its fields always in the same order.
 export function trimChoice(c: LookChoice): LookChoice {
   const start = STARTS[c.start];

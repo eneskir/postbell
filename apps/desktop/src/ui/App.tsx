@@ -908,7 +908,7 @@ export function App({ port }: { port: Port }) {
     ) : route.kind === "brand-new" && store ? (
       <BrandNewPage store={store} pickFolder={() => port.dialogs.pickFolder()} onCreate={(d) => createBrand(d, route.group)} onCancel={() => go(before.current)} />
     ) : store && settingsOf ? (
-      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} update={updateBrand} say={say} onRemove={(back) => askRemove(settingsOf.id, back)} />
+      <BrandSettingsPage key={settingsOf.id} store={store} brand={settingsOf} pickFolder={() => port.dialogs.pickFolder()} look={{ fonts: () => port.fonts.list(), saveLogo: (extension, bytes) => port.logos.save(settingsOf.folder, extension, bytes), logoUrl: (file, version) => port.files.url(settingsOf.folder, file, { size: 0, modifiedMs: version }) }} update={updateBrand} say={say} onRemove={(back) => askRemove(settingsOf.id, back)} />
     ) : route.kind === "settings" ? (
       store ? (
         <SettingsPage settings={store.settings} change={changeSettings} changeLaunch={changeLaunch} exportData={exportData} importData={importData} removeAll={packaged ? removeAll : undefined} mcpPath={mcpPath} copy={(v) => copyText(v)} backup={store.backup} today={dateOf(now)} openSave={openSaveBackup} openRestore={openRestoreBackup} />

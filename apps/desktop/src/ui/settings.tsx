@@ -77,7 +77,7 @@ export function SettingSelect<T extends string | number>({ id, label, value, opt
           <span aria-hidden="true">▾</span>
         </button>
       </MenuTrigger>
-      <MenuContent sideOffset={MENU_SIDE} alignOffset={0}>
+      <MenuContent sideOffset={MENU_SIDE} alignOffset={0} showChecked>
         <MenuRadioGroup value={String(value)}>
           {options.map((o) => (
             <MenuRadioItem key={String(o.value)} value={String(o.value)} onSelect={() => onChange(o.value)}>

@@ -147,6 +147,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastView; onDismiss: (id: 
           onClick={() => {
             const to = back.current;
             action.onClick();
+            onDismiss(toast.id);
             focusBack(to);
           }}
         >

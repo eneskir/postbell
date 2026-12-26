@@ -523,6 +523,35 @@ function spanish() {
       remove: "Eliminar",
       removed: (name: string) => `Se eliminó ${name}.`,
     },
+    look: {
+      group: "Diseño de páginas",
+      start: "Estilo inicial",
+      reset: "Descartar cambios",
+      wasReset: "Cambios descartados.",
+      replaced: "El nuevo estilo ha reemplazado tus cambios.",
+      looks: { photo: "Foto", poster: "Cartel", book: "Libro" },
+      size: "Tamaño de página",
+      placement: "Posición de la foto",
+      placementHelp: "En portadas y páginas con foto grande",
+      placements: { full: "Llena la página", edge: "Hasta los bordes", framed: "Con márgenes" },
+      font: "Fuente",
+      fontMissing: "Esta fuente no está en este equipo. Elige otra.",
+      colors: { paper: "Fondo", ink: "Texto", soft: "Crédito de la foto", strong: "Fondo de las páginas con número destacado", onStrong: "Texto de las páginas con número destacado" },
+      strongEdge: "Fondo de portadas y páginas con número destacado",
+      onStrongEdge: "Texto de portadas y páginas con número destacado",
+      darker: "Difícil de leer sobre este fondo. Prueba un color más oscuro.",
+      lighter: "Difícil de leer sobre este fondo. Prueba un color más claro.",
+      swatch: (name: string) => `Elegir color: ${name}`,
+      logo: "Logo en las portadas",
+      logoNone: "Sin logo",
+      logoPick: "Elegir archivo…",
+      logoRemove: "Quitar",
+      logoInvalid: "Postbell no puede usar este archivo. Elige\u00a0una imagen PNG, JPG, WebP o SVG de\u00a0hasta 5\u00a0MB.",
+      logoMissing: "El archivo del logo ya no está en la carpeta de la marca. Elígelo de nuevo.",
+      logoFailed: (code: string) => coded("No se ha podido guardar el logo en la carpeta de la marca. Comprueba que la carpeta no sea de solo lectura.", code),
+      preview: "Vista previa con páginas de ejemplo",
+      kinds: { cover: "Portada", photo: "Foto grande", "text-photo": "Texto y foto", number: "Número destacado", "whole-photo": "Foto completa", text: "Solo texto" },
+    },
     removeBrand: {
       title: (brand: string) => `¿Quitar ${brand}?`,
       body: (accounts: number) =>
@@ -741,7 +770,7 @@ function spanish() {
       scheduled: TAGS.scheduled,
       stale: TAGS.stale,
       fileMissing: TAGS.fileMissing,
-      undo: "Anular",
+      undo: "Deshacer",
       undoLabel: (title: string, format: string) => `Deshacer "${title}" (${format})`,
       emptyTitle: "No hay publicaciones hoy",
       next: (at: LocalMs, today: LocalDate, brand?: string) => `La próxima publicación${brand === undefined ? "" : `, para ${brand},`} es ${dayAfter(dateOf(at), today)} ${atTime(timeOf(at))}.`,
@@ -837,7 +866,7 @@ function spanish() {
         // The card may not be open, so a change from outside says what to do on the list.
         failed: (code: WriteFailure) =>
           coded(`No se pudo mover el contenido. ${code === "decision-changed" || code === "package-changed" ? "Cambió fuera de esta ventana. La lista ya está actualizada, así que muévelo otra vez." : decisionWhy(code)}`, code),
-        undo: "Anular",
+        undo: "Deshacer",
       },
       card: {
         // «Dom, 22 nov · X e Instagram».
@@ -914,7 +943,7 @@ function spanish() {
       // A platform left out of the sharing: the section header's button, the line the section becomes, the bar's line.
       skip: {
         skip: (p: EntryPlatform) => `Omitir ${sectionName(p)}`,
-        undo: "Anular",
+        undo: "Deshacer",
         line: (p: EntryPlatform) => `Este contenido no se compartirá en ${sectionName(p)}.`,
         // «Si lo apruebas, solo se compartirá en X e Instagram.»
         only: (shared: readonly EntryPlatform[]) => `Si lo apruebas, solo se compartirá en ${andList(shared.map(sectionName))}.`,
@@ -1230,7 +1259,7 @@ function spanish() {
       returned: (platform: Platform) => `Volviste de ${NETWORK_NAMES[networkOf(platform)]}. ¿La compartiste?`,
       shared: "Sí, compartida",
       notYet: "Todavía no",
-      undo: "Anular",
+      undo: "Deshacer",
       skip: "Omitir esta publicación",
       skipNote: "Anular\u00a0en\u00a0Historial.",
       markScheduled: "Marcar como programada",
@@ -1344,7 +1373,7 @@ function spanish() {
       filesCopied: "Copiado. Pega con Ctrl+V.",
       filesNotCopied: "No se pudieron copiar los archivos.",
       dragFailed: "No se pudieron arrastrar los archivos. Prueba a copiarlos.",
-      undo: "Anular",
+      undo: "Deshacer",
     },
     formats: FORMATS,
     shortFormats: SHORT_FORMATS,

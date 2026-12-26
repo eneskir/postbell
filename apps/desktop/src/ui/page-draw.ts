@@ -1,4 +1,4 @@
-import { luminance, ratioOf, rgbOf } from "../core/contrast.ts";
+import { luminance, ratioOf, READABLE, rgbOf } from "../core/contrast.ts";
 import { layoutPage, type PagePhoto, type PlacedText, type TextFont } from "../core/page-layout.ts";
 import { SHEET_COLORS, type PageLook } from "../core/page-look.ts";
 import type { Box } from "../core/page-place.ts";
@@ -9,8 +9,6 @@ export type DrawnPage = { readonly canvas: HTMLCanvasElement; readonly checks: r
 
 type Context = CanvasRenderingContext2D;
 
-// The least contrast WCAG 2.2 AA asks of text.
-const READABLE = 4.5;
 // Where a line's letters stand in its line height, in text sizes from the top.
 const BASELINE = 0.82;
 // What draws the text when its font is missing; no look names these two on its own.
@@ -192,6 +190,8 @@ export function drawSheet(pages: readonly HTMLCanvasElement[]): HTMLCanvasElemen
 
 export async function loadImage(url: string): Promise<HTMLImageElement> {
   const image = new Image();
+  // The shell answers the app's own origin with CORS, so the canvas the picture is drawn on can be read.
+  image.crossOrigin = "anonymous";
   image.src = url;
   await image.decode();
   return image;

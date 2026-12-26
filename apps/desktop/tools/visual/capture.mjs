@@ -183,8 +183,25 @@ const settings = async (brand = "Initech") => {
   await open(brand);
   await brandSettings(brand);
 };
-// The snippets are under the posting times, below the window.
-const toSnippets = () => ev(`[...document.querySelectorAll(".settings-group")].at(-2).scrollIntoView({ block: "center" })`);
+// The snippets are under the posting times, below the window, and the page design under them.
+const toSnippets = () => ev(`[...document.querySelectorAll(".settings-group")].at(-3).scrollIntoView({ block: "center" })`);
+const toLook = () => ev(`document.querySelector(".look").scrollIntoView({ block: "start" })`);
+// A canvas is 300 wide until its page is drawn on it.
+const drawnPages = async () => {
+  for (let i = 0; i < 100; i++) {
+    if (await ev(`[...document.querySelectorAll(".look canvas")].every((c) => c.width !== 300)`)) return sleep(400);
+    await sleep(50);
+  }
+  throw new Error("the sample pages were not drawn within 5 s");
+};
+const look = async () => { await settings(); await toLook(); await drawnPages(); };
+const pickFrom = async (id, item) => { await tap(`#${id}`); await tap("[role=menuitemradio]", item); await sleep(400); };
+const colorField = async (title, hex) => {
+  await tap(".look-color label", title);
+  await ev(`document.activeElement.select()`);
+  await send("Input.insertText", { text: hex });
+  await sleep(500);
+};
 // After the group menu Chromium keeps keyboard focus mode, so the blur keeps a :focus-visible ring out of the shot.
 const expand = async (brand = "Initech") => {
   await tap(".nav-brand", brand);
@@ -906,6 +923,52 @@ const scenes = [
     await away();
   }],
   ["brand-settings_v1--default", "", async () => { await settings(); await away(); }],
+  ["look_v1--default", "", async () => { await look(); await away(); }],
+  ["look_v1--poster", "", async () => { await look(); await tap(".look-choice", t.look.looks.poster); await sleep(600); await away(); }],
+  ["look_v1--book", "", async () => { await look(); await tap(".look-choice", t.look.looks.book); await sleep(600); await away(); }],
+  ["look_v1--hard-to-read", "", async () => { await look(); await colorField(t.look.colors.ink, "#5a5f5c"); await away(); }],
+  ["look_v1--fonts", "", async () => { await look(); await tap("#look-font"); await away(); }],
+  ["look_v1--replaced", "", async () => {
+    await look();
+    await pickFrom("look-size", "3:4");
+    await pickFrom("look-placement", t.look.placements.edge);
+    await tap(".look-choice", t.look.looks.book);
+    await sleep(600);
+    say("  after another look:", await ev(`document.querySelector("#look-placement").innerText + " | " + document.querySelector("#look-size").innerText`));
+    await tap("button", t.toast.undo);
+    await sleep(600);
+    say("  after undo:", await ev(`document.querySelector("#look-placement").innerText + " | " + document.querySelector(".look-choice[aria-checked=true]").innerText`));
+    await away();
+  }],
+  ["look_v1--font-missing", "?look=gone-font", async () => { await look(); await ev(`document.querySelector("#look-font").scrollIntoView({ block: "center" })`); await away(); }],
+  ["look_v1--logo", "", async () => {
+    await look();
+    await tap(".look-choice", t.look.looks.book);
+    await ev(`(async () => {
+      const c = new OffscreenCanvas(600, 200);
+      const g = c.getContext("2d");
+      g.font = "700 150px Inter"; g.fillStyle = "#2b453b"; g.textBaseline = "middle"; g.fillText("Initech", 0, 100);
+      const dt = new DataTransfer();
+      dt.items.add(new File([await c.convertToBlob()], "logo.png", { type: "image/png" }));
+      const input = document.querySelector(".look input[type=file]");
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await sleep(800); await away();
+  }],
+  ["look_v1--logo-refused", "", async () => {
+    await look();
+    await ev(`(() => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["not a picture"], "logo.png", { type: "image/png" }));
+      const input = document.querySelector(".look input[type=file]");
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      document.querySelector(".look .settings-group").lastElementChild.scrollIntoView({ block: "center" });
+    })()`);
+    await sleep(500); await away();
+  }],
+  ["look_v1--logo-missing", "?look=gone-logo", async () => { await look(); await ev(`document.querySelector(".look .settings-group").lastElementChild.scrollIntoView({ block: "center" })`); await away(); }],
   ["repeat_v1--panel", "?store=repeat", async () => { await open(); await ungroup(); await tap(".share-row-main"); await away(); }],
   ["repeat_v1--card", "?store=repeat", async () => { await ungroup(); await open("Initech", t.page.approval); await row("The same coast on five platforms"); await away(); }],
   // Another brand's account and characters that do not show, on the card and in the share panel.
