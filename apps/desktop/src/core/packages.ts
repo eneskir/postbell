@@ -1,7 +1,7 @@
 import { currentOf, DECISION_FILE, isNewerDecision, parseDecisionText, type DecisionError, type DecisionFile } from "./decision.ts";
 import { changedSince, filesToHash, fingerprintOf, listedPaths, matches, type HashedFile, type PackageChange } from "./fingerprint.ts";
 import { NEWEST_VERSION, parseManifestText, type Approval, type Content, type ManifestError, type ManifestResult } from "./manifest.ts";
-import { drawnFrom, parsePagesText, type PageSet } from "./pages.ts";
+import { pagesIn, parsePagesText, type PageSet } from "./pages.ts";
 import type { PortErrorCode, PortResult } from "./port.ts";
 import { contentKeyOf, fileKeyOf, type BrandId, type ContentId, type ContentKey, type FileKey } from "./shares.ts";
 
@@ -167,7 +167,7 @@ async function reviewOf(approval: Approval, decision: PackageDecision, content: 
 function pagesOf(text: string | null, content: Content): PageSet | null {
   if (text === null) return null;
   const r = parsePagesText(text);
-  return r.ok && drawnFrom(r.set, content.files) ? r.set : null;
+  return r.ok ? pagesIn(r.set, content.files) : null;
 }
 
 function shared(content: Content, decision: PackageDecision): Content {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_LOOK, lookOf, START_LOOKS } from "./page-look.ts";
-import { drawnFrom, PAGE_KINDS, pageTitle, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
+import { PAGE_KINDS, pagesIn, pageTitle, parsePagesText, serializePages, type PageKind, type PageSet } from "./pages.ts";
 
 const PICTURE = `postbell-picture-${"0".repeat(16)}.jpg`;
 const keep = { left: 0.1, top: 0.2, right: 0.9, bottom: 0.8 };
@@ -96,10 +96,12 @@ test("a font name cannot leave its place in a style", () => {
 
 test("a post's files are its pages only while they are the same, in the same order", () => {
   const files = set.pages.map((p) => ({ path: p.file }));
-  assert.equal(drawnFrom(set, files), true);
-  assert.equal(drawnFrom(set, files.slice(1)), false);
-  assert.equal(drawnFrom(set, [...files].reverse()), false);
-  assert.equal(drawnFrom(set, [...files.slice(0, 5), { path: "other.jpg" }]), false);
+  const kept = (list: typeof files) => pagesIn(set, list)?.pages.map((p) => p.file) ?? null;
+  assert.deepEqual(pagesIn(set, files), set);
+  assert.deepEqual(kept(files.slice(1)), files.slice(1).map((f) => f.path));
+  assert.deepEqual(kept([...files].reverse()), files.map((f) => f.path).reverse());
+  assert.equal(kept([...files.slice(0, 5), { path: "other.jpg" }]), null);
+  assert.equal(kept([]), null);
 });
 
 test("a page is named by its first words, not cut after a short word, and never by a few letters", () => {

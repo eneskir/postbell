@@ -82,14 +82,14 @@ A decision file that fails gives `invalid-decision` with a path and a rule (`jso
 
 ## Pages file (`postbell-pages.json`, version 1)
 - `look`: the values the pages were drawn with. `size`: width and height in pixels. `photo`: where a cover's or large photo page's photo stands: over the whole page (`full`), to the page edges beside the text (`edge`), inside the margins (`framed`). `margin` and `gap` in pixels. `font`: all texts but the credit, with `lead` as the line height in text sizes; `small`: the credit. `sizes`: the largest text size of each kind of text; a long text is drawn smaller. `colors`: background and text of ordinary pages (`paper`, `ink`), the credit (`soft`), background and text of big number pages, and of covers when `photo` is `edge` (`strong`, `onStrong`). `logo`: a file in the brand's folder, drawn on covers.
-- `pictures`: `id`, `path` beside the manifest, `keep`: the box around the main subject, as shares of the picture's width and height from its top left corner, and `credit` as drawn on the page.
+- `pictures`: `id`, `path` beside the manifest, `keep`: the box around the main subject, as shares of the picture's width and height from its top left corner, absent when the designer picked the picture, and `credit` as drawn on the page.
 - `pages`, in posting order: `file` (the drawn page's `path` in the manifest), `kind` and what that kind needs:
   - `cover`, `photo` and `text-photo`: `text` and `picture`, and `move` when the designer placed the photo by hand: `x` and `y` as shares of the photo's area on the page, `zoom` on top of the automatic size.
   - `number`: `number` and `text`.
   - `whole-photo`: `picture`, optional `text`; the photo is never cut.
   - `text`: `text`.
 - `checks` on a page: what the drawing found. The page is wrong with `overflow` (a `part` does not fit), `contrast` (a `part` is under 4.5:1; `value` is its ratio) or `credit` (its photo has none). The others are for a person to judge: `cut` and `covered` (`value`: percent of the main subject outside the photo's area or under the text), `soft` (how many times the photo is enlarged), `small-photo` (the photo's height in pixels).
-- The pages belong to the post only while the manifest's `files` are exactly these files in this order; otherwise the post is one with plain images and the pages file says nothing about it.
+- The pages belong to the post only while each of the manifest's `files` is one of these pages; the post then has the pages of its `files`, in the order of the `files`. Otherwise it is one with plain images and the pages file says nothing about it.
 
 Parser rules on top of the schema: every string is well-formed Unicode (`unicode`); picture ids and page files do not repeat (`unique`); `left` is smaller than `right` and `top` than `bottom` (`order`); a page has its kind's fields (`required`) and no others (`not-allowed`); its `picture` is in `pictures` (`reference`); a check has its code's `part` and `value` (`required`) and no others (`not-allowed`). A file that fails gives `invalid-pages` with a path and a rule, `newer-version` for one from a later Postbell; the post is then shown as one with plain images.
 

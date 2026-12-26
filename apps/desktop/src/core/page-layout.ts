@@ -1,5 +1,5 @@
 import { PAGE_SIZES, type ColorName, type PageLook } from "./page-look.ts";
-import { photoChecks, placePhoto, softCheck, type Box, type Size } from "./page-place.ts";
+import { photoChecks, placePhoto, softCheck, type Box, type Size, type Spot } from "./page-place.ts";
 import { fitText, type FittedText } from "./page-text.ts";
 import type { Keep, Page, PageCheck, PagePart } from "./pages.ts";
 
@@ -7,7 +7,7 @@ import type { Keep, Page, PageCheck, PagePart } from "./pages.ts";
 export type TextFont = { readonly name: string; readonly weight: number; readonly tight: boolean };
 export type MeasureText = (text: string, size: number, font: TextFont) => number;
 
-export type PagePhoto = Size & { readonly keep: Keep; readonly credit?: string };
+export type PagePhoto = Size & { readonly keep?: Keep; readonly credit?: string };
 
 export type PlacedText = {
   readonly part: PagePart;
@@ -23,7 +23,8 @@ export type PlacedText = {
 export type PageLayout = {
   readonly page: Size;
   readonly ground: ColorName;
-  readonly photo: { readonly area: Box; readonly placed: Box } | null;
+  // `spot`: where a photo can be moved and enlarged; none for one shown whole.
+  readonly photo: { readonly area: Box; readonly placed: Box; readonly spot: Spot | null } | null;
   readonly shade: { readonly from: number; readonly to: number } | null;
   readonly texts: readonly PlacedText[];
   readonly logo: Box | null;
@@ -108,8 +109,9 @@ export function layoutPage(look: PageLook, page: Page, photo: PagePhoto | null, 
     }
     if (!photo) throw new Error(`PAGE_PHOTO_MISSING: ${page.picture}`);
     const place = (area: Box, free: Box, onIt: readonly PlacedText[] = []) => {
-      const placed = placePhoto(photo, photo.keep, area, free, "move" in page ? page.move : undefined);
-      return { photo: { area, placed }, checks: photoChecks(placed, area, onIt.map((t) => t.box), size) };
+      const spot: Spot = { photo, keep: photo.keep ?? null, area, free };
+      const placed = placePhoto(spot, "move" in page ? page.move : undefined);
+      return { photo: { area, placed, spot }, checks: photoChecks(placed, area, onIt.map((t) => t.box), size) };
     };
     switch (page.kind) {
       case "whole-photo": {
@@ -121,7 +123,7 @@ export function layoutPage(look: PageLook, page: Page, photo: PagePhoto | null, 
         const line = smallLine(top + area.height + under - smallHeight, "soft");
         return {
           ground: "paper",
-          photo: { area: { ...area, y: top }, placed: { ...area, y: top } },
+          photo: { area: { ...area, y: top }, placed: { ...area, y: top }, spot: null },
           texts: [...(t ? [text(t, top + area.height + gap, "ink")] : []), ...line.credit],
           checks: softCheck(scale),
         };
