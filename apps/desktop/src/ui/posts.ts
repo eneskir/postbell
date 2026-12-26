@@ -24,6 +24,8 @@ type Deps = {
   readonly settled: () => Promise<void>;
   readonly reload: () => Promise<void>;
   readonly writeFile: (pkg: DecidablePackage, write: (folder: string) => Promise<WriteOutcome>) => Promise<WriteOutcome>;
+  // The post with what is corrected on its pages written into it.
+  readonly withCorrections: (pkg: DecidablePackage, folder: string) => Promise<DecidablePackage | Extract<WriteOutcome, { ok: false }>>;
   readonly say: (message: Message, action?: Action) => void;
   readonly panel: PanelState;
   readonly showPanel: (p: PanelState) => void;
@@ -66,7 +68,7 @@ export function usePosts(d: Deps) {
     const day = dayOf(p);
     const before = draftOf(p.content, day);
     const pkg = decidable(p);
-    const edit: PostEdit = { dir: p.dir, content: p.content, day, before, manifest: p.manifest, stamp: { size: manifest.size, modifiedMs: manifest.modifiedMs }, approved: pkg !== null && standingDecision(pkg)?.state === "approved" };
+    const edit: PostEdit = { dir: p.dir, content: p.content, day, before, manifest: p.manifest, stamp: { size: manifest.size, modifiedMs: manifest.modifiedMs }, approved: pkg !== null && standingDecision(pkg)?.state === "approved", drawn: p.pages !== null };
     // Every name in the folder is taken, a file the manifest does not list included.
     forms.set(postKey(p.brand, p.dir), fresh(before.draft, edit, [...p.content.files.map((f) => f.id), ...p.files.map((f) => f.path.replace(/\.[^.]*$/, ""))]));
   };
@@ -91,7 +93,7 @@ export function usePosts(d: Deps) {
 
   const addFiles = (key: string, files: readonly File[]) => {
     const f = forms.get(key);
-    if (!f || f.step.kind === "saving" || (f.edit && !f.edit.before.filesShared)) return;
+    if (!f || f.step.kind === "saving" || (f.edit && (!f.edit.before.filesShared || f.edit.drawn))) return;
     forms.change(key, (x) => ({ ...x, reading: x.reading + files.length, refused: [], full: false, step: IDLE }));
     measuring.current = measuring.current.then(async () => {
       const at = forms.get(key);
@@ -140,7 +142,11 @@ export function usePosts(d: Deps) {
     };
     const moved = day === null ? null : await write((folder, pkg) => writeDay({ write: port.decisions.write }, folder, pkg, day));
     if (moved !== null || !approve) return moved;
-    return write((folder, pkg) => writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, pkg, { kind: "decide", state: "approved", notes: [] }, momentNow(), () => undefined));
+    return write(async (folder, pkg) => {
+      const saved = await deps.current.withCorrections(pkg, folder);
+      if ("ok" in saved) return saved;
+      return writeDecision({ hash: port.packages.hash, write: port.decisions.write }, folder, saved, { kind: "decide", state: "approved", notes: [] }, momentNow(), () => undefined);
+    });
   };
 
   // `approve`: the post goes on the calendar; otherwise it waits on Approval.

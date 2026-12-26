@@ -69,6 +69,7 @@
 
 .large-image {
   display: block;
+  width: 100%;
   aspect-ratio: var(--page-ratio);
   overflow: hidden;
   background: var(--color-border);
@@ -153,6 +154,71 @@
 .large-figure {
   width: min(100%, calc((100cqh - var(--space-xs) - var(--size-label-line)) * var(--page-ratio)));
   margin: 0;
+}
+
+.large-paper {
+  position: relative;
+}
+
+.large-photo {
+  position: absolute;
+  cursor: grab;
+  touch-action: none;
+}
+
+.large-photo:active {
+  cursor: grabbing;
+}
+
+/* Inside the photo: the page's edge may be the photo's. */
+.large-photo:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: -2px;
+}
+
+.page-fields {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.page-fields .form-field {
+  gap: var(--space-xs);
+}
+
+/* As tall as what is written in it. */
+.page-text {
+  height: auto;
+  padding-block: var(--space-xs);
+  resize: none;
+  field-sizing: content;
+}
+
+.page-soft,
+.page-trouble {
+  margin: 0;
+  color: var(--color-warning);
+  font: var(--text-label);
+}
+
+.page-zoom {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--color-text);
+}
+
+/* The words, not the button's padding, start where the fields do. */
+.page-revert {
+  margin-left: calc(-1 * var(--space-s));
+}
+
+.page-photo-actions {
+  display: flex;
 }
 
 .bar-back {

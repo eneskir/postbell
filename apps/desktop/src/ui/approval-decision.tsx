@@ -26,6 +26,10 @@ type Props = {
   readonly blocked: string | null;
   // Notes added since the last decision; they are written with the next one.
   readonly notes: readonly Note[];
+  // The numbers of the pages the designer corrected; they are written with the next decision too.
+  readonly corrected: readonly number[];
+  // Why no decision can be taken: a corrected page is not finished. Null when all are.
+  readonly unfinished: string | null;
   readonly addNote: (note: Note) => void;
   // Writes the decision and resolves once the package is read again.
   readonly run: (action: DecisionAction, progress: Progress) => Promise<WriteOutcome>;
@@ -44,7 +48,7 @@ const SETTLE_MS = 1000;
 // The decision bar fixed under the content card: the note compose block, then Onayla, Değişsin, Beklet; while the files
 // are read, their count; a write that failed, with its reason and code; a decision that stands, with its time and
 // «Kararı geri al».
-export function DecisionBar({ pkg, today, targets, looking, shared, locked, changed, blocked, notes, addNote, run }: Props) {
+export function DecisionBar({ pkg, today, targets, looking, shared, locked, changed, blocked, notes, corrected, unfinished, addNote, run }: Props) {
   const [state, setState] = useState<BarState>({ kind: "idle" });
   const [draft, setDraft] = useState<Draft>({ key: targetKey({ kind: "content" }), text: "" });
   const lookingKey = targetKey(looking ?? { kind: "content" });
@@ -82,6 +86,7 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
   // A retry takes the notes as they are now, with any added after the failure. A note typed but not added goes with the
   // decision, so pressing a decision button never drops it.
   const act = async (verb: Verb) => {
+    if (unfinished !== null) return;
     if (verb === "approved" && performance.now() - settled.current.at < SETTLE_MS) return;
     const typed = typedNote(draft, targets, notes);
     const action: DecisionAction = verb === "undo" ? { kind: "undo" } : { kind: "decide", state: verb, notes: typed ? [...notes, typed] : notes };
@@ -177,19 +182,21 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
   }
 
   // What a decision now carries: the platforms it shares on, the notes it writes.
-  const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length > 0 ? [text.approval.notes.pending(notes.length)] : [])];
+  const lines = [...(shared ? [text.approval.skip.only(shared)] : []), ...(notes.length + corrected.length > 0 ? [text.approval.notes.pending(notes.length, corrected)] : [])];
   const counted = lines.length > 0 || changed ? messageId : undefined;
-  // Only «Onayla» is closed, and it stays focusable so that a screen reader reads why.
-  const approveBy = [...(blocked !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
+  // A closed button stays focusable so that a screen reader reads why.
+  const why = unfinished ?? blocked;
+  const others = [...(unfinished !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
+  const approveBy = [...(why !== null ? [blockedId] : []), ...(counted ? [counted] : [])].join(" ") || undefined;
   return (
     <div ref={bar} className="decision-bar">
       {compose}
       {reading ||
-        ((blocked !== null || counted) && (
+        ((why !== null || counted) && (
           <div className="decision-message">
-            {blocked !== null && (
+            {why !== null && (
               <p className="decision-error" id={blockedId}>
-                {blocked}
+                {why}
               </p>
             )}
             {counted && (
@@ -205,13 +212,13 @@ export function DecisionBar({ pkg, today, targets, looking, shared, locked, chan
           </div>
         ))}
       <div className="decision-actions">
-        <Button key={version} variant="primary" describedBy={approveBy} busy={waiting || blocked !== null} onClick={() => void act("approved")}>
+        <Button key={version} variant="primary" describedBy={approveBy} busy={waiting || why !== null} onClick={() => void act("approved")}>
           {label("approved", pkg.review.kind === "changed" && pkg.review.since === "approved" ? t.reapprove : t.approve)}
         </Button>
-        <Button variant="secondary" describedBy={counted} busy={waiting} onClick={() => void act("revision")}>
+        <Button variant="secondary" describedBy={others} busy={waiting || unfinished !== null} onClick={() => void act("revision")}>
           {label("revision", t.revise)}
         </Button>
-        <Button variant="ghost-action" describedBy={counted} busy={waiting} onClick={() => void act("held")}>
+        <Button variant="ghost-action" describedBy={others} busy={waiting || unfinished !== null} onClick={() => void act("held")}>
           {label("held", t.hold)}
         </Button>
       </div>

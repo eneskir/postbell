@@ -173,6 +173,32 @@ const large = async (from) => {
   await ev(`document.querySelector('[data-picture="${from}"]').scrollIntoView({ block: "center" })`);
   await tap(`[data-picture="${from}"]`);
 };
+const PAGE_TEXT = "Trains run below the road here, and the lamps shake.";
+// The page alone, its text typed anew and the page drawn with it.
+const correctPage = async (id, value = PAGE_TEXT) => {
+  await tap(`[data-file="${id}"]`);
+  await tap("#page-text");
+  await ev(`document.activeElement.select()`);
+  await send("Input.insertText", { text: value });
+  await until(`!!document.querySelector(".large-paper canvas")`, "the corrected page");
+  await sleep(500);
+};
+const pickPhoto = async (w, h, type = "image/png") => {
+  await ev(`(async () => {
+    const c = new OffscreenCanvas(${w}, ${h});
+    const g = c.getContext("2d");
+    const sky = g.createLinearGradient(0, 0, ${w}, ${h});
+    sky.addColorStop(0, "#2f6690"); sky.addColorStop(1, "#c8553d");
+    g.fillStyle = sky; g.fillRect(0, 0, ${w}, ${h});
+    g.fillStyle = "#ffffff"; g.beginPath(); g.arc(${w} / 2, ${h} / 2, ${h} / 5, 0, 7); g.fill();
+    const dt = new DataTransfer();
+    dt.items.add(new File([await c.convertToBlob()], "photo", { type: ${JSON.stringify(type)} }));
+    const input = document.querySelector('.page-fields input[type="file"]');
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
+  await sleep(900);
+};
 const pageName = (n) => t.approval.notes.place({ kind: "file", name: { role: "page", n, part: null } });
 const moveRows = () => Promise.all([at(".share-row-main", "The model who never sat"), at(".share-row-main", "The window bricked up later")]);
 // Picks a note target in the bar's menu, types the note and adds it.
@@ -647,6 +673,84 @@ const scenes = [
     await expect("the list's place", listAt, 120);
     await esc();
     if (await ev(`!!document.querySelector("aside.panel")`)) throw new Error("the panel stayed open");
+    await away();
+  }],
+  ["large_v1--correct", "?packages=pages", async () => { await large("page-3"); await correctPage("page-3"); await away(); }],
+  ["large_v1--correct-all", "?packages=pages", async () => { await large("page-3"); await correctPage("page-3"); await tap('[data-file="page-5"]'); await correctPage("page-5", "The bridge in its second winter."); await esc(); await away(); }],
+  ["large_v1--correct-empty", "?packages=pages", async () => { await large("page-3"); await correctPage("page-3"); await ev(`document.querySelector("#page-text").select()`); await key("Backspace", "Backspace", 8); await away(); }],
+  ["large_v1--correct-number", "?packages=pages", async () => { await large("page-4"); await correctPage("page-4", "between the two towers"); await away(); }],
+  ["large_v1--correct-photo", "?packages=pages", async () => { await large("page-2"); await correctPage("page-2"); await pickPhoto(700, 900); await away(); }],
+  ["large_v1--correct-refused", "?packages=pages", async () => { await large("page-2"); await tap('[data-file="page-2"]'); await pickPhoto(700, 900, "image/gif"); await away(); }],
+  ["large_v1--correct-steps", "?packages=pages", async () => {
+    const same = async (what, is, should) => { if (is !== should) throw new Error(`${what}: ${is}, not ${should}`); };
+    const value = (id) => ev(`document.querySelector("#${id}")?.value`);
+    const zoom = () => ev(`Number(document.querySelector(".page-zoom").value)`);
+    // The middle of the page as it is drawn, as a sum of its colors.
+    const look = () => ev(`(() => { const c = document.querySelector(".large-paper canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 41) s = (s * 31 + d[i]) % 1e9; return s; })()`);
+    const bar = () => ev(`[...document.querySelectorAll(".panel-bar p, .panel-bar span")].map((e) => e.innerText).join(" ")`);
+    const closed = () => ev(`document.querySelectorAll('.panel-bar button[aria-disabled="true"]').length`);
+    await large("page-3");
+    await tap('[data-file="page-3"]');
+    const before = await value("page-text");
+    await until(`!!document.querySelector(".large-photo")`, "the photo's area");
+    await correctPage("page-3");
+    const typed = await look();
+    if (!(await bar()).includes(t.approval.notes.pending(0, [3]))) throw new Error("the bar: " + (await bar()));
+
+    // The photo follows the pointer, and the keys move and enlarge it.
+    const p = await at(".large-photo");
+    await dragTo(p, p.x - 60, p.y + 10);
+    await mouse("mouseReleased", p.x - 60, p.y + 10, false);
+    await sleep(500);
+    const dragged = await look();
+    if (dragged === typed) throw new Error("dragging did not move the photo");
+    await ev(`document.querySelector(".large-photo").focus()`);
+    await key("+", "NumpadAdd", 107);
+    await key("+", "NumpadAdd", 107);
+    await sleep(400);
+    if (!((await zoom()) > 1.15)) throw new Error("the photo's size after +: " + (await zoom()));
+    const enlarged = await look();
+    await key("ArrowLeft", "ArrowLeft", 37);
+    await sleep(400);
+    await same("the page an arrow key on the photo shows", await ev(`document.querySelector('[data-file][aria-selected="true"], [data-file][aria-current]')?.dataset.file ?? "page-3"`), "page-3");
+    if ((await look()) === enlarged) throw new Error("the arrow key did not move the photo");
+
+    // Everything undone, and that undone.
+    await tap(".page-fields .button", t.approval.page.revert);
+    await same("the text after undoing", await value("page-text"), before);
+    await tap(".toast button", t.toast.undo);
+    await same("the text after taking that back", await value("page-text"), PAGE_TEXT);
+
+    // An empty text closes the decision.
+    await ev(`document.querySelector("#page-text").select()`);
+    await tap("#page-text");
+    await ev(`document.querySelector("#page-text").select()`);
+    await key("Backspace", "Backspace", 8);
+    await same("closed buttons without a text", await closed(), 3);
+    if (!(await bar()).includes(t.approval.page.unfinished(3, "text"))) throw new Error("the bar without a text: " + (await bar()));
+    await send("Input.insertText", { text: PAGE_TEXT });
+    await sleep(600);
+    await same("closed buttons with a text", await closed(), 0);
+
+    // Another kind has other fields; what was written stays.
+    await ev(`(() => { const s = document.querySelector("#page-kind"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, "text"); s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    await sleep(500);
+    await same("the credit of a page of text", await value("page-credit"), undefined);
+    await same("the text of a page of text", await value("page-text"), PAGE_TEXT);
+
+    // A second page with the designer's own photo, then the decision.
+    await tap('[data-file="page-2"]');
+    await pickPhoto(1600, 2000);
+    await same("the credit of another photo", await value("page-credit"), "");
+    await sleep(600);
+    await tap(".panel-bar button", t.approval.decision.approve);
+    await until(`!document.querySelector(".page-large")`, "the approval");
+    await sleep(500);
+    await tap(".share-row-main", PAGES_POST);
+    await same("the files as they were saved", await ev(`[...document.querySelectorAll("[data-picture] img")].slice(0, 6).map((i) => i.src.startsWith("blob:")).join()`), "false,true,true,false,false,false");
+    await tap('[data-picture="page-3"]');
+    await tap('[data-file="page-3"]');
+    await same("the fields after a decision", await value("page-text"), undefined);
     await away();
   }],
   // Closing the panel or deciding from the large view leads to the list's row, not to a list still hidden.
@@ -1284,6 +1388,15 @@ const scenes = [
     await postForm(); await giveFiles(POSTERS); await postText(POST_TEXT); await postSave(t.post.toCalendar);
     await tap(".share-row-main", "The lighthouse nobody lit");
     await tap("aside.panel .post-tools button", t.post.edit); await postText(" Printed in two colours."); await away();
+  }],
+  ["post_v1--edit-pages", "?packages=pages", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", PAGES_POST);
+    await tap("aside.panel .post-tools button", t.post.edit); await away();
+  }],
+  ["post_v1--edit-pages-open", "?packages=pages", async () => {
+    await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", PAGES_POST);
+    await tap("aside.panel .post-tools button", t.post.edit); await tap(".post-pages button", t.post.openPages); await away();
+    if (!(await ev(`!!document.querySelector(".page-large")`))) throw new Error("the pages did not open");
   }],
   ["post_v1--remove", "", async () => {
     await postForm(); await postText(POST_TEXT); await postSave(t.post.toCalendar);
