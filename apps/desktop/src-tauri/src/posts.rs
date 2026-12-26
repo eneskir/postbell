@@ -100,8 +100,9 @@ fn paths(manifest: &Value) -> impl Iterator<Item = &str> {
 }
 
 /// Writes one part of a file beside the post's others, under a name the scan leaves out until the last part is in. A file
-/// the post already lists is never replaced: the picture of an approved post changes only with its manifest.
-pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<(), PortErr> {
+/// the post already lists is never replaced: the picture of an approved post changes only with its manifest. The last part
+/// answers with the stamp the scan will find the file with.
+pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<Option<Stamp>, PortErr> {
     let (root, _, marker) = written_here(registry, &part.folder, &part.dir)?;
     let name = part.name.as_str();
     let known = mcp_pages::is_picture(name) || name.split_once('.').is_some_and(|(id, ext)| plain_key(id, 40) && !id.starts_with("postbell") && EXTENSIONS.contains(&ext));
@@ -129,12 +130,14 @@ pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<(), PortErr
         return Err(PortErr::new("POST_WRITE", format!("{name} is not at {}", part.offset)));
     }
     file.write_all(bytes).map_err(failed)?;
-    if part.last {
-        file.sync_all().map_err(failed)?;
-        drop(file);
-        fs::rename(&partial, root.join(name)).map_err(failed)?;
+    if !part.last {
+        return Ok(None);
     }
-    Ok(())
+    file.sync_all().map_err(failed)?;
+    drop(file);
+    let stamp = fs::symlink_metadata(&partial).and_then(|m| stamp_of(&m)).map_err(failed)?;
+    fs::rename(&partial, root.join(name)).map_err(failed)?;
+    Ok(Some(stamp))
 }
 
 /// Writes the post's manifest, after its files, and removes the files it no longer lists. `previous` is the manifest as the
@@ -281,7 +284,7 @@ mod tests {
     }
 
     impl Brand {
-        fn put(&self, dir: &str, name: &str, offset: u64, last: bool, bytes: &[u8]) -> Result<(), PortErr> {
+        fn put(&self, dir: &str, name: &str, offset: u64, last: bool, bytes: &[u8]) -> Result<Option<Stamp>, PortErr> {
             put(&self.registry, &Part { folder: self.folder.clone(), dir: dir.into(), name: name.into(), offset, last }, bytes)
         }
         fn save(&self, dir: &str, manifest: &Value, previous: Option<&Stamp>) -> Result<(), PortErr> {
@@ -312,14 +315,17 @@ mod tests {
     fn a_post_is_written_part_by_part_and_read_only_once_saved() {
         let b = brand("post-new");
         begin(&b.registry, &b.folder, "initech", "a").unwrap();
-        b.put("posts/a", "clip.mp4", 0, false, b"one").unwrap();
+        assert_eq!(b.put("posts/a", "clip.mp4", 0, false, b"one").unwrap(), None);
         assert_eq!(b.names("posts/a"), [".clip.mp4.part", MARKER]);
         assert_eq!(code(b.put("posts/a", "clip.mp4", 2, true, b"two")), "POST_WRITE");
-        b.put("posts/a", "clip.mp4", 3, true, b"two").unwrap();
+        let written = b.put("posts/a", "clip.mp4", 3, true, b"two").unwrap();
         assert_eq!(fs::read(b.root.join("posts/a/clip.mp4")).unwrap(), b"onetwo");
         assert!(packages::read(&b.registry, &b.folder).unwrap().is_empty());
         b.save("posts/a", &manifest("a", &["clip.mp4"]), None).unwrap();
-        assert_eq!(packages::read(&b.registry, &b.folder).unwrap().iter().map(|p| p.dir.as_str()).collect::<Vec<_>>(), ["posts/a"]);
+        let scanned = packages::read(&b.registry, &b.folder).unwrap();
+        assert_eq!(scanned.iter().map(|p| p.dir.as_str()).collect::<Vec<_>>(), ["posts/a"]);
+        let clip = scanned[0].files.iter().find(|f| f.path == "clip.mp4").unwrap();
+        assert_eq!(written, Some(Stamp { size: clip.size, modified_ms: clip.modified_ms }), "the stamp is the one the scan finds");
         assert_eq!(code(begin(&b.registry, &b.folder, "initech", "a")), "POST_EXISTS");
     }
 

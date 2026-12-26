@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DECISION_FILE, parseDecisionText, parseMoment, type Moment } from "./decision.ts";
-import { canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
+import { asWritten, canRetry, decidable, readsAgain, skippedOf, standingDecision, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type DecisionIo } from "./decision-write.ts";
 import { loadPackages, MAX_PACKAGE_HASHED, type FileStamp, type LoadedPackages, type PackageDir, type ScannedDecision } from "./packages.ts";
 import type { DecisionWrite } from "./port.ts";
 import { sha256Hex } from "./sha256.ts";
@@ -203,6 +203,34 @@ test("a file replaced, rewritten at the same size or removed after the scan stop
     assert.deepEqual(await writeDecision(f.io, FOLDER, shown, approve, AT, () => undefined), { ok: false, code: "package-changed" }, change);
     assert.deepEqual(f.writes, [], change);
   }
+});
+
+test("a post Postbell wrote is decided as it was written: any other change since then is refused", async () => {
+  const f = folder();
+  const seen = await f.pkg();
+  // A corrected page: another cover and the manifest that lists it.
+  const cover = { path: "images/cover.png", size: 9, modifiedMs: T0 + 10 };
+  const write = () => {
+    f.disk.set(cover.path, { bytes: "new cover", modifiedMs: cover.modifiedMs });
+    f.setManifest(manifest("mine"));
+  };
+  const written = { manifest: manifest("mine"), files: [...seen.files, cover] };
+  const read = async () => asWritten((await f.load()).packages[0], written);
+  assert.equal(await read(), null, "not written yet");
+  write();
+  assert.equal((await read())?.manifest, written.manifest);
+  f.disk.set("images/page.png", { bytes: "PAGE", modifiedMs: T0 + 11 });
+  assert.equal(await read(), null, "another page was replaced");
+  f.disk.set("images/page.png", { bytes: "page", modifiedMs: T0 });
+  f.disk.set(cover.path, { bytes: "not mine!", modifiedMs: T0 + 12 });
+  assert.equal(await read(), null, "the file just written was replaced");
+  write();
+  f.setManifest(manifest("theirs"));
+  assert.equal(await read(), null, "the manifest was replaced");
+  write();
+  f.disk.delete("images/page.png");
+  assert.equal(await read(), null, "a page is gone");
+  assert.equal(asWritten(undefined, written), null);
 });
 
 test("the bar's standing decision: a decision until undone; none while pending or after the package changed", async () => {

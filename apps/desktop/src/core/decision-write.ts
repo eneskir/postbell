@@ -3,7 +3,7 @@ import { filesToHash, fingerprintOf, listedPaths, type HashedFile } from "./fing
 import { storedDay } from "./approval.ts";
 import { creditGap } from "./approval-card.ts";
 import type { EntryPlatform } from "./manifest.ts";
-import { MAX_PACKAGE_HASHED, type PackageDecision, type ReviewedPackage } from "./packages.ts";
+import { MAX_PACKAGE_HASHED, type PackageDecision, type PackageFile, type ReviewedPackage } from "./packages.ts";
 import type { Port, PortErrorCode } from "./port.ts";
 import type { LocalDate } from "./time.ts";
 
@@ -83,6 +83,20 @@ export async function writeDecision(io: DecisionIo, folder: string, pkg: Decidab
   else if (action.state === "held") result = decide(file, pkg.content.id, { state: "held", notes: action.notes, fingerprint }, at);
   else result = decide(file, pkg.content.id, { state: action.state, notes: action.notes, fingerprint, manifestText: pkg.manifest }, at);
   return save(io, folder, pkg, result);
+}
+
+// A post Postbell just wrote: its manifest, and the files as the designer saw them, each one written since after its
+// earlier version.
+export type Written = { readonly manifest: string; readonly files: readonly PackageFile[] };
+
+// The package read again after that write; null when another program changed it meanwhile, since a decision on it would
+// cover what the designer did not see.
+export function asWritten(now: ReviewedPackage | undefined, written: Written): DecidablePackage | null {
+  if (now?.manifest !== written.manifest) return null;
+  const seen = new Map(written.files.map((f) => [f.path, f]));
+  const found = new Map(now.files.map((f) => [f.path, f]));
+  const same = (path: string) => seen.get(path)?.size === found.get(path)?.size && seen.get(path)?.modifiedMs === found.get(path)?.modifiedMs;
+  return listedPaths(now.content).every(same) ? decidable(now) : null;
 }
 
 // Skips a platform, or shares it again, in the decision file the scan listed; the history stays as it is. Nothing is

@@ -19,7 +19,7 @@ import type { ReviewedPackage } from "../core/packages.ts";
 import { pulled, zoomed, zoomOf } from "../core/page-place.ts";
 import type { Move } from "../core/pages.ts";
 import type { Note } from "../core/decision.ts";
-import { decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { asWritten, decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
 import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, isStale, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
@@ -434,8 +434,7 @@ export function App({ port }: { port: Port }) {
     setOwnManifest(saved.manifest);
     await reloadPackages();
     const now = packagesNow.current?.packages.packages.find((p) => p.brand === pkg.brand && p.dir === pkg.dir);
-    const read = now?.manifest === saved.manifest ? decidable(now) : null;
-    return read ?? { ok: false, code: "package-changed" };
+    return asWritten(now, saved) ?? { ok: false, code: "package-changed" };
   };
   // The rows whose card warns of a repeat, by package folder: like the card, only before a decision.
   const repeated = useMemo(

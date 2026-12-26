@@ -68,7 +68,12 @@ export const tauriPort: Port = {
   },
   posts: {
     begin: (folder, brand, id) => call<void>("post_begin", { folder, brand, id }),
-    put: ({ folder, dir, name, offset, last }, bytes) => send<void>("post_put", "postbell-post", { folder, dir, name, offset, last }, bytes),
+    async put({ folder, dir, name, offset, last }, bytes) {
+      const r = await send<unknown>("post_put", "postbell-post", { folder, dir, name, offset, last }, bytes);
+      if (!r.ok || !last) return r.ok ? { ok: true, value: null } : r;
+      const stamp = parseFileStamp(r.value);
+      return stamp ? { ok: true, value: stamp } : { ok: false, error: { code: "shell-unavailable", detail: "POST_PUT_SHAPE" } };
+    },
     save: (folder, dir, manifest, previous, pages) => call<void>("post_save", { folder, dir, manifest, previous, pages }),
     discard: (folder, dir) => call<void>("post_discard", { folder, dir }),
     remove: (folder, dir) => call<void>("post_remove", { folder, dir }),

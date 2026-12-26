@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { dayOf } from "../core/approval.ts";
-import { decidable, standingDecision, undecided, writeDay, writeDecision, type DecidablePackage, type WriteFailure, type WriteOutcome } from "../core/decision-write.ts";
+import { asWritten, decidable, standingDecision, undecided, writeDay, writeDecision, type DecidablePackage, type WriteFailure, type WriteOutcome, type Written } from "../core/decision-write.ts";
 import { blank, draftOf, draftProblems, editedManifest, editedTitle, manifestOf, newDraft, onNewFiles, POST_FILES_MAX, postIdOf, titleOf, writtenHere, type PostDraft } from "../core/draft.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import type { PageDrafts } from "../core/page-edit.ts";
@@ -78,7 +78,7 @@ export function usePosts(d: Deps) {
     const day = dayOf(p);
     const before = draftOf(p.content, day);
     const pkg = decidable(p);
-    const edit: PostEdit = { dir: p.dir, content: p.content, day, before, manifest: p.manifest, stamp: { size: manifest.size, modifiedMs: manifest.modifiedMs }, approved: pkg !== null && standingDecision(pkg)?.state === "approved", drawn: p.pages !== null };
+    const edit: PostEdit = { dir: p.dir, content: p.content, day, before, manifest: p.manifest, files: p.files, stamp: { size: manifest.size, modifiedMs: manifest.modifiedMs }, approved: pkg !== null && standingDecision(pkg)?.state === "approved", drawn: p.pages !== null };
     // Every name in the folder is taken, a file the manifest does not list included.
     forms.set(postKey(p.brand, p.dir), fresh(before.draft, edit, [...p.content.files.map((f) => f.id), ...p.files.map((f) => f.path.replace(/\.[^.]*$/, ""))]));
   };
@@ -155,14 +155,13 @@ export function usePosts(d: Deps) {
       });
   };
 
-  // The day and the approval go into the decision file, once the saved post is read back. A failure leaves the post on
-  // Approval, waiting.
-  const settle = async (brand: BrandId, dir: string, day: LocalDate | null, approve: boolean): Promise<WriteFailure | null> => {
+  // The day and the approval go into the decision file, once the saved post is read back as it was written. A failure
+  // leaves the post on Approval, waiting.
+  const settle = async (brand: BrandId, dir: string, written: Written, day: LocalDate | null, approve: boolean): Promise<WriteFailure | null> => {
     const { port, writeFile, settled } = deps.current;
     const write = async (run: (folder: string, pkg: DecidablePackage) => Promise<WriteOutcome>) => {
       await settled();
-      const found = find(brand, dir);
-      const pkg = found && decidable(found);
+      const pkg = asWritten(find(brand, dir), written);
       if (!pkg) return "package-changed";
       const r = await writeFile(pkg, (folder) => run(folder, pkg));
       return r.ok ? null : r.code;
@@ -216,7 +215,8 @@ export function usePosts(d: Deps) {
       setDrafts(brand, edit.dir, new Map([...draftsOf(brand, edit.dir)].filter(([path]) => draft.files.some((f) => f.path === path))));
     }
     await reload();
-    const failure = await settle(brand, written.value, edit && draft.date !== edit.day ? draft.date : null, approve);
+    const { dir: at, manifest: sent, files: wrote } = written.value;
+    const failure = await settle(brand, at, { manifest: sent, files: [...(edit?.files ?? []), ...wrote] }, edit && draft.date !== edit.day ? draft.date : null, approve);
     form.added.forEach((a) => URL.revokeObjectURL(a.url));
     if (shown()) deps.current.closePanel();
     forms.drop(key);
@@ -259,7 +259,7 @@ export function usePosts(d: Deps) {
       if (!shown()) deps.current.say(text.post.failed(written.error.code));
       return;
     }
-    const dir = written.value;
+    const { dir } = written.value;
     deps.current.setDrafts(brand, dir, startingDrafts(made.set, ids.map((id) => form.words.get(id))));
     await reload();
     const post = find(brand, dir);
