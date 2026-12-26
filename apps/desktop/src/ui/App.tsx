@@ -416,10 +416,12 @@ export function App({ port }: { port: Port }) {
   const foreignIn = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]) => (store ? foreignAccounts(content, platforms, brand, store.brands, store.accounts) : []);
   const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null), ownManifest);
   const shownPicture = panel.kind === "approval" && panel.large?.alone ? panel.large.at : null;
+  // The post's form shows the corrected pages too.
+  const pagesPkg = approvalRow?.pkg ?? (panel.kind === "post" ? packages?.packages.packages.find((p) => p.brand === panel.brand && p.dir === panel.dir) : undefined) ?? null;
   const corrections = usePageCorrections({
     port,
-    pkg: approvalRow?.pkg ?? null,
-    folder: store?.brands.find((b) => b.id === approvalRow?.pkg.brand)?.folder ?? null,
+    pkg: pagesPkg,
+    folder: store?.brands.find((b) => b.id === pagesPkg?.brand)?.folder ?? null,
     shown: approvalRow?.pkg.content.files.find((f) => f.id === shownPicture)?.path ?? null,
     onLost: (pages) => say(text.approval.page.lost(pages)),
   });
@@ -957,7 +959,7 @@ export function App({ port }: { port: Port }) {
     if (!pkg || !first || !undecided(pkg)) return null;
     return () => {
       if (route.kind !== "brand" || route.brand !== brand || route.page !== "approval") go({ kind: "brand", brand, page: "approval" });
-      showPanel({ kind: "approval", brand, dir: pkg.dir, large: openLarge(first.id, pkg.content.files.length) });
+      showPanel({ kind: "approval", brand, dir: pkg.dir, large: { at: first.id, alone: true } });
     };
   };
   const view = viewOf(route, brandOf);
@@ -1342,10 +1344,7 @@ export function App({ port }: { port: Port }) {
                         page={openPage}
                         disabled={writing}
                         change={(to) => corrections.change(openPage.file, to)}
-                        revert={() => {
-                          corrections.change(openPage.file, null);
-                          say(text.approval.page.reverted, { label: text.toast.undo, onClick: () => corrections.change(openPage.file, openPage.draft) });
-                        }}
+                        undo={() => corrections.undo(openPage.file)}
                         pick={(file) => corrections.pick(openPage.file, file)}
                       />
                     )}
@@ -1472,7 +1471,7 @@ export function App({ port }: { port: Port }) {
                     snippets={store.brands.find((b) => b.id === panel.brand)?.snippets ?? []}
                     today={dateOf(now)}
                     busy={busyDays}
-                    urlOf={(f) => urlOf(packagePlace(panel.brand, panel.dir, f.path))}
+                    urlOf={(f) => corrections.url(f.path) ?? urlOf(packagePlace(panel.brand, panel.dir, f.path))}
                     addAccount={() => {
                       go({ kind: "brand", brand: panel.brand, page: "accounts" });
                       openAccountNew(draftFor(store.accounts, panel.brand, shares), null);
@@ -1590,8 +1589,7 @@ function DevDump({ dev: { info, dump }, language }: { dev: Dev; language: UiLang
 }
 
 function photoHold({ page, draft, missing }: OpenPage, move: (to: Move) => void): PhotoHold | null {
-  // While a field is empty the page stays as it was, so a pull would not show.
-  if (!page?.spot || missing) return null;
+  if (!page?.spot || missing === "photo") return null;
   const { spot, canvas } = page;
   const from = draft.move ?? undefined;
   return {

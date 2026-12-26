@@ -10,12 +10,14 @@ import { drawPage, FontMissing, jpegOf, loadFonts, loadImage, type DrawnPage } f
 import { writePost, type PostFile } from "./post-save.ts";
 
 // A page of the post on the card, with what is corrected on it. `page` is null until it is drawn, and stays as it was
-// while a field it needs is empty.
+// while it has no photo to show.
 export type OpenPage = {
   readonly n: number;
   readonly file: string;
   readonly draft: PageDraft;
   readonly corrected: boolean;
+  // The designer put the page back as it was, and can still take that back.
+  readonly undone: boolean;
   readonly missing: Missing | null;
   readonly page: DrawnPage | null;
   readonly trouble: Trouble | null;
@@ -51,11 +53,11 @@ const postOf = (pkg: ReviewedPackage | null, folder: string | null): Post | null
 // A drawing belongs to one reading of the post.
 const readingOf = (post: Post) => `${post.key} ${post.pkg.manifest}`;
 
-function pagesOf({ set }: Post, drafts: PageDrafts, views: Views): readonly OpenPage[] {
+function pagesOf({ set }: Post, drafts: PageDrafts, views: Views, undone: PageDrafts = NO_DRAFTS): readonly OpenPage[] {
   return set.pages.map((p, i) => {
     const draft = drafts.get(p.file) ?? draftOfPage(set, p);
     const view = views.get(p.file);
-    return { n: i + 1, file: p.file, draft, corrected: isCorrected(set, p, draft), missing: missingIn(draft), page: view?.page ?? null, trouble: view?.trouble ?? null };
+    return { n: i + 1, file: p.file, draft, corrected: isCorrected(set, p, draft), undone: undone.has(p.file), missing: missingIn(draft), page: view?.page ?? null, trouble: view?.trouble ?? null };
   });
 }
 
@@ -76,6 +78,8 @@ export type Saved = { readonly ok: true; readonly manifest: string } | { readonl
 // written with the next decision.
 export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   const [all, setAll] = useState<ReadonlyMap<string, PageDrafts>>(new Map());
+  // What was corrected on a page before it was put back as it was, until it is corrected anew.
+  const [allUndone, setAllUndone] = useState<ReadonlyMap<string, PageDrafts>>(new Map());
   const [drawn, setDrawn] = useState<{ readonly of: string; readonly views: Views }>({ of: "", views: NO_VIEWS });
   const picked = useRef(new Map<string, Picked>());
   const loaded = useRef({ of: "", images: new Map<string, Promise<HTMLImageElement>>() });
@@ -83,18 +87,34 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   const post = useMemo(() => postOf(pkg, folder), [pkg, folder]);
   const of = post ? readingOf(post) : "";
   const drafts = (post && all.get(post.key)) || NO_DRAFTS;
+  const undone = (post && allUndone.get(post.key)) || NO_DRAFTS;
   const views = drawn.of === of ? drawn.views : NO_VIEWS;
 
-  // `null` puts the page back as it was.
-  const change = (file: string, to: Partial<PageDraft> | null) => {
+  const setUndone = (file: string, draft: PageDraft | null) =>
+    post && setAllUndone((m) => {
+      const pages = new Map(m.get(post.key));
+      if (draft) pages.set(file, draft);
+      else pages.delete(file);
+      return new Map(m).set(post.key, pages);
+    });
+  const change = (file: string, to: Partial<PageDraft>) => {
     const page = post?.set.pages.find((p) => p.file === file);
     if (!post || !page) return;
     setAll((m) => {
       const pages = new Map(m.get(post.key));
-      if (to) pages.set(file, { ...(pages.get(file) ?? draftOfPage(post.set, page)), ...to });
-      else pages.delete(file);
+      pages.set(file, { ...(pages.get(file) ?? draftOfPage(post.set, page)), ...to });
       return new Map(m).set(post.key, pages);
     });
+    if (undone.has(file)) setUndone(file, null);
+  };
+  // Puts the page back as it was, and the second time as it was corrected.
+  const undo = (file: string) => {
+    const before = undone.get(file);
+    if (before) return change(file, before);
+    const draft = drafts.get(file);
+    if (!post || !draft) return;
+    setAll((m) => new Map(m).set(post.key, new Map([...drafts].filter(([f]) => f !== file))));
+    setUndone(file, draft);
   };
 
   const lost = useRef(onLost);
@@ -144,21 +164,21 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     return as(drawPage(one.look, page, photo, logo), null);
   };
 
-  const pages = post ? pagesOf(post, drafts, views) : [];
+  const pages = post ? pagesOf(post, drafts, views, undone) : [];
   const changed = pages.filter((p) => p.corrected);
 
   // What the post's pages show now, and what is wrong with them: a correction may bring a check or take one away.
   const set = useMemo(() => {
     if (!post) return pkg?.pages ?? null;
-    const done = new Map(pagesOf(post, drafts, views).flatMap((p) => (p.corrected && !p.missing ? [[p.file, p] as const] : [])));
-    if (done.size === 0) return post.set;
-    const next = corrected(post.set, new Map([...done].map(([file, p]) => [file, p.draft])));
-    return { ...next, pages: next.pages.map((p) => ({ ...p, checks: done.get(p.file)?.page?.checks ?? p.checks })) };
+    const open = pagesOf(post, drafts, views).filter((p) => p.corrected && p.missing !== "photo");
+    if (open.length === 0) return post.set;
+    const next = corrected(post.set, new Map(open.map((p) => [p.file, p.draft])));
+    return { ...next, pages: next.pages.map((p) => ({ ...p, checks: open.find((o) => o.file === p.file)?.page?.checks ?? p.checks })) };
   }, [pkg, post, drafts, views]);
 
   // The page shown alone is drawn as well: its photo can be taken hold of before anything is corrected.
   const wanted = pages
-    .filter((p) => (p.corrected || p.file === shown) && !p.missing && views.get(p.file)?.draft !== JSON.stringify(p.draft))
+    .filter((p) => (p.corrected || p.file === shown) && p.missing !== "photo" && views.get(p.file)?.draft !== JSON.stringify(p.draft))
     .sort((a, b) => Number(b.file === shown) - Number(a.file === shown));
   const work = JSON.stringify([of, wanted.map((p) => [p.file, p.draft])]);
   useEffect(() => {
@@ -263,6 +283,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     // A corrected page as a file to show in place of the post's.
     url: (file: string): string | null => (changed.some((p) => p.file === file) ? (views.get(file)?.jpeg?.url ?? null) : null),
     change,
+    undo,
     pick,
     save,
   };

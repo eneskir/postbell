@@ -1005,7 +1005,7 @@ function english(locale: "en-US" | "en-GB") {
         larger: (px: number) => `Choose a photo at least ${count.format(px)}\u00a0px wide.`,
         photoInvalid: "Postbell can't use this file. Choose a PNG, JPG or WebP photo of 40\u00a0MB or less.",
         revert: "Undo changes",
-        reverted: "Changes undone.",
+        restore: "Redo changes",
         corrected: "Changed",
         missing: { text: "This page needs text.", number: "This page needs a large number.", photo: "This page type needs a photo." } satisfies Record<Missing, string>,
         trouble: {

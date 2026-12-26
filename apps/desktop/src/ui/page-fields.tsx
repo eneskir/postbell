@@ -12,7 +12,8 @@ type Props = {
   // A decision is being written.
   readonly disabled: boolean;
   readonly change: (to: Partial<PageDraft>) => void;
-  readonly revert: () => void;
+  // Puts the page back as it was, and the second time as it was corrected.
+  readonly undo: () => void;
   // Answers whether the file can be used.
   readonly pick: (file: File) => Promise<boolean>;
 };
@@ -27,13 +28,13 @@ const noNewLine = (e: KeyboardEvent) => {
 };
 
 // What a page shows, each part in its own field; the page is drawn again as they change.
-export function PageFields({ page: p, disabled, change, revert, pick }: Props) {
+export function PageFields({ page: p, disabled, change, undo, pick }: Props) {
   const t = text.approval.page;
   const input = useRef<HTMLInputElement>(null);
   const [refused, setRefused] = useState(false);
   const { draft: d } = p;
   const photo = kindShowsPhoto(d.kind);
-  const spot = (!p.missing && p.page?.spot) || null;
+  const spot = (p.missing !== "photo" && p.page?.spot) || null;
   const soft = p.page?.checks.flatMap((c) => (c.code === "soft" ? [c] : []))[0];
   const missing = (field: OpenPage["missing"]) => (p.missing === field ? t.missing[p.missing!] : null);
   const photoError = refused ? t.photoInvalid : (missing("photo") ?? (p.trouble === "photo" ? t.trouble.photo : null));
@@ -80,7 +81,11 @@ export function PageFields({ page: p, disabled, change, revert, pick }: Props) {
           )}
           {d.photo && takes(d.kind, "move") && (
             <>
+              <label className="form-field-hint" htmlFor="page-zoom">
+                {t.zoom}
+              </label>
               <input
+                id="page-zoom"
                 type="range"
                 className="page-zoom"
                 min={1}
@@ -88,8 +93,6 @@ export function PageFields({ page: p, disabled, change, revert, pick }: Props) {
                 step={0.01}
                 value={spot ? zoomOf(spot, d.move ?? undefined) : (d.move?.zoom ?? 1)}
                 disabled={!spot}
-                aria-label={t.zoom}
-                title={t.zoom}
                 onChange={(e) => spot && change({ move: zoomed(spot, d.move ?? undefined, Number(e.target.value)) })}
               />
               <span className="form-field-hint">{t.dragHint}</span>
@@ -119,10 +122,10 @@ export function PageFields({ page: p, disabled, change, revert, pick }: Props) {
           />
         </div>
       )}
-      {p.corrected && (
+      {(p.corrected || p.undone) && (
         <div className="page-revert">
-          <Button variant="ghost-action" onClick={revert}>
-            {t.revert}
+          <Button variant="ghost-action" onClick={undo}>
+            {p.corrected ? t.revert : t.restore}
           </Button>
         </div>
       )}

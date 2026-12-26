@@ -1013,10 +1013,10 @@ function french() {
         photoArea: "Position de la photo. Les flèches déplacent la photo, plus et moins changent sa taille.",
         pick: "Choisir une photo…",
         pickOther: "Choisir une autre photo…",
-        larger: (px: number) => `Choisissez une photo d'au moins ${count.format(px)}\u00a0px de large.`,
+        larger: (px: number) => `Choisissez\u00a0une\u00a0photo d'au moins ${count.format(px)}\u00a0px de large.`,
         photoInvalid: "Postbell ne peut pas utiliser ce fichier. Choisissez une photo PNG, JPG ou WebP de 40\u00a0Mo maximum.",
         revert: "Annuler les modifications",
-        reverted: "Modifications annulées.",
+        restore: "Rétablir les modifications",
         corrected: "Modifiée",
         missing: { text: "Cette page a besoin d'un texte.", number: "Cette page a besoin d'un chiffre clé.", photo: "Ce type de page a besoin d'une photo." } satisfies Record<Missing, string>,
         trouble: {

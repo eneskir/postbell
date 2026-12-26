@@ -718,7 +718,7 @@ const scenes = [
     // Everything undone, and that undone.
     await tap(".page-fields .button", t.approval.page.revert);
     await same("the text after undoing", await value("page-text"), before);
-    await tap(".toast button", t.toast.undo);
+    await tap(".page-fields .button", t.approval.page.restore);
     await same("the text after taking that back", await value("page-text"), PAGE_TEXT);
 
     // An empty text closes the decision.
@@ -727,6 +727,8 @@ const scenes = [
     await ev(`document.querySelector("#page-text").select()`);
     await key("Backspace", "Backspace", 8);
     await same("closed buttons without a text", await closed(), 3);
+    await sleep(400);
+    if ((await look()) === enlarged) throw new Error("the page still shows the text");
     if (!(await bar()).includes(t.approval.page.unfinished(3, "text"))) throw new Error("the bar without a text: " + (await bar()));
     await send("Input.insertText", { text: PAGE_TEXT });
     await sleep(600);
@@ -1396,7 +1398,15 @@ const scenes = [
   ["post_v1--edit-pages-open", "?packages=pages", async () => {
     await ungroup(); await open("Initech", t.page.approval); await tap(".share-row-main", PAGES_POST);
     await tap("aside.panel .post-tools button", t.post.edit); await tap(".post-pages button", t.post.openPages); await away();
-    if (!(await ev(`!!document.querySelector(".page-large")`))) throw new Error("the pages did not open");
+    if (!(await ev(`!!document.querySelector(".page-fields")`))) throw new Error("the first page did not open");
+  }],
+  // The form shows a page as it is corrected, before it is saved.
+  ["post_v1--edit-pages-corrected", "?packages=pages", async () => {
+    await large("page-3"); await tap('[data-file="page-3"]'); await correctPage("page-3");
+    await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(500);
+    await tap("aside.panel .post-tools button", t.post.edit); await sleep(700); await away();
+    const shown = await ev(`[...document.querySelectorAll(".post-form img")].map((i) => i.src.startsWith("blob:")).join()`);
+    if (shown !== "false,false,true,false,false,false") throw new Error("the form's pages: " + shown);
   }],
   ["post_v1--remove", "", async () => {
     await postForm(); await postText(POST_TEXT); await postSave(t.post.toCalendar);
