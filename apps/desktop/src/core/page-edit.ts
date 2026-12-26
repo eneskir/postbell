@@ -92,6 +92,9 @@ export function corrected(set: PageSet, drafts: PageDrafts): PageSet {
   return { look: set.look, pictures: [...pictures.values()], pages };
 }
 
+// The designer's own photos in a post of their own need no credit; one is printed when it is written.
+export const withoutCredit = (checks: readonly PageCheck[]): readonly PageCheck[] => checks.filter((c) => c.code !== "credit");
+
 export type DrawnFile = { readonly path: string; readonly width: number; readonly height: number; readonly checks: readonly PageCheck[] };
 
 // The pages and the post's manifest once the corrected pages are drawn; `drawn` has the new file of each by its old one.
