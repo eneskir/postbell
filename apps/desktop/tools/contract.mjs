@@ -11,6 +11,7 @@ export const CONTRACTS = [
   { schema: "manifest.schema.json", out: "manifest.gen.ts", value: "manifestSchemaV1", type: "ManifestV1" },
   { schema: "manifest-v2.schema.json", out: "manifest-v2.gen.ts", value: "manifestSchemaV2", type: "ManifestV2" },
   { schema: "decision.schema.json", out: "decision.gen.ts", value: "decisionSchemaV1", type: "DecisionFileV1" },
+  { schema: "pages.schema.json", out: "pages.gen.ts", value: "pagesSchemaV1", type: "PagesFileV1" },
 ];
 
 const SUPPORTED = new Set(["type", "const", "enum", "properties", "required", "additionalProperties", "items", "minItems", "maxItems", "minLength", "maxLength", "pattern", "minimum", "maximum"]);
