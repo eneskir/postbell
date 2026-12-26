@@ -187,7 +187,7 @@ fn replace(root: &Path, temp: &Path, change: &Change, now: SystemTime, cut: Cut)
     renamed.map_err(failed)
 }
 
-fn retried<T>(mut attempt: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+pub(crate) fn retried<T>(mut attempt: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     let until = Instant::now() + RENAME_RETRY;
     let mut wait = Duration::from_millis(20);
     loop {
