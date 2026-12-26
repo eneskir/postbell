@@ -159,11 +159,12 @@ try {
 
   say("4. Help");
   await a.click(nav(t.page.help), "Help");
+  const ids = Object.keys(t.help.guides);
   await a.click(`document.querySelectorAll(".guide-row")[0]`, "the first guide");
-  check(await a.ev(`document.querySelectorAll(".guide-row").length === 2 && document.querySelector("aside.panel")?.innerText.includes(${L(t.help.guides["news-collector"].title)})`), "two guides; the first opens in the panel");
+  check(await a.ev(`document.querySelectorAll(".guide-row").length === ${ids.length} && document.querySelector("aside.panel")?.innerText.includes(document.querySelector(".guide-row").innerText.split(String.fromCharCode(10))[0])`), `${ids.length} guides; the first opens in the panel`);
   await a.shot("help");
   const guides = tool("list_guides");
-  check(guides.value?.length === 2, "an AI app lists the same two guides");
+  check(L(guides.value?.map((g) => g.id).sort()) === L([...ids].sort()), "an AI app lists the same guides");
   check(guides.value?.every((g) => tool("get_guide", { id: g.id }).value?.text.length > 500), "and reads each one");
 
   say("5. a post that repeats one already shared");
