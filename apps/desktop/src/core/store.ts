@@ -1,5 +1,6 @@
 import { LANGUAGES, type Platform } from "./manifest.ts";
 import { BROWSERS, PROFILE_PATTERN, type BrowserProfile } from "./browsers.ts";
+import { readChoice, trimChoice, type LookChoice } from "./page-look.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LINK_MAX, postLinkOf } from "./post-link.ts";
 import { PRINT_PATTERN, type PostPrint } from "./post-print.ts";
@@ -14,8 +15,8 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // Facebook and Bluesky share times; version 8 an account's name (a Facebook Page's); version 10 German, Spanish,
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
 // an older file, and the mark on a brand an AI app made; version 12 a brand's snippets and the morning notice's switch
-// and time; version 13 an account's browser profile and the mark on a post scheduled on its platform. An older file
-// reads with the newer fields at their defaults; the next save writes the current version.
+// and time; version 13 an account's browser profile, the mark on a post scheduled on its platform and a brand's page
+// look. An older file reads with the newer fields at their defaults; the next save writes the current version.
 export const STORE_VERSION = 13;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
@@ -37,6 +38,8 @@ export type Brand = {
   readonly madeBy?: "ai";
   // Absent when there are none.
   readonly snippets?: readonly Snippet[];
+  // Absent: the default look.
+  readonly pageLook?: LookChoice;
 };
 export type Group = { readonly id: string; readonly name: string; readonly open: boolean; readonly brands: readonly BrandId[] };
 export type Sidebar = { readonly collapsed: boolean; readonly width: number; readonly openBrands: readonly BrandId[] };
@@ -145,6 +148,8 @@ const storeSchema = (version: Version): Schema => {
         folder: str(1000),
         ...(version >= 11 ? { madeBy: { type: "string", enum: ["ai"] } } : {}),
         ...(version >= 12 ? { snippets: { type: "array", minItems: 1, maxItems: SNIPPETS_MAX, items: snippetSchema } } : {}),
+        // Read leniently (`readChoice`): a damaged look costs the brand its look, never the whole store.
+        ...(version >= 13 ? { pageLook: {} } : {}),
       },
       ["id", "name", "sticker", "folder"],
     ),
@@ -218,7 +223,8 @@ export function parseStoreText(text: string | null): StoreState {
     const snippets = b.snippets?.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always }));
     const twice = snippets?.findIndex((x, j) => snippets.findIndex((y) => y.id === x.id) !== j) ?? -1;
     if (twice >= 0) return { kind: "unreadable", reason: "invalid-shape", path: `brands[${i}].snippets[${twice}].id`, rule: "unique" };
-    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(snippets ? { snippets } : {}) });
+    const pageLook = readChoice(b.pageLook);
+    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(snippets ? { snippets } : {}), ...(pageLook ? { pageLook } : {}) });
   }
   const known = new Set<string>(brands.map((b) => b.id));
   const groupIds = new Set<string>();
@@ -269,7 +275,7 @@ export function parseStoreText(text: string | null): StoreState {
 
 // An older version is the current one without the newer fields.
 type RawStore = {
-  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[] }[];
+  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[]; pageLook?: unknown }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
   records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true; scheduled?: string }[];
@@ -331,7 +337,7 @@ const timesText = (t: Times): Record<string, string> =>
 export function serializeStore(s: StoreFile): string {
   const raw = {
     version: s.version,
-    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(b.snippets?.length ? { snippets: b.snippets.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always })) } : {}) })),
+    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(b.snippets?.length ? { snippets: b.snippets.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always })) } : {}), ...(b.pageLook ? { pageLook: trimChoice(b.pageLook) } : {}) })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands })),
     accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a.network, a) })),
     records: s.records.map((r) => ({

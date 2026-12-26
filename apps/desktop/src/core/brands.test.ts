@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addAccount } from "./accounts.ts";
-import { addBrand, brandIdFor, brandProblems, removeBrand, updateBrand, withOutsideAdds, type BrandDraft } from "./brands.ts";
+import { addBrand, brandIdFor, brandProblems, removeBrand, saveLook, updateBrand, withOutsideAdds, type BrandDraft } from "./brands.ts";
+import { lookOf } from "./page-look.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
 import { ungrouped } from "./sidebar.ts";
 import { emptyStore, parseStoreText, serializeStore, type StoreFile } from "./store.ts";
@@ -180,10 +181,22 @@ test("an AI app's mark on a brand stays through the window's changes until the d
   assert.equal(withOutsideAdds(base, base, disk).brands.at(-1)?.madeBy, "ai");
 });
 
-test("a brand's snippets stay through a name, sticker or folder change", () => {
+test("a brand's snippets and page look stay through a name, sticker or folder change", () => {
   const snippets = [{ id: "tags", name: "Tags", text: "#paper", always: false }];
-  const s: StoreFile = { ...base, brands: [{ ...base.brands[0]!, snippets }, base.brands[1]!] };
+  const pageLook = { start: "book", font: "Georgia" } as const;
+  const s: StoreFile = { ...base, brands: [{ ...base.brands[0]!, snippets, pageLook }, base.brands[1]!] };
   const changed = updateBrand(s, base.brands[0]!.id, { name: "Hooli", sticker: "tv", folder: "D:/content/hooli" });
   assert.ok(changed.ok);
   assert.deepEqual(changed.store.brands[0]?.snippets, snippets);
+  assert.deepEqual(changed.store.brands[0]?.pageLook, pageLook);
+});
+
+test("a brand keeps only what differs from its starting look, and nothing for the default one", () => {
+  const id = base.brands[0]!.id;
+  const own = (s: StoreFile) => s.brands[0]!;
+  const book = lookOf({ start: "book" });
+  const changed = saveLook(base, id, { start: "book", size: "1080x1440", photo: book.photo, font: book.font.name, colors: { ...book.colors, ink: "#101010" }, logo: "postbell-logo.png" });
+  assert.deepEqual(own(changed).pageLook, { start: "book", size: "1080x1440", colors: { ink: "#101010" }, logo: "postbell-logo.png" });
+  assert.deepEqual(changed.brands[1], base.brands[1]);
+  assert.equal("pageLook" in own(saveLook(changed, id, { start: "photo", colors: {} })), false);
 });
