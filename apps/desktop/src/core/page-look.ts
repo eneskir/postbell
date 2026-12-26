@@ -1,10 +1,13 @@
-import type { PagesFileV1 } from "./pages.gen.ts";
+import { pagesSchemaV1, type PagesFileV1 } from "./pages.gen.ts";
+import { validate, type Schema } from "./schema.ts";
 
 // How pages are drawn: values only, never code. `sizes` are the largest text sizes; a long text is drawn smaller.
 export type PageLook = PagesFileV1["look"];
 export type PageSize = PageLook["size"];
 export type PhotoPlace = PageLook["photo"];
 export type ColorName = keyof PageLook["colors"];
+
+export const COLOR_NAMES = ["paper", "ink", "soft", "strong", "onStrong"] as const satisfies readonly ColorName[];
 
 export const PAGE_SIZES: Readonly<Record<PageSize, { readonly width: number; readonly height: number }>> = {
   "1080x1350": { width: 1080, height: 1350 },
@@ -61,6 +64,40 @@ export type LookChoice = {
   // The logo's file in the brand's folder; it stands on covers.
   readonly logo?: string;
 };
+
+const fields = pagesSchemaV1.properties!.look!.properties!;
+const choiceSchema: Schema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["start"],
+  properties: {
+    start: { type: "string", enum: START_LOOKS },
+    size: fields.size!,
+    photo: fields.photo!,
+    font: fields.font!.properties!.name!,
+    colors: { ...fields.colors!, required: [] },
+    logo: fields.logo!,
+  },
+};
+
+// A saved choice as the app keeps it, or undefined when it is damaged: then the brand draws with the default look.
+export function readChoice(raw: unknown): LookChoice | undefined {
+  return validate(choiceSchema, raw) ? undefined : trimChoice(raw as LookChoice);
+}
+
+// The same look with nothing in it that its starting look already says, and its fields always in the same order.
+export function trimChoice(c: LookChoice): LookChoice {
+  const start = STARTS[c.start];
+  const colors = COLOR_NAMES.filter((n) => c.colors?.[n] !== undefined && c.colors[n] !== start.colors[n]);
+  return {
+    start: c.start,
+    ...(c.size === undefined || c.size === start.size ? {} : { size: c.size }),
+    ...(c.photo === undefined || c.photo === start.photo ? {} : { photo: c.photo }),
+    ...(c.font === undefined || c.font === start.font.name ? {} : { font: c.font }),
+    ...(colors.length ? { colors: Object.fromEntries(colors.map((n) => [n, c.colors![n]])) } : {}),
+    ...(c.logo === undefined ? {} : { logo: c.logo }),
+  };
+}
 
 export const DEFAULT_LOOK: LookChoice = { start: "photo" };
 

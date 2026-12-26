@@ -1,5 +1,6 @@
 import { accountProblems } from "./accounts.ts";
 import { cleanName, sameName, slug, uniqueId } from "./names.ts";
+import { DEFAULT_LOOK, trimChoice, type LookChoice } from "./page-look.ts";
 import type { BrandId } from "./shares.ts";
 import { HOME } from "./settings.ts";
 import { moveBrand } from "./sidebar.ts";
@@ -65,10 +66,25 @@ export function updateBrand(s: StoreFile, id: BrandId, patch: BrandPatch): Updat
   if (problems.length) return { ok: false, problems };
   // Only a folder the patch sets is respelled: an AI app's folder stays byte for byte through a name or sticker change.
   const folder = patch.folder === undefined ? b.folder : patch.folder.trim() || b.folder;
+  const { madeBy, ...rest } = b;
   // A folder the designer sets is theirs, so an AI app's mark goes with the old one.
-  const next: Brand = { id, name: cleanName(draft.name) ?? b.name, sticker: draft.sticker, folder, ...(b.madeBy && folder === b.folder ? { madeBy: b.madeBy } : {}), ...(b.snippets ? { snippets: b.snippets } : {}) };
+  const next: Brand = { ...rest, name: cleanName(draft.name) ?? b.name, sticker: draft.sticker, folder, ...(madeBy && folder === b.folder ? { madeBy } : {}) };
   if (next.name === b.name && next.sticker === b.sticker && next.folder === b.folder) return { ok: true, store: s };
   return { ok: true, store: { ...s, brands: s.brands.map((x) => (x.id === id ? next : x)) } };
+}
+
+// The default look, and one that only repeats it, leaves nothing in the store.
+export function saveLook(s: StoreFile, id: BrandId, look: LookChoice): StoreFile {
+  const choice = trimChoice(look);
+  const plain = JSON.stringify(choice) === JSON.stringify(DEFAULT_LOOK);
+  return {
+    ...s,
+    brands: s.brands.map((b) => {
+      if (b.id !== id) return b;
+      const { pageLook: _, ...rest } = b;
+      return plain ? rest : { ...rest, pageLook: choice };
+    }),
+  };
 }
 
 export function removeBrand(s: StoreFile, id: BrandId): StoreFile {
