@@ -552,7 +552,7 @@ function english(locale: "en-US" | "en-GB") {
       logoPick: "Choose file…",
       logoRemove: "Remove",
       logoInvalid: "Postbell can't use this file. Choose a PNG, JPG, WebP or SVG image of 5\u00a0MB or less.",
-      logoMissing: "The logo file is no longer in the brand's folder. Choose a logo again.",
+      logoMissing: "The logo file is no longer in the brand's folder. Choose\u00a0a\u00a0logo again.",
       logoFailed: (code: string) => coded("Couldn't save the logo in the brand's folder. Make sure the folder isn't read-only.", code),
       preview: "Preview with sample pages",
       kinds: { cover: "Cover", photo: "Large photo", "text-photo": "Text and photo", number: "Big number", "whole-photo": "Whole photo", text: "Text only" },

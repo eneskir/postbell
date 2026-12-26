@@ -553,7 +553,7 @@ function french() {
       logoPick: "Choisir un fichier…",
       logoRemove: "Retirer",
       logoInvalid: "Postbell ne peut pas utiliser ce fichier. Choisissez une image PNG, JPG, WebP ou SVG de 5\u00a0Mo maximum.",
-      logoMissing: "Le fichier du logo n'est plus dans le\u00a0dossier de la marque. Choisissez-le\u00a0à\u00a0nouveau.",
+      logoMissing: "Le fichier du logo n'est plus dans le\u00a0dossier de\u00a0la\u00a0marque. Choisissez-le\u00a0à\u00a0nouveau.",
       logoFailed: (code: string) => coded("Impossible d'enregistrer le logo dans le dossier de la marque. Vérifiez que le dossier n'est pas en lecture seule.", code),
       preview: "Aperçu avec des pages d'exemple",
       kinds: { cover: "Couverture", photo: "Grande photo", "text-photo": "Texte et photo", number: "Chiffre clé", "whole-photo": "Photo entière", text: "Texte seul" },

@@ -609,7 +609,7 @@ export const tr = {
     logoPick: "Dosya seç…",
     logoRemove: "Kaldır",
     logoInvalid: "Postbell bu dosyayı kullanamıyor. En çok 5\u00a0MB'lık bir PNG, JPG, WebP ya da SVG görsel seç.",
-    logoMissing: "Logo dosyası artık markanın klasöründe değil. Logoyu yeniden seç.",
+    logoMissing: "Logo dosyası artık markanın klasöründe değil. Logoyu\u00a0yeniden seç.",
     logoFailed: (code: string) => coded("Logo markanın klasörüne kaydedilemedi. Klasörün salt okunur olmadığından emin ol.", code),
     preview: "Örnek sayfalarla önizleme",
     kinds: { cover: "Kapak", photo: "Büyük fotoğraf", "text-photo": "Metin ve fotoğraf", number: "Büyük sayı", "whole-photo": "Fotoğrafın tamamı", text: "Yalnız metin" },

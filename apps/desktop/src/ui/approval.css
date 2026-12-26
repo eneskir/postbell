@@ -259,18 +259,24 @@
 .card-field-head {
   display: flex;
   align-items: center;
+  /* A long name keeps its line; the counter and the button go below it. */
+  flex-wrap: wrap;
   gap: var(--space-xs);
-  height: var(--size-group-label);
+  min-height: var(--size-group-label);
 }
 
 .card-field-name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   overflow: hidden;
   color: var(--color-text-muted);
   font: var(--text-label);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card-field-head .button {
+  margin-left: auto;
 }
 
 .card-count {

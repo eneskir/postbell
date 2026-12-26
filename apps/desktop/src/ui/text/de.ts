@@ -532,7 +532,7 @@ export const de = {
     logoPick: "Datei wählen…",
     logoRemove: "Entfernen",
     logoInvalid: "Postbell kann diese Datei nicht verwenden. Wähle ein PNG-, JPG-, WebP- oder SVG-Bild mit höchstens 5\u00a0MB.",
-    logoMissing: "Die Logodatei ist nicht mehr im Ordner der Marke. Wähle sie erneut.",
+    logoMissing: "Die Logodatei ist nicht mehr im Ordner der Marke. Wähle\u00a0sie erneut.",
     logoFailed: (code: string) => coded("Das Logo konnte nicht im Ordner der Marke gespeichert werden. Prüfe, ob der Ordner schreibgeschützt ist.", code),
     preview: "Vorschau mit Beispielseiten",
     kinds: { cover: "Titelseite", photo: "Großes Foto", "text-photo": "Text und Foto", number: "Große Zahl", "whole-photo": "Ganzes Foto", text: "Nur Text" },
