@@ -294,13 +294,14 @@ test("a decision file next to a version 1 manifest is ignored; a version 2 packa
   assert.deepEqual(r.rejected.map((x) => [x.dir, x.why.code]), [["2/v2", "duplicate-id"], ["4/b", "duplicate-id"]]);
 });
 
-test("a post is shown as drawn pages only while its images are the pages the file lists; a damaged file leaves plain images", async () => {
+test("a post is shown as drawn pages, in the order of its images, only while every image is one of them; a damaged file leaves plain images", async () => {
   const files = ["page-1.jpg", "page-2.jpg"];
   const text = v2("a").replace("images/cover.png", files[0]!).replace("images/page.png", files[1]!);
   const set = (list: readonly string[]) => serializePages({ look: lookOf(DEFAULT_LOOK), pictures: [], pages: list.map((file) => ({ file, kind: "text", text: "Words.", checks: [] })) });
   const pagesWith = async (pages: string | null) => (await loadPackages([scan([{ ...v2pkg("a", text, null), pages }])], noHash)).packages[0]?.pages;
   assert.deepEqual((await pagesWith(set(files)))?.pages.map((p) => p.file), files);
-  assert.equal(await pagesWith(set([...files].reverse())), null);
+  assert.deepEqual((await pagesWith(set([...files].reverse())))?.pages.map((p) => p.file), files);
+  assert.equal(await pagesWith(set(files.slice(1))), null);
   assert.equal(await pagesWith("{"), null);
   assert.equal(await pagesWith(null), null);
 });

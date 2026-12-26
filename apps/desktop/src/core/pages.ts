@@ -6,7 +6,7 @@ import { validate } from "./schema.ts";
 type PageV1 = PagesFileV1["pages"][number];
 export type PageKind = PageV1["kind"];
 // The main subject's box in the picture, as shares of its width and height.
-export type Keep = PagesFileV1["pictures"][number]["keep"];
+export type Keep = NonNullable<PagesFileV1["pictures"][number]["keep"]>;
 // The designer's change to a photo's place: shares of its area on the page, and a zoom on top of the automatic one.
 export type Move = NonNullable<PageV1["move"]>;
 export type Picture = PagesFileV1["pictures"][number];
@@ -61,6 +61,7 @@ const PAGE_FIELDS: Readonly<Record<PageKind, { readonly needs: readonly Field[];
   "whole-photo": { needs: ["picture"], takes: ["text"] },
   text: { needs: ["text"] },
 };
+export const fieldsOf = (kind: PageKind): (typeof PAGE_FIELDS)[PageKind] => PAGE_FIELDS[kind];
 export const PAGE_KINDS = Object.keys(PAGE_FIELDS) as readonly PageKind[];
 
 const invalid = (path: string, rule: string): { readonly ok: false; readonly error: PagesError } => ({ ok: false, error: { code: "invalid-pages", path, rule } });
@@ -83,8 +84,8 @@ export function parsePagesText(text: string): PagesResult {
   const pictures = new Set<string>();
   for (const [i, p] of f.pictures.entries()) {
     if (pictures.has(p.id)) return invalid(`pictures[${i}].id`, "unique");
-    if (p.keep.left >= p.keep.right) return invalid(`pictures[${i}].keep.right`, "order");
-    if (p.keep.top >= p.keep.bottom) return invalid(`pictures[${i}].keep.bottom`, "order");
+    if (p.keep && p.keep.left >= p.keep.right) return invalid(`pictures[${i}].keep.right`, "order");
+    if (p.keep && p.keep.top >= p.keep.bottom) return invalid(`pictures[${i}].keep.bottom`, "order");
     pictures.add(p.id);
   }
   const files = new Set<string>();
@@ -127,7 +128,7 @@ export function serializePages({ look, pictures, pages }: PageSet): string {
     pictures: pictures.map((p) => ({
       id: p.id,
       path: p.path,
-      keep: { left: p.keep.left, top: p.keep.top, right: p.keep.right, bottom: p.keep.bottom },
+      ...(p.keep === undefined ? {} : { keep: { left: p.keep.left, top: p.keep.top, right: p.keep.right, bottom: p.keep.bottom } }),
       ...(p.credit === undefined ? {} : { credit: p.credit }),
     })),
     pages: pages.map((p: PageV1) => ({
@@ -160,7 +161,9 @@ export function pageTitle(p: Page): string | null {
   return n < words.length ? `${title.replace(/[.,:;]$/, "")}…` : title;
 }
 
-// Whether the post's files still are these pages, in their order. A post whose images were changed elsewhere counts as
-// plain images.
-export const drawnFrom = (set: PageSet, files: readonly { readonly path: string }[]): boolean =>
-  set.pages.length === files.length && set.pages.every((p, i) => p.file === files[i]?.path);
+// The pages the post's files are, in the files' order: the designer may have moved some or left some out. Null once a
+// file is no page: the post then counts as plain images.
+export function pagesIn(set: PageSet, files: readonly { readonly path: string }[]): PageSet | null {
+  const pages = files.flatMap((f) => set.pages.find((p) => p.file === f.path) ?? []);
+  return pages.length > 0 && pages.length === files.length ? { ...set, pages } : null;
+}

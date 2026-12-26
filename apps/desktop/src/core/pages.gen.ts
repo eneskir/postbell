@@ -192,8 +192,7 @@ export const pagesSchemaV1: Schema = {
         "additionalProperties": false,
         "required": [
           "id",
-          "path",
-          "keep"
+          "path"
         ],
         "properties": {
           "id": {
@@ -301,13 +300,13 @@ export const pagesSchemaV1: Schema = {
             "properties": {
               "x": {
                 "type": "number",
-                "minimum": -1,
-                "maximum": 1
+                "minimum": -20,
+                "maximum": 20
               },
               "y": {
                 "type": "number",
-                "minimum": -1,
-                "maximum": 1
+                "minimum": -20,
+                "maximum": 20
               },
               "zoom": {
                 "type": "number",
@@ -393,7 +392,7 @@ export type PagesFileV1 = {
   readonly pictures: readonly ({
     readonly id: string;
     readonly path: string;
-    readonly keep: {
+    readonly keep?: {
       readonly left: number;
       readonly top: number;
       readonly right: number;
