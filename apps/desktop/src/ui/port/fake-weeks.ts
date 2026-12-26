@@ -290,7 +290,7 @@ export function pagesPackage(brand: string, count: number, shape: PageShape, dra
   return {
     dir: `ai/${id}`,
     manifest,
-    files: [{ path: "manifest.json", size: manifest.length, modifiedMs: MODIFIED_MS }, ...files.map((f) => ({ path: f.path, size: IMAGE_SIZE, modifiedMs: MODIFIED_MS }))],
+    files: ["manifest.json", "postbell-ai.json", ...(drawn ? set.pictures.map((p) => p.path) : []), ...files.map((f) => f.path)].map((path) => ({ path, size: path.endsWith(".jpg") ? IMAGE_SIZE : manifest.length, modifiedMs: MODIFIED_MS })),
     decision: { kind: "none" },
     pages: drawn ? serializePages(set) : null,
   };

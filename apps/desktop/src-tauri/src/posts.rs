@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::decision::{hold, made_in, pin, stamp_of, Stamp};
 use crate::mcp::{self, is_key};
+use crate::mcp_pages;
 use crate::packages::{self, package_root, Capped, Registry};
 use crate::store::PortErr;
 
@@ -102,7 +103,7 @@ fn paths(manifest: &Value) -> impl Iterator<Item = &str> {
 pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<(), PortErr> {
     let (root, _, marker) = written_here(registry, &part.folder, &part.dir)?;
     let name = part.name.as_str();
-    let known = name.split_once('.').is_some_and(|(id, ext)| plain_key(id, 40) && !id.starts_with("postbell") && EXTENSIONS.contains(&ext));
+    let known = mcp_pages::is_picture(name) || name.split_once('.').is_some_and(|(id, ext)| plain_key(id, 40) && !id.starts_with("postbell") && EXTENSIONS.contains(&ext));
     if !known {
         return Err(refused(name));
     }
@@ -136,8 +137,9 @@ pub fn put(registry: &Registry, part: &Part, bytes: &[u8]) -> Result<(), PortErr
 }
 
 /// Writes the post's manifest, after its files, and removes the files it no longer lists. `previous` is the manifest as the
-/// scan listed it, `None` for a new post: an AI app may have rewritten the post while the form was open.
-pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previous: Option<&Stamp>) -> Result<(), PortErr> {
+/// scan listed it, `None` for a new post: an AI app may have rewritten the post while the form was open. `pages` is the pages
+/// file of a post whose pages were corrected, `None` to leave it as it is.
+pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previous: Option<&Stamp>, pages: Option<&str>) -> Result<(), PortErr> {
     let (root, id, marker) = written_here(registry, folder, dir)?;
     let invalid = |what: &str| PortErr::new("POST_INVALID", what);
     if manifest.len() as u64 > packages::MAX_MANIFEST {
@@ -163,7 +165,23 @@ pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previo
             return Err(PortErr::new("FILE_MISSING", p));
         }
     }
-    mcp::put(&root, "manifest.json", |to| to.write_all(manifest.as_bytes())).map_err(failed)?;
+    let write = |name: &str, bytes: &[u8]| mcp::put(&root, name, |to| to.write_all(bytes)).map_err(failed);
+    if let Some(text) = pages {
+        let mut made_of = mcp_pages::made_of(text, &keep).map_err(|e| invalid(&e))?;
+        // The two files belong together: without the new manifest the earlier pages file still describes the post.
+        let before = fs::read(root.join(mcp_pages::FILE)).ok();
+        write(mcp_pages::FILE, text.as_bytes())?;
+        if let Err(e) = write("manifest.json", manifest.as_bytes()) {
+            if let Some(before) = before {
+                let _ = write(mcp_pages::FILE, &before);
+            }
+            return Err(e);
+        }
+        made_of.push(mcp_pages::FILE.into());
+        mcp_pages::sweep(&root, &made_of.iter().map(String::as_str).collect::<Vec<_>>());
+    } else {
+        write("manifest.json", manifest.as_bytes())?;
+    }
     mcp::sweep(&root, &keep);
     Ok(())
 }
@@ -256,7 +274,10 @@ mod tests {
             put(&self.registry, &Part { folder: self.folder.clone(), dir: dir.into(), name: name.into(), offset, last }, bytes)
         }
         fn save(&self, dir: &str, manifest: &Value, previous: Option<&Stamp>) -> Result<(), PortErr> {
-            save(&self.registry, &self.folder, dir, &manifest.to_string(), previous)
+            save(&self.registry, &self.folder, dir, &manifest.to_string(), previous, None)
+        }
+        fn save_pages(&self, dir: &str, manifest: &Value, pages: &Value) -> Result<(), PortErr> {
+            save(&self.registry, &self.folder, dir, &manifest.to_string(), Some(&self.stamp(dir)), Some(&pages.to_string()))
         }
         fn names(&self, dir: &str) -> Vec<String> {
             let mut n: Vec<String> = fs::read_dir(self.root.join(dir)).unwrap().flatten().map(|f| f.file_name().to_string_lossy().into_owned()).collect();
@@ -309,6 +330,38 @@ mod tests {
         b.save("posts/a", &manifest("a", &["b.png"]), Some(&read)).unwrap();
         assert_eq!(b.names("posts/a"), ["b.png", "manifest.json", "postbell-decision.json", MARKER]);
         assert_eq!(fs::read(b.root.join("posts/a/b.png")).unwrap(), b"newer");
+    }
+
+    #[test]
+    fn corrected_pages_are_saved_with_their_manifest_and_what_no_page_shows_any_more_goes() {
+        const ID: &str = "0123456789abcdef";
+        let b = brand("post-pages");
+        let picture = |c: &str| format!("postbell-picture-{}.jpg", c.repeat(16));
+        let set = |file: &str, picture: &str| json!({"look": {"logo": "postbell-logo.png"}, "pictures": [{"path": picture}], "pages": [{"file": file}]});
+        let page = |n: u32| format!("page-{n}-{ID}.jpg");
+        begin(&b.registry, &b.folder, "initech", "a").unwrap();
+        b.put("posts/a", &page(1), 0, true, b"one").unwrap();
+        b.put("posts/a", &picture("a"), 0, true, b"photo").unwrap();
+        b.save("posts/a", &manifest("a", &[&page(1)]), None).unwrap();
+        let before = set(&page(1), &picture("a")).to_string();
+        fs::write(b.root.join("posts/a").join(mcp_pages::FILE), &before).unwrap();
+        fs::write(b.root.join("posts/a/postbell-logo.png"), "logo").unwrap();
+
+        // Nothing of a save that is refused stays in the pages file.
+        b.put("posts/a", &page(2), 0, true, b"two").unwrap();
+        let next = manifest("a", &[&page(2)]);
+        for pages in [set(&page(1), &picture("a")), set(&page(2), "../a.jpg"), json!({})] {
+            assert_eq!(code(b.save_pages("posts/a", &next, &pages)), "POST_INVALID", "{pages}");
+        }
+        let stale = Stamp { size: 1, modified_ms: 1 };
+        assert_eq!(code(save(&b.registry, &b.folder, "posts/a", &next.to_string(), Some(&stale), Some(&set(&page(2), &picture("a")).to_string()))), "POST_CHANGED");
+        assert_eq!(fs::read_to_string(b.root.join("posts/a").join(mcp_pages::FILE)).unwrap(), before);
+
+        b.put("posts/a", &picture("b"), 0, true, b"other").unwrap();
+        let pages = set(&page(2), &picture("b"));
+        b.save_pages("posts/a", &next, &pages).unwrap();
+        assert_eq!(b.names("posts/a"), ["manifest.json", &page(2), "postbell-logo.png", mcp_pages::FILE, &picture("b"), MARKER]);
+        assert_eq!(fs::read_to_string(b.root.join("posts/a").join(mcp_pages::FILE)).unwrap(), pages.to_string());
     }
 
     #[test]

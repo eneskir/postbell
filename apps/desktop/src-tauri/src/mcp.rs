@@ -2447,6 +2447,10 @@ mod tests {
 
     /// Saves the post's manifest as the post form does.
     fn edit(brand: &Path, change: &dyn Fn(&mut Value)) {
+        write_in_window(brand, change, None);
+    }
+
+    fn write_in_window(brand: &Path, change: &dyn Fn(&mut Value), pages: Option<&str>) {
         let mut registry = crate::packages::Registry::default();
         let folder = brand.display().to_string();
         registry.set(vec![folder.clone()]);
@@ -2454,7 +2458,7 @@ mod tests {
         let mut m = read_json(&at);
         change(&mut m);
         let previous = crate::decision::stamp_of(&fs::symlink_metadata(&at).unwrap()).unwrap();
-        crate::posts::save(&registry, &folder, "ai/bridge", &serde_json::to_string_pretty(&m).unwrap(), Some(&previous)).unwrap();
+        crate::posts::save(&registry, &folder, "ai/bridge", &serde_json::to_string_pretty(&m).unwrap(), Some(&previous), pages).unwrap();
     }
 
     fn three_pages(d: &Path) -> Value {
@@ -2495,6 +2499,29 @@ mod tests {
         let m = read_json(&brand.join("ai").join("bridge").join("manifest.json"));
         assert_eq!([&m["entries"][0]["files"], &m["entries"][1]["files"]], [&json!(["page-1", "page-2"]), &json!(["page-2"])]);
         assert_eq!(names(&brand.join("ai").join("bridge")).iter().filter(|n| n.starts_with("page-")).count(), 2);
+    }
+
+    #[test]
+    fn a_page_the_designer_corrected_is_read_before_it_is_drawn_again_and_stays_theirs() {
+        let (d, data, brand) = setup("mcp-pages-corrected");
+        let mut unboxed = story(&d);
+        unboxed["pictures"][0].as_object_mut().unwrap().remove("keep");
+        assert!(tool(&data, "create_post", unboxed).1.contains("pictures[0].keep is required"));
+        assert!(!tool(&data, "create_post", story(&d)).0);
+        let stale = read_back(&data);
+        let mut set = read_json(&brand.join("ai").join("bridge").join(mcp_pages::FILE));
+        set["pages"][0]["text"] = json!("Mine");
+        set["pages"][0]["move"] = json!({"x": 0.1, "y": 0, "zoom": 1.5});
+        // A photo chosen in the window has no box.
+        set["pictures"][0].as_object_mut().unwrap().remove("keep");
+        write_in_window(&brand, &|_| (), Some(&set.to_string()));
+        assert!(tool(&data, "update_post", stale).1.starts_with("seen: the post changed"));
+        let now = read_back(&data);
+        assert_eq!([&now["pages"][0]["text"], &now["pages"][0]["move"]["zoom"]], [&json!("Mine"), &json!(1.5)]);
+        let (err, text) = tool(&data, "update_post", now);
+        assert!(!err, "{text}");
+        let again = read_json(&brand.join("ai").join("bridge").join(mcp_pages::FILE));
+        assert_eq!((&again["pages"][0]["text"], &again["pages"][0]["move"], &again["pictures"]), (&set["pages"][0]["text"], &set["pages"][0]["move"], &set["pictures"]));
     }
 
     #[test]
@@ -2562,8 +2589,11 @@ mod tests {
         png(&d.join("other.png"), 30, 20);
         change["pictures"] = json!([{"id": "bridge", "source": d.join("other.png")}]);
         change["seen"] = read_back(&data)["seen"].clone();
+        assert!(tool(&data, "update_post", change.clone()).1.contains("pictures[0].keep is required"), "the box of the photo before is not taken for this one");
+        let keep = json!({"left": 0.2, "top": 0.2, "right": 0.6, "bottom": 0.7});
+        change["pictures"][0]["keep"] = keep.clone();
         assert!(!tool(&data, "update_post", change).0);
-        assert_eq!(read_back(&data)["pictures"], json!([{"id": "bridge"}]));
+        assert_eq!(read_back(&data)["pictures"], json!([{"id": "bridge", "keep": keep}]));
     }
 
     #[test]
