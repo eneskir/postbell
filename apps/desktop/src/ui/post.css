@@ -105,6 +105,8 @@
 
 .post-add {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .post-files-status {

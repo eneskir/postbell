@@ -232,6 +232,11 @@ const drawnPages = async () => {
 };
 const look = async () => { await settings(); await toLook(); await drawnPages(); };
 const pickFrom = async (id, item) => { await tap(`#${id}`); await tap("[role=menuitemradio]", item); await sleep(400); };
+const otherFont = async () => {
+  await tap("#look-font");
+  await ev(`[...document.querySelectorAll("[role=menuitemradio]")].find((i) => i.getAttribute("aria-checked") !== "true").click()`);
+  await sleep(600);
+};
 const colorField = async (title, hex) => {
   await tap(".look-color label", title);
   await ev(`document.activeElement.select()`);
@@ -323,6 +328,22 @@ const POST_TEXT = "The lighthouse nobody lit\n\nThree sheets from the harbour se
 const postSave = async (label) => {
   await tap("aside.panel .decision-bar button", label);
   await until(`!document.querySelector("aside.panel")`, "the form to close");
+};
+// Photos turned into pages: the first page opens alone, with the cursor in its text.
+const toPages = async (caption = POST_TEXT) => {
+  await postForm(); await giveFiles(POSTERS); await postText(caption);
+  await tap(".post-add button", t.post.toPages);
+  await until(`document.activeElement?.id === "page-text" && !!document.querySelector(".large-paper canvas")`, "the first page's text");
+  await sleep(500);
+};
+const PAGE_TEXTS = ["The lighthouse nobody lit", "The keeper wrote the weather down every night.", "Then the harbour moved."];
+const writePages = async () => {
+  for (const [i, value] of PAGE_TEXTS.entries()) {
+    if (i > 0) await tap(`[data-file="page-${i + 1}"]`);
+    await until(`document.activeElement?.id === "page-text"`, `the text of page ${i + 1}`);
+    await send("Input.insertText", { text: value });
+  }
+  await sleep(700);
 };
 const NINE = t.time(9 * 60);
 const NARROW = { width: 1248, height: 900 };
@@ -729,7 +750,7 @@ const scenes = [
     await same("closed buttons without a text", await closed(), 3);
     await sleep(400);
     if ((await look()) === enlarged) throw new Error("the page still shows the text");
-    if (!(await bar()).includes(t.approval.page.unfinished(3, "text"))) throw new Error("the bar without a text: " + (await bar()));
+    if (!(await bar()).includes(t.approval.page.textless([3]))) throw new Error("the bar without a text: " + (await bar()));
     await send("Input.insertText", { text: PAGE_TEXT });
     await sleep(600);
     await same("closed buttons with a text", await closed(), 0);
@@ -1408,6 +1429,71 @@ const scenes = [
     const shown = await ev(`[...document.querySelectorAll(".post-form img")].map((i) => i.src.startsWith("blob:")).join()`);
     if (shown !== "false,false,true,false,false,false") throw new Error("the form's pages: " + shown);
   }],
+  ["post_v1--pages", "", async () => { await toPages(); await away(); }],
+  ["post_v1--pages-written", "", async () => { await toPages(); await writePages(); await away(); }],
+  ["post_v1--pages-approved", "", async () => {
+    await toPages(); await writePages();
+    await tap(".decision-bar button", t.approval.decision.approve); await sleep(900); await away();
+    if (await ev(`!!document.querySelector(".page-fields")`)) throw new Error("the post still waits");
+  }],
+  ["post_v1--pages-undone", "", async () => {
+    await toPages();
+    await send("Input.insertText", { text: PAGE_TEXTS[0] });
+    await tap(".toast button", t.toast.undo); await sleep(500); await away();
+    const back = await ev(`[document.querySelectorAll(".post-file").length, document.getElementById("post-text")?.value.length > 0].join()`);
+    if (back !== "3,true") throw new Error("the form after undo: " + back);
+  }],
+  // In another look, the pages of the same photos are drawn anew.
+  ["post_v1--pages-new-look", "", async () => {
+    const drawing = () => ev(`(() => { const c = document.querySelector(".large-paper canvas"); return [...c.getContext("2d").getImageData(0, 0, c.width, c.height).data].reduce((s, v) => (s * 31 + v) % 1000000007, 7); })()`);
+    await toPages();
+    await send("Input.insertText", { text: PAGE_TEXTS[0] }); await sleep(500);
+    const before = await drawing();
+    await tap(".toast button", t.toast.undo); await sleep(500);
+    await brandSettings("Initech"); await toLook(); await drawnPages(); await otherFont();
+    await tap(".nav-row", t.page.contents); await tap(".page-top button", t.post.new);
+    await tap(".post-add button", t.post.toPages);
+    await until(`!!document.querySelector(".large-paper canvas")`, "the first page"); await sleep(700); await away();
+    if ((await drawing()) === before) throw new Error("the page kept its earlier look");
+  }],
+  // Another new post was started while Undo was on offer.
+  ["post_v1--pages-not-undone", "", async () => {
+    await toPages();
+    await tap(".nav-row", t.page.contents); await tap(".page-top button", t.post.new); await postText("Another post");
+    await tap(".toast button", t.toast.undo); await sleep(500); await away();
+    const kept = await ev(`[document.getElementById("post-text")?.value, document.querySelector(".toast")?.textContent].join()`);
+    if (kept !== "Another post," + t.post.notUndone("started")) throw new Error("after undo: " + kept);
+  }],
+  // A page taken out in the form is no lost correction.
+  ["post_v1--pages-one-out", "", async () => {
+    await toPages(); await writePages();
+    await key("Escape", "Escape", 27); await key("Escape", "Escape", 27); await sleep(500);
+    await tap("aside.panel .post-tools button", t.post.edit); await sleep(400);
+    await ev(`document.querySelectorAll(".post-file-remove")[1].click()`); await sleep(300);
+    await postSave(t.post.toApproval);
+    await tap(".share-row-main", "The lighthouse nobody lit"); await tap("[data-picture]"); await tap('[data-file="page-3"]'); await sleep(700); await away();
+    const seen = await ev(`[document.getElementById("page-text")?.value, document.querySelectorAll(".large-small").length, document.querySelector(".toast")?.textContent.includes(${JSON.stringify(t.approval.page.lost(1))}) ?? false].join("|")`);
+    if (seen !== PAGE_TEXTS[2] + "|2|false") throw new Error("the pages left: " + seen);
+  }],
+  // The photos made pages again keep the text; saved as they are, they are an ordinary post that can be approved.
+  ["post_v1--pages-again", "", async () => {
+    await toPages();
+    await send("Input.insertText", { text: PAGE_TEXTS[0] });
+    await tap(".toast button", t.toast.undo); await sleep(500);
+    await tap(".post-add button", t.post.toPages);
+    await until(`document.getElementById("page-text")?.value === ${JSON.stringify(PAGE_TEXTS[0])}`, "the text written before");
+    await sleep(500); await away();
+  }],
+  ["post_v1--pages-to-plain", "", async () => {
+    await toPages(); await tap(".toast button", t.toast.undo); await sleep(500);
+    await postSave(t.post.toCalendar); await sleep(500); await away();
+    const said = await ev(`document.querySelector(".toast")?.textContent ?? ""`);
+    if (!said.startsWith(t.post.added("2026-11-13"))) throw new Error("the plain post: " + said);
+  }],
+  ...["font", "logo"].map((what) => ["post_v1--pages-no-" + what, "?look=gone-" + what, async () => {
+    await postForm(); await giveFiles(POSTERS); await tap(".post-add button", t.post.toPages);
+    await until(`!!document.querySelector(".post-files-status .form-field-error")`, "the reason"); await away();
+  }]),
   ["post_v1--remove", "", async () => {
     await postForm(); await postText(POST_TEXT); await postSave(t.post.toCalendar);
     await tap(".share-row-main", "The lighthouse nobody lit");
