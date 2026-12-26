@@ -273,9 +273,9 @@ function decisionWhy(code: WriteFailure): string {
     case "decision-disk-full":
       return "O disco está cheio. Libere espaço e tente de novo.";
     case "decision-changed":
-      return "A decisão deste item foi alterada fora desta janela enquanto você a mantinha aberta. O cartão já está atualizado, então confira de novo.";
+      return "A decisão deste item foi alterada fora desta janela enquanto você a mantinha aberta. O\u00a0cartão já está atualizado, então confira de novo.";
     case "package-changed":
-      return "O conteúdo mudou enquanto você o mantinha aberto. O cartão já está atualizado, então confira de novo.";
+      return "O conteúdo mudou enquanto você o mantinha aberto. O\u00a0cartão já está atualizado, então confira de novo.";
     case "post-read-only":
     case "post-disk-full":
       return postWhy(code);
