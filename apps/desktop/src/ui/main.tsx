@@ -27,7 +27,8 @@ import { setLanguage } from "./text.ts";
 setLanguage(resolveLanguage("system", navigator.languages));
 
 const inTauri = "__TAURI_INTERNALS__" in window;
-const setup = inTauri ? getCurrentWindow().label === "setup" : new URLSearchParams(location.search).has("setup");
+const label = inTauri ? getCurrentWindow().label : null;
+const setup = inTauri ? label === "setup" : new URLSearchParams(location.search).has("setup");
 
 async function app(): Promise<ReactNode> {
   if (setup) {
@@ -50,7 +51,12 @@ for (const kind of ["dragover", "drop"] as const) {
   });
 }
 
-const root = document.getElementById("root");
-if (!root) throw new Error("UI_ROOT_MISSING");
-
-createRoot(root).render(<StrictMode>{await app()}</StrictMode>);
+if (label === "draw") {
+  // The window of `postbell --draw`: never shown, it draws one job's pages and ends.
+  const [{ runDraw }, { drawTauriPort }] = await Promise.all([import("./draw-app.ts"), import("./port/draw-tauri.ts")]);
+  await runDraw(drawTauriPort);
+} else {
+  const root = document.getElementById("root");
+  if (!root) throw new Error("UI_ROOT_MISSING");
+  createRoot(root).render(<StrictMode>{await app()}</StrictMode>);
+}
