@@ -244,6 +244,13 @@ const ALT_ROLES = {
 
 // «Kapak», «Not sayfası 2», «Video 2», a work's second picture «Görsel 1b».
 const fileName = (name: AltName) => name.role === "page" ? `${name.n}. sayfa` : `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
+// «2. sayfa», «2. ve 4. sayfalar».
+const pageNames = (pages: readonly number[]) => (pages.length === 1 ? `${pages[0]}. sayfa` : `${andList(pages.map((n) => `${n}.`))} sayfalar`);
+// Changed pictures in one name: drawn pages by their numbers, others each by its own name.
+const placeNames = (places: readonly TargetPlace[]) => {
+  const pages = places.flatMap((p) => (p.kind === "file" && p.name.role === "page" && p.name.n !== null ? [p.name.n] : []));
+  return pages.length === places.length ? pageNames(pages) : andList(places.map((p) => (p.kind === "file" ? fileName(p.name) : p.kind === "work" ? `${ALT_ROLES.work} ${p.n}` : "")));
+};
 
 // What Hesaplar calls an account on the network: on Facebook it is a Page.
 const accountName = (n: Network) => (n === "facebook" ? "Facebook Sayfası" : NETWORK_NAMES[n][0]);
@@ -1016,6 +1023,9 @@ export const tr = {
     // A package changed since its approval or «Değişsin»: the block on top, the marks on the works, the files and the texts.
     changed: {
       title: (since: Since) => ({ approved: "Onaydan sonra değişti", revision: "Değişsin dedikten sonra değişti", opened: "Sen bakarken değişti" })[since],
+      // «2. ve 4. sayfalar sen bakarken değişti. Gönderinin başka yerleri de değişti.»; without a picture, only that it changed.
+      whileOpen: (names: readonly TargetPlace[], more: boolean) =>
+        names.length === 0 ? "Sen bakarken değişti" : `${placeNames(names)} sen bakarken değişti.${more ? " Gönderinin başka yerleri de değişti." : ""}`,
       // «Üretici 1 görseli, 2 metni ve başka bilgileri değiştirdi.»; without the manifest before, only that it changed.
       body: ({ since, summary }: CardChanges) => {
         const parts = summary
@@ -1074,7 +1084,8 @@ export const tr = {
       // The pages that wait for their text; a decision can be taken once they have it.
       textless: (pages: readonly number[]) => `${andList(pages.map(String))}. sayfanın metni henüz\u00a0yok.`,
       unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `${n}. sayfanın büyük sayısı yok.`, photo: `${n}. sayfanın fotoğrafı yok.`, font: `${n}. sayfa bu bilgisayarda çizilemiyor.`, logo: `${n}. sayfa bu bilgisayarda çizilemiyor.` })[why],
-      lost: (pages: number) => `Bu gönderi bu pencerenin dışında değişti, bu yüzden ${pages === 1 ? "bir" : pages} sayfadaki değişikliğin saklanamadı.`,
+      lost: (pages: readonly number[]) => `${pageNames(pages)} bu pencerenin dışında değişti, bu yüzden ${pages.length === 1 ? "o sayfada" : "o sayfalarda"} yaptığın değişiklikler saklanamadı.`,
+      lostText: (n: number) => `${n}. sayfa bu pencerenin dışında değişmeden önce yazdıkların`,
     },
     large: {
       pages: "Sayfalar",

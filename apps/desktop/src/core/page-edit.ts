@@ -32,6 +32,14 @@ export function draftOfPage(set: PageSet, p: Page): PageDraft {
   };
 }
 
+// What the designer had written on a page, each text of it that differs from the page's own; empty when only its photo or
+// its kind was changed.
+export function writtenOn(set: PageSet, file: string, draft: PageDraft): readonly string[] {
+  const page = set.pages.find((p) => p.file === file);
+  const before = page ? draftOfPage(set, page) : null;
+  return ([...(draft.kind === "number" ? (["number"] as const) : []), "text", "credit"] as const).flatMap((f) => (draft[f].trim() === "" || draft[f] === before?.[f] ? [] : [draft[f]]));
+}
+
 export type Missing = "text" | "number" | "photo";
 // What cannot be opened, so that a page cannot be drawn.
 export type Trouble = "font" | "photo" | "logo";

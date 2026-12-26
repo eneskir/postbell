@@ -213,10 +213,20 @@ test("at the note limit the line says how to add another: delete one", () => {
 
 test("the changed block counts what changed and names changed files, a video as Video", () => {
   const c = text.approval.changed;
-  assert.equal(c.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 1, other: false }, works: new Set(), pages: new Map(), texts: new Map() }), "Üretici 1 görseli ve 1 metni değiştirdi. Yeniden\u00a0onaylayana kadar paylaşılmaz.");
+  assert.equal(c.body({ since: "approved", summary: { pictures: 1, videos: 0, texts: 1, other: false }, pictures: new Set<string>(), more: false, works: new Set(), pages: new Map(), texts: new Map() }), "Üretici 1 görseli ve 1 metni değiştirdi. Yeniden\u00a0onaylayana kadar paylaşılmaz.");
   assert.equal(c.pages([{ role: "video", n: 1, part: null }, { role: "video", n: 2, part: null }]), "Video 1, Video 2 değişti.");
   assert.equal(c.pages([{ role: "video", n: null, part: null }, { role: "thumbnail", n: null, part: null }]), "Video, Video kapağı değişti.");
   assert.deepEqual([c.before("approved"), c.before("revision")], ["Onayladığın hâli", "Değişsin dediğin hâli"]);
+});
+
+test("a change while the card is open names the pages in one phrase, and other pictures each by its name", () => {
+  const { whileOpen } = text.approval.changed;
+  const page = (n: number) => ({ kind: "file", name: { role: "page", n, part: null } }) as const;
+  assert.equal(whileOpen([], true), "Sen bakarken değişti");
+  assert.equal(whileOpen([page(2)], false), "2. sayfa sen bakarken değişti.");
+  assert.equal(whileOpen([page(2), page(4), page(5)], true), "2., 4. ve 5. sayfalar sen bakarken değişti. Gönderinin başka yerleri de değişti.");
+  assert.equal(whileOpen([{ kind: "file", name: { role: "cover", n: null, part: null } }, { kind: "work", n: 2 }], false), "Kapak ve Görsel 2 sen bakarken değişti.");
+  assert.equal(text.approval.page.lost([2]), "2. sayfa bu pencerenin dışında değişti, bu yüzden o sayfada yaptığın değişiklikler saklanamadı.");
 });
 
 test("share steps: Threads' posts under the one before, the genitive by how the number is read", () => {

@@ -204,6 +204,13 @@ const ALT_ROLES = {
 
 // «Couverture», «Page de note 2», «Vidéo 2», a work's second picture «Image 1b».
 const fileName = (name: AltName) => `${ALT_ROLES[name.role]}${name.n === null ? "" : ` ${name.n}`}${name.part === null ? "" : String.fromCharCode(96 + name.part)}`;
+// «La page 2», «Les pages 2 et 4».
+const pageNames = (pages: readonly number[]) => `${pages.length === 1 ? "La page" : "Les pages"} ${andList(pages.map(String))}`;
+// Changed pictures in one name: drawn pages by their numbers, others each by its own name.
+const placeNames = (places: readonly TargetPlace[]) => {
+  const pages = places.flatMap((p) => (p.kind === "file" && p.name.role === "page" && p.name.n !== null ? [p.name.n] : []));
+  return pages.length === places.length ? pageNames(pages) : andList(places.map((p) => (p.kind === "file" ? fileName(p.name) : p.kind === "work" ? `${ALT_ROLES.work} ${p.n}` : "")));
+};
 
 // A Threads thread is written in one window as «Publication 1», «Publication 2»; X and Bluesky take a post and its replies.
 const postName = (p: EntryPlatform) => (p === "threads" ? "Post 1" : p === "x" || p === "bluesky" ? "Publication" : "Légende");
@@ -973,6 +980,11 @@ function french() {
       // A package changed since its approval or a change request: the block on top, the marks on the works, the files and the texts.
       changed: {
         title: (since: Since) => ({ approved: "Modifié après votre validation", revision: "Modifié après votre demande de modifications", opened: "Modifié pendant que vous l'aviez ouvert" })[since],
+        // «Les pages 2 et 4 ont changé pendant que cette publication était ouverte. …»; without a picture, only that it changed.
+        whileOpen: (names: readonly TargetPlace[], more: boolean) =>
+          names.length === 0
+            ? "Modifié pendant que vous l'aviez ouvert"
+            : `${placeNames(names)} ${names.length === 1 ? "a" : "ont"} changé pendant que cette publication était ouverte.${more ? " D'autres parties ont changé aussi." : ""}`,
         // «Le producteur a modifié 1 image, 2 textes et d'autres détails.»; without the manifest before, only that it changed.
         body: ({ since, summary }: CardChanges) => {
           const parts = summary
@@ -1031,7 +1043,8 @@ function french() {
         // The pages that wait for their text; a decision can be taken once they have it.
         textless: (pages: readonly number[]) => `Il manque le texte ${pages.length === 1 ? "de la page" : "des pages"} ${andList(pages.map(String))}.`,
         unfinished: (n: number, why: Exclude<Missing, "text"> | Trouble) => ({ number: `La page ${n} n'a pas de chiffre clé.`, photo: `La page ${n} n'a pas de photo.`, font: `La page ${n} ne peut pas être dessinée sur cet ordinateur.`, logo: `La page ${n} ne peut pas être dessinée sur cet ordinateur.` })[why],
-        lost: (pages: number) => `Cette publication a changé hors de cette fenêtre, ${pages === 1 ? "une de vos modifications n'a donc pas été gardée" : `${pages} de vos modifications n'ont donc pas été gardées`}.`,
+        lost: (pages: readonly number[]) => `${pageNames(pages)} ${pages.length === 1 ? "a" : "ont"} changé hors de cette fenêtre, vos modifications sur ${pages.length === 1 ? "cette page" : "ces pages"} n'ont donc pas été gardées.`,
+        lostText: (n: number) => `Ce que vous aviez écrit sur la page ${n} avant qu'elle ne change hors de cette fenêtre`,
       },
       large: {
         pages: "Pages",
