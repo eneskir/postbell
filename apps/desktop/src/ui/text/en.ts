@@ -476,6 +476,16 @@ function english(locale: "en-US" | "en-GB") {
       connect: "Connect an AI app",
       request: (id: GuideId) => `Help me with Postbell's guide "${id}". Read it with get_guide {"id": "${id}"}, then agree on its choices with me before you build anything.`,
       guides: {
+        "carousel-pages": {
+          title: "Pages for a carousel",
+          summary: "Your AI app writes the pages, and Postbell draws them in your brand's look.",
+          steps: [
+            { title: "You choose a look once", body: "In Brand settings, under Page design. Without\u00a0a\u00a0choice, Postbell uses its Photo look." },
+            { title: "You agree on the story", body: "The topic, the number of pages and the photos. A\u00a0post has at most 20\u00a0pages." },
+            { title: "The AI app writes and checks", body: "It sends the texts and photos, looks at the drawn pages and corrects mistakes." },
+            { title: "The post lands on Approval", body: "You see every page there. You\u00a0make the final call." },
+          ],
+        },
         "news-collector": {
           title: "Collect news for a brand",
           summary: "Your AI app scans sources and drafts posts from what it picks.",

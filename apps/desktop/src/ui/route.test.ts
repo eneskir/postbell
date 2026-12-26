@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { GuideId } from "../core/guides.ts";
 import type { AccountId, BrandId, ContentKey, ShareId } from "../core/shares.ts";
 import { BRAND_PAGES, HOME, rowPick, sameRoute, viewOf, type PanelState, type Route } from "./route.ts";
 import { setLanguage } from "./text.ts";
@@ -77,7 +78,7 @@ test("pressing the open row again closes the panel, another row opens; the gener
   const content = (id: string): PanelState => ({ kind: "content", content: id as ContentKey });
   assert.deepEqual(rowPick(content("a"), content("a")), closed);
   assert.deepEqual(rowPick(content("a"), content("b")), content("b"));
-  const guide = (id: "news-collector" | "phone-alerts"): PanelState => ({ kind: "guide", guide: id });
+  const guide = (id: GuideId): PanelState => ({ kind: "guide", guide: id });
   assert.deepEqual(rowPick(guide("phone-alerts"), guide("phone-alerts")), closed);
   assert.deepEqual(rowPick(guide("phone-alerts"), guide("news-collector")), guide("news-collector"));
   const approval = (brand: BrandId, dir: string): PanelState => ({ kind: "approval", brand, dir });

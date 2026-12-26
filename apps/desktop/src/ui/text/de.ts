@@ -456,6 +456,16 @@ export const de = {
     connect: "KI-App verbinden",
     request: (id: GuideId) => `Hilf mir mit der Postbell-Anleitung "${id}". Lies sie mit get_guide {"id": "${id}"} und stimme die Entscheidungen mit mir ab, bevor du etwas baust.`,
     guides: {
+      "carousel-pages": {
+        title: "Seiten für ein Karussell",
+        summary: "Deine KI-App schreibt die Seiten, und Postbell zeichnet sie im Design deiner Marke.",
+        steps: [
+          { title: "Du wählst einmal ein Design", body: "In den Markeneinstellungen unter Seitendesign. Ohne Auswahl nimmt Postbell das Design Foto." },
+          { title: "Ihr klärt die Geschichte", body: "Das Thema, die Zahl der Seiten und die Fotos. Ein\u00a0Beitrag hat höchstens 20\u00a0Seiten." },
+          { title: "Die KI-App schreibt und prüft", body: "Sie schickt Texte und Fotos, sieht sich die gezeichneten Seiten an und behebt Fehler." },
+          { title: "Der Beitrag landet unter Freigabe", body: "Dort siehst du jede Seite. Du\u00a0entscheidest." },
+        ],
+      },
       "news-collector": {
         title: "News für eine Marke sammeln",
         summary: "Deine KI-App durchsucht Quellen und schreibt aus ihrer Auswahl Beitragsentwürfe.",
