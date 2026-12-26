@@ -16,6 +16,10 @@ fn file_name(extension: &str) -> String {
     format!("postbell-logo.{extension}")
 }
 
+pub fn is_file_name(name: &str) -> bool {
+    EXTENSIONS.iter().any(|e| name == file_name(e))
+}
+
 #[derive(Deserialize)]
 pub struct Logo {
     folder: String,
