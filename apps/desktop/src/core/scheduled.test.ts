@@ -128,7 +128,7 @@ test("History marks a post still waiting on its platform, and the store keeps it
   const text = serializeStore(store);
   assert.deepEqual(parseStoreText(text), { kind: "ready", store });
   for (const [bad, rule] of [
-    [text.replace('"version": 13', '"version": 12'), "additionalProperties"],
+    [text.replace('"version": 14', '"version": 12').replace(',\n    "aiRulesFromChat": false', ""), "additionalProperties"],
     [text.replace('"status": "done"', '"status": "skipped"'), "status"],
     [text.replace(/"scheduled": "[0-9a-f]+"/, '"scheduled": "yes"'), "pattern"],
   ] as const)

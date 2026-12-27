@@ -1,15 +1,15 @@
-import { withOutsideAdds } from "../core/brands.ts";
+import { withOutsideChanges } from "../core/brands.ts";
 import type { Port, PortError, PortResult } from "../core/port.ts";
 import { emptyStore, parseStoreText, STORE_VERSION, type StoreFile } from "../core/store.ts";
 
-// The window keeps the store in memory and saves it whole; an AI app (`postbell --mcp`) may add brands and accounts to
-// the same file. Each save names the text it replaces, so the shell refuses one over a file changed since: the file is
-// read again, what the AI app added is taken in (`withOutsideAdds`), and the save runs again. `check` takes in a change
+// The window keeps the store in memory and saves it whole; an AI app (`postbell --mcp`) may add brands and accounts
+// to the same file and change a brand's rules. Each save names the text it replaces, so the shell refuses one over a file changed since: the file is
+// read again, what the AI app changed is taken in (`withOutsideChanges`), and the save runs again. `check` takes in a change
 // while the window saves nothing. Saves and reads run one at a time.
 export type StoreSync = {
   // The window's latest store, saved. Null when there is nothing to save.
   readonly save: () => Promise<PortResult<string> | null>;
-  // Reads the file again when its stamp changed, or always with `force`, and takes in what an AI app added since; the
+  // Reads the file again when its stamp changed, or always with `force`, and takes in what an AI app changed since; the
   // result of the save that follows, null with none.
   readonly check: (force?: boolean) => Promise<PortResult<string> | null>;
 };
@@ -28,7 +28,7 @@ export function unsavedOnDisk(text: string | null): boolean {
   }
 }
 
-// `start`: the store as first read, and its `rev`. `get` gives the window's store; `set` shows one with an AI app's additions.
+// `start`: the store as first read, and its `rev`. `get` gives the window's store; `set` shows one with an AI app's changes.
 export function storeSync(port: Pick<Port["store"], "load" | "save" | "stamp">, start: Loaded & { readonly store: StoreFile | null }, get: () => StoreFile | null, set: (s: StoreFile) => void): StoreSync {
   let rev = start.rev;
   // The store as the file holds it at `rev`; null when the file holds none the window could read, so any store is saved.
@@ -41,7 +41,7 @@ export function storeSync(port: Pick<Port["store"], "load" | "save" | "stamp">, 
     return next;
   };
 
-  // The file as read: its additions taken into the window's store. An error when it is not a store the window can read.
+  // The file as read: its changes taken into the window's store. An error when it is not a store the window can read.
   const adopt = (loaded: Loaded): PortError | null => {
     const state = parseStoreText(loaded.text);
     const local = get();
@@ -55,7 +55,7 @@ export function storeSync(port: Pick<Port["store"], "load" | "save" | "stamp">, 
       return null;
     }
     const unsaved = local !== base;
-    const merged = withOutsideAdds(base ?? emptyStore(), local, state.store);
+    const merged = withOutsideChanges(base ?? emptyStore(), local, state.store);
     rev = loaded.rev;
     // With no change of its own the window now holds the file's store: nothing to save back.
     base = unsaved ? state.store : merged;

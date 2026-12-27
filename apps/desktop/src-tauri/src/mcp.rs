@@ -1417,7 +1417,7 @@ mod tests {
         let brand = d.join("brand");
         fs::create_dir_all(&data).unwrap();
         fs::create_dir_all(&brand).unwrap();
-        let store = json!({"version": 13, "brands": [{"id": "acme", "name": "Acme", "sticker": "x", "folder": brand}],
+        let store = json!({"version": 14, "brands": [{"id": "acme", "name": "Acme", "sticker": "x", "folder": brand}],
             "accounts": [{"id": "a1", "brand": "acme", "network": "x", "handle": "@acme", "language": "en"}]});
         fs::write(crate::store::path(&data), store.to_string()).unwrap();
         png(&d.join("pic.png"), 1080, 1350);
@@ -1582,7 +1582,7 @@ mod tests {
 
     #[test]
     fn an_ai_app_adds_brands_up_to_a_limit() {
-        let mut s = json!({"version": 13, "brands": [], "accounts": []});
+        let mut s = json!({"version": 14, "brands": [], "accounts": []});
         for i in 0..100 {
             crate::brands::add_brand(&mut s, &format!("Brand {i}"), &format!("C:/b/{i}")).unwrap();
         }
@@ -2205,7 +2205,7 @@ mod tests {
             drop(held);
         }
         assert!(board.is_file());
-        fs::write(crate::store::path(&data), json!({"version": 13, "brands": []}).to_string()).unwrap();
+        fs::write(crate::store::path(&data), json!({"version": 14, "brands": []}).to_string()).unwrap();
         assert!(forget_removed(&data, "acme").is_err());
         assert!(!board.exists(), "a brand that is gone takes its board along");
     }
