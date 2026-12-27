@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { acceptProposal, declineProposal, PICTURE_SOURCES, RULE_FIELDS, RULE_TEXT_MAX, rulesOf, setRules, stepBack, undoRules, type RuleField, type Rules, type RuleText } from "../core/brand-rules.ts";
 import type { Brand, StoreFile } from "../core/store.ts";
 import { Button, Check } from "./components.tsx";
@@ -13,6 +13,9 @@ type Props = {
 
 const said = (r: Rules, f: RuleField): string => (f === "sources" ? PICTURE_SOURCES.filter((s) => r.sources?.includes(s)).map((s) => text.rules.sourceNames[s]).join(", ") : (r[f] ?? ""));
 
+// How long a proposal that took another's place, or came up while the page was open, is on screen before it takes an answer.
+const SETTLE_MS = 1000;
+
 // What a brand's posts should be like: a row for each rule, and above them a change an AI app proposed or made.
 export function RulesGroup({ brand, update, say }: Props) {
   const t = text.rules;
@@ -21,6 +24,12 @@ export function RulesGroup({ brand, update, say }: Props) {
   const [editing, setEditing] = useState<RuleText | null>(null);
   const group = useRef<HTMLDivElement>(null);
   const edits = useRef(new Map<RuleText, HTMLButtonElement>());
+  // The proposal on screen. Its buttons are new ones once it changes, so a press that began on the old one answers nothing.
+  const version = JSON.stringify(proposed);
+  const settled = useRef({ version, at: Number.NEGATIVE_INFINITY });
+  useEffect(() => {
+    if (settled.current.version !== version) settled.current = { version, at: performance.now() };
+  }, [version]);
   const close = () => {
     const from = editing;
     setEditing(null);
@@ -31,14 +40,20 @@ export function RulesGroup({ brand, update, say }: Props) {
     const of = (s: StoreFile) => rulesOf(s.brands.find((b) => b.id === brand.id) ?? brand);
     let before = rules;
     let after = rules;
+    let done = false;
     update((s) => {
       const next = change(s);
+      done = next !== s;
       before = of(s);
       after = of(next);
       return next;
     });
+    if (!done) return;
     say(message, { label: text.toast.undo, onClick: () => update((s) => stepBack(s, brand.id, before, after)) });
     requestAnimationFrame(() => group.current?.focus());
+  };
+  const answer = (change: (s: StoreFile) => StoreFile, message: Message) => {
+    if (performance.now() - settled.current.at >= SETTLE_MS) settle(change, message);
   };
   return (
     <SettingsGroup label={t.group}>
@@ -59,11 +74,11 @@ export function RulesGroup({ brand, update, say }: Props) {
                 </div>
               ))}
             </dl>
-            <div className="account-form-actions">
-              <Button variant="primary" onClick={() => settle((s) => acceptProposal(s, brand.id), t.accepted)}>
+            <div key={version} className="account-form-actions">
+              <Button variant="primary" onClick={() => answer((s) => acceptProposal(s, brand.id, proposed), t.accepted)}>
                 {t.accept}
               </Button>
-              <Button variant="ghost" onClick={() => settle((s) => declineProposal(s, brand.id), t.declined)}>
+              <Button variant="ghost" onClick={() => answer((s) => declineProposal(s, brand.id, proposed), t.declined)}>
                 {t.decline}
               </Button>
             </div>

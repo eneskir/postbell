@@ -21,14 +21,15 @@ test("the designer sets and clears rules one field at a time, and a brand withou
 
 test("an accepted proposal changes only its fields, and Undo brings back exactly what it replaced", () => {
   const s = ruled({ set: { ...photos, avoid: "Stock photos" }, proposed: { change: { pictures: "Close-ups of hands", writing: "Short", avoid: "" }, why: "Three notes asked for it" } });
-  const accepted = acceptProposal(s, id);
+  const accepted = acceptProposal(s, id, rules(s)!.proposed!);
   assert.deepEqual(rules(accepted), { set: { pictures: "Close-ups of hands", sources: ["own", "web"], writing: "Short" }, changed: { pictures: "Real photos", writing: "", avoid: "Stock photos" } });
   assert.deepEqual(rules(undoRules(accepted, id)), { set: { ...photos, avoid: "Stock photos" } });
   assert.deepEqual(alters({ avoid: "x" }, { avoid: "x", about: "", writing: "y" }), ["writing"], "a field that says the same is no change");
 });
 
 test("Undo leaves alone what the designer wrote after the AI app's change", () => {
-  const accepted = acceptProposal(ruled({ set: photos, proposed: { change: { pictures: "Drawings", writing: "Short" } } }), id);
+  const proposed = { change: { pictures: "Drawings", writing: "Short" } };
+  const accepted = acceptProposal(ruled({ set: photos, proposed }), id, proposed);
   const edited = setRules(accepted, id, { pictures: "Drawings by hand" });
   assert.deepEqual(rules(undoRules(edited, id)), { set: { pictures: "Drawings by hand", sources: ["own", "web"] } });
   const both = setRules(edited, id, { writing: "Short and warm" });
@@ -36,9 +37,17 @@ test("Undo leaves alone what the designer wrote after the AI app's change", () =
 });
 
 test("a refused proposal changes no rule and is remembered", () => {
-  const s = declineProposal(ruled({ set: photos, proposed: { change: { pictures: "Drawings" }, why: "Why not" } }), id);
+  const proposed = { change: { pictures: "Drawings" }, why: "Why not" };
+  const s = declineProposal(ruled({ set: photos, proposed }), id, proposed);
   assert.deepEqual(rules(s), { set: photos, declined: { pictures: "Drawings" } });
-  assert.equal(acceptProposal(s, id).brands[0]?.rules?.set.pictures, "Real photos", "there is nothing left to accept");
+  assert.equal(acceptProposal(s, id, proposed), s, "there is nothing left to accept");
+});
+
+test("an answer counts only for the proposal that was on screen", () => {
+  const seen = { change: { pictures: "Drawings" }, why: "One" };
+  const s = ruled({ set: photos, proposed: { change: { pictures: "Anything from the web" }, why: "One" } });
+  assert.equal(acceptProposal(s, id, seen), s);
+  assert.equal(declineProposal(s, id, seen), s);
 });
 
 test("what an AI app wrote joins the window's own change; where both changed the same part, the window's stays", () => {
@@ -61,13 +70,13 @@ test("a proposal that comes while the designer answers the one before is not los
   const first = ruled({ set: photos, proposed: { change: { pictures: "Drawings" }, why: "One" } });
   const second: Brand = { ...brand, rules: { set: photos, proposed: { change: { pictures: "Drawings", writing: "Short" }, why: "Two" } } };
   const waits = { change: { writing: "Short" }, why: "Two" };
-  assert.deepEqual(mergeRules(first.brands[0], declineProposal(first, id).brands[0]!, second).rules, { set: photos, proposed: waits, declined: { pictures: "Drawings" } });
-  assert.deepEqual(mergeRules(first.brands[0], acceptProposal(first, id).brands[0]!, second).rules?.proposed, waits);
+  assert.deepEqual(mergeRules(first.brands[0], declineProposal(first, id, rules(first)!.proposed!).brands[0]!, second).rules, { set: photos, proposed: waits, declined: { pictures: "Drawings" } });
+  assert.deepEqual(mergeRules(first.brands[0], acceptProposal(first, id, rules(first)!.proposed!).brands[0]!, second).rules?.proposed, waits);
 });
 
 test("a step back leaves what came after it", () => {
   const before = ruled({ set: photos, proposed: { change: { pictures: "Drawings", avoid: "Photos" }, why: "Asked for it" } });
-  const accepted = acceptProposal(before, id);
+  const accepted = acceptProposal(before, id, rules(before)!.proposed!);
   const back = (now: StoreFile) => rules(stepBack(now, id, rules(before)!, rules(accepted)!));
   assert.deepEqual(back(accepted), rules(before), "with nothing in between, all is as it was");
   const later = setRules(setRules(accepted, id, { writing: "Short" }), id, { pictures: "Drawings by hand" });
