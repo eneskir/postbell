@@ -111,7 +111,12 @@ pub(crate) fn stays_local(path: &Path) -> bool {
                     if matches!(part, Component::Normal(name) if name.to_str().is_none_or(rewritten)) {
                         return false;
                     }
-                    if let (Component::Normal(_), Ok(target)) = (part, fs::read_link(&at)) {
+                    let link = fs::read_link(&at);
+                    // A link whose permissions keep it from being read would still be followed.
+                    if link.as_ref().is_err_and(|e| e.kind() == ErrorKind::PermissionDenied) && !fs::symlink_metadata(&at).is_ok_and(|m| !m.is_symlink()) {
+                        return false;
+                    }
+                    if let (Component::Normal(_), Ok(target)) = (part, link) {
                         // Past a junction, Windows counts a link's `..` from the path as named, which this walk has replaced.
                         if moved && !target.is_absolute() && (target.has_root() || target.components().any(|c| c == Component::ParentDir)) {
                             return false;
@@ -616,6 +621,28 @@ mod tests {
         let mut r = Registry::default();
         r.set(vec![folder.clone()]);
         (r, folder)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_link_that_cannot_be_read_counts_as_leading_away() {
+        let d = TestDir::new("pkg-hidden-link");
+        let (link, plain) = (d.join("link"), d.join("plain"));
+        fs::create_dir_all(d.join("target")).unwrap();
+        fs::create_dir_all(&plain).unwrap();
+        let run = |program: &str, args: &[&std::ffi::OsStr]| assert!(std::process::Command::new(program).args(args).output().unwrap().status.success(), "{program} {args:?}");
+        run("cmd", &["/C".as_ref(), "mklink".as_ref(), "/J".as_ref(), link.as_os_str(), d.join("target").as_os_str()]);
+        assert!(stays_local(&link) && stays_local(&plain));
+        for at in [&link, &plain] {
+            run("icacls", &[at.as_os_str(), "/deny".as_ref(), "*S-1-1-0:(S,RA)".as_ref(), "/L".as_ref()]);
+        }
+        let (read, hidden, open) = (fs::read_link(&link).map_err(|e| e.kind()), stays_local(&link), stays_local(&plain));
+        for at in [&link, &plain] {
+            run("icacls", &[at.as_os_str(), "/reset".as_ref(), "/L".as_ref()]);
+        }
+        assert_eq!(read, Err(std::io::ErrorKind::PermissionDenied));
+        assert!(!hidden, "a link nobody can read");
+        assert!(open, "a folder that is no link is told by its parent");
     }
 
     /// `within.` hides from `stays_local` what it stands for, so it takes the place of a link to a network share, which
