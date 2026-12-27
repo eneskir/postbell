@@ -167,4 +167,8 @@ test("the spreadsheet file quotes what needs it and never starts a cell with a f
   );
   assert.equal(file, '\uFEFFTitle,Link\r\n"Say ""hi"", then go","\'=HYPERLINK(""x"")"\r\n"two\nlines",\'+1\r\na;b,\'-2\r\n');
   assert.equal(csv([["a;b", "@x"]], ";"), "\uFEFF\"a;b\";'@x\r\n");
+  // A program that splits the file at another character starts a cell in the middle of ours.
+  assert.equal(csv([["a;=1+1;b"]], ","), "\uFEFFa;'=1+1;b\r\n");
+  assert.equal(csv([["x", 'a,"=1+1",b\n@y']], ";"), '\uFEFFx;"a,""\'=1+1"",b\n\'@y"\r\n');
+  assert.equal(csv([["Paper, -20% off; a=b"]], ";"), '\uFEFF"Paper, -20% off; a=b"\r\n', "a dash after a space is text");
 });
