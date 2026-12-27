@@ -166,7 +166,7 @@ pub fn save(registry: &Registry, folder: &str, dir: &str, manifest: &str, previo
     }
     let keep: Vec<&str> = paths(&m).collect();
     for p in &keep {
-        if !packages::plain_relative(p) || !fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.is_file()) {
+        if !packages::plain_relative(p) || packages::through_link(&root, Path::new(p)) || !fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.is_file()) {
             return Err(PortErr::new("FILE_MISSING", p));
         }
     }
@@ -219,10 +219,35 @@ pub fn discard(registry: &Registry, folder: &str, dir: &str) -> Result<(), PortE
     fs::remove_dir(&root).map_err(failed)
 }
 
-/// Moves the post's folder to the Recycle Bin.
+/// Moves the post's folder to the Recycle Bin. The shell takes a name, so the folder the post is in is kept in place from
+/// before the check until the shell is done; the post's own folder stays free to move.
 pub fn remove(registry: &Registry, folder: &str, dir: &str) -> Result<(), PortErr> {
+    let (found, _, _) = written_here(registry, folder, dir)?;
+    let _kept = keep_place(found.parent().ok_or_else(|| refused(dir))?)?;
     let (root, _, _) = written_here(registry, folder, dir)?;
+    if root != found {
+        return Err(refused(dir));
+    }
     recycle(&root)
+}
+
+/// Keeps the checked folder `at` where it is: no folder on its path can be renamed (`pin`), and an open file in it, which
+/// goes when it is closed, keeps it from being emptied and turned into a junction (`made_in`).
+#[cfg(windows)]
+fn keep_place(at: &Path) -> Result<(fs::File, fs::File), PortErr> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_GENERIC_WRITE};
+    let pinned = pin(at)?;
+    let mut open = fs::OpenOptions::new();
+    open.write(true).create_new(true).access_mode(FILE_GENERIC_WRITE.0 | DELETE.0).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0);
+    let file = open.open(at.join(format!(".postbell-{}.part", std::process::id()))).map_err(failed)?;
+    made_in(&file, at)?;
+    Ok((pinned, file))
+}
+
+#[cfg(not(windows))]
+fn keep_place(_: &Path) -> Result<(), PortErr> {
+    Err(PortErr::new("POST_WRITE", "unsupported"))
 }
 
 #[cfg(windows)]
@@ -447,6 +472,25 @@ mod tests {
         link(&b.root.join("posts").join("a"));
         assert_eq!(code(b.put("posts/a", "a.png", 0, true, b"x")), "FOLDER_NOT_REGISTERED");
         assert_eq!(fs::read_dir(&*outside).unwrap().count(), 1);
+        fs::write(outside.join("a.png"), "x").unwrap();
+        begin(&b.registry, &b.folder, "initech", "b").unwrap();
+        link(&b.root.join("posts").join("b").join("sub"));
+        assert_eq!(code(b.save("posts/b", &manifest("b", &["sub/a.png"]), None)), "FILE_MISSING", "a listed file is not looked for through a link");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_post_s_place_stays_the_same_folder_while_it_is_removed() {
+        let b = brand("post-stay");
+        begin(&b.registry, &b.folder, "initech", "a").unwrap();
+        let (posts, away) = (fs::canonicalize(b.root.join("posts")).unwrap(), b.root.join("away"));
+        let kept = keep_place(&posts).unwrap();
+        fs::rename(&posts, &away).unwrap_err();
+        fs::rename(posts.join("a"), &away).unwrap();
+        assert_eq!(b.names("posts").len(), 1, "with the post gone the folder is still not empty, so it cannot become a junction");
+        drop(kept);
+        assert!(b.names("posts").is_empty());
+        fs::rename(&posts, b.root.join("posts-2")).unwrap();
     }
 
     #[cfg(windows)]
