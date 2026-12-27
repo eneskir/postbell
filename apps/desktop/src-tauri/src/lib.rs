@@ -18,6 +18,7 @@ mod log;
 mod logo;
 mod mcp;
 mod mcp_pages;
+mod mcp_rules;
 mod media;
 mod open;
 mod packaging;

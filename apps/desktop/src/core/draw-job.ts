@@ -2,20 +2,24 @@ import { DEFAULT_LOOK, lookOf, readChoice } from "./page-look.ts";
 import { parsePagesText, type PageCheck, type PageSet, type PagesError } from "./pages.ts";
 
 // What `postbell --draw` answers with, as one line on stdout: the pages file of the pages it drew and one JPEG of them all
-// in base64, or why it drew none.
+// in base64, the JPEG alone for a job of examples, or why it drew none.
 export type DrawError =
   | PagesError
   | { readonly code: "font-missing"; readonly font: string }
   | { readonly code: "picture-unreadable"; readonly picture: string }
   | { readonly code: "logo-unreadable" }
   | { readonly code: "draw-failed"; readonly detail: string };
-export type DrawAnswer = { readonly pages: string; readonly sheet: string } | { readonly error: DrawError };
+export type DrawAnswer = { readonly pages: string; readonly sheet: string } | { readonly sheet: string } | { readonly error: DrawError };
 
 export type DrawJob = {
   // Holds the pictures and the logo under the names the job gives them; the pages are written there.
   readonly folder: string;
   readonly set: PageSet;
 };
+
+// A job that only shows pictures of the brand's approved posts: the names of the files in its folder.
+export type ExamplesJob = { readonly folder: string; readonly examples: readonly string[] };
+export const isExamplesJob = (raw: unknown): raw is ExamplesJob => isObject(raw) && "examples" in raw;
 
 const isObject = (v: unknown): v is object => typeof v === "object" && v !== null && !Array.isArray(v);
 

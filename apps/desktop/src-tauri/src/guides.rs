@@ -9,7 +9,12 @@ pub struct Guide {
     pub text: &'static str,
 }
 
-pub const GUIDES: [Guide; 3] = [
+pub const GUIDES: [Guide; 4] = [
+    Guide {
+        id: "brand-rules",
+        summary: "Before the first post for a brand, when the designer corrects the same thing again, or when they want a brand's pictures or writing to be a certain way: how to read, propose and follow a brand's rules.",
+        text: include_str!("../guides/brand-rules.md"),
+    },
     Guide {
         id: "carousel-pages",
         summary: "A post needs pages of text and photos, such as a carousel, and the designer has no finished images: how to plan, write and correct the pages Postbell draws.",
