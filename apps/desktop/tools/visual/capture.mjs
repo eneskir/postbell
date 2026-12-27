@@ -1239,6 +1239,17 @@ const scenes = [
     if ((await ev(`document.activeElement.id`)) !== "page-text") throw new Error("the cursor left the text");
     await away();
   }],
+  // An AI app replaces the pages with plain images: the first approval is refused, and the words stay on the card.
+  ["warnings_v1--pages-gone", "?packages=pages", async () => {
+    await large("page-3"); await correctPage("page-3"); await esc(); await esc();
+    await ev(`window.fakeRewrite = "files"; window.dispatchEvent(new Event("focus"))`);
+    await until(`document.querySelector(".decision-bar .card-changed") !== null`, "the change to show");
+    await sleep(1100);
+    await tap(".panel-bar button", t.approval.decision.approve);
+    await until(`[...document.querySelectorAll("aside.panel .page-soft")].some((p) => p.textContent === ${JSON.stringify(t.approval.page.lostText(3))})`, "the words to stay");
+    if (await ev(`document.querySelector(".decision-decided") !== null`)) throw new Error("approved without a second look");
+    await away();
+  }],
   // The same on the card, where the page's picture is small.
   ["warnings_v1--pages-changed-all", "?packages=pages", async () => {
     await large("page-3"); await correctPage("page-3"); await esc();

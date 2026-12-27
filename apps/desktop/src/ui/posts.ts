@@ -34,6 +34,8 @@ type Deps = {
   // What is not saved yet on a post's pages, and setting it for a post written or removed here.
   readonly draftsOf: (brand: BrandId, dir: string) => PageDrafts;
   readonly setDrafts: (brand: BrandId, dir: string, drafts: PageDrafts) => void;
+  // For a post that is gone: a new one can take its folder.
+  readonly forget: (brand: BrandId, dir: string) => void;
   readonly showPages: (p: ReviewedPackage) => void;
   readonly say: (message: Message, action?: Action) => void;
   readonly panel: PanelState;
@@ -279,7 +281,7 @@ export function usePosts(d: Deps) {
   // decided meanwhile stays. `pages`: its files, in the order of the form's photos.
   const backToForm = async (brand: BrandId, dir: string, key: string, form: PostForm, pages: readonly string[]) => {
     await deps.current.settled();
-    const { port, storeNow, say, reload, showPanel, draftsOf, setDrafts } = deps.current;
+    const { port, storeNow, say, reload, showPanel, draftsOf, forget } = deps.current;
     const folder = storeNow()?.brands.find((b) => b.id === brand)?.folder;
     const post = find(brand, dir);
     if (folder === undefined || !post) return;
@@ -293,7 +295,7 @@ export function usePosts(d: Deps) {
       const d = drafts.get(pages[i] ?? "");
       if (d) words.set(f.id, { text: d.text, credit: d.credit });
     });
-    setDrafts(brand, dir, new Map());
+    forget(brand, dir);
     forms.set(key, { ...form, words, unmade: null, step: IDLE });
     showPanel({ kind: "post", brand, dir: null });
     await reload();
@@ -304,14 +306,13 @@ export function usePosts(d: Deps) {
   const confirmRemove = async () => {
     if (!removing) return;
     setRemoving(null);
-    const { port, storeNow, say, closePanel, reload, setDrafts } = deps.current;
+    const { port, storeNow, say, closePanel, reload, forget } = deps.current;
     const folder = storeNow()?.brands.find((b) => b.id === removing.brand)?.folder;
     if (folder === undefined) return;
     const r = await port.posts.remove(folder, removing.dir);
     if (!r.ok) return say(text.post.removeFailed(r.error.code));
     forms.drop(postKey(removing.brand, removing.dir));
-    // A new post can take its folder.
-    setDrafts(removing.brand, removing.dir, new Map());
+    forget(removing.brand, removing.dir);
     closePanel();
     say(text.post.removed);
     await reload();

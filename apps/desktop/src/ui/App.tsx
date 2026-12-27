@@ -20,7 +20,7 @@ import { cardChanges, type Change } from "../core/card-changes.ts";
 import { pulled, zoomed, zoomOf } from "../core/page-place.ts";
 import type { Move } from "../core/pages.ts";
 import type { Note } from "../core/decision.ts";
-import { asWritten, decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome } from "../core/decision-write.ts";
+import { asWritten, decidable, readsAgain, skippedOf, standingDecision, undecided, writeDay, writeDecision, writeSkip, type DecidablePackage, type DecisionAction, type Progress, type WriteOutcome, type Written } from "../core/decision-write.ts";
 import type { Content, EntryPlatform, ContentFile } from "../core/manifest.ts";
 import { contentRowOf, contentsView, skipLeft, type ContentRow } from "../core/contents.ts";
 import { FORMATS, contentKeyOf, fileKeyOf, formatsOf, isStale, lateCount, networkOf, plannedDate, todayGroups, type Account, type AccountId, type BrandId, type ContentId, type Share, type ShareId, type ShareRecord } from "../core/shares.ts";
@@ -130,7 +130,7 @@ export function App({ port }: { port: Port }) {
   // Notes added on each package's card since its last decision, by brand and folder; kept only while Postbell runs.
   const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Note[]>>(new Map());
   const [addedNote, setAddedNote] = useState<Note | null>(null);
-  const [ownManifest, setOwnManifest] = useState<string | null>(null);
+  const [ownSave, setOwnSave] = useState<Written | null>(null);
   const changeDrafts = (key: string, change: (notes: readonly Note[]) => readonly Note[]) =>
     setDrafts((m) => {
       const next = new Map(m);
@@ -416,7 +416,7 @@ export function App({ port }: { port: Port }) {
     };
   }, [store, shares]);
   const foreignIn = (brand: BrandId, content: Content, platforms: readonly EntryPlatform[]) => (store ? foreignAccounts(content, platforms, brand, store.brands, store.accounts) : []);
-  const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null), ownManifest);
+  const openedChange = useOpenedChange(approvalRow?.pkg ?? null, undecided(approvalRow?.pkg ?? null), ownSave);
   const shownPicture = panel.kind === "approval" && panel.large?.alone ? panel.large.at : null;
   // The post's form shows the corrected pages too.
   const pagesPkg = approvalRow?.pkg ?? (panel.kind === "post" ? packages?.packages.packages.find((p) => p.brand === panel.brand && p.dir === panel.dir) : undefined) ?? null;
@@ -432,7 +432,7 @@ export function App({ port }: { port: Port }) {
     const saved = await corrections.save(pkg, folder);
     if (!saved.ok) return saved;
     if (saved.manifest === pkg.manifest) return pkg;
-    setOwnManifest(saved.manifest);
+    setOwnSave(saved);
     await reloadPackages();
     const now = packagesNow.current?.packages.packages.find((p) => p.brand === pkg.brand && p.dir === pkg.dir);
     return asWritten(now, saved) ?? { ok: false, code: "package-changed" };
@@ -545,6 +545,7 @@ export function App({ port }: { port: Port }) {
     withCorrections,
     draftsOf: corrections.draftsOf,
     setDrafts: corrections.setDrafts,
+    forget: corrections.forget,
     showPages,
     say,
     panel,
@@ -1314,8 +1315,9 @@ export function App({ port }: { port: Port }) {
   };
   const pictureUrl = (row: ApprovalRow) => (f: ContentFile) => corrections.url(f.path) ?? urlOf(placeOfFile(row.pkg.brand, row.pkg.content.id as ContentId, f.path));
   const openPage = corrections.pages.find((p) => p.file === picture?.file.path);
-  // On the page that has the number now, or on the last one.
-  const lostHere = corrections.lost.filter((l) => openPage?.n === Math.min(l.n, corrections.pages.length));
+  // On the page that has the number now, or on the last one; on the card when the post has no pages any more.
+  const noPages = corrections.pages.length === 0;
+  const lostHere = corrections.lost.filter((l) => noPages || openPage?.n === Math.min(l.n, corrections.pages.length)).map((l, i) => <LostText key={i} lost={l} copy={copyText} />);
   const unfinished = corrections.changed.flatMap((p) => {
     const why = p.missing === "text" ? null : (p.missing ?? p.trouble);
     return why ? [{ why: text.approval.page.unfinished(p.n, why), wrong: p.missing === null }] : [];
@@ -1357,9 +1359,7 @@ export function App({ port }: { port: Port }) {
               <>
                 {picture && (
                   <PicturePanel title={approvalRow.pkg.content.title} picture={picture} total={shownCard.pictures.length} notes={cardNotes}>
-                    {lostHere.map((l, i) => (
-                      <LostText key={i} lost={l} copy={copyText} />
-                    ))}
+                    {lostHere}
                     {openPage && (
                       <PageFields
                         key={openPage.n}
@@ -1373,6 +1373,7 @@ export function App({ port }: { port: Port }) {
                   </PicturePanel>
                 )}
                 <div className="card-behind" hidden={picture !== undefined}>
+                  {noPages && lostHere}
                   <ApprovalCard
                     key={`${approvalRow.pkg.brand}/${approvalRow.pkg.dir}`}
                     row={approvalRow}
