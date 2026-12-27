@@ -2436,6 +2436,33 @@ mod tests {
         assert_eq!(shown, [("Post two", json!([1])), ("Post one", json!([2])), ("Post text-only", json!([]))]);
         let notes: Vec<_> = read["past_notes"].as_array().unwrap().iter().map(|n| (n["post"].as_str().unwrap(), n["day"].as_str().unwrap(), n["text"].as_str().unwrap())).collect();
         assert_eq!(notes, [("three", "2026-12-24", "Less text, please"), ("one", "2026-12-21", "Less text")]);
+        let without = mcp_rules::read(&data, &json!({"brand": "acme"}), &|_| Err("no window".into())).unwrap();
+        assert_eq!(without["examples"], read["examples"], "without a drawing the words still come");
+        assert!(without["warning"].as_str().unwrap().contains("no window") && without.get(SHEET).is_none());
+
+        // Only a picture of the post itself, small enough to draw, is shown.
+        let dir = brand.join("ai").join("one");
+        let good = fs::read(dir.join("pic.png")).unwrap();
+        fs::write(brand.join("outside.png"), &good).unwrap();
+        fs::write(dir.join("words.png"), b"no picture").unwrap();
+        fs::write(dir.join("notes.txt"), &good).unwrap();
+        fs::write(dir.join("large.png"), &good).unwrap();
+        fs::OpenOptions::new().write(true).open(dir.join("large.png")).unwrap().set_len(crate::board::MAX_IMAGE_BYTES + 1).unwrap();
+        assert!(mcp_rules::picture(&brand, "ai/one", "pic.png").is_some());
+        for path in ["../../outside.png", "words.png", "notes.txt", "large.png", "gone.png"] {
+            assert!(mcp_rules::picture(&brand, "ai/one", path).is_none(), "{path}");
+        }
+        #[cfg(windows)]
+        {
+            let away = d.join("away");
+            fs::create_dir(&away).unwrap();
+            fs::write(away.join("pic.png"), &good).unwrap();
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(dir.join("link")).arg(&away).output().unwrap();
+            assert!(made.status.success());
+            assert!(mcp_rules::picture(&brand, "ai/one", "link/pic.png").is_none(), "through a link");
+            fs::remove_dir(dir.join("link")).unwrap();
+        }
+
         // Emoji and Persian use joiners and marks that do not show.
         let shown = json!({"brand": "acme", "writing": "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{2764}\u{fe0f}\u{200d}\u{1f525} 1\u{fe0f}\u{20e3} می\u{200c}خواهم", "why": "Asked for it"});
         let (err, msg) = tool(&data, "suggest_brand_rules", shown);

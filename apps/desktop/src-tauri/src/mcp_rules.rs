@@ -163,7 +163,7 @@ fn examples(root: &Path, posts: &[Post]) -> (Vec<Value>, Vec<(Vec<u8>, &'static 
 }
 
 /// A post's picture, read as the window reads it: never through a link, and none too large to draw.
-fn picture(root: &Path, dir: &str, path: &str) -> Option<(Vec<u8>, &'static str)> {
+pub(crate) fn picture(root: &Path, dir: &str, path: &str) -> Option<(Vec<u8>, &'static str)> {
     let ext = match Path::new(path).extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "png" => "png",
         "jpg" | "jpeg" => "jpg",
