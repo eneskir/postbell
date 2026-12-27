@@ -69,11 +69,12 @@ export function matcher(query: string, words: (r: HistoryRow) => readonly string
 }
 
 // A spreadsheet file of `rows`, the first being the header. Languages that write decimals with a comma use «;», as
-// their Excel expects. A cell starting with = + - @ gets a leading «'», so a title from a content package can never
-// run as a formula. The byte order mark tells Excel the file is UTF-8.
+// their Excel expects. A «'» goes before = + - @ at the start of a cell, so a title from a content package can never run
+// as a formula. Also after a separator inside one: Excel splits the file where Windows is set to, not where we did. The
+// byte order mark tells Excel the file is UTF-8.
 export function csv(rows: readonly (readonly string[])[], separator: string): string {
   const cell = (v: string) => {
-    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    const safe = v.replace(/^(?=[=+\-@\t\r])/, "'").replace(/([,;\t\r\n]"*)(?=[=+\-@])/g, "$1'");
     return safe.includes(separator) || /["\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
   };
   return "\uFEFF" + rows.map((r) => r.map(cell).join(separator)).join("\r\n") + "\r\n";
