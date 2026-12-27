@@ -166,7 +166,10 @@ test("an AI app's mark on a brand stays through the window's changes until the d
   assert.ok(renamed.ok);
   assert.equal(renamed.store.brands[0]?.madeBy, "ai");
   const same = updateBrand(ai, b("initech"), { folder: "D:/content/initech" });
-  assert.ok(same.ok && same.store === ai, "the same folder set again changes nothing");
+  assert.ok(same.ok);
+  assert.deepEqual(same.store.brands[0], base.brands[0], "the same folder chosen again is the designer's from then on");
+  const again = updateBrand(base, b("initech"), { folder: "D:/content/initech" });
+  assert.ok(again.ok && again.store === base);
   const moved = updateBrand(renamed.store, b("initech"), { folder: "E:/archive/initech" });
   assert.ok(moved.ok);
   assert.deepEqual(moved.store.brands[0], { id: "initech", name: "Initech Studio", sticker: "rocket", folder: "E:/archive/initech" });
