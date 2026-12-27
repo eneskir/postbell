@@ -33,10 +33,10 @@ export function draftOfPage(set: PageSet, p: Page): PageDraft {
 }
 
 // What the designer had written on a page, each text of it that differs from the page's own; empty when only its photo or
-// its kind was changed.
-export function writtenOn(set: PageSet, file: string, draft: PageDraft): readonly string[] {
-  const page = set.pages.find((p) => p.file === file);
-  const before = page ? draftOfPage(set, page) : null;
+// its kind was changed. Without the set every text of it counts.
+export function writtenOn(set: PageSet | undefined, file: string, draft: PageDraft): readonly string[] {
+  const page = set?.pages.find((p) => p.file === file);
+  const before = set && page ? draftOfPage(set, page) : null;
   return ([...(draft.kind === "number" ? (["number"] as const) : []), "text", "credit"] as const).flatMap((f) => (draft[f].trim() === "" || draft[f] === before?.[f] ? [] : [draft[f]]));
 }
 

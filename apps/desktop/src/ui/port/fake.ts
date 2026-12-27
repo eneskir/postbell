@@ -162,8 +162,8 @@ function withRepeatedText(manifest: string): string {
 }
 
 // `?store=foreign`: the X texts name Globex's account and hold characters that do not show.
-// `window.fakeRewrite`: an AI app writes the X texts anew, and draws pages 3 and 5 of `?packages=pages` anew; the next
-// reading finds them.
+// `window.fakeRewrite`: an AI app writes the X texts anew, and draws pages 3 and 5 of `?packages=pages` anew, or with
+// "files" makes them plain images; the next reading finds them.
 const FOREIGN = "Drawn with @globex.studio\u200b\u200b in one \u202eafternoon\u202c.";
 function withText(manifest: string, platform: string, change: (text: string) => string): string {
   let m: { entries?: { platform: string; text: string }[] };
@@ -178,7 +178,8 @@ function withText(manifest: string, platform: string, change: (text: string) => 
 async function scanBrand(folder: string): Promise<PortResult<readonly PackageDir[]>> {
   const r = await scanFixtures(folder);
   const foreign = new URLSearchParams(location.search).get("store") === "foreign";
-  const rewritten = (window as { fakeRewrite?: boolean }).fakeRewrite === true;
+  const how = (window as { fakeRewrite?: true | "files" }).fakeRewrite;
+  const rewritten = how !== undefined;
   if (!r.ok || folder !== "fixtures/initech" || !(foreign || rewritten)) return r;
   const text = (t: string) => `${rewritten ? t.replace("kept", "never threw away") : t}${foreign ? `\n${FOREIGN}` : ""}`;
   // A page drawn anew is another file.
@@ -187,7 +188,7 @@ async function scanBrand(folder: string): Promise<PortResult<readonly PackageDir
     ok: true,
     value: r.value.map((p) => {
       const manifest = p.manifest && withText(p.manifest, "x", text);
-      return p.pages ? { ...p, manifest: manifest && anew(manifest), pages: anew(p.pages), files: p.files.map((f) => ({ ...f, path: anew(f.path) })) } : { ...p, manifest };
+      return p.pages ? { ...p, manifest: manifest && anew(manifest), pages: how === "files" ? null : anew(p.pages), files: p.files.map((f) => ({ ...f, path: anew(f.path) })) } : { ...p, manifest };
     }),
   };
 }

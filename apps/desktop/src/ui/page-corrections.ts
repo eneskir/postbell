@@ -142,18 +142,28 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   // The words stay on screen until the post is decided, for the designer to use again.
   const [allLost, setAllLost] = useState<ReadonlyMap<string, readonly LostWords[]>>(new Map());
   const read = useRef(new Map<string, PageSet>());
+  const numberIn = (set: PageSet | undefined, file: string) => (set?.pages.findIndex((p) => p.file === file) ?? -1) + 1 || numberOf(file);
+  // Takes the corrections of these files out of the post and answers with their pages' numbers.
+  const lose = (key: string, gone: PageDrafts): readonly number[] => {
+    const before = read.current.get(key);
+    const pages = [...gone].map(([file, draft]) => ({ n: numberIn(before, file), words: writtenOn(before, file, draft) })).sort((a, b) => a.n - b.n);
+    const written = pages.filter((p) => p.words.length > 0);
+    setAll((m) => new Map(m).set(key, new Map([...(m.get(key) ?? NO_DRAFTS)].filter(([file]) => !gone.has(file)))));
+    if (written.length > 0) setAllLost((m) => new Map(m).set(key, [...(m.get(key) ?? NO_LOST), ...written]));
+    return pages.map((p) => p.n);
+  };
   useEffect(() => {
     if (!post) return;
-    const before = read.current.get(post.key) ?? post.set;
+    const gone = new Map([...drafts].filter(([file]) => !post.set.pages.some((p) => p.file === file)));
+    if (gone.size > 0) lost.current(lose(post.key, gone));
     read.current.set(post.key, post.set);
-    const gone = [...drafts].filter(([file]) => !post.set.pages.some((p) => p.file === file));
-    if (gone.length === 0) return;
-    setAll((m) => new Map(m).set(post.key, new Map([...drafts].filter(([file]) => !gone.some(([g]) => g === file)))));
-    const pages = gone.map(([file, draft]) => ({ n: before.pages.findIndex((p) => p.file === file) + 1 || numberOf(file), words: writtenOn(before, file, draft) })).sort((a, b) => a.n - b.n);
-    const written = pages.filter((p) => p.words.length > 0);
-    if (written.length > 0) setAllLost((m) => new Map(m).set(post.key, [...(m.get(post.key) ?? NO_LOST), ...written]));
-    lost.current(pages.map((p) => p.n));
   }, [post, drafts]);
+  const forget = (brand: string, dir: string) => {
+    const key = `${brand}/${dir}`;
+    setDrafts(brand, dir, NO_DRAFTS);
+    setAllLost((m) => new Map([...m].filter(([k]) => k !== key)));
+    read.current.delete(key);
+  };
   const decided = pkg && !undecided(pkg) ? `${pkg.brand}/${pkg.dir}` : null;
   if (decided !== null && allLost.has(decided)) setAllLost((m) => new Map([...m].filter(([key]) => key !== decided)));
 
@@ -283,6 +293,13 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     const photo = blob && (await openPhoto(blob));
     if (!photo) return false;
     const { path, url } = photo;
+    // The page was drawn anew while the photo was read.
+    const now = post && read.current.get(post.key);
+    if (now && !now.pages.some((p) => p.file === file)) {
+      if (!picked.current.has(path)) URL.revokeObjectURL(url);
+      lost.current([numberIn(post.set, file)]);
+      return true;
+    }
     if (picked.current.has(path)) URL.revokeObjectURL(url);
     else picked.current.set(path, { blob, url });
     // Another photo has its own subject and its own maker.
@@ -294,9 +311,10 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
   const save = async (pkg: ReviewedPackage, folder: string): Promise<Saved> => {
     const key = `${pkg.brand}/${pkg.dir}`;
     const post = postOf(pkg, folder);
-    // The post has no pages any more, so what was corrected on them is gone: the designer looks at it again first.
-    if (pkg.pages === null && all.get(key)?.size) {
-      setAll((m) => new Map([...m].filter(([k]) => k !== key)));
+    // The post has no pages any more: the designer looks at it again first, with the words written on them beside it.
+    const left = all.get(key);
+    if (pkg.pages === null && left?.size) {
+      lose(key, left);
       return { ok: false, code: "package-changed" };
     }
     if (picking.includes(key)) return { ok: false, code: "page-unfinished" };
@@ -338,7 +356,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     // None for a post that has no pages to correct here.
     pages,
     changed,
-    lost: (post && allLost.get(post.key)) ?? NO_LOST,
+    lost: (pkg && allLost.get(`${pkg.brand}/${pkg.dir}`)) ?? NO_LOST,
     // A photo chosen for this post is still being read.
     picking: post !== null && picking.includes(post.key),
     set,
@@ -346,6 +364,7 @@ export function usePageCorrections({ port, pkg, folder, shown, onLost }: Deps) {
     url: (file: string): string | null => (changed.some((p) => p.file === file) ? (views.get(file)?.jpeg?.url ?? null) : null),
     draftsOf,
     setDrafts,
+    forget,
     change,
     undo,
     pick,
