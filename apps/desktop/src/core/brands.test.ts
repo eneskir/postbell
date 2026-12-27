@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addAccount } from "./accounts.ts";
-import { addBrand, brandIdFor, brandProblems, removeBrand, saveLook, updateBrand, withOutsideAdds, type BrandDraft } from "./brands.ts";
+import { addBrand, brandIdFor, brandProblems, removeBrand, saveLook, updateBrand, withOutsideChanges, type BrandDraft } from "./brands.ts";
 import { lookOf } from "./page-look.ts";
 import type { AccountId, BrandId, ShareId } from "./shares.ts";
 import { ungrouped } from "./sidebar.ts";
@@ -140,22 +140,22 @@ test("an AI app's added brands and accounts join the window's store; the window'
   // The window removed Old and added Hooli; meanwhile the AI app added Globex with an account, and one to Initech.
   const local = added(removeBrand(base, "old" as BrandId), "Hooli", "C:/Brands/hooli");
   const disk = account(account(account(added(base, "Globex", "C:/Brands/globex"), "globex", "@globex"), "initech", "@initech_tr", "tr"), "old", "@old");
-  const merged = withOutsideAdds(base, local, disk);
+  const merged = withOutsideChanges(base, local, disk);
   assert.deepEqual(merged.brands.map((b) => b.id), ["initech", "hooli", "globex"]);
   assert.deepEqual(merged.accounts.map((a) => a.id), ["initech-x", "globex-x", "initech-x-2"], "an account of the removed brand stays out");
   assert.ok(parseStoreText(serializeStore(merged)).kind === "ready");
-  assert.equal(withOutsideAdds(base, local, base), local, "nothing new: the same store");
+  assert.equal(withOutsideChanges(base, local, base), local, "nothing new: the same store");
 
   // Both sides added the same folder or name, or an account in the same language: the window's stays.
   const mine = account(added(base, "Globex", "C:/Brands/globex-mine"), "initech", "@initech_en2", "tr");
-  const clash = withOutsideAdds(base, mine, disk);
+  const clash = withOutsideChanges(base, mine, disk);
   assert.deepEqual(clash.brands.map((b) => b.name), ["Initech", "Old", "Globex"]);
   assert.equal(clash.brands.find((b) => b.name === "Globex")?.folder, "C:/Brands/globex-mine");
   assert.deepEqual(clash.accounts.map((a) => a.handle), ["@initech", "@initech_en2", "@old"]);
 
   // Both sides made a brand with the same id: the AI app's account never joins the window's brand.
   const sameId = added(base, "Globex", "C:/Brands/globex");
-  const kept = withOutsideAdds(base, { ...sameId, brands: sameId.brands.map((b) => (b.id === "globex" ? { ...b, name: "Globex Two" } : b)) }, disk);
+  const kept = withOutsideChanges(base, { ...sameId, brands: sameId.brands.map((b) => (b.id === "globex" ? { ...b, name: "Globex Two" } : b)) }, disk);
   assert.equal(kept.brands.find((b) => b.id === "globex")?.name, "Globex Two");
   assert.ok(!kept.accounts.some((a) => a.brand === "globex"), "the AI app's account stays out of the window's brand");
 });
@@ -178,7 +178,7 @@ test("an AI app's mark on a brand stays through the window's changes until the d
   assert.equal(restyled.store.brands[0]?.madeBy, "ai");
   // Taken in from the file as the AI app wrote it.
   const disk: StoreFile = { ...base, brands: [...base.brands, { id: b("globex"), name: "Globex", sticker: "tv", folder: "D:/content/globex", madeBy: "ai" }] };
-  assert.equal(withOutsideAdds(base, base, disk).brands.at(-1)?.madeBy, "ai");
+  assert.equal(withOutsideChanges(base, base, disk).brands.at(-1)?.madeBy, "ai");
 });
 
 test("a brand's snippets and page look stay through a name, sticker or folder change", () => {

@@ -1,6 +1,7 @@
 import { LANGUAGES, type Platform } from "./manifest.ts";
 import { BROWSERS, PROFILE_PATTERN, type BrowserProfile } from "./browsers.ts";
 import { readChoice, trimChoice, type LookChoice } from "./page-look.ts";
+import { PICTURE_SOURCES, RULE_FIELDS, RULE_TEXT_MAX, RULE_WHY_MAX, trimRules, type BrandRules } from "./brand-rules.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LINK_MAX, postLinkOf } from "./post-link.ts";
 import { PRINT_PATTERN, type PostPrint } from "./post-print.ts";
@@ -16,8 +17,9 @@ import { formatLocal, formatTime, parseDate, parseLocal, parseTime, TIME_PATTERN
 // French and Portuguese as interface languages; version 11 the setting that lets AI apps use files anywhere, off in
 // an older file, and the mark on a brand an AI app made; version 12 a brand's snippets and the morning notice's switch
 // and time; version 13 an account's browser profile, the mark on a post scheduled on its platform and a brand's page
-// look. An older file reads with the newer fields at their defaults; the next save writes the current version.
-export const STORE_VERSION = 13;
+// look; version 14 a brand's rules for AI apps and the setting that lets one save rules agreed to in its chat, off in an
+// older file. An older file reads with the newer fields at their defaults; the next save writes the current version.
+export const STORE_VERSION = 14;
 // The interface languages before version 10.
 const LANGUAGE_SETTINGS_V6 = ["system", "en-US", "en-GB", "tr"];
 
@@ -40,6 +42,8 @@ export type Brand = {
   readonly snippets?: readonly Snippet[];
   // Absent: the default look.
   readonly pageLook?: LookChoice;
+  // Absent when there are none and none are proposed.
+  readonly rules?: BrandRules;
 };
 export type Group = { readonly id: string; readonly name: string; readonly open: boolean; readonly brands: readonly BrandId[] };
 export type Sidebar = { readonly collapsed: boolean; readonly width: number; readonly openBrands: readonly BrandId[] };
@@ -114,7 +118,7 @@ const recordV2: Record<string, Schema> = { ...recordV1, title: str(300), planned
 const recordV9: Record<string, Schema> = { ...recordV2, link: str(LINK_MAX, { pattern: "^https://" }), noRepost: { type: "boolean", const: true } };
 const recordV13: Record<string, Schema> = { ...recordV9, scheduled: str(16, { pattern: PRINT_PATTERN }) };
 
-type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+type Version = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 const backupSchema = obj({ last: { type: "string", pattern: LOCAL_MINUTE }, pending: { type: "string", enum: BACKUP_PENDING }, later: { type: "boolean", const: true } }, []);
 // An absent setting takes its default, so a file needs only the ones it changed.
 const settingsSchema = (version: Version): Schema => obj(
@@ -127,10 +131,14 @@ const settingsSchema = (version: Version): Schema => obj(
     ...(version >= 6 ? { language: { type: "string", enum: version >= 10 ? LANGUAGE_SETTINGS : LANGUAGE_SETTINGS_V6 } } : {}),
     ...(version >= 11 ? { aiFilesAnywhere: { type: "boolean" } } : {}),
     ...(version >= 12 ? { morningNotice: { type: "boolean" }, morningTime: { type: "string", pattern: TIME_PATTERN } } : {}),
+    ...(version >= 14 ? { aiRulesFromChat: { type: "boolean" } } : {}),
   },
   [],
 );
 const snippetSchema = obj({ id: str(40, { pattern: SLUG }), name: str(NAME_MAX), text: str(SNIPPET_TEXT_MAX), always: { type: "boolean" } });
+const ruleText: Schema = { type: "string", maxLength: RULE_TEXT_MAX };
+const rulesSchema = obj(Object.fromEntries(RULE_FIELDS.map((f) => [f, f === "sources" ? { type: "array", maxItems: PICTURE_SOURCES.length, items: { type: "string", enum: PICTURE_SOURCES } } : ruleText])), []);
+const brandRulesSchema = obj({ set: rulesSchema, changed: rulesSchema, proposed: obj({ change: rulesSchema, why: str(RULE_WHY_MAX) }, ["change"]), declined: rulesSchema }, ["set"]);
 // Which fields a kind takes is checked in `placeOf`.
 const PLACE_KINDS: readonly Place["kind"][] = ["home", "history", "settings", "brand", "brand-settings"];
 const placeSchema = obj({ kind: { type: "string", enum: PLACE_KINDS }, brand: str(40, { pattern: SLUG }), page: { type: "string", enum: BRAND_PAGES } }, ["kind"]);
@@ -150,6 +158,7 @@ const storeSchema = (version: Version): Schema => {
         ...(version >= 12 ? { snippets: { type: "array", minItems: 1, maxItems: SNIPPETS_MAX, items: snippetSchema } } : {}),
         // Read leniently (`readChoice`): a damaged look costs the brand its look, never the whole store.
         ...(version >= 13 ? { pageLook: {} } : {}),
+        ...(version >= 14 ? { rules: brandRulesSchema } : {}),
       },
       ["id", "name", "sticker", "folder"],
     ),
@@ -224,7 +233,8 @@ export function parseStoreText(text: string | null): StoreState {
     const twice = snippets?.findIndex((x, j) => snippets.findIndex((y) => y.id === x.id) !== j) ?? -1;
     if (twice >= 0) return { kind: "unreadable", reason: "invalid-shape", path: `brands[${i}].snippets[${twice}].id`, rule: "unique" };
     const pageLook = readChoice(b.pageLook);
-    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(snippets ? { snippets } : {}), ...(pageLook ? { pageLook } : {}) });
+    const rules = b.rules && trimRules(b.rules);
+    brands.push({ id: b.id as BrandId, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(snippets ? { snippets } : {}), ...(pageLook ? { pageLook } : {}), ...(rules ? { rules } : {}) });
   }
   const known = new Set<string>(brands.map((b) => b.id));
   const groupIds = new Set<string>();
@@ -275,7 +285,7 @@ export function parseStoreText(text: string | null): StoreState {
 
 // An older version is the current one without the newer fields.
 type RawStore = {
-  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[]; pageLook?: unknown }[];
+  brands: { id: string; name: string; sticker: string; folder: string; madeBy?: "ai"; snippets?: Snippet[]; pageLook?: unknown; rules?: BrandRules }[];
   groups: { id: string; name: string; open: boolean; brands: string[] }[];
   accounts: ({ id: string; brand: string; network: Network; handle: string; language: Account["language"]; times: Record<string, string> } & RawDetails)[];
   records: { share: string; status: "done" | "skipped"; at: string; title?: string; planned?: string; link?: string; noRepost?: true; scheduled?: string }[];
@@ -337,7 +347,7 @@ const timesText = (t: Times): Record<string, string> =>
 export function serializeStore(s: StoreFile): string {
   const raw = {
     version: s.version,
-    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(b.snippets?.length ? { snippets: b.snippets.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always })) } : {}), ...(b.pageLook ? { pageLook: trimChoice(b.pageLook) } : {}) })),
+    brands: s.brands.map((b) => ({ id: b.id, name: b.name, sticker: b.sticker, folder: b.folder, ...(b.madeBy ? { madeBy: b.madeBy } : {}), ...(b.snippets?.length ? { snippets: b.snippets.map((x) => ({ id: x.id, name: x.name, text: x.text, always: x.always })) } : {}), ...(b.pageLook ? { pageLook: trimChoice(b.pageLook) } : {}), ...(b.rules ? { rules: trimRules(b.rules) ?? undefined } : {}) })),
     groups: s.groups.map((g) => ({ id: g.id, name: g.name, open: g.open, brands: g.brands })),
     accounts: s.accounts.map((a) => ({ id: a.id, brand: a.brand, network: a.network, handle: a.handle, language: a.language, times: timesText(a.times), ...detailsOf(a.network, a) })),
     records: s.records.map((r) => ({
@@ -358,6 +368,7 @@ export function serializeStore(s: StoreFile): string {
       closeToTray: s.settings.closeToTray,
       language: s.settings.language,
       aiFilesAnywhere: s.settings.aiFilesAnywhere,
+      aiRulesFromChat: s.settings.aiRulesFromChat,
       morningNotice: s.settings.morningNotice,
       morningTime: formatTime(s.settings.morningTime),
     },
@@ -375,12 +386,12 @@ export function serializeStore(s: StoreFile): string {
 // «Veriler»: the exported file is the store itself, named by the day.
 export const dataFileName = (day: LocalDate): string => `postbell-veriler-${day}.json`;
 
-// An import replaces everything except this computer's own state: the vault backup record, the Run value and whether
-// AI apps may use files anywhere, which a file from elsewhere must never turn on.
+// An import replaces everything except this computer's own state: the vault backup record, the Run value and what
+// AI apps may do, which a file from elsewhere must never widen.
 // With no readable store that state is unknown, so it starts as on a first launch.
 export const importedStore = (current: StoreFile | null, file: StoreFile): StoreFile => {
   const here = current ?? emptyStore();
-  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin, aiFilesAnywhere: here.settings.aiFilesAnywhere } };
+  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin, aiFilesAnywhere: here.settings.aiFilesAnywhere, aiRulesFromChat: here.settings.aiRulesFromChat } };
 };
 
 export const withRecord = (s: StoreFile, r: ShareRecord): StoreFile => ({

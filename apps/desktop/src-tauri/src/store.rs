@@ -3,7 +3,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-pub const SUPPORTED_VERSION: u64 = 13;
+pub const SUPPORTED_VERSION: u64 = 14;
 const FILE: &str = "store.json";
 const TMP: &str = "store.json.tmp";
 const LOCK: &str = "store.lock";
@@ -172,8 +172,8 @@ mod tests {
     use super::*;
     use crate::test_dir::TestDir;
 
-    const CURRENT_A: &str = r#"{"version":13,"brands":[{"folder":"C:/a"}]}"#;
-    const CURRENT_B: &str = r#"{"version":13,"brands":[]}"#;
+    const CURRENT_A: &str = r#"{"version":14,"brands":[{"folder":"C:/a"}]}"#;
+    const CURRENT_B: &str = r#"{"version":14,"brands":[]}"#;
 
     /// A save over whatever is on disk now, as a window that has just read the store.
     fn save(d: &Path, text: &str) -> Result<String, PortErr> {
@@ -218,7 +218,7 @@ mod tests {
             runs += 1;
             if runs == 1 {
                 // The window saves while the edit runs: the edit's write is refused and it reads again.
-                save(&d, r#"{"version":13,"brands":[{"folder":"C:/w"}]}"#).unwrap();
+                save(&d, r#"{"version":14,"brands":[{"folder":"C:/w"}]}"#).unwrap();
             }
             v["brands"].as_array_mut().unwrap().push(serde_json::json!({"folder": "C:/ai"}));
             Ok(())
