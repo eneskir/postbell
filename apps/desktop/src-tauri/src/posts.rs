@@ -236,11 +236,13 @@ pub fn remove(registry: &Registry, folder: &str, dir: &str) -> Result<(), PortEr
 #[cfg(windows)]
 fn keep_place(at: &Path) -> Result<(fs::File, fs::File), PortErr> {
     use std::os::windows::fs::OpenOptionsExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use windows::Win32::Storage::FileSystem::{DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_GENERIC_WRITE};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
     let pinned = pin(at)?;
     let mut open = fs::OpenOptions::new();
     open.write(true).create_new(true).access_mode(FILE_GENERIC_WRITE.0 | DELETE.0).share_mode(0).custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0);
-    let file = open.open(at.join(format!(".postbell-{}.part", std::process::id()))).map_err(failed)?;
+    let file = open.open(at.join(format!(".postbell-{}-{}.part", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)))).map_err(failed)?;
     made_in(&file, at)?;
     Ok((pinned, file))
 }
@@ -485,6 +487,7 @@ mod tests {
         begin(&b.registry, &b.folder, "initech", "a").unwrap();
         let (posts, away) = (fs::canonicalize(b.root.join("posts")).unwrap(), b.root.join("away"));
         let kept = keep_place(&posts).unwrap();
+        drop(keep_place(&posts).unwrap());
         fs::rename(&posts, &away).unwrap_err();
         fs::rename(posts.join("a"), &away).unwrap();
         assert_eq!(b.names("posts").len(), 1, "with the post gone the folder is still not empty, so it cannot become a junction");
