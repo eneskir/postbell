@@ -232,13 +232,13 @@ fn call(data_dir: &Path, user: &UserFolders, params: &Value) -> Value {
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
     let r = match params.get("name").and_then(Value::as_str).unwrap_or("") {
         "list_brands" => list_brands(data_dir),
-        "get_brand_rules" => mcp_rules::read(data_dir, &args, &draw_window),
+        "get_brand_rules" => mcp_rules::read(data_dir, user, &args, &draw_window),
         "suggest_brand_rules" => mcp_rules::suggest(data_dir, &args),
         "create_brand" => create_brand(data_dir, user, &args),
         "add_account" => add_account(data_dir, &args),
         "create_post" => write_post(data_dir, user, &args, false),
         "update_post" => write_post(data_dir, user, &args, true),
-        "list_posts" => list_posts(data_dir, &args),
+        "list_posts" => list_posts(data_dir, user, &args),
         "withdraw_post" => withdraw(data_dir, user, &args),
         "read_board" => read_board(data_dir, &args),
         "edit_board" => edit_board(data_dir, user, &args),
@@ -425,18 +425,24 @@ pub fn is_date(s: &str) -> bool {
     (1..=days).contains(&d)
 }
 
+/// Refuses a brand's folder (`root`, resolved) that the designer did not choose on this computer, an AI app or an imported
+/// data file did, while it is not where AI apps may reach now.
+pub(crate) fn may_use(store: &Value, data_dir: &Path, user: &UserFolders, brand: &Value, root: &Path) -> Result<(), String> {
+    if !crate::brands::made_by_ai(brand) || reach(store, data_dir, user).holds(root) {
+        return Ok(());
+    }
+    let id = brand.get("id").and_then(Value::as_str).unwrap_or_default();
+    Err(format!("the designer has not chosen the folder of {id} on this computer, and it is outside where AI apps may use files now: ask the designer to set the brand's folder in Postbell's window"))
+}
+
 /// `<brand folder>/ai/<id>`, refused when `ai` or the post's folder is a link, so a junction someone put in the brand
-/// folder cannot send the writes and the clean-up below to another folder (the scan refuses links the same way). A brand
-/// an AI app made is written to only while its folder is where AI apps may reach now.
+/// folder cannot send the writes and the clean-up below to another folder (the scan refuses links the same way). See
+/// `may_use` for a folder the designer did not choose.
 fn post_dir(data_dir: &Path, user: &UserFolders, brand: &str, id: &str) -> Result<PathBuf, String> {
     let s = store(data_dir)?;
     let (b, root) = brand_folder(&s, brand)?;
     let root = fs::canonicalize(&root).map_err(|e| format!("cannot open the brand folder {}: {e}", root.display()))?;
-    if crate::brands::made_by_ai(b) && !reach(&s, data_dir, user).holds(&root) {
-        return Err(format!(
-            "the folder of {brand}, which an AI app chose, is outside where AI apps may use files now: ask the designer to set the brand's folder in Postbell's window"
-        ));
-    }
+    may_use(&s, data_dir, user, b, &root)?;
     let ai = root.join(AI_DIR);
     let dir = ai.join(id);
     for p in [&ai, &dir] {
@@ -949,12 +955,13 @@ fn notes_of(row: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
-fn list_posts(data_dir: &Path, args: &Value) -> Result<Value, String> {
+fn list_posts(data_dir: &Path, user: &UserFolders, args: &Value) -> Result<Value, String> {
     let brand = str_arg(args, "brand")?;
     let only = args.get("id").and_then(Value::as_str);
     let s = store(data_dir)?;
-    let (_, root) = brand_folder(&s, brand)?;
+    let (b, root) = brand_folder(&s, brand)?;
     let Ok(root) = fs::canonicalize(&root) else { return Ok(json!([])) };
+    may_use(&s, data_dir, user, b, &root)?;
     let ai = root.join(AI_DIR);
     // Only real folders, read with the scan's caps: a link put in the brand folder never leads the reads elsewhere.
     if !fs::symlink_metadata(&ai).is_ok_and(|m| m.is_dir()) {
@@ -2273,6 +2280,32 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_the_designer_did_not_choose_is_read_only_where_ai_apps_may_reach() {
+        let (d, data, brand) = setup("mcp-read-reach");
+        assert!(!tool(&data, "create_post", post(&d)).0);
+        let dir = brand.join(AI_DIR).join("first-post");
+        fs::write(dir.join(DECISION), json!({"history": [{"state": "revision", "at": "2026-12-25T10:00:00Z", "notes": [{"text": "Shorter", "target": {"kind": "content"}}]}]}).to_string()).unwrap();
+        let ask = |user: &UserFolders, name: &str| {
+            let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": {"brand": "acme"}}}).to_string();
+            let answer = handle(&data, user, &line).unwrap();
+            (answer["result"]["isError"] == json!(true), answer["result"]["content"][0]["text"].as_str().unwrap().to_string())
+        };
+        for name in ["list_posts", "get_brand_rules"] {
+            assert!(ask(&nobody(), name).1.contains("Shorter"), "{name}: the designer's own choice is read wherever it is");
+        }
+        let mut s = stored(&data);
+        s["brands"][0]["madeBy"] = json!("ai");
+        fs::write(crate::store::path(&data), s.to_string()).unwrap();
+        let (err, text) = ask(&nobody(), "list_posts");
+        assert!(err && text.contains("set the brand's folder in Postbell's window"), "{text}");
+        let (err, text) = ask(&nobody(), "get_brand_rules");
+        assert!(!err && !text.contains("Shorter") && text.contains("set the brand's folder in Postbell's window"), "{text}");
+        for name in ["list_posts", "get_brand_rules"] {
+            assert!(ask(&user_of(&data), name).1.contains("Shorter"), "{name}: inside the user's folder nothing changes");
+        }
+    }
+
+    #[test]
     fn list_posts_shows_where_the_designer_marked_a_post_shared() {
         let (d, data, _brand) = setup("mcp-shared");
         assert!(!tool(&data, "create_post", post(&d)).0);
@@ -2446,7 +2479,7 @@ mod tests {
         assert_eq!(shown, [("Post two", json!([1])), ("Post one", json!([2])), ("Post text-only", json!([]))]);
         let notes: Vec<_> = read["past_notes"].as_array().unwrap().iter().map(|n| (n["post"].as_str().unwrap(), n["day"].as_str().unwrap(), n["text"].as_str().unwrap())).collect();
         assert_eq!(notes, [("three", "2026-12-24", "Less text, please"), ("one", "2026-12-21", "Less text")]);
-        let without = mcp_rules::read(&data, &json!({"brand": "acme"}), &|_| Err("no window".into())).unwrap();
+        let without = mcp_rules::read(&data, &nobody(), &json!({"brand": "acme"}), &|_| Err("no window".into())).unwrap();
         assert_eq!(without["examples"], read["examples"], "without a drawing the words still come");
         assert!(without["warning"].as_str().unwrap().contains("no window") && without.get(SHEET).is_none());
 

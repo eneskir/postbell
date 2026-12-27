@@ -4,10 +4,12 @@
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::brands::UserFolders;
 use crate::decision::Scanned;
-use crate::mcp::{brand_folder, image_size_of, opt_str, store, str_arg, SHEET};
+use crate::mcp::{brand_folder, image_size_of, may_use, opt_str, store, str_arg, SHEET};
 use crate::mcp_pages::{mark, Workplace};
 use crate::packages::{self, Capped, PackageDir};
 
@@ -81,7 +83,7 @@ pub fn check(brand: &Value, args: &Value) -> Result<(), String> {
     Err(format!("rules: {why}. Hold the post against them, change what does not fit, then send it with \"rules\": \"{now}\". The rules: {}", told(&set)))
 }
 
-pub fn read(data_dir: &Path, args: &Value, run: Run) -> Result<Value, String> {
+pub fn read(data_dir: &Path, user: &UserFolders, args: &Value, run: Run) -> Result<Value, String> {
     let s = store(data_dir)?;
     let (brand, root) = brand_folder(&s, str_arg(args, "brand")?)?;
     let set = set_of(brand);
@@ -92,6 +94,10 @@ pub fn read(data_dir: &Path, args: &Value, run: Run) -> Result<Value, String> {
         "waiting": rules.and_then(|r| r.get("proposed")),
         "declined": rules.and_then(|r| r.get("declined")),
     });
+    if let Err(e) = fs::canonicalize(&root).map_or(Ok(()), |at| may_use(&s, data_dir, user, brand, &at)) {
+        out["warning"] = json!(format!("the brand's posts are not shown: {e}"));
+        return Ok(out);
+    }
     let posts = posts_in(&root);
     let (examples, pictures) = examples(&root, &posts);
     out["past_notes"] = json!(notes(&posts));
