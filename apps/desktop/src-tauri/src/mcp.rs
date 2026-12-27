@@ -2359,6 +2359,10 @@ mod tests {
         refused(json!({"writing": "Shout"}), "refused this change before");
         refused(json!({"writing": "x".repeat(601)}), "at most 600");
         refused(json!({"writing": "a\u{7}b"}), "plain text");
+        for hidden in ["Real photos\u{e0053}\u{e0065}", "Real\u{200b} photos", "Real \u{202e}photos", "a\u{200d}b", "é\u{200d}\u{200c}\u{200d}", "x\u{fe01}"] {
+            refused(json!({"writing": hidden}), "all of them visible");
+            refused(json!({"writing": "Short", "why": hidden}), "visible");
+        }
         refused(json!({"writing": 5}), "must be text");
         refused(json!({"sources": ["stock"]}), "own, web and ai");
         refused(json!({"tools": "all"}), "tools: rules have only");
@@ -2432,6 +2436,10 @@ mod tests {
         assert_eq!(shown, [("Post two", json!([1])), ("Post one", json!([2])), ("Post text-only", json!([]))]);
         let notes: Vec<_> = read["past_notes"].as_array().unwrap().iter().map(|n| (n["post"].as_str().unwrap(), n["day"].as_str().unwrap(), n["text"].as_str().unwrap())).collect();
         assert_eq!(notes, [("three", "2026-12-24", "Less text, please"), ("one", "2026-12-21", "Less text")]);
+        // Emoji and Persian use joiners and marks that do not show.
+        let shown = json!({"brand": "acme", "writing": "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{2764}\u{fe0f}\u{200d}\u{1f525} 1\u{fe0f}\u{20e3} می\u{200c}خواهم", "why": "Asked for it"});
+        let (err, msg) = tool(&data, "suggest_brand_rules", shown);
+        assert!(!err, "{msg}");
 
         // A post changed after its approval shows nothing the designer agreed to.
         let mut changed = post(&d);

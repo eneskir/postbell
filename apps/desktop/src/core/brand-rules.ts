@@ -62,8 +62,7 @@ const withRules = (b: Brand, rules: BrandRules): Brand => {
   return next ? { ...rest, rules: next } : rest;
 };
 
-// Puts `rules` in place of the brand's, as Undo does with those from before.
-export const saveRules = (s: StoreFile, brand: BrandId, rules: BrandRules): StoreFile => ({ ...s, brands: s.brands.map((b) => (b.id === brand ? withRules(b, rules) : b)) });
+const saveRules = (s: StoreFile, brand: BrandId, rules: BrandRules): StoreFile => ({ ...s, brands: s.brands.map((b) => (b.id === brand ? withRules(b, rules) : b)) });
 
 const edit = (s: StoreFile, brand: BrandId, change: (r: BrandRules) => BrandRules): StoreFile => {
   const b = s.brands.find((x) => x.id === brand);
@@ -89,16 +88,33 @@ export const declineProposal = (s: StoreFile, brand: BrandId): StoreFile => edit
 
 export const undoRules = (s: StoreFile, brand: BrandId): StoreFile => edit(s, brand, ({ changed, ...rest }) => (changed ? { ...rest, set: withChange(rest.set, changed) } : rest));
 
-// The rules as an AI app left them in the file, taken into the window's: a part the window changed since `base` stays its
-// own. What the last change replaced belongs to the rules it changed, so the two go together.
-export function mergeRules(base: Brand | undefined, local: Brand, disk: Brand): Brand {
+// `mine` and `theirs` both come from `base`: field by field, a value only one side changed is taken from that side, and
+// where both changed it, mine stays. A rule goes together with what its last change replaced.
+function joinRules(base: BrandRules, mine: BrandRules, theirs: BrandRules): BrandRules {
+  const from = (f: RuleField): BrandRules => (same(mine.set[f], base.set[f]) && same(mine.changed?.[f], base.changed?.[f]) ? theirs : mine);
+  const fields = (value: (f: RuleField) => Rules[RuleField]): Rules => Object.fromEntries(RULE_FIELDS.map((f) => [f, value(f)]).filter(([, v]) => v !== undefined));
+  // A change that waits, or was refused, is only taken away on one side; one that is new on the other stays.
   const text = (x: unknown) => JSON.stringify(x);
-  if (text(disk.rules) === text(base?.rules)) return local;
-  const from = (part: (r: BrandRules) => Partial<BrandRules>): Partial<BrandRules> => {
-    const [was, mine, theirs] = [base, local, disk].map((b) => part(b ? rulesOf(b) : { set: {} }));
-    return (text(mine) === text(was) ? theirs : mine)!;
+  const waiting = (part: (r: BrandRules) => Rules | undefined): Rules =>
+    fields((f) => {
+      const [was, own, other] = [part(base)?.[f], part(mine)?.[f], part(theirs)?.[f]];
+      return text(own) === text(was) ? other : (own ?? (text(other) === text(was) ? undefined : other));
+    });
+  const why = (text(mine.proposed) === text(base.proposed) ? undefined : mine.proposed?.why) ?? theirs.proposed?.why;
+  return {
+    set: fields((f) => from(f).set[f]),
+    changed: fields((f) => from(f).changed?.[f]),
+    proposed: { change: waiting((r) => r.proposed?.change), ...(why ? { why } : {}) },
+    declined: waiting((r) => r.declined),
   };
-  const merged = { set: {}, ...from(({ set, changed }) => ({ set, changed })), ...from(({ proposed }) => ({ proposed })), ...from(({ declined }) => ({ declined })) };
-  const next = withRules(local, merged as BrandRules);
-  return text(next.rules) === text(local.rules) ? local : next;
+}
+
+// Takes one step back, from `after` to `before`, and leaves what came later as it is.
+export const stepBack = (s: StoreFile, brand: BrandId, before: BrandRules, after: BrandRules): StoreFile => edit(s, brand, (now) => joinRules(after, now, before));
+
+// The rules as an AI app left them in the file, taken into the window's.
+export function mergeRules(base: Brand | undefined, local: Brand, disk: Brand): Brand {
+  if (JSON.stringify(disk.rules) === JSON.stringify(base?.rules)) return local;
+  const next = withRules(local, joinRules(base ? rulesOf(base) : { set: {} }, rulesOf(local), rulesOf(disk)));
+  return JSON.stringify(next.rules) === JSON.stringify(local.rules) ? local : next;
 }
