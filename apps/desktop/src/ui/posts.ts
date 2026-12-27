@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { dayOf } from "../core/approval.ts";
 import { asWritten, decidable, standingDecision, undecided, writeDay, writeDecision, type DecidablePackage, type WriteFailure, type WriteOutcome, type Written } from "../core/decision-write.ts";
-import { blank, draftOf, draftProblems, editedManifest, editedTitle, manifestOf, newDraft, onNewFiles, POST_FILES_MAX, postIdOf, titleOf, writtenHere, type PostDraft } from "../core/draft.ts";
+import { blank, draftOf, draftProblems, editedManifest, editedTitle, manifestOf, newDraft, onNewFiles, POST_FILES_MAX, postIdOf, takenIds, titleOf, writtenHere, type PostDraft } from "../core/draft.ts";
 import type { ReviewedPackage } from "../core/packages.ts";
 import type { PageDrafts } from "../core/page-edit.ts";
 import { DEFAULT_LOOK, lookOf } from "../core/page-look.ts";
@@ -179,7 +179,7 @@ export function usePosts(d: Deps) {
 
   // The ids a new post may take, best first.
   const idsFor = (brand: BrandId, draft: PostDraft, title: string) => {
-    const ids = new Set<string>(deps.current.packagesNow().filter((p) => p.brand === brand).map((p) => p.content.id));
+    const ids = takenIds(brand, deps.current.packagesNow().filter((p) => p.brand === brand).map((p) => p.content.id), deps.current.storeNow()?.records ?? []);
     return () => {
       const id = postIdOf(draft, title, ids);
       ids.add(id);

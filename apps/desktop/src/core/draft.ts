@@ -1,6 +1,6 @@
 import { titledFormat, type Content, type ContentFile, type EntryPlatform, type Language, type Platform } from "./manifest.ts";
 import { slug, uniqueId } from "./names.ts";
-import { accountOn, networkOf, NETWORKS, postsText, type Account, type BrandId, type Network } from "./shares.ts";
+import { accountOn, networkOf, NETWORKS, postsText, type Account, type BrandId, type Network, type ShareRecord } from "./shares.ts";
 import { addDays, dateOf, timeOf, type LocalDate, type LocalMs } from "./time.ts";
 
 // Limits of `contracts/manifest-v2.schema.json`.
@@ -155,6 +155,10 @@ export function titleOf(d: PostDraft, fileName: string | null, fallback: string)
   const word = cut.lastIndexOf(" ");
   return `${word > TITLE_LINE / 2 ? cut.slice(0, word) : cut}…`;
 }
+
+// The ids no new post of a brand may take: its posts' own, and those of posts shared before and gone since.
+export const takenIds = (brand: BrandId, posts: readonly string[], records: readonly Pick<ShareRecord, "share">[]): Set<string> =>
+  new Set([...posts, ...records.map((r) => r.share.split("/")).flatMap(([of, id]) => (of === brand && id ? [id] : []))]);
 
 export const postIdOf = (d: PostDraft, title: string, taken: ReadonlySet<string>): string => uniqueId(`${d.date}-${slug(title, "post")}`, taken);
 
