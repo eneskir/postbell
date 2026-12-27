@@ -145,6 +145,30 @@ try {
   check(await a.ev(`!!document.querySelector(".share-snippets")?.innerText.includes("Signature")`), "the share panel offers the snippet");
   await a.shot("panel");
 
+  say("2b. the brand's rules: written by hand, changed by an AI app's proposal, undone");
+  const rules = () => store().brands.find((b) => b.id === "initech").rules;
+  await a.click(brandNav(t.page.brandSettings), "Brand settings");
+  await a.click(`document.querySelector(${L(`[aria-label="${t.snippets.addButton}: ${t.rules.names.pictures}"]`)})`, "Add under Pictures");
+  await a.ev(`__set(document.querySelector(".rules textarea"), "Real photos in daylight")`);
+  await a.click(`__b(${L(t.snippets.save)}, document.querySelector(".rules"))`, "Save");
+  await stored((s) => s.brands[0].rules?.set.pictures === "Real photos in daylight", "the store holds the rule");
+  const read = tool("get_brand_rules", { brand: "initech" }).value;
+  check(read?.rules.pictures === "Real photos in daylight" && !!read.revision, "an AI app reads it");
+  const without = tool("create_post", { brand: "initech", id: "no-rules", date: "2026-11-13", language: "en", title: "Without the rules", rights: "own", files: [], entries: [{ platform: "x", files: [], text: "Hello", aiLabel: false }], sources: [], aiUsage: { voice: false, visuals: false, text: true } });
+  check(without.error && without.text.includes("Real photos in daylight"), "a post without the rules' revision is refused");
+  check(tool("suggest_brand_rules", { brand: "initech", pictures: "Flat drawings", why: "A test", revision: read.revision, agreed_in_chat: true }).value?.saved === false, "a yes in the chat does not save while the setting is off");
+  await a.waitFor(`!!document.querySelector(".rules-proposal")`, "the proposal on the page").catch(async () => {
+    await a.reload();
+    await a.click(brandNav(t.page.brandSettings), "Brand settings");
+  });
+  await a.shot("rules");
+  await a.click(`__b(${L(t.rules.accept)}, document.querySelector(".rules-proposal"))`, "accept it");
+  await stored((s) => s.brands[0].rules.set.pictures === "Flat drawings" && !s.brands[0].rules.proposed, "accepted, the store holds the new rule");
+  await a.click(`document.querySelector(${L(`[aria-label="${t.toast.undo}: ${t.rules.changed}"]`)})`, "Undo");
+  await stored((s) => s.brands[0].rules.set.pictures === "Real photos in daylight", "undone, the old rule is back");
+  const revision = tool("get_brand_rules", { brand: "initech" }).value?.revision;
+  check(rules().changed === undefined && revision === read.revision, "with the same revision as before");
+
   say("3. the morning summary");
   await a.click(nav(t.page.settings), "Settings");
   await a.waitFor(`!!document.getElementById("setting-morning-time")`, "the summary's time");
@@ -175,7 +199,7 @@ try {
   const id = store().records[0].share.split("/")[1];
   const listed = readManifest(id);
   const text = listed.entries.find((e) => e.platform === "x").text;
-  const made = tool("create_post", { brand: "initech", id: "repeat-test", date: "2026-11-13", language: "en", title: "The same words again", rights: "own", files: [], entries: [{ platform: "x", files: [], text, aiLabel: false }], sources: [], aiUsage: { voice: false, visuals: false, text: true } });
+  const made = tool("create_post", { brand: "initech", rules: revision, id: "repeat-test", date: "2026-11-13", language: "en", title: "The same words again", rights: "own", files: [], entries: [{ platform: "x", files: [], text, aiLabel: false }], sources: [], aiUsage: { voice: false, visuals: false, text: true } });
   check(!made.error, `an AI app writes the same text as a new post (${made.text.slice(0, 160)})`);
   await a.reload();
   await a.click(brandNav(t.page.approval), "Approval");

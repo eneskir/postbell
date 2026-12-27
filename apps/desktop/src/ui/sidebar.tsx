@@ -236,6 +236,8 @@ type NavItemProps = {
   readonly label: string;
   // A count after the label, such as the items waiting on Approval.
   readonly badge?: string;
+  // What waits on the page, shown as a dot on the icon: it takes no room from the label.
+  readonly waiting?: string;
   readonly current?: boolean;
   readonly indent?: boolean;
   readonly brandPage?: BrandId;
@@ -244,11 +246,17 @@ type NavItemProps = {
   readonly onClick: () => void;
 };
 
-function NavItem({ icon, label, badge, current = false, indent = false, brandPage, dragging = false, disabled = false, onClick }: NavItemProps) {
+function NavItem({ icon, label, badge, waiting, current = false, indent = false, brandPage, dragging = false, disabled = false, onClick }: NavItemProps) {
   return (
-    <Tip label={label}>
-      <button type="button" className="nav-row" data-indent={indent || undefined} data-brand-page={brandPage} data-dragging={dragging || undefined} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
-        <Icon name={icon} />
+    <Tip label={waiting ? `${label}: ${waiting}` : label}>
+      <button type="button" className="nav-row" aria-label={waiting && `${label}: ${waiting}`} data-indent={indent || undefined} data-brand-page={brandPage} data-dragging={dragging || undefined} aria-current={current ? "page" : undefined} disabled={disabled} onClick={onClick}>
+        {waiting ? (
+          <span className="sticker-wrap nav-waiting">
+            <Icon name={icon} />
+          </span>
+        ) : (
+          <Icon name={icon} />
+        )}
         <span className="nav-label">{label}</span>
         {badge && <span className="nav-badge nav-badge-count">{badge}</span>}
       </button>
@@ -316,6 +324,7 @@ function BrandRow({ brand, open, route, go, late, pending, dragging, onToggle, o
             indent
             icon="brand-settings"
             label={text.page.brandSettings}
+            waiting={brand.rules?.proposed && text.rules.proposal}
             brandPage={brand.id}
             dragging={dragging}
             current={route.kind === "brand-settings" && route.brand === brand.id}

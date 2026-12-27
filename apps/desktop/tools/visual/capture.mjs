@@ -221,6 +221,7 @@ const settings = async (brand = "Initech") => {
 };
 // The snippets are under the posting times, below the window, and the page design under them.
 const toSnippets = () => ev(`[...document.querySelectorAll(".settings-group")].at(-3).scrollIntoView({ block: "center" })`);
+const toRules = () => ev(`document.querySelector(".rules").closest(".settings-group").scrollIntoView({ block: "start" })`);
 const toLook = () => ev(`document.querySelector(".look").scrollIntoView({ block: "start" })`);
 // A canvas is 300 wide until its page is drawn on it.
 const drawnPages = async () => {
@@ -398,6 +399,7 @@ const scenes = [
   ["contents_v1--nav-collapsed", "", async () => { await open("Initech", t.page.contents); await ungroup(); await collapse(); await away(); }],
   ["settings_v1--nav-collapsed", "", async () => { await open(); await ungroup(); await tap(".nav-row", t.page.settings); await collapse(); await away(); }],
   ["settings_v1--default", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await away(); }],
+  ["settings_v1--ai-apps", "?packaged", async () => { await tap(".nav-row", t.page.settings); await ev(`document.getElementById("setting-ai-rules").closest(".settings-group").scrollIntoView({ block: "start" })`); await away(); }],
   ["settings_v1--change-open", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("button", t.settings.reminderOption(30)); }],
   ["settings_v1--language-open", "?store=backup", async () => { await tap(".nav-row", t.page.settings); await tap("#setting-language"); }],
   // Each choice turns the whole window at once and leaves the keyboard on the row; «Same as Windows» returns to the run's
@@ -1357,7 +1359,7 @@ const scenes = [
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await sleep(300);
     const heading = await ev(`document.querySelector("aside.panel .panel-heading")?.innerText`);
-    if (heading !== t.help.guides["news-collector"].title) throw new Error("opened: " + heading);
+    if (heading !== t.help.guides["carousel-pages"].title) throw new Error("opened: " + heading);
     await esc();
     const back = await ev(`!document.querySelector("aside.panel") && document.activeElement === document.querySelectorAll(".guide-row")[1]`);
     if (!back) throw new Error("focus did not go back to the row");
@@ -1548,6 +1550,14 @@ const scenes = [
   ["post_v1--calendar-add", "", async () => { await ungroup(); await open("Initech", t.page.calendar); await hover('.calendar-column[data-move-day="2026-11-14"] .calendar-add'); }],
   ["post_v1--empty-folder", "?packages=empty", async () => { await ungroup(); await open("Initech", t.page.contents); await away(); }],
   ["post_v1--no-accounts", "?packages=empty", async () => { await ungroup(); await open("Globex", t.page.contents); await tap("main button", t.post.new); await away(); }],
+  ["brand-rules_v1--empty", "", async () => { await settings(); await toRules(); await away(); }],
+  ["brand-rules_v1--filled", "?rules", async () => { await settings(); await toRules(); await away(); }],
+  ["brand-rules_v1--edit", "?rules", async () => { await settings(); await toRules(); await tap(`[aria-label="${t.snippets.edit}: ${t.rules.names.pictures}"]`); await away(); }],
+  ["brand-rules_v1--proposed", "?rules=proposed", async () => { await settings(); await toRules(); await away(); }],
+  // Accepted, then undone from the row that stays after the notice is gone.
+  ["brand-rules_v1--accepted", "?rules=proposed", async () => { await settings(); await toRules(); await tap(".rules-proposal button", t.rules.accept); await toRules(); await away(); }],
+  ["brand-rules_v1--changed", "?rules=changed", async () => { await settings(); await toRules(); await away(); }],
+  ["brand-rules_v1--undone", "?rules=changed", async () => { await settings(); await toRules(); await tap(`[aria-label="${t.toast.undo}: ${t.rules.changed}"]`); await toRules(); await away(); }],
   ["snippets_v1--list", "?snippets", async () => { await settings(); await toSnippets(); await away(); }],
   ["snippets_v1--edit", "?snippets", async () => { await settings(); await toSnippets(); await tap(`[aria-label="${t.snippets.edit}: Signature"]`); await away(); }],
   ["snippets_v1--errors", "", async () => { await settings(); await toSnippets(); await tap(".setting-row button", t.snippets.addButton); await toSnippets(); await tap(".snippet-form button", t.snippets.save); await away(); }],

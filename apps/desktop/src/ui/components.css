@@ -410,6 +410,73 @@
   padding: var(--space-s) var(--space-xs);
 }
 
+.rules:focus-visible {
+  outline: none;
+}
+
+.rules-lead {
+  margin: 0;
+  padding: var(--space-s) var(--space-xs) var(--space-2xs);
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+/* The designer's own line breaks stay, and a long word never widens the row. */
+.rules-text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.rules-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  margin: var(--space-xs) 0;
+  padding: var(--space-m);
+  border-radius: var(--radius-m);
+  background: var(--color-surface-raised);
+}
+
+.rules-proposal-title {
+  margin: 0;
+  font: var(--text-body-strong);
+}
+
+.rules-proposal .setting-description {
+  margin: 0;
+}
+
+.rules-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  margin: 0;
+}
+
+.rules-changes dd {
+  margin: 0;
+}
+
+.rules-now {
+  color: var(--color-text-muted);
+  font: var(--text-label);
+}
+
+.rules-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-m);
+  padding-top: var(--space-2xs);
+}
+
+/* As tall as its text, up to the height of a post's text. */
+.rules-area {
+  height: auto;
+  min-height: var(--size-field-area);
+  max-height: var(--size-post-text);
+  field-sizing: content;
+}
+
 .setting-title {
   color: var(--color-text);
 }

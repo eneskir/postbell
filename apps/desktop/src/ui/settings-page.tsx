@@ -86,7 +86,7 @@ export function SettingsPage({ settings, change, changeLaunch, exportData, impor
           </SettingRow>
           <SettingRow title={t.shortcuts} description={t.shortcutsNote} />
         </SettingsGroup>
-        {mcpPath !== undefined && <AiSettings path={mcpPath} copy={copy} anywhere={settings.aiFilesAnywhere} change={change} />}
+        {mcpPath !== undefined && <AiSettings path={mcpPath} copy={copy} anywhere={settings.aiFilesAnywhere} rulesFromChat={settings.aiRulesFromChat} change={change} />}
         <SettingsGroup label={text.backup.group}>
           <SettingRow title={text.backup.row} description={text.backup.rowNote}>
             <span className="setting-value">{backup.last === undefined ? text.backup.never : text.backup.last(backup.last, today)}</span>
@@ -132,11 +132,11 @@ function MorningRow({ on, time, change }: { on: boolean; time: Settings["morning
   );
 }
 
-type AiProps = { path: string; copy: (value: string) => Promise<boolean>; anywhere: boolean; change: Props["change"] };
+type AiProps = { path: string; copy: (value: string) => Promise<boolean>; anywhere: boolean; rulesFromChat: boolean; change: Props["change"] };
 
 export const AI_SETTINGS = "settings-ai";
 
-function AiSettings({ path, copy, anywhere, change }: AiProps) {
+function AiSettings({ path, copy, anywhere, rulesFromChat, change }: AiProps) {
   const t = text.settings;
   return (
     <SettingsGroup label={t.aiGroup} anchor={AI_SETTINGS}>
@@ -147,6 +147,9 @@ function AiSettings({ path, copy, anywhere, change }: AiProps) {
       ))}
       <SettingRow title={t.aiAnywhere} description={t.aiAnywhereNote} fieldId="setting-ai-anywhere">
         <Switch id="setting-ai-anywhere" on={anywhere} onChange={(aiFilesAnywhere) => change({ aiFilesAnywhere })} />
+      </SettingRow>
+      <SettingRow title={t.aiRules} description={t.aiRulesNote} fieldId="setting-ai-rules">
+        <Switch id="setting-ai-rules" on={rulesFromChat} onChange={(aiRulesFromChat) => change({ aiRulesFromChat })} />
       </SettingRow>
     </SettingsGroup>
   );

@@ -10,6 +10,7 @@ import { parseAlarmTarget, type AlarmPlan, type HandedFile, type Port, type Port
 import { sha256Hex } from "../../core/sha256.ts";
 import type { Account, AccountDetails, AccountId, BrandId, Network, ShareId, Times } from "../../core/shares.ts";
 import type { PostPrint } from "../../core/post-print.ts";
+import type { BrandRules } from "../../core/brand-rules.ts";
 import { emptyStore, serializeStore, STORE_VERSION, withRecord, type StoreFile } from "../../core/store.ts";
 import type { LookChoice } from "../../core/page-look.ts";
 import { at, DAY, dateOf, parseDate, parseTime, type LocalDate, type TimeOfDay } from "../../core/time.ts";
@@ -87,13 +88,20 @@ const FAKE_SNIPPETS = [
   { id: "signature", name: "Signature", text: "Drawn by hand in the studio. Prints at example.com", always: true },
   { id: "tags", name: "Hashtags", text: "#illustration #poster #printmaking", always: false },
 ];
+// `?rules` (or `?rules=proposed|changed`): Initech has rules, with a change an AI app proposed or made.
+const FAKE_RULES: BrandRules = { set: { about: "A letterpress studio that shows how its prints are made.", pictures: "Real photos in daylight: hands, ink and paper up close. No people looking at the camera.", sources: ["own", "web"], avoid: "Stock photos, slogans" } };
+const fakeRules = new URLSearchParams(globalThis.location?.search).get("rules");
+const FAKE_RULE_STATES: Readonly<Record<string, BrandRules>> = {
+  proposed: { ...FAKE_RULES, proposed: { change: { pictures: "Real photos in daylight: hands, ink and paper up close. One color stands out in each.", writing: "Short and warm. Name the paper and the ink.", avoid: "" }, why: "You asked for shorter texts on three posts." } },
+  changed: { ...FAKE_RULES, changed: { pictures: "Real photos", writing: "" } },
+};
 // `?look=gone-font|gone-logo`: Initech's look names a font or a logo file that is not there.
 const FAKE_LOOKS: Readonly<Record<string, LookChoice>> = { "gone-font": { start: "poster", font: "No Such Font" }, "gone-logo": { start: "poster", logo: "postbell-logo.png" } };
 const fakeLook = FAKE_LOOKS[new URLSearchParams(globalThis.location?.search).get("look") ?? ""];
 let store: StoreFile = {
   ...emptyStore(),
   brands: [
-    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech", ...(new URLSearchParams(globalThis.location?.search).has("snippets") ? { snippets: FAKE_SNIPPETS } : {}), ...(fakeLook ? { pageLook: fakeLook } : {}) },
+    { id: "initech" as BrandId, name: "Initech", sticker: "camera", folder: "fixtures/initech", ...(new URLSearchParams(globalThis.location?.search).has("snippets") ? { snippets: FAKE_SNIPPETS } : {}), ...(fakeLook ? { pageLook: fakeLook } : {}), ...(fakeRules === null ? {} : { rules: FAKE_RULE_STATES[fakeRules] ?? FAKE_RULES }) },
     { id: "globex" as BrandId, name: "Globex", sticker: "night", folder: "fixtures/globex" },
   ],
   groups: [{ id: "musteri-a", name: "Müşteri A", open: true, brands: ["globex" as BrandId] }],

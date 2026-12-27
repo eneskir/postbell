@@ -6,6 +6,7 @@ import { readTimeInput, scheduleRows, setTime, type ScheduleRow } from "../core/
 import type { Brand, StoreFile } from "../core/store.ts";
 import { Button } from "./components.tsx";
 import { LookGroup, type LookTools } from "./look-group.tsx";
+import { RulesGroup } from "./rules-group.tsx";
 import { SettingRow, SettingsGroup, TextField } from "./settings.tsx";
 import { SnippetsGroup } from "./snippets-group.tsx";
 import { StickerPicker } from "./sticker-picker.tsx";
@@ -42,6 +43,7 @@ export function BrandSettingsPage({ store, brand, pickFolder, look, update, say,
           </SettingRow>
           <FolderRow store={store} brand={brand} pickFolder={pickFolder} patch={patch} />
         </SettingsGroup>
+        <RulesGroup brand={brand} update={update} say={say} />
         <SettingsGroup label={text.brandForm.groupTimes}>
           {rows.length === 0 ? (
             <SettingRow title={text.brandForm.timesNoAccounts} muted />
