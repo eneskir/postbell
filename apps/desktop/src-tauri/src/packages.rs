@@ -153,13 +153,19 @@ fn on_volume(_: &Path) -> bool {
     false
 }
 
-/// Refuses a brand folder that is not on a drive of this computer, before anything opens it.
+/// Refuses a brand folder that is not on a drive of this computer (`stays_local`), before anything opens it. Asked on
+/// every call: a folder may have become a link to a network share since it was registered.
 pub(crate) fn local_folder(folder: &str) -> Result<(), PortErr> {
-    if is_local(Path::new(folder)) {
+    if stays_local(Path::new(folder)) {
         Ok(())
     } else {
         Err(PortErr::new("FOLDER_READ", format!("not a folder on this computer: {folder}")))
     }
+}
+
+/// The real place of a registered folder; `None` for one that is missing or leads to another computer.
+fn resolved(folder: &str) -> Option<PathBuf> {
+    local_folder(folder).ok().and_then(|()| fs::canonicalize(folder).ok())
 }
 
 #[derive(Default, Clone)]
@@ -169,7 +175,7 @@ pub struct Registry {
 
 impl Registry {
     pub fn set(&mut self, folders: Vec<String>) {
-        self.folders = folders.into_iter().filter(|f| is_local(Path::new(f))).map(|f| (f.clone(), fs::canonicalize(&f).ok())).collect();
+        self.folders = folders.into_iter().filter(|f| is_local(Path::new(f))).map(|f| (f.clone(), resolved(&f))).collect();
     }
 
     fn allows(&self, folder: &str, canonical: Option<&Path>) -> bool {
@@ -178,7 +184,7 @@ impl Registry {
 
     /// `canonical` must be canonicalized; the folders are resolved again on every call, so a drive attached after launch works.
     pub fn contains(&self, canonical: &Path) -> bool {
-        self.folders.iter().filter_map(|(raw, _)| fs::canonicalize(raw).ok()).any(|f| canonical != f && canonical.starts_with(&f))
+        self.folders.iter().filter_map(|(raw, _)| resolved(raw)).any(|f| canonical != f && canonical.starts_with(&f))
     }
 
     /// Whether `path`, named below a registered folder, goes through a link there (`through_link`) or has a name that
@@ -610,6 +616,32 @@ mod tests {
         let mut r = Registry::default();
         r.set(vec![folder.clone()]);
         (r, folder)
+    }
+
+    /// `within.` hides from `stays_local` what it stands for, so it takes the place of a link to a network share, which
+    /// only the Check workflow can make.
+    #[cfg(windows)]
+    #[test]
+    fn a_registered_folder_that_may_lead_to_another_computer_is_never_resolved() {
+        let d = TestDir::new("pkg-away");
+        let folder = d.join("within").join("brand");
+        fs::create_dir_all(folder.join("package")).unwrap();
+        fs::write(folder.join("package").join("manifest.json"), "{}").unwrap();
+        fs::write(folder.join("package").join("card.png"), "x").unwrap();
+        let card = fs::canonicalize(folder.join("package").join("card.png")).unwrap();
+        let mut away = vec![d.join("within.").join("brand")];
+        if std::os::windows::fs::symlink_dir(r"\\server.invalid\share", d.join("share")).is_ok() {
+            away.push(d.join("share").join("brand"));
+        }
+        for folder in away.iter().map(|f| f.display().to_string()) {
+            let mut r = Registry::default();
+            r.set(vec![folder.clone()]);
+            assert!(r.folders.iter().all(|(_, real)| real.is_none()), "{folder}");
+            assert!(!r.contains(&card), "{folder}");
+            assert_eq!(read(&r, &folder).unwrap_err().code, "FOLDER_READ", "{folder}");
+            assert_eq!(package_root(&r, &folder, "package").unwrap_err().code, "FOLDER_READ", "{folder}");
+            assert_eq!(crate::media::resolve(&r, &format!("/{folder}/package/card.png")), Err(tauri::http::StatusCode::BAD_REQUEST), "{folder}");
+        }
     }
 
     fn paths(list: &[&str]) -> Vec<String> {

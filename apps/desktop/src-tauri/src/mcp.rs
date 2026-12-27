@@ -370,7 +370,7 @@ pub(crate) fn brand_folder<'a>(s: &'a Value, brand: &str) -> Result<(&'a Value, 
         .and_then(|list| list.iter().find(|b| b.get("id").and_then(Value::as_str) == Some(brand)))
         .ok_or_else(|| format!("no brand {brand:?}: call list_brands"))?;
     let p = PathBuf::from(b.get("folder").and_then(Value::as_str).unwrap_or_default());
-    if crate::packages::is_local(&p) { Ok((b, p)) } else { Err(format!("the brand folder {} is not on a drive of this computer", p.display())) }
+    if crate::packages::stays_local(&p) { Ok((b, p)) } else { Err(format!("the brand folder {} is not on a drive of this computer", p.display())) }
 }
 
 pub(crate) fn str_arg<'a>(v: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -1782,6 +1782,16 @@ mod tests {
         }
         assert!(crate::packages::is_local(Path::new(r"C:\Images\a.png")) && crate::packages::is_local(Path::new(r"\\?\C:\Images\a.png")));
         assert!(!crate::packages::is_local(Path::new(r"C:a.png")) && !crate::packages::is_local(Path::new(r"\Images\a.png")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_brand_folder_that_may_lead_to_another_computer_is_refused() {
+        let store = |folder: &str| json!({"brands": [{"id": "initech", "folder": folder}]});
+        assert!(brand_folder(&store(r"C:\content\initech"), "initech").is_ok());
+        for folder in [r"C:\content.\initech", r"\\server.invalid\share"] {
+            assert!(brand_folder(&store(folder), "initech").unwrap_err().contains("not on a drive of this computer"), "{folder}");
+        }
     }
 
     #[cfg(windows)]
