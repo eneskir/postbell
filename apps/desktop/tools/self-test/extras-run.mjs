@@ -162,7 +162,20 @@ try {
     await a.click(brandNav(t.page.brandSettings), "Brand settings");
   });
   await a.shot("rules");
-  await a.click(`__b(${L(t.rules.accept)}, document.querySelector(".rules-proposal"))`, "accept it");
+  // A proposal takes no press in its first second, so the designer never answers one that came up under the pointer.
+  await a.reload();
+  await a.click(brandNav(t.page.brandSettings), "Brand settings");
+  const accept = `__b(${L(t.rules.accept)}, document.querySelector(".rules-proposal"))`;
+  await a.waitFor(`!!${accept}`, "the proposal after a reload");
+  await sleep(1100);
+  tool("suggest_brand_rules", { brand: "initech", pictures: "Photos from the web", why: "Another", revision: read.revision });
+  await a.waitFor(`!!document.querySelector(".rules-proposal")?.innerText.includes("Photos from the web") && (${accept}.click(), true)`, "a press right as another proposal comes up");
+  await sleep(500);
+  check(rules().set.pictures === "Real photos in daylight" && !!rules().proposed, "the press as it came up accepted nothing");
+  tool("suggest_brand_rules", { brand: "initech", pictures: "Flat drawings", why: "A test", revision: read.revision });
+  await a.waitFor(`!!document.querySelector(".rules-proposal")?.innerText.includes("Flat drawings")`, "the first proposal again");
+  await sleep(1100);
+  await a.click(accept, "accept it");
   await stored((s) => s.brands[0].rules.set.pictures === "Flat drawings" && !s.brands[0].rules.proposed, "accepted, the store holds the new rule");
   await a.click(`document.querySelector(${L(`[aria-label="${t.toast.undo}: ${t.rules.changed}"]`)})`, "Undo");
   await stored((s) => s.brands[0].rules.set.pictures === "Real photos in daylight", "undone, the old rule is back");
