@@ -163,6 +163,22 @@
   transition: opacity var(--motion-fade);
 }
 
+/* Something waits on the page; unlike the late dot it also shows in the wide menu. */
+.nav-waiting {
+  display: flex;
+}
+
+.nav-waiting::after {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--space-2xs) / 2);
+  right: calc(-1 * var(--space-2xs) / 2);
+  width: 6px; /* off-token: waiting dot, as the late dot */
+  height: 6px; /* off-token: waiting dot, as the late dot */
+  border-radius: 50%;
+  background: var(--color-text);
+}
+
 .nav-gap {
   height: var(--space-xs);
 }
