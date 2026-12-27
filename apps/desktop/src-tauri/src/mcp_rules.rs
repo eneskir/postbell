@@ -21,6 +21,8 @@ const SUMMARY: usize = 120;
 /// The approved posts shown as examples, and the pictures of each.
 const EXAMPLES: usize = 4;
 const PICTURES: usize = 2;
+/// The files of one post tried for its pictures.
+const TRIED: usize = 6;
 const NOTES: usize = 40;
 
 type Run<'a> = &'a dyn Fn(&Value) -> Result<Value, String>;
@@ -151,7 +153,7 @@ fn examples(root: &Path, posts: &[Post]) -> (Vec<Value>, Vec<(Vec<u8>, &'static 
         .iter()
         .take(EXAMPLES)
         .map(|(p, _)| {
-            let own: Vec<_> = p.manifest["files"].as_array().into_iter().flatten().filter_map(|f| picture(root, &p.dir.dir, f["path"].as_str()?)).take(PICTURES).collect();
+            let own: Vec<_> = p.manifest["files"].as_array().into_iter().flatten().take(TRIED).filter_map(|f| picture(root, &p.dir.dir, f["path"].as_str()?)).take(PICTURES).collect();
             let from = pictures.len() + 1;
             pictures.extend(own);
             json!({"title": short(p.manifest.get("title"), 300), "date": short(p.manifest.get("date"), 10), "text": short(p.manifest["entries"].get(0).and_then(|e| e.get("text")), TEXT_MAX), "pictures": (from..=pictures.len()).collect::<Vec<_>>()})
@@ -213,6 +215,24 @@ fn notes(posts: &[Post]) -> Vec<Value> {
     out
 }
 
+/// Whether the text holds characters that do not show, or that turn the order of what is shown: the designer would accept
+/// a rule without seeing all of it. Joiners and variation marks count where they stand behind nothing that uses them.
+fn hides(text: &str) -> bool {
+    let mut before = ' ';
+    text.chars().any(|c| {
+        let blank = matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180b}'..='\u{180f}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}');
+        let alone = match c {
+            // A digit in a box: the digit, this mark and the box.
+            '\u{fe0f}' if before.is_ascii_digit() || matches!(before, '#' | '*') => false,
+            '\u{200d}' if matches!(before, '\u{fe00}'..='\u{fe0f}') => false,
+            '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' => before.is_ascii() || matches!(before, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}'),
+            _ => false,
+        };
+        before = c;
+        blank || alone
+    })
+}
+
 /// The change as the arguments give it, held to the store's form; an empty field clears its rule.
 fn change_of(args: &Value) -> Result<Map<String, Value>, String> {
     let known = ["brand", "why", "revision", "agreed_in_chat"];
@@ -222,8 +242,8 @@ fn change_of(args: &Value) -> Result<Map<String, Value>, String> {
     let mut change = Map::new();
     for f in TEXTS {
         let Some(text) = opt_str(args, f)?.map(str::trim) else { continue };
-        if text.chars().count() > TEXT_MAX || text.chars().any(|c| c.is_control() && c != '\n') {
-            return Err(format!("{f}: at most {TEXT_MAX} characters of plain text"));
+        if text.chars().count() > TEXT_MAX || text.chars().any(|c| c.is_control() && c != '\n') || hides(text) {
+            return Err(format!("{f}: at most {TEXT_MAX} characters of plain text, all of them visible"));
         }
         change.insert(f.into(), json!(text));
     }
@@ -251,8 +271,8 @@ pub fn suggest(data_dir: &Path, args: &Value) -> Result<Value, String> {
     let id = str_arg(args, "brand")?;
     let change = change_of(args)?;
     let why = str_arg(args, "why")?.trim();
-    if !(1..=WHY_MAX).contains(&why.chars().count()) || why.chars().any(char::is_control) {
-        return Err(format!("why: 1 to {WHY_MAX} characters on one line"));
+    if !(1..=WHY_MAX).contains(&why.chars().count()) || why.chars().any(char::is_control) || hides(why) {
+        return Err(format!("why: 1 to {WHY_MAX} visible characters on one line"));
     }
     let agreed = args.get("agreed_in_chat").and_then(Value::as_bool) == Some(true);
     crate::store::edit(data_dir, |s| {
