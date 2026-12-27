@@ -707,12 +707,12 @@ export function App({ port }: { port: Port }) {
   );
 
   const shownCard = useMemo(() => approvalRow && cardOf(approvalRow.pkg.content, pageCrops.crops, corrections.set), [approvalRow, pageCrops.crops, corrections.set]);
-  // The post's images shown large; none once the image looked at has left the post.
   // What changed since the card opened, and the change its pictures are marked with: the one since a decision holds it.
   const review = approvalRow?.pkg.review;
   const changesOf = (change: Change | null) => (approvalRow && shownCard && change ? cardChanges(approvalRow.pkg.content, shownCard, change) : null);
   const openedNow = useMemo(() => changesOf(openedChange), [approvalRow, shownCard, openedChange]);
   const pictureChanges = useMemo(() => (review?.kind === "changed" ? changesOf(review) : openedNow), [approvalRow, shownCard, review, openedNow]);
+  // The post's images shown large; none once the image looked at has left the post.
   const large = panel.kind === "approval" && panel.large && shownCard?.pictures.some((p) => p.file.id === panel.large?.at) ? panel.large : null;
   const picture = large?.alone ? shownCard?.pictures.find((p) => p.file.id === large.at) : undefined;
   const showLarge = useCallback((next: Large | null) => setPanel((p) => (p.kind === "approval" ? { ...p, large: next } : p)), []);
