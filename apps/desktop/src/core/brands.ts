@@ -1,6 +1,6 @@
 import { accountProblems } from "./accounts.ts";
 import { mergeRules } from "./brand-rules.ts";
-import { cleanName, sameName, slug, uniqueId } from "./names.ts";
+import { cleanName, folderKey, sameName, slug, uniqueId } from "./names.ts";
 import { DEFAULT_LOOK, trimChoice, type LookChoice } from "./page-look.ts";
 import type { BrandId } from "./shares.ts";
 import { HOME } from "./settings.ts";
@@ -13,10 +13,6 @@ export type BrandProblem =
   | { readonly field: "name"; readonly code: "empty" | "taken" }
   | { readonly field: "folder"; readonly code: "missing" }
   | { readonly field: "folder"; readonly code: "taken"; readonly by: string };
-
-// Windows paths are case-insensitive; separator style and a trailing separator are spelling differences.
-// Only a clash check: the shell's allowlist (`packages.rs`, on canonical paths) is the access boundary.
-export const folderKey = (f: string): string => f.trim().replace(/[\\/]+/g, "\\").replace(/\\+$/, "").toLowerCase();
 
 export function brandProblems(s: StoreFile, d: BrandDraft, self?: BrandId): BrandProblem[] {
   const out: BrandProblem[] = [];
@@ -68,9 +64,9 @@ export function updateBrand(s: StoreFile, id: BrandId, patch: BrandPatch): Updat
   // Only a folder the patch sets is respelled: an AI app's folder stays byte for byte through a name or sticker change.
   const folder = patch.folder === undefined ? b.folder : patch.folder.trim() || b.folder;
   const { madeBy, ...rest } = b;
-  // A folder the designer sets is theirs, so an AI app's mark goes with the old one.
-  const next: Brand = { ...rest, name: cleanName(draft.name) ?? b.name, sticker: draft.sticker, folder, ...(madeBy && folder === b.folder ? { madeBy } : {}) };
-  if (next.name === b.name && next.sticker === b.sticker && next.folder === b.folder) return { ok: true, store: s };
+  // A folder the designer sets is theirs, also when it is the one an AI app or a data file named.
+  const next: Brand = { ...rest, name: cleanName(draft.name) ?? b.name, sticker: draft.sticker, folder, ...(madeBy && patch.folder === undefined ? { madeBy } : {}) };
+  if (next.name === b.name && next.sticker === b.sticker && next.folder === b.folder && next.madeBy === b.madeBy) return { ok: true, store: s };
   return { ok: true, store: { ...s, brands: s.brands.map((x) => (x.id === id ? next : x)) } };
 }
 

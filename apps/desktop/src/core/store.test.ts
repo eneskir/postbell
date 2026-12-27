@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Account, AccountId, BrandId, ShareId, ShareRecord } from "./shares.ts";
+import { updateBrand } from "./brands.ts";
 import { LANGUAGE_SETTINGS } from "./language.ts";
 import { DEFAULT_SETTINGS } from "./settings.ts";
 import { canWrite, dataFileName, emptyStore, importedStore, parseStoreText, serializeStore, STORE_VERSION, withNoRepost, withoutRecord, withRecord, type StoreFile } from "./store.ts";
@@ -348,12 +349,24 @@ test("version 11: a brand an AI app made keeps its mark through a save, an impor
   assert.deepEqual(parseStoreText(text), { kind: "ready", store: ai });
   assert.equal((parseStoreText(FILE) as { store: StoreFile }).store.brands[0]?.madeBy, undefined);
   assert.equal(importedStore(full, ai).brands[0]?.madeBy, "ai", "the file's marks come with it");
-  assert.equal(importedStore(ai, full).brands[0]?.madeBy, undefined);
+  assert.equal(importedStore(ai, full).brands[0]?.madeBy, "ai", "a file cannot take away the mark a folder has here");
   const cases: Array<[string, unknown]> = [
     [text.replace('"madeBy": "ai"', '"madeBy": "designer"'), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "enum" }],
     [text.replace(RULES_TEXT, "").replace('"version": 14', '"version": 10').replace(MORNING_TEXT, "").replace(AI_TEXT, ""), { kind: "unreadable", reason: "invalid-shape", path: "brands[0].madeBy", rule: "additionalProperties" }],
   ];
   for (const [t, expected] of cases) assert.deepEqual(parseStoreText(t), expected);
+});
+
+test("an import trusts a brand's folder only when the designer set it on this computer, and choosing it again sets it", () => {
+  const brand = full.brands[0]!;
+  const moved: StoreFile = { ...full, brands: [{ ...brand, folder: "C:/Users/someone/private" }] };
+  assert.equal(importedStore(full, moved).brands[0]?.madeBy, "ai", "another folder under a known brand");
+  assert.equal(importedStore(null, full).brands[0]?.madeBy, "ai", "a new computer");
+  const spelled: StoreFile = { ...full, brands: [{ ...brand, id: "other" as BrandId, folder: "d:\\content\\initech\\" }], accounts: [], records: [] };
+  assert.equal(importedStore(full, spelled).brands[0]?.madeBy, undefined, "the same folder spelled another way");
+  const set = updateBrand(importedStore(null, full), brand.id, { folder: brand.folder });
+  assert.ok(set.ok);
+  assert.deepEqual(set.store.brands[0], brand);
 });
 
 test("version 12: the morning notice is on at 09:00 in an older file, kept as set, imported, and refused in a version 11 file", () => {
@@ -407,7 +420,7 @@ test("version 13: a brand's page look is stored and read back the same; a damage
 test("Veriler: with no readable store, an import gives the file's data with a first launch's backup state and Run value", () => {
   const file: StoreFile = { ...full, settings: { ...DEFAULT_SETTINGS, launchAtLogin: true }, backup: { pending: "new-account" } };
   const imported = importedStore(null, file);
-  assert.deepEqual(imported, { ...file, backup: {}, settings: { ...file.settings, launchAtLogin: false } });
+  assert.deepEqual(imported, { ...file, brands: file.brands.map((b) => ({ ...b, madeBy: "ai" })), backup: {}, settings: { ...file.settings, launchAtLogin: false } });
   assert.deepEqual(parseStoreText(serializeStore(imported)), { kind: "ready", store: imported }, "the result is a store that can be written and read back");
 });
 

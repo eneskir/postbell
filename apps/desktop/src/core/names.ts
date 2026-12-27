@@ -33,3 +33,8 @@ export function uniqueId(base: string, taken: ReadonlySet<string>): string {
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
+
+// Windows paths are case-insensitive; separator style and a trailing separator are spelling differences.
+// Tells whether two brands name one folder, and whether an import names a folder set here. What may be read is up to the
+// shell's allowlist (`packages.rs`, on canonical paths).
+export const folderKey = (f: string): string => f.trim().replace(/[\\/]+/g, "\\").replace(/\\+$/, "").toLowerCase();

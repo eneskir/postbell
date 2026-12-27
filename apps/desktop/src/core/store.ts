@@ -2,6 +2,7 @@ import { LANGUAGES, type Platform } from "./manifest.ts";
 import { BROWSERS, PROFILE_PATTERN, type BrowserProfile } from "./browsers.ts";
 import { readChoice, trimChoice, type LookChoice } from "./page-look.ts";
 import { PICTURE_SOURCES, RULE_FIELDS, RULE_TEXT_MAX, RULE_WHY_MAX, trimRules, type BrandRules } from "./brand-rules.ts";
+import { folderKey } from "./names.ts";
 import { validate, type Schema } from "./schema.ts";
 import { LINK_MAX, postLinkOf } from "./post-link.ts";
 import { PRINT_PATTERN, type PostPrint } from "./post-print.ts";
@@ -387,11 +388,14 @@ export function serializeStore(s: StoreFile): string {
 export const dataFileName = (day: LocalDate): string => `postbell-veriler-${day}.json`;
 
 // An import replaces everything except this computer's own state: the vault backup record, the Run value and what
-// AI apps may do, which a file from elsewhere must never widen.
+// AI apps may do, which a file from elsewhere must never widen. A folder the designer has not set here counts as one an AI
+// app named, so it opens nothing to AI apps until the designer chooses it in the brand's settings.
 // With no readable store that state is unknown, so it starts as on a first launch.
 export const importedStore = (current: StoreFile | null, file: StoreFile): StoreFile => {
   const here = current ?? emptyStore();
-  return { ...file, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin, aiFilesAnywhere: here.settings.aiFilesAnywhere, aiRulesFromChat: here.settings.aiRulesFromChat } };
+  const set = new Set(here.brands.filter((b) => !b.madeBy).map((b) => folderKey(b.folder)));
+  const brands = file.brands.map((b): Brand => (set.has(folderKey(b.folder)) ? b : { ...b, madeBy: "ai" }));
+  return { ...file, brands, backup: here.backup, settings: { ...file.settings, launchAtLogin: here.settings.launchAtLogin, aiFilesAnywhere: here.settings.aiFilesAnywhere, aiRulesFromChat: here.settings.aiRulesFromChat } };
 };
 
 export const withRecord = (s: StoreFile, r: ShareRecord): StoreFile => ({
