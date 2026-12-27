@@ -18,12 +18,14 @@ export type Rules = { readonly [K in RuleText]?: string } & { readonly sources?:
 export type RuleField = keyof Rules;
 export const RULE_FIELDS: readonly RuleField[] = ["about", "pictures", "sources", "writing", "avoid"];
 
+export type Proposal = { readonly change: Rules; readonly why?: string };
+
 export type BrandRules = {
   readonly set: Rules;
   // What the last change of an AI app replaced, for Undo. A field the designer edits after that change is no longer in it.
   readonly changed?: Rules;
   // A change an AI app proposed, waiting for the designer.
-  readonly proposed?: { readonly change: Rules; readonly why?: string };
+  readonly proposed?: Proposal;
   // The last change the designer refused, so that no AI app proposes it again.
   readonly declined?: Rules;
 };
@@ -77,14 +79,21 @@ export const setRules = (s: StoreFile, brand: BrandId, change: Rules): StoreFile
     ...(r.changed ? { changed: pick(r.changed, fieldsOf(r.changed).filter((f) => change[f] === undefined)) } : {}),
   }));
 
-export const acceptProposal = (s: StoreFile, brand: BrandId): StoreFile =>
-  edit(s, brand, ({ proposed, ...rest }) => {
-    if (!proposed) return rest;
-    const before = alters(rest.set, proposed.change).map((f) => [f, rest.set[f] ?? (f === "sources" ? [] : "")]);
-    return { ...rest, set: withChange(rest.set, proposed.change), changed: Object.fromEntries(before) };
+// `seen` is the proposal the designer answers. An AI app may have put another in its place since: then nothing changes.
+const answer = (s: StoreFile, brand: BrandId, seen: Proposal, change: (r: Omit<BrandRules, "proposed">) => BrandRules): StoreFile => {
+  const b = s.brands.find((x) => x.id === brand);
+  if (!b) return s;
+  const { proposed, ...rest } = rulesOf(b);
+  return JSON.stringify(proposed) === JSON.stringify(seen) ? saveRules(s, brand, change(rest)) : s;
+};
+
+export const acceptProposal = (s: StoreFile, brand: BrandId, seen: Proposal): StoreFile =>
+  answer(s, brand, seen, (r) => {
+    const before = alters(r.set, seen.change).map((f) => [f, r.set[f] ?? (f === "sources" ? [] : "")]);
+    return { ...r, set: withChange(r.set, seen.change), changed: Object.fromEntries(before) };
   });
 
-export const declineProposal = (s: StoreFile, brand: BrandId): StoreFile => edit(s, brand, ({ proposed, ...rest }) => (proposed ? { ...rest, declined: proposed.change } : rest));
+export const declineProposal = (s: StoreFile, brand: BrandId, seen: Proposal): StoreFile => answer(s, brand, seen, (r) => ({ ...r, declined: seen.change }));
 
 export const undoRules = (s: StoreFile, brand: BrandId): StoreFile => edit(s, brand, ({ changed, ...rest }) => (changed ? { ...rest, set: withChange(rest.set, changed) } : rest));
 
