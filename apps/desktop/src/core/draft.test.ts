@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blank, draftOf, draftProblems, editedManifest, editedTitle, fileNameOf, fitOf, inLanguage, languagesOf, manifestOf, moveFile, newDraft, onNewFiles, postIdOf, postingOn, titleOf, writtenHere, type PostDraft } from "./draft.ts";
+import { blank, draftOf, draftProblems, editedManifest, editedTitle, fileNameOf, fitOf, inLanguage, languagesOf, manifestOf, moveFile, newDraft, onNewFiles, postIdOf, postingOn, takenIds, titleOf, writtenHere, type PostDraft } from "./draft.ts";
 import { parseManifest, type Content, type ContentFile } from "./manifest.ts";
-import { NETWORKS, type Account, type AccountId, type BrandId, type Network, type Times } from "./shares.ts";
+import { NETWORKS, type Account, type AccountId, type BrandId, type Network, type ShareId, type Times } from "./shares.ts";
 import { parseLocal, type LocalDate, type TimeOfDay } from "./time.ts";
 
 const day = "2026-11-12" as LocalDate;
@@ -53,6 +53,8 @@ test("the name is the first line, else the file's, and the id is new in the bran
   assert.ok([...long].length <= 80 && long.endsWith("word…"));
   assert.equal(postIdOf(draft(), "Yeni şık seri", new Set()), "2026-11-12-yeni-sik-seri");
   assert.equal(postIdOf(draft(), "🎉", new Set(["2026-11-12-post"])), "2026-11-12-post-2");
+  const [one, other] = ["initech/a/x", "globex/b/x"].map((share) => ({ share: share as ShareId }));
+  assert.deepEqual([...takenIds("initech" as BrandId, ["c"], [one!, other!])], ["c", "a"], "a post removed after it was shared keeps its id, or a new one would show as shared");
 });
 
 test("a post read back into the form and saved unchanged is the same manifest", () => {
