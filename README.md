@@ -8,9 +8,11 @@ It supports X, Instagram, Threads, Facebook, Bluesky, TikTok, YouTube Shorts and
 
 Get it free from the [Microsoft Store](https://apps.microsoft.com/detail/9MTRTMZ1T01V), for Windows 10 and 11. [postbell.app](https://postbell.app) introduces the app. The interface is in English, Turkish, German, Spanish, French and Portuguese (Brazil).
 
+You can also write a post yourself, and make carousel pages from your photos without an AI app.
+
 ## Preparing posts with AI
 
-An AI app on your computer can prepare posts for you in Postbell, on your own Claude or ChatGPT plan. Ask it for a post; it appears on the brand's Approval page, and you approve it, hold it or ask for changes with notes. It can also add a brand with its archive folder and accounts when you ask; it never renames or removes one, and passwords stay with you. The AI never approves or publishes. Add Postbell to the app once, with the line Postbell's Settings copies for it (it names `postbell.exe` by its full path):
+An AI app on your computer can prepare posts for you in Postbell, on your own Claude or ChatGPT plan. Ask it for a post; it appears on the brand's Approval page, and you approve it, hold it or ask for changes with notes. Give a brand its rules, and the AI app gets them before every post. It can also write the pages of a carousel, and Postbell draws them in your brand's look. It can add a brand with its archive folder and accounts when you ask; it never renames or removes one, and passwords stay with you. The AI never approves or publishes. Add Postbell to the app once, with the line Postbell's Settings copies for it (it names `postbell.exe` by its full path):
 
 - Claude Desktop: Settings > Developer > Edit Config, and paste the line under `"mcpServers"`.
 - Claude Code and Codex: run the copied command in a terminal.
