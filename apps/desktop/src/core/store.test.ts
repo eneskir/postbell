@@ -359,7 +359,7 @@ test("version 11: a brand an AI app made keeps its mark through a save, an impor
 
 test("an import trusts a brand's folder only when the designer set it on this computer, and choosing it again sets it", () => {
   const brand = full.brands[0]!;
-  const moved: StoreFile = { ...full, brands: [{ ...brand, folder: "C:/Users/someone/private" }] };
+  const moved: StoreFile = { ...full, brands: [{ ...brand, folder: "C:/private/pictures" }] };
   assert.equal(importedStore(full, moved).brands[0]?.madeBy, "ai", "another folder under a known brand");
   assert.equal(importedStore(null, full).brands[0]?.madeBy, "ai", "a new computer");
   const spelled: StoreFile = { ...full, brands: [{ ...brand, id: "other" as BrandId, folder: "d:\\content\\initech\\" }], accounts: [], records: [] };
