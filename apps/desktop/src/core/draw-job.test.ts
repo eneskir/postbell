@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readDrawJob, withDrawn } from "./draw-job.ts";
+import { isExamplesJob, readDrawJob, withDrawn } from "./draw-job.ts";
 import { lookOf } from "./page-look.ts";
 import { parsePagesText, serializePages } from "./pages.ts";
 
@@ -49,4 +49,9 @@ test("pages read from an earlier drawing can be sent back: their files and check
   const read = parsePagesText(serializePages(drawn));
   assert.ok(read.ok);
   assert.deepEqual(read.set, drawn);
+});
+
+test("a job of examples is told from a job of pages", () => {
+  assert.equal(isExamplesJob({ folder: "C:/job", examples: ["example-1.png"] }), true);
+  for (const raw of [job, null, "examples", []]) assert.equal(isExamplesJob(raw), false);
 });

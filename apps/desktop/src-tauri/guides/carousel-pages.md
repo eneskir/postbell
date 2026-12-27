@@ -20,6 +20,7 @@ Use this when a post needs pages of text and photos, such as a carousel or a sin
 
 ## Choose the photos
 
+- Follow the brand's rules from `get_brand_rules`: what its pictures are like and where they may come from. When the allowed sources give nothing that fits, ask the designer; do not fill the page with another kind of picture.
 - Use the designer's own photos, or ones whose license allows it. Never take a photo from a search result without knowing who made it and under which license. Ask before you download anything.
 - Larger is better: at least 1500 pixels on the short side.
 - Look at each photo yourself and set `keep` to the box around what must stay visible: a face with its hair, a whole object. Postbell places the photo by it and keeps text away from it. A box around the whole photo helps nobody.

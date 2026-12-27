@@ -134,7 +134,7 @@ pub(crate) fn is_page(name: &str) -> bool {
     n.parse::<usize>().is_ok() && hash.ends_with(".jpg") && crate::crop::is_file_name(hash)
 }
 
-fn mark(bytes: &[u8]) -> String {
+pub(crate) fn mark(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -169,10 +169,10 @@ fn clear_old(temp: &Path) {
 }
 
 /// A folder for one drawing, gone with it.
-struct Workplace(PathBuf);
+pub(crate) struct Workplace(pub PathBuf);
 
 impl Workplace {
-    fn new() -> std::io::Result<Self> {
+    pub fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let temp = std::env::temp_dir();
         clear_old(&temp);
